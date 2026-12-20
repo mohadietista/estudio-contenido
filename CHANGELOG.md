@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.4.0 · 20-12-2026 · Fase 2a: el editor del Mac en el Estudio
+
+Moha: «Sí, arranca la fase 2». Encargo: `Fase 2 - Encargo.md` (bóveda). La app Panel y el editor del Mac no cambian.
+
+- **Pestaña Editor** (dueño y editor), como la de la Panel 3.3-3.6: si el Mac está encendido (rojo a los 10 min sin señal), «Ahora» con la barra de pasos y lo que lleva, la cola, la actividad (plegable) y las ediciones de estos días. Se mueve sola (tiempo real) y refresca «hace X min» cada minuto.
+- **En la ficha**, bloque «Editor del Mac» con los pasos y la vista previa (corte, montaje, anterior o final). En revisión, si el editado es un enlace de Drive, «Corregir aquí» usa la previa ligera del Mac para leer el minuto solo.
+- **`supabase/parte7_editor.sql`**: tablas `editor_estado` (por espacio) y `ediciones` (por pieza: pasos, previa), que leen solo los miembros y escribe solo el trabajador; cubo privado `previas` (≤ 50 MB por archivo, solo los miembros de ese espacio, por enlace firmado de 1 h); tiempo real. `pruebas_rls.sql`: 10 comprobaciones nuevas (52 en total).
+- **Trabajador del Mac** (`trabajador/estudio_trabajador.py`): latido, estado del editor, inicio/paso/previa/fin de cada edición, una sola previa por pieza y limpieza de las de más de 7 días. Hace la previa con `ligera()` de `en_directo.py`, importada sin cambiarla. Lee la clave secreta de `~/.config/mohadietista/estudio-clave-secreta` (600) y, si no está, se para. LaunchAgent **preparado, sin instalar** (`trabajador/com.mohadietista.estudio-trabajador.plist`, cada 30 s) y `trabajador/LEEME.md`.
+- Guía para Moha: `docs/Cómo crear la clave del trabajador.md`.
+- Pruebas: `pruebas/trabajador_prueba.py` (15/15, sin red, con un Supabase de juguete) y `recorrido-demo.mjs` 63/63. Demo con el Mac «editando» una pieza, una en cola y la actividad.
+- Todavía no edita lo pedido en el Estudio: eso es el paso 2b.
+
 ## 0.3.0 · 20-12-2026 · Fase 1.2: traspaso de la app Panel
 
 Moha (20-12): «¿Podrías trasladar todo lo que hay en la app antigua a la nueva y usar esas mismas carpetas? Así ya tendríamos cosas para probar y empezar a usarla estas semanas».

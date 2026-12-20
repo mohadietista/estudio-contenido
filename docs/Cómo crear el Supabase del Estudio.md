@@ -19,6 +19,7 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 4. `parte4_tiempo_real.sql`
 5. `parte5_canales.sql` (canales y cuentas de cada espacio, desde la 0.2.0)
 6. `parte6_traspaso.sql` (para el traspaso de la app Panel, desde la 0.3.0). Después, si se quiere traer lo de la Panel, el `traspaso_generado.sql` que crea `herramientas/traspaso_panel.py`.
+7. `parte7_editor.sql` (editor del Mac y vistas previas, desde la 0.4.0)
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

@@ -84,6 +84,29 @@ export const USUARIOS_DEMO = [
   { id: 'u-sara', nombre: 'Sara', email: 'sara@demo.test', descripcion: 'Colaboradora (persona de prueba)' },
 ];
 
+// Editor del Mac de prueba (fase 2a): lo que en Supabase escribe el trabajador (trabajador/estudio_trabajador.py)
+function editorDemo(E, piezas) {
+  const hace = min => new Date(Date.now() - min * 60000).toISOString();
+  const pasos = (...xs) => xs.map(([m, paso]) => ({ hora: hace(m), paso }));
+  return {
+    editor_estado: [{
+      espacio_id: E, que: 'editando', detalle: 'Subtítulos', pieza_id: piezas[1].id, desde: hace(14), latido: hace(0), actualizado: hace(1),
+      en_drive: [{ nombre: 'IMG_2001.MOV', archivos: 1, motivo: 'subiendo', tipo: 'reel' }], en_cola: [],
+      pedidos: [{ pieza_id: piezas[5].id, titulo: piezas[5].titulo, tipo: 'edición' }],
+      hecho: [{ hora: hace(14), texto: `Empieza «${piezas[1].titulo}»`, pieza_id: piezas[1].id }, { hora: hace(16), texto: 'Recogido IMG_1999.MOV → «' + piezas[1].titulo + '»', pieza_id: piezas[1].id },
+        { hora: hace(60 * 26), texto: `Editado «${piezas[0].titulo}» (v1)`, pieza_id: piezas[0].id }],
+    }],
+    ediciones: [
+      { pieza_id: piezas[1].id, espacio_id: E, inicio: hace(14), version: 'v1', terminado: false, resultado: null, actualizado: hace(1),
+        pasos: pasos([14, 'Empieza la edición'], [13, 'Plan del director'], [11, 'Revisando el bruto'], [6, 'Corte hecho'], [5, 'Ya puedes ver el corte (sin acabar)'], [1, 'Subtítulos']),
+        previa: 'demo/muestra.mp4', previa_tipo: 'corte', previa_hora: hace(5), previa_seg: 30 },
+      { pieza_id: piezas[0].id, espacio_id: E, inicio: hace(60 * 27), version: 'v1', terminado: true, resultado: 'hecho', actualizado: hace(60 * 26),
+        pasos: pasos([60 * 27, 'Empieza la edición'], [60 * 26.5, 'Exportado'], [60 * 26, 'Listo para revisar']),
+        previa: 'demo/muestra.mp4', previa_tipo: 'final', previa_hora: hace(60 * 26), previa_seg: 30 },
+    ],
+  };
+}
+
 function semillaDemo() {
   // Todo inventado: ninguna pieza ni persona real salvo los nombres de Moha y Ayman como usuarios de prueba.
   const hoy = hoyIso(), L = lunesDe(hoy), E = 'esp-moha';
@@ -125,6 +148,7 @@ function semillaDemo() {
       { id: uid(), espacio_id: E, usuario_id: 'u-sara', email: 'sara@demo.test', nombre: 'Sara', rol: 'colaborador', permisos: { ...PERMISOS_DEFECTO.colaborador }, creado: ahora() },
     ],
     piezas, versiones: [v0], correcciones: [],
+    ...editorDemo(E, piezas),
     mensajes: [{ id: uid(), pieza_id: piezas[3].id, autor_id: 'u-moha', texto: 'Ayman, este es para el viernes. Si te falta algo del bruto, dímelo por aquí.', creado: ahora() }],
   };
 }
@@ -133,6 +157,7 @@ function motorDemo() {
   const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { return null; } };
   let db = leer() || semillaDemo();
   if (!db.canales) db.canales = []; // datos de una versión anterior
+  if (!db.editor_estado) { const e = editorDemo((db.espacios[0] || {}).id, db.piezas.filter(p => p.espacio_id === (db.espacios[0] || {}).id)); if (db.piezas.length >= 6) Object.assign(db, e); else Object.assign(db, { editor_estado: [], ediciones: [] }); }
   const oyentes = new Set();
   const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
   if (!leer()) guardar();
@@ -230,6 +255,16 @@ function motorDemo() {
       m.permisos = ok; guardar();
     },
     async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
+    // Editor del Mac (fase 2a): lo leen los miembros del espacio; lo escribe solo el trabajador del Mac (aquí, la semilla).
+    // En el modo de prueba el Mac está siempre «encendido» (el latido es ahora).
+    async editorEstado(esp) {
+      exigir(rolEn(esp), 'No eres de este espacio.');
+      const e = db.editor_estado.find(x => x.espacio_id === esp);
+      const limite = new Date(Date.now() - 7 * 864e5).toISOString();
+      return { estado: e ? { ...e, latido: ahora() } : null, ediciones: db.ediciones.filter(x => x.espacio_id === esp && x.actualizado >= limite).sort((a, b) => b.actualizado.localeCompare(a.actualizado)).map(x => ({ ...x })) };
+    },
+    async edicion(piezaId) { const p = pieza(piezaId); exigir(rolEn(p.espacio_id), 'No eres de este espacio.'); const e = db.ediciones.find(x => x.pieza_id === piezaId); return e ? { ...e } : null; },
+    async previaUrl(ruta) { return ruta && /^demo\//.test(ruta) ? ruta : null; },
     // Canales: los ven todos los miembros (también los archivados, para enseñar las piezas viejas); solo el dueño los cambia
     async canales(esp) {
       exigir(rolEn(esp), 'No eres de este espacio.');
@@ -320,7 +355,8 @@ function motorDemo() {
     async borrarPieza(id) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño borra.');
       db.piezas = db.piezas.filter(x => x.id !== id);
-      for (const t of ['versiones', 'correcciones', 'mensajes']) db[t] = db[t].filter(x => x.pieza_id !== id);
+      for (const t of ['versiones', 'correcciones', 'mensajes', 'ediciones']) db[t] = db[t].filter(x => x.pieza_id !== id);
+      db.editor_estado.forEach(e => { if (e.pieza_id === id) e.pieza_id = null; }); // como «on delete set null»
       guardar();
     },
     async subirBruto(id, url) {
@@ -410,7 +446,7 @@ function motorSupabase(cfg) {
     const n = {}; abiertas.forEach(c => { n[c.pieza_id] = (n[c.pieza_id] || 0) + 1; });
     return piezas.map(p => ({ ...p, correcciones_abiertas: n[p.id] || 0 }));
   };
-  let yoId = null;
+  let yoId = null; const firmadas = new Map();
   return {
     modo: 'supabase', cliente: sb,
     async sesion() {
@@ -426,7 +462,7 @@ function motorSupabase(cfg) {
     async salir() { await sb.auth.signOut(); },
     escuchar(esp, f) {
       const ch = sb.channel('estudio-' + esp);
-      for (const t of ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales']) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => f());
+      for (const t of ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones']) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => f());
       ch.subscribe(); return () => sb.removeChannel(ch);
     },
     async espacios() {
@@ -443,6 +479,21 @@ function motorSupabase(cfg) {
     async cambiarRol(esp, miembroId, rol) { ok(await sb.rpc('cambiar_rol', { p_miembro: miembroId, p_rol: rol })); },
     async cambiarPermisos(esp, miembroId, permisos) { ok(await sb.rpc('cambiar_permisos', { p_miembro: miembroId, p_permisos: permisos })); },
     async misPermisos(esp) { return ok(await sb.rpc('mis_permisos', { p_espacio: esp })) || {}; },
+    async editorEstado(esp) {
+      const limite = new Date(Date.now() - 7 * 864e5).toISOString();
+      const [estado, ediciones] = await Promise.all([
+        sb.from('editor_estado').select('*').eq('espacio_id', esp).maybeSingle(),
+        sb.from('ediciones').select('*').eq('espacio_id', esp).gte('actualizado', limite).order('actualizado', { ascending: false }),
+      ].map(q => q.then(ok)));
+      return { estado, ediciones: ediciones || [] };
+    },
+    async edicion(piezaId) { return ok(await sb.from('ediciones').select('*').eq('pieza_id', piezaId).maybeSingle()); },
+    // Vista previa del cubo privado «previas»: enlace firmado de 1 h (solo lo consigue quien es miembro del espacio)
+    async previaUrl(ruta) {
+      if (!ruta) return null; const c = firmadas.get(ruta); if (c && c.hasta > Date.now()) return c.url;
+      const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, 3600)); const url = d && d.signedUrl;
+      if (url) firmadas.set(ruta, { url, hasta: Date.now() + 50 * 60000 }); return url || null;
+    },
     async moverPieza(id, fecha, hora) { ok(await sb.rpc('mover_pieza', { p_pieza: id, p_fecha: fecha === undefined ? null : (fecha || null), p_hora: hora === undefined ? null : (hora || null), p_cambiar_fecha: fecha !== undefined, p_cambiar_hora: hora !== undefined })); },
     async quitarMiembro(esp, miembroId) { ok(await sb.rpc('quitar_miembro', { p_miembro: miembroId })); },
     async canales(esp) { return ok(await sb.from('canales').select('*').eq('espacio_id', esp).order('orden')); },

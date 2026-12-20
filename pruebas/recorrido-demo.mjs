@@ -139,5 +139,23 @@ ok(await d.rellenarSemana(E, sig) === 0, 'rellenar otra vez no duplica');
 await d.guardarCanal(ZOURI, { reparto: { 2: { tipo: 'persona', usuario_id: 'u-ayman' } } });
 ok(await d.rellenarSemana(E, sig, ZOURI) === 1 && (await d.calendario(E, sig, sumarDias(sig, 6))).some(e => e.canal_id === ZOURI && e.fecha === sumarDias(sig, 1) && e.asignado_a === 'u-ayman'), 'Moha Zouri con reparto del martes: 1 pieza, en su canal y para Ayman, aunque el Instagram ya tenga pieza ese día');
 
+console.log('Editor del Mac (fase 2a): lo leen los miembros; la app no tiene cómo escribirlo');
+E = await como('u-moha');
+let ed = await d.editorEstado(E);
+const enCurso = ed.estado && ed.ediciones.find(x => x.pieza_id === ed.estado.pieza_id);
+ok(ed.estado && ed.estado.que === 'editando' && enCurso && enCurso.pasos.length > 1 && !enCurso.terminado, 'Moha ve qué edita el Mac y sus pasos');
+ok(Date.now() - Date.parse(ed.estado.latido) < 60000, 'en el modo de prueba el Mac está encendido');
+ok((await d.edicion(enCurso.pieza_id)).previa === 'demo/muestra.mp4' && (await d.previaUrl('demo/muestra.mp4')) === 'demo/muestra.mp4', 'la ficha tiene su edición y la vista previa');
+ok((await d.previaUrl('otro-espacio/x.mp4')) === null && (await d.previaUrl(null)) === null, 'en el modo de prueba solo hay previas de prueba');
+ok(ed.ediciones.every(x => Date.now() - Date.parse(x.actualizado) < 7 * 864e5), 'solo las ediciones de los últimos 7 días');
+E = await como('u-ayman');
+ok((await d.editorEstado(E)).estado.que === 'editando', 'Ayman también lo ve');
+E = await como('u-sara');
+ok((await d.editorEstado(E)).estado !== null, 'la colaboradora es miembro: lo puede leer (la pestaña no se le enseña)');
+ok(!['guardarEditor', 'pasoEdicion', 'subirPrevia'].some(f => typeof d[f] === 'function'), 'la app no tiene funciones para escribir el estado del editor');
+E = await como('u-moha');
+await d.borrarPieza(enCurso.pieza_id);
+ok(!(await d.editorEstado(E)).ediciones.some(x => x.pieza_id === enCurso.pieza_id), 'al borrar una pieza se va su edición');
+
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);

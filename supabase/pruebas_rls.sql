@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 6.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 7.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -137,6 +137,35 @@ select aceptar_invitaciones();
 reset role;
 insert into resultado values ('aceptar_invitaciones no une a quien no tiene invitación', (select count(*) from miembros where usuario_id = '00000000-0000-0000-0000-0000000000ff') = 0
   and (select count(*) from miembros where espacio_id = (select v from ids where k='esp_inv') and usuario_id is null) = 0);
+
+-- Editor del Mac (parte 7): el estado y las ediciones los escribe el trabajador (aquí, postgres); los leen solo los miembros
+reset role;
+insert into editor_estado (espacio_id, que, detalle, latido) values ((select v from ids where k='esp'), 'editando', 'Subtítulos', now());
+insert into ediciones (pieza_id, espacio_id, pasos, previa) values ((select v from ids where k='p_editor'), (select v from ids where k='esp'),
+  '[{"hora":"2027-01-01T10:00:00","paso":"Empieza la edición"}]', (select v from ids where k='esp')::text || '/x/previa.mp4');
+insert into resultado values ('una edición no se apunta a una pieza de otro espacio', pg_temp.falla(format('insert into ediciones (pieza_id, espacio_id) values (%L, %L)',
+  (select v from ids where k='p_editor'), (select v from ids where k='esp_inv'))));
+create temp table objeto_ok (ok boolean) on commit drop;
+grant all on objeto_ok to authenticated;
+do $$ begin
+  insert into storage.objects (bucket_id, name) values ('previas', (select v from ids where k='esp')::text || '/x/previa.mp4');
+  insert into objeto_ok values (true);
+exception when others then insert into objeto_ok values (false); end $$;
+insert into resultado values ('se puede crear una previa de prueba en el cubo', (select ok from objeto_ok));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('dueño ve el estado del editor y la edición', (select count(*) from editor_estado) = 1 and (select count(*) from ediciones) = 1);
+insert into resultado values ('dueño ve la previa de su espacio', (select count(*) from storage.objects where bucket_id = 'previas') = 1);
+insert into resultado values ('dueño no escribe el estado del editor', pg_temp.filas(format('update editor_estado set que = %L', 'esperando')) = 0
+  and pg_temp.falla(format('insert into ediciones (pieza_id, espacio_id) values (%L, %L)', (select v from ids where k='p_claude'), (select v from ids where k='esp'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor ve el estado del editor', (select count(*) from editor_estado) = 1);
+insert into resultado values ('editor no cambia los pasos', pg_temp.filas(format('update ediciones set pasos = %L', '[]')) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('alguien de fuera no ve el editor ni las ediciones', (select count(*) from editor_estado) = 0 and (select count(*) from ediciones) = 0);
+insert into resultado values ('alguien de fuera no ve las previas', (select count(*) from storage.objects where bucket_id = 'previas') = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('el dueño de otro espacio no ve este editor ni sus previas', (select count(*) from editor_estado) = 0
+  and (select count(*) from storage.objects where bucket_id = 'previas') = 0);
 
 reset role;
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
