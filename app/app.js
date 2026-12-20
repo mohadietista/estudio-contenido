@@ -1,10 +1,10 @@
 // Estudio de contenido · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
 export const VERSION = '0.1.0';
 const datos = crearDatos();
-const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
+const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S }; // para depurar desde la consola
 
 // ------------------------------------------------------------------ utilidades
@@ -20,6 +20,7 @@ const faseNombre = id => (FASES.find(f => f.id === id) || {}).nombre || id;
 const formatoNombre = id => (FORMATOS.find(f => f.id === id) || {}).nombre || id;
 const rol = () => S.esp && S.esp.rol;
 const esDueno = () => rol() === 'dueno';
+const puede = k => esDueno() || !!S.perm[k]; // permisos por miembro (Equipo)
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 const COLORES = ['#4F8DD6', '#2E9D6A', '#C8507A', '#D9844F', '#9B7BD0', '#3FA7A0', '#C9A227'];
 const colorDe = id => { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES[h % COLORES.length]; };
@@ -61,8 +62,8 @@ async function accion(btn, fn, okMsg) {
 // ------------------------------------------------------------------ carga
 async function recargar() {
   if (!S.esp) return;
-  const [m, p] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id)]);
-  S.miembros = m; S.piezas = p;
+  const [m, p, pe] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id)]);
+  S.miembros = m; S.piezas = p; S.perm = pe || {};
 }
 async function arrancar() {
   S.yo = await datos.sesion();
@@ -87,7 +88,7 @@ window.addEventListener('hashchange', () => render());
 function tabs() {
   const n = teToca(S.piezas, rol(), S.yo.id).length;
   const T = esDueno() ? [['inicio', '#/', 'Te toca', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['equipo', '#/equipo', 'Equipo', 'users'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
-    : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
+    : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ...(puede('ver_todas_las_piezas') ? [['tablero', '#/tablero', 'Tablero', 'board']] : []), ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Fichas', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
   const on = vistaActual();
   return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
@@ -112,7 +113,7 @@ async function render(conservarScroll) {
     else {
       const v = vistaActual();
       const cuerpo = v === 'pieza' ? await vistaPieza(location.hash.split('/')[2])
-        : v === 'tablero' && rol() !== 'editor' ? vistaTablero()
+        : v === 'tablero' && (rol() !== 'editor' || puede('ver_todas_las_piezas')) ? vistaTablero()
         : v === 'calendario' ? await vistaCalendario()
         : v === 'equipo' ? vistaEquipo()
         : v === 'ajustes' ? vistaAjustes()
@@ -168,7 +169,7 @@ function vistaInicio() {
     return cabecera('Mis piezas', `${esc(S.esp.nombre)} · lo que tienes asignado`) + `<main>${bloqueTt}
       <section class="sec"><h2>${ico('film')}Asignadas a ti</h2><div class="lista">${abiertas.map(filaPieza).join('') || '<p class="vacio">No tienes piezas asignadas ahora mismo.</p>'}</div></section>
       ${hechas.length ? `<section class="sec"><h2>${ico('check')}Terminadas</h2><div class="lista">${hechas.reverse().slice(0, 10).map(filaPieza).join('')}</div></section>` : ''}
-      <p class="help">${ico('lock', 'sm')} Solo ves las piezas que te asignan. El calendario lo ves entero, en lectura.</p></main>`;
+      <p class="help">${puede('ver_todas_las_piezas') ? 'Ves también el resto de piezas del espacio en Tablero y Calendario' : 'Solo abres las piezas que te asignan; el calendario lo ves entero'}${puede('editar_calendario') ? ', y puedes mover las piezas de día y hora.' : ', en lectura.'}</p></main>`;
   }
   const L = lunesDe(hoyIso()), D = sumarDias(L, 6);
   const semana = S.piezas.filter(p => p.fecha && p.fecha >= L && p.fecha <= D).sort(porFecha);
@@ -196,7 +197,7 @@ function tarjeta(p) {
 function vistaTablero() {
   const cols = COLUMNAS.map(c => { const ps = S.piezas.filter(p => c.f.includes(p.fase)).sort(porFecha); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
     return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span>${esc(c.t)}<span class="count">${ps.length}</span></summary><div class="cards">${ps.map(tarjeta).join('') || '<p class="vacio small">Vacío</p>'}</div></details>`; }).join('');
-  return cabecera(esDueno() ? 'Tablero' : 'Fichas', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main><div class="board">${cols}</div></main>`;
+  return cabecera(esDueno() ? 'Tablero' : rol() === 'editor' ? 'Tablero' : 'Fichas', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main><div class="board">${cols}</div></main>`;
 }
 
 // ------------------------------------------------------------------ calendario (mes y semana, con quién edita)
@@ -210,26 +211,27 @@ async function vistaCalendario() {
   else { desde = lunesDe(ref); hasta = sumarDias(desde, 6); titulo = `${fecha(desde, { day: 'numeric', month: 'short' })} – ${fecha(hasta, { day: 'numeric', month: 'short' })}`; }
   const evs = (await datos.calendario(S.esp.id, desde, hasta)).sort(porFecha);
   const delDia = f => evs.filter(e => e.fecha === f);
-  const ev = e => `<button class="ev${e.puede_abrir ? '' : ' cerrada'}" style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-quien="${esc(nombreEditor(e))}" title="${esc(e.titulo)} · ${esc(faseNombre(e.fase))} · edita ${esc(nombreEditor(e))}">
+  const arr = e => e.puede_mover ? ` draggable="true" data-arrastra="${e.id}"` : '';
+  const ev = e => `<button class="ev${e.puede_abrir ? '' : ' cerrada'}"${arr(e)} style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-mueve="${e.puede_mover ? 1 : 0}" data-quien="${esc(nombreEditor(e))}" title="${esc(e.titulo)} · ${esc(faseNombre(e.fase))} · edita ${esc(nombreEditor(e))}">
     ${e.asignado_claude ? avClaude() : e.asignado_a ? avatar(e.asignado_a) : ''}<span class="eh">${esc(e.hora || '')}</span><span class="et">${esc(e.titulo)}</span></button>`;
   let cuerpo;
   if (modo === 'mes') {
     const mesRef = ref.slice(0, 7);
     cuerpo = `<div class="mes">${DIAS.map(d => `<div class="dn">${d.slice(0, 3)}</div>`).join('')}${Array.from({ length: 42 }, (_, i) => { const f = sumarDias(desde, i);
-      return `<div class="cd${f === hoy ? ' hoy' : ''}${f.slice(0, 7) !== mesRef ? ' fuera' : ''}"><span class="cn">${+f.slice(8)}</span>${delDia(f).map(ev).join('')}</div>`; }).join('')}</div>`;
+      return `<div class="cd${f === hoy ? ' hoy' : ''}${f.slice(0, 7) !== mesRef ? ' fuera' : ''}" data-dia="${f}"><span class="cn">${+f.slice(8)}</span>${delDia(f).map(ev).join('')}</div>`; }).join('')}</div>`;
   } else {
     cuerpo = `<div class="semana">${Array.from({ length: 7 }, (_, i) => { const f = sumarDias(desde, i);
-      return `<div class="dia${f === hoy ? ' hoy' : ''}"><h3>${esc(fecha(f, { weekday: 'long', day: 'numeric' }))}<span class="rep" title="Reparto: quién edita la pieza principal">${reglaDia(i)}</span></h3>
-        ${delDia(f).map(e => `<button class="evs" style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-quien="${esc(nombreEditor(e))}">
-          <div class="m">${fasePill(e.fase)}<span>${esc(e.hora || '')}</span></div><div class="t">${esc(e.titulo)}</div><div class="m">${quienEdita(e, true)}${e.puede_abrir ? '' : ico('lock')}</div></button>`).join('') || '<p class="vacio small">—</p>'}</div>`; }).join('')}</div>`;
+      return `<div class="dia${f === hoy ? ' hoy' : ''}" data-dia="${f}"><h3>${esc(fecha(f, { weekday: 'long', day: 'numeric' }))}<span class="rep" title="Reparto: quién edita la pieza principal">${reglaDia(i)}</span></h3>
+        ${delDia(f).map(e => `<button class="evs"${arr(e)} style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-mueve="${e.puede_mover ? 1 : 0}" data-quien="${esc(nombreEditor(e))}">
+          <div class="m">${fasePill(e.fase)}<span>${esc(e.hora || '')}</span></div><div class="t">${esc(e.titulo)}</div><div class="m">${quienEdita(e, true)}${e.puede_mover ? `<span class="mover" data-act="mover" data-id="${e.id}" data-f="${e.fecha}" data-h="${esc(e.hora || '')}" data-t="${esc(e.titulo)}" role="button" aria-label="Mover de día">${ico('cal')}</span>` : e.puede_abrir ? '' : ico('lock')}</div></button>`).join('') || '<p class="vacio small">—</p>'}</div>`; }).join('')}</div>`;
   }
   const personas = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
-  return cabecera('Calendario', `${esc(S.esp.nombre)} · quién edita cada pieza${esDueno() ? '' : ' · lectura'}`, botonNueva()) + `<main>
+  return cabecera('Calendario', `${esc(S.esp.nombre)} · quién edita cada pieza${puede('editar_calendario') ? (esDueno() ? '' : ' · puedes moverlas') : ' · lectura'}`, botonNueva()) + `<main>
     <div class="calbar"><div class="vsw" role="tablist"><button class="${modo === 'semana' ? 'on' : ''}" data-act="cal-modo" data-m="semana">Semana</button><button class="${modo === 'mes' ? 'on' : ''}" data-act="cal-modo" data-m="mes">Mes</button></div>
       <button class="iconbtn" data-act="cal-mover" data-n="-1" aria-label="Anterior">${ico('left')}</button><h2>${esc(titulo)}</h2><button class="iconbtn" data-act="cal-mover" data-n="1" aria-label="Siguiente">${ico('right')}</button>
       <button class="btn sm ghost" data-act="cal-hoy">Hoy</button>${esDueno() && modo === 'semana' ? `<button class="btn sm" data-act="rellenar" data-lunes="${desde}">${ico('spark')}Rellenar con el reparto</button>` : ''}</div>
     ${cuerpo}
-    <div class="leyenda">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Claude (fase 2)</span></span>${esDueno() ? '' : `<span class="quien">${ico('lock')}<span>No asignada a ti: solo lectura</span></span>`}</div></main>`;
+    <div class="leyenda">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Claude (fase 2)</span></span>${puede('editar_calendario') ? `<span class="quien">${ico('cal')}<span>Arrastra una pieza a otro día para moverla</span></span>` : `<span class="quien">${ico('lock')}<span>Calendario en lectura</span></span>`}</div></main>`;
 }
 
 // ------------------------------------------------------------------ ficha de la pieza
@@ -300,9 +302,9 @@ async function vistaPieza(id) {
   const props = `<section class="blk"><div class="bhd"><h2>${ico('status')}Datos</h2></div><dl class="props">
     <dt>${ico('status')}Fase</dt><dd>${dueno ? sel('fase', FASES.map(f => [f.id, f.nombre]), p.fase) : fasePill(p.fase)}</dd>
     <dt>${ico('film')}Formato</dt><dd>${editaFicha ? sel('formato', FORMATOS.map(f => [f.id, f.nombre]), p.formato) : esc(formatoNombre(p.formato))}</dd>
-    <dt>${ico('cal')}Fecha</dt><dd>${dueno ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
-    <dt>${ico('clock')}Hora</dt><dd>${dueno ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
-    <dt>${ico('user')}Edita</dt><dd>${dueno ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Claude (fase 2: aún no edita)</option></select>` : quienEdita(p)}</dd>
+    <dt>${ico('cal')}Fecha</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
+    <dt>${ico('clock')}Hora</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
+    <dt>${ico('user')}Edita</dt><dd>${puede('asignar_piezas') ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Claude (fase 2: aún no edita)</option></select>` : quienEdita(p)}</dd>
     <dt>${ico('share')}Redes</dt><dd>${editaFicha ? `<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" data-red="${x.id}" ${(p.redes || []).includes(x.id) ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : (redesHtml(p.redes) || '—')}</dd>
   </dl></section>`;
 
@@ -337,8 +339,9 @@ function vistaEquipo() {
   return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`) + `<main>
     <section class="sec"><h2>${ico('users')}Personas del espacio</h2><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : `<span class="av lg" style="--c:var(--faint)">${esc(iniciales(m.nombre))}</span>`}
       <div class="grow"><b>${esc(m.nombre)}</b>${m.usuario_id === S.yo.id ? ' <span class="pill">Tú</span>' : ''}${m.pendiente ? ' <span class="pill warn">Invitación pendiente</span>' : ''}<div class="small muted">${esc(m.email)}</div></div>
-      ${m.usuario_id === S.yo.id ? `<span class="pill">${esc(ROLES[m.rol])}</span>` : `${opRol(m)}<button class="iconbtn" data-act="quitar" data-id="${m.id}" aria-label="Quitar acceso a ${esc(m.nombre)}">${ico('trash')}</button>`}</div>`).join('')}</div>
-      <p class="help"><b>Dueño</b>: todo. <b>Editor</b>: solo sus piezas asignadas y el calendario en lectura. <b>Colaborador</b>: calendario y fichas en lectura, crea ideas y sube brutos; no aprueba.</p></section>
+      ${m.usuario_id === S.yo.id ? `<span class="pill">${esc(ROLES[m.rol])}</span>` : `${opRol(m)}<button class="iconbtn" data-act="quitar" data-id="${m.id}" aria-label="Quitar acceso a ${esc(m.nombre)}">${ico('trash')}</button>`}</div>
+      ${m.rol !== 'dueno' ? `<div class="permisos">${PERMISOS.map(x => `<label title="${esc(x.ayuda)}"><input type="checkbox" data-act="permiso" data-id="${m.id}" data-k="${x.id}" ${(m.permisos || {})[x.id] ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : ''}`).join('')}</div>
+      <p class="help"><b>Dueño</b>: todo. <b>Editor</b>: edita lo que le asignan; por defecto ve todas las piezas y puede mover el calendario. <b>Colaborador</b>: crea ideas, sube brutos y ve el calendario. Los interruptores de cada persona cambian lo que puede hacer; al cambiar el rol vuelven los de ese rol. Aprobar y pedir correcciones es solo del dueño.</p></section>
     <section class="sec"><h2>${ico('send')}Invitar</h2><div class="blk" style="margin-top:0">
       <div class="f2"><label class="f">Correo<input class="inp" id="inv-correo" type="email" placeholder="correo@ejemplo.com"></label><label class="f">Nombre<input class="inp" id="inv-nombre" placeholder="Cómo se llama"></label></div>
       <label class="f">Rol<select class="inp" id="inv-rol"><option value="editor">Editor</option><option value="colaborador">Colaborador</option><option value="dueno">Dueño</option></select></label>
@@ -426,11 +429,29 @@ function enlazar(app) {
   const tit = $('[data-titulo]', app);
   if (tit) { tit.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tit.blur(); } }); tit.addEventListener('blur', () => { const t = tit.textContent.trim(); if (t && t !== S.pieza.titulo) guardarCampo('titulo', t); }); }
   $$('[data-act-change]', app).forEach(s => s.addEventListener('change', () => onChange(s)));
+  enlazarArrastre(app);
   app.onclick = e => { const b = e.target.closest('[data-act]'); if (b && app.contains(b) && b.tagName !== 'INPUT') onClick(b, e); };
   $$('input[data-act]', app).forEach(c => c.addEventListener('change', () => onClick(c)));
 }
+// Mover una pieza de día y hora (calendario): hoja con fecha y hora
+function abrirMover(d) {
+  const h = hoja(`<h2>Mover pieza</h2><p class="help" style="margin-top:0">${esc(d.t || '')}</p><div class="f2"><label class="f">Fecha<input class="inp" id="m-fecha" type="date" value="${esc(d.f || '')}"></label><label class="f">Hora<input class="inp" id="m-hora" type="time" value="${esc(d.h || '')}"></label></div>
+    <div class="botonera"><button class="btn primary" id="m-ok">${ico('check')}Mover</button><button class="btn ghost" id="m-no">Cancelar</button></div>`);
+  $('#m-no', h.el).onclick = h.cerrar;
+  $('#m-ok', h.el).onclick = e => { const f = $('#m-fecha', h.el).value; if (!f) { toast('Elige el día', 1); return; } h.cerrar(); accion(e.target, () => datos.moverPieza(d.id, f, $('#m-hora', h.el).value || undefined), 'Pieza movida al ' + fecha(f)); };
+}
+function enlazarArrastre(app) {
+  let id = null;
+  $$('[data-arrastra]', app).forEach(el => el.addEventListener('dragstart', e => { id = el.dataset.arrastra; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); }));
+  $$('[data-dia]', app).forEach(c => {
+    c.addEventListener('dragover', e => { if (id) { e.preventDefault(); c.classList.add('soltar'); } });
+    c.addEventListener('dragleave', () => c.classList.remove('soltar'));
+    c.addEventListener('drop', e => { e.preventDefault(); c.classList.remove('soltar'); const pid = id || e.dataTransfer.getData('text/plain'); id = null; if (pid) accion(null, () => datos.moverPieza(pid, c.dataset.dia), 'Pieza movida al ' + fecha(c.dataset.dia)); });
+  });
+}
 async function guardarCampo(campo, valor) {
-  try { await datos.actualizarPieza(S.pieza.id, { [campo]: valor === '' && ['fecha', 'hora'].includes(campo) ? null : valor }); toast('Guardado'); await recargar(); if (!tecleando()) render(true); else S.pend = true; }
+  try { if (['fecha', 'hora'].includes(campo)) await datos.moverPieza(S.pieza.id, campo === 'fecha' ? (valor || null) : undefined, campo === 'hora' ? (valor || null) : undefined);
+    else await datos.actualizarPieza(S.pieza.id, { [campo]: valor }); toast('Guardado'); await recargar(); if (!tecleando()) render(true); else S.pend = true; }
   catch (e) { toast(e.message, 1); render(true); }
 }
 async function onChange(s) {
@@ -453,7 +474,9 @@ async function onClick(b) {
     case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);
     case 'cal-mover': S.cal.ref = S.cal.modo === 'mes' ? (() => { const d = new Date(S.cal.ref + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() + (+b.dataset.n)); return d.toISOString().slice(0, 10); })() : sumarDias(S.cal.ref, 7 * (+b.dataset.n)); return render(true);
     case 'cal-hoy': S.cal.ref = hoyIso(); return render(true);
-    case 'abrir-ev': if (b.dataset.abre === '1') return go('#/pieza/' + b.dataset.id); return toast(`Solo lectura: esta pieza la edita ${b.dataset.quien}.`);
+    case 'abrir-ev': if (b.dataset.abre === '1') return go('#/pieza/' + b.dataset.id); if (b.dataset.mueve === '1') return abrirMover({ id: b.dataset.id, f: '', h: '', t: b.title.split(' · ')[0] }); return toast(`Solo lectura: esta pieza la edita ${b.dataset.quien}.`);
+    case 'mover': return abrirMover(b.dataset);
+    case 'permiso': return accion(null, () => datos.cambiarPermisos(S.esp.id, b.dataset.id, { [b.dataset.k]: b.checked }), 'Permiso cambiado');
     case 'rellenar': return accion(b, async () => { const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes); toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
     // ficha
     case 'borrar': if (await preguntar('¿Borrar esta pieza con sus versiones, correcciones y chat? No se puede deshacer.', 'Borrar', true)) { await accion(null, () => datos.borrarPieza(id), 'Pieza borrada'); go('#/tablero'); } return;
@@ -462,6 +485,8 @@ async function onClick(b) {
     case 'subir-editado': return accion(b, () => datos.subirEditado(id, $('#editado').value, $('#nota-ed').value), 'Editado subido');
     case 'listo': {
       const abiertas = S.pieza.correcciones.filter(c => !c.hecha).length;
+      const sinVersionNueva = S.pieza.correcciones.length && Math.max(...S.pieza.correcciones.map(c => c.version)) >= S.pieza.version_actual;
+      if (sinVersionNueva && rol() === 'editor' && !(await preguntar('No has subido una versión nueva desde las correcciones. ¿Mandar a revisar la misma versión?', 'Mandar igualmente'))) return;
       if (abiertas && !(await preguntar(`Quedan ${abiertas} ${abiertas === 1 ? 'corrección' : 'correcciones'} sin marcar como hechas. ¿Mandar a revisar igualmente?`, 'Mandar a revisar'))) return;
       return accion(b, () => datos.listoParaRevisar(id), 'Enviado a revisar');
     }

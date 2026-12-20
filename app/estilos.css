@@ -281,3 +281,13 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .reparto{display:grid;grid-template-columns:110px 1fr;gap:8px 12px;align-items:center}
 .reparto label{font-weight:600;font-size:14.5px;text-transform:capitalize}
 .reparto select.inp{min-height:38px;padding:6px 9px}
+/* Permisos por persona y calendario editable (0.1.0) */
+.permisos{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 14px 10px 60px;font-size:13.5px}
+.permisos label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-weight:600;cursor:pointer}
+.permisos input{width:17px;height:17px;accent-color:var(--btn)}
+@media (max-width:520px){.permisos{padding-left:14px}}
+.soltar{outline:2px dashed var(--accent);outline-offset:-2px;background:var(--accent-soft)}
+[draggable=true]{cursor:grab}
+.evs .mover{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--muted)}
+.evs .mover:hover{background:var(--hover);color:var(--text)}
+.evs .mover svg.ui{width:16px;height:16px}

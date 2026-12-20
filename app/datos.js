@@ -19,6 +19,19 @@ export const REDES = [
   { id: 'instagram', nombre: 'Instagram' }, { id: 'youtube', nombre: 'YouTube' }, { id: 'shorts', nombre: 'Shorts' }, { id: 'tiktok', nombre: 'TikTok' },
 ];
 export const ROLES = { dueno: 'Dueño', editor: 'Editor', colaborador: 'Colaborador' };
+// Permisos por miembro (decisión de Moha, 20-12-2026): el rol pone los valores por defecto y el dueño enciende o apaga
+// cada interruptor en Equipo. Para añadir uno: ponerlo aquí, en PERMISOS_DEFECTO y en supabase/parte2_permisos.sql (tiene_permiso).
+// El dueño los tiene todos siempre. Aprobar y pedir correcciones es SOLO del dueño (no hay interruptor).
+export const PERMISOS = [
+  { id: 'ver_todas_las_piezas', nombre: 'Ver todas las piezas', ayuda: 'Sin él, solo abre las piezas asignadas a él o creadas por él (el calendario lo ve entero, en lectura).' },
+  { id: 'editar_calendario', nombre: 'Editar el calendario', ayuda: 'Cambiar fecha y hora de cualquier pieza, moverlas de día.' },
+  { id: 'asignar_piezas', nombre: 'Asignar piezas', ayuda: 'Decidir quién edita cada pieza.' },
+];
+export const PERMISOS_DEFECTO = {
+  dueno: { ver_todas_las_piezas: true, editar_calendario: true, asignar_piezas: true },
+  editor: { ver_todas_las_piezas: true, editar_calendario: true, asignar_piezas: false },
+  colaborador: { ver_todas_las_piezas: false, editar_calendario: false, asignar_piezas: false },
+};
 const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
 
@@ -58,7 +71,7 @@ export function teToca(piezas, rol, yo) {
 }
 
 // ================================================================== motor DEMO
-const CLAVE = 'estudio-demo-v1';
+const CLAVE = 'estudio-demo-v2';
 const CLAVE_SESION = 'estudio-demo-sesion';
 export const USUARIOS_DEMO = [
   { id: 'u-moha', nombre: 'Moha', email: 'moha@demo.test', descripcion: 'Dueño del espacio' },
@@ -92,9 +105,9 @@ function semillaDemo() {
       reparto: { 1: { tipo: 'persona', usuario_id: 'u-ayman' }, 3: { tipo: 'persona', usuario_id: 'u-ayman' }, 5: { tipo: 'persona', usuario_id: 'u-ayman' }, defecto: { tipo: 'claude' } },
     }],
     miembros: [
-      { id: uid(), espacio_id: E, usuario_id: 'u-moha', email: 'moha@demo.test', nombre: 'Moha', rol: 'dueno', creado: ahora() },
-      { id: uid(), espacio_id: E, usuario_id: 'u-ayman', email: 'ayman@demo.test', nombre: 'Ayman', rol: 'editor', creado: ahora() },
-      { id: uid(), espacio_id: E, usuario_id: 'u-sara', email: 'sara@demo.test', nombre: 'Sara', rol: 'colaborador', creado: ahora() },
+      { id: uid(), espacio_id: E, usuario_id: 'u-moha', email: 'moha@demo.test', nombre: 'Moha', rol: 'dueno', permisos: { ...PERMISOS_DEFECTO.dueno }, creado: ahora() },
+      { id: uid(), espacio_id: E, usuario_id: 'u-ayman', email: 'ayman@demo.test', nombre: 'Ayman', rol: 'editor', permisos: { ...PERMISOS_DEFECTO.editor }, creado: ahora() },
+      { id: uid(), espacio_id: E, usuario_id: 'u-sara', email: 'sara@demo.test', nombre: 'Sara', rol: 'colaborador', permisos: { ...PERMISOS_DEFECTO.colaborador }, creado: ahora() },
     ],
     piezas, versiones: [v0], correcciones: [],
     mensajes: [{ id: uid(), pieza_id: piezas[3].id, autor_id: 'u-moha', texto: 'Ayman, este es para el viernes. Si te falta algo del bruto, dímelo por aquí.', creado: ahora() }],
@@ -111,9 +124,12 @@ function motorDemo() {
   window.addEventListener('storage', e => { if (e.key === CLAVE) { db = leer() || db; oyentes.forEach(f => f()); } });
 
   const yo = () => localStorage.getItem(CLAVE_SESION);
-  const rolEn = esp => { const m = db.miembros.find(m => m.espacio_id === esp && m.usuario_id === yo()); return m ? m.rol : null; };
+  const yoEn = esp => db.miembros.find(m => m.espacio_id === esp && m.usuario_id === yo());
+  const rolEn = esp => { const m = yoEn(esp); return m ? m.rol : null; };
+  // Igual que tiene_permiso() en el SQL: el dueño todo; los demás, su interruptor
+  const permiso = (esp, k) => { const m = yoEn(esp); return !!m && (m.rol === 'dueno' || !!(m.permisos || {})[k]); };
   const pieza = id => { const p = db.piezas.find(p => p.id === id); if (!p) throw new Error('Esa pieza ya no existe.'); return p; };
-  const puedeVer = p => { const r = rolEn(p.espacio_id); return r === 'dueno' || r === 'colaborador' || (r === 'editor' && p.asignado_a === yo()); };
+  const puedeVer = p => !!rolEn(p.espacio_id) && (p.asignado_a === yo() || p.creado_por === yo() || permiso(p.espacio_id, 'ver_todas_las_piezas'));
   const exigir = (cond, msg) => { if (!cond) throw new SinPermiso(msg); };
   const conResumen = p => ({ ...p, correcciones_abiertas: db.correcciones.filter(c => c.pieza_id === p.id && !c.hecha).length });
   const tocar = p => { p.actualizado = ahora(); };
@@ -135,7 +151,7 @@ function motorDemo() {
     async crearEspacio(nombre) {
       const e = { id: uid(), nombre: String(nombre || '').trim() || 'Mi espacio', drive_brutos: null, drive_editados: null, reparto: { defecto: { tipo: 'claude' } } };
       const u = db.usuarios.find(u => u.id === yo());
-      db.espacios.push(e); db.miembros.push({ id: uid(), espacio_id: e.id, usuario_id: yo(), email: u.email, nombre: u.nombre, rol: 'dueno', creado: ahora() }); guardar(); return e;
+      db.espacios.push(e); db.miembros.push({ id: uid(), espacio_id: e.id, usuario_id: yo(), email: u.email, nombre: u.nombre, rol: 'dueno', permisos: { ...PERMISOS_DEFECTO.dueno }, creado: ahora() }); guardar(); return e;
     },
     async guardarEspacio(esp, cambios) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño cambia el espacio.');
@@ -153,14 +169,21 @@ function motorDemo() {
       if (!ROLES[rol]) throw new Error('Rol desconocido.');
       if (db.miembros.some(m => m.espacio_id === esp && m.email === email)) throw new Error('Esa persona ya está en el espacio.');
       const u = db.usuarios.find(u => u.email === email);
-      db.miembros.push({ id: uid(), espacio_id: esp, usuario_id: u ? u.id : null, email, nombre: (nombre || '').trim() || (u ? u.nombre : email.split('@')[0]), rol, creado: ahora() }); guardar();
+      db.miembros.push({ id: uid(), espacio_id: esp, usuario_id: u ? u.id : null, email, nombre: (nombre || '').trim() || (u ? u.nombre : email.split('@')[0]), rol, permisos: { ...PERMISOS_DEFECTO[rol] }, creado: ahora() }); guardar();
     },
     async cambiarRol(esp, miembroId, rol) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño cambia los roles.');
       const m = db.miembros.find(m => m.id === miembroId && m.espacio_id === esp); if (!m) throw new Error('No existe.');
       if (m.rol === 'dueno' && rol !== 'dueno' && db.miembros.filter(x => x.espacio_id === esp && x.rol === 'dueno').length < 2) throw new Error('El espacio tiene que tener al menos un dueño.');
-      m.rol = rol; guardar();
+      m.rol = rol; m.permisos = { ...PERMISOS_DEFECTO[rol] }; guardar(); // al cambiar de rol vuelven sus permisos por defecto
     },
+    async cambiarPermisos(esp, miembroId, permisos) {
+      exigir(rolEn(esp) === 'dueno', 'Solo el dueño cambia los permisos.');
+      const m = db.miembros.find(m => m.id === miembroId && m.espacio_id === esp); if (!m) throw new Error('No existe.');
+      const ok = {}; for (const x of PERMISOS) ok[x.id] = x.id in permisos ? !!permisos[x.id] : !!(m.permisos || {})[x.id];
+      m.permisos = ok; guardar();
+    },
+    async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
     async quitarMiembro(esp, miembroId) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño quita accesos.');
       const m = db.miembros.find(m => m.id === miembroId && m.espacio_id === esp); if (!m) return;
@@ -179,7 +202,7 @@ function motorDemo() {
     async calendario(esp, desde, hasta) {
       exigir(rolEn(esp), 'No eres de este espacio.');
       return db.piezas.filter(p => p.espacio_id === esp && p.fecha && p.fecha >= desde && p.fecha <= hasta)
-        .map(p => ({ id: p.id, titulo: p.titulo, formato: p.formato, fase: p.fase, fecha: p.fecha, hora: p.hora, redes: p.redes, asignado_a: p.asignado_a, asignado_claude: p.asignado_claude, puede_abrir: puedeVer(p) }));
+        .map(p => ({ id: p.id, titulo: p.titulo, formato: p.formato, fase: p.fase, fecha: p.fecha, hora: p.hora, redes: p.redes, asignado_a: p.asignado_a, asignado_claude: p.asignado_claude, puede_abrir: puedeVer(p), puede_mover: permiso(esp, 'editar_calendario') }));
     },
     async pieza(id) {
       const p = pieza(id); exigir(puedeVer(p), 'Esta pieza no está asignada a ti.');
@@ -205,13 +228,20 @@ function motorDemo() {
     },
     async actualizarPieza(id, cambios) {
       const p = pieza(id); const r = rolEn(p.espacio_id);
-      const permitidos = r === 'dueno' ? CAMPOS_DUENO : (r === 'colaborador' && p.creado_por === yo() && p.fase === 'idea') ? CAMPOS_IDEA : [];
-      exigir(permitidos.length, r === 'colaborador' ? 'Solo puedes cambiar tus ideas mientras siguen en «Idea».' : 'No puedes cambiar esta ficha.');
+      const permitidos = r === 'dueno' ? CAMPOS_DUENO : [
+        ...((r === 'colaborador' && p.creado_por === yo() && p.fase === 'idea') ? CAMPOS_IDEA : []),
+        ...(permiso(p.espacio_id, 'editar_calendario') ? ['fecha', 'hora'] : [])];
+      exigir(permitidos.length, 'No puedes cambiar esta ficha.');
       for (const [k, v] of Object.entries(cambios)) { exigir(permitidos.includes(k), `No puedes cambiar «${k}».`); p[k] = k === 'bruto_url' ? limpiarUrl(v) : v; }
       tocar(p); guardar(); return { ...p };
     },
+    // Mover una pieza en el calendario (fecha y hora): dueño o quien tenga «editar_calendario»
+    async moverPieza(id, fecha, hora) {
+      const p = pieza(id); exigir(permiso(p.espacio_id, 'editar_calendario'), 'No puedes cambiar el calendario.');
+      if (fecha !== undefined) p.fecha = fecha || null; if (hora !== undefined) p.hora = hora || null; tocar(p); guardar();
+    },
     async asignar(id, quien) { // quien: id de usuario, 'claude' o null
-      const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño asigna.');
+      const p = pieza(id); exigir(permiso(p.espacio_id, 'asignar_piezas'), 'No puedes asignar piezas.');
       if (quien === 'claude') { p.asignado_claude = true; p.asignado_a = null; }
       else { if (quien) exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === quien && m.rol !== 'colaborador'), 'Solo se asigna a un editor o al dueño.'); p.asignado_a = quien || null; p.asignado_claude = false; }
       tocar(p); guardar();
@@ -328,6 +358,9 @@ function motorSupabase(cfg) {
     async miembros(esp) { return ok(await sb.from('miembros').select('*').eq('espacio_id', esp).order('creado')).map(m => ({ ...m, pendiente: !m.usuario_id })); },
     async invitar(esp, email, rol, nombre) { ok(await sb.rpc('invitar', { p_espacio: esp, p_email: email, p_rol: rol, p_nombre: nombre || null })); },
     async cambiarRol(esp, miembroId, rol) { ok(await sb.rpc('cambiar_rol', { p_miembro: miembroId, p_rol: rol })); },
+    async cambiarPermisos(esp, miembroId, permisos) { ok(await sb.rpc('cambiar_permisos', { p_miembro: miembroId, p_permisos: permisos })); },
+    async misPermisos(esp) { return ok(await sb.rpc('mis_permisos', { p_espacio: esp })) || {}; },
+    async moverPieza(id, fecha, hora) { ok(await sb.rpc('mover_pieza', { p_pieza: id, p_fecha: fecha === undefined ? null : (fecha || null), p_hora: hora === undefined ? null : (hora || null), p_cambiar_fecha: fecha !== undefined, p_cambiar_hora: hora !== undefined })); },
     async quitarMiembro(esp, miembroId) { ok(await sb.rpc('quitar_miembro', { p_miembro: miembroId })); },
     async piezas(esp) { return conResumen(ok(await sb.from('piezas').select('*').eq('espacio_id', esp))); },
     async calendario(esp, desde, hasta) { return ok(await sb.rpc('calendario', { p_espacio: esp, p_desde: desde, p_hasta: hasta })); },
