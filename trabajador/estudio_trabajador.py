@@ -712,9 +712,13 @@ def trabajo(sb, probar=False):
         p = siguiente(sb)
         if not p:
             return "nada"
+        marca = CACHE / "esperando-panel"
         if panel_ocupado():
-            log("el editor de siempre está ocupado con lo de la Panel: espero")
+            if not marca.exists():   # se apunta una vez por espera, no cada 30 s
+                log("el editor de siempre está ocupado con lo de la Panel: espero")
+                marca.write_text(ahora())
             return "panel"
+        marca.unlink(missing_ok=True)
         lim = R_.en_limite()
         if lim:
             return f"límite hasta {lim:%H:%M}"
