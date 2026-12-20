@@ -175,7 +175,9 @@ insert into resultado values ('editor no se pone la edición por la tabla', pg_t
 select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 insert into resultado values ('colaborador no manda a editar ni ordena', pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p_idea')))
   and pg_temp.falla(format('select ordenar_cola(%L, %L)', (select v from ids where k='esp'), array[(select v from ids where k='p_idea')])));
-insert into resultado values ('colaborador no cambia el estilo de su idea por la tabla', pg_temp.falla(format('update piezas set estilo = %L where id = %L', 'lista', (select v from ids where k='p_idea'))));
+-- (falle con «sin permiso» o no toque ninguna fila si la pieza ya no está en fase de idea, lo que cuenta es que el estilo no cambie)
+select pg_temp.falla(format('update piezas set estilo = %L where id = %L', 'lista', (select v from ids where k='p_idea')));
+insert into resultado values ('colaborador no cambia el estilo de su idea por la tabla', coalesce((select estilo from piezas where id = (select v from ids where k='p_idea')) is distinct from 'lista', false));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 select mandar_a_editar((select v from ids where k='p_claude'), 'lista', 'Música suave');
 insert into resultado values ('dueño manda a editar: en cola, para Claude, con estilo e indicaciones', (select editar = 'pedido' and asignado_claude and asignado_a is null and estilo = 'lista'
