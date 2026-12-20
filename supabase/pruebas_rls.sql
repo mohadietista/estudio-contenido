@@ -84,7 +84,9 @@ insert into resultado values ('la pieza queda en su canal', (select canal_id fro
 select guardar_canal((select v from ids where k='canal'), '{"nombre":"Canal renombrado"}');
 insert into resultado values ('dueño renombra el canal', (select nombre from canales where id = (select v from ids where k='canal')) = 'Canal renombrado');
 insert into resultado values ('el reparto no asigna a un colaborador', pg_temp.falla(format('select guardar_canal(%L, %L)', (select v from ids where k='canal'), '{"reparto":{"2":{"tipo":"persona","usuario_id":"00000000-0000-0000-0000-0000000000c1"}}}')));
-insert into resultado values ('reparto por canal: solo el lunes, para el editor', (select rellenar_semana((select v from ids where k='esp'), '2027-02-01', (select v from ids where k='canal'))) = 1
+-- En dos órdenes: dentro de una misma orden, PostgreSQL aún no ve la pieza que acaba de crear rellenar_semana.
+create temp table relleno as select rellenar_semana((select v from ids where k='esp'), '2027-02-01', (select v from ids where k='canal')) as n;
+insert into resultado values ('reparto por canal: solo el lunes, para el editor', (select n from relleno) = 1
   and (select asignado_a from piezas where fecha = '2027-02-01' and canal_id = (select v from ids where k='canal')) = '00000000-0000-0000-0000-0000000000e1');
 
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
