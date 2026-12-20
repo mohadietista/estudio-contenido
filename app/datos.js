@@ -254,7 +254,7 @@ function motorDemo() {
     },
     async subirBruto(id, url) {
       const p = pieza(id); const r = rolEn(p.espacio_id);
-      exigir(r === 'dueno' || r === 'colaborador' || (r === 'editor' && esAsignado(p)), 'No puedes subir el bruto de esta pieza.');
+      exigir(r === 'dueno' || (r === 'colaborador' && puedeVer(p)) || (r === 'editor' && esAsignado(p)), 'No puedes subir el bruto de esta pieza.');
       p.bruto_url = limpiarUrl(url); if (p.bruto_url && faseAntes(p.fase, 'grabado')) p.fase = 'grabado'; tocar(p); guardar();
     },
     async subirEditado(id, url, nota) {

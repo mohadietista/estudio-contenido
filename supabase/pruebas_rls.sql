@@ -1,0 +1,85 @@
+-- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 4.
+-- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
+-- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
+begin;
+create temp table resultado (paso text, ok boolean) on commit drop;
+grant all on resultado to authenticated;
+
+insert into auth.users (id, email, aud, role, instance_id) values
+  ('00000000-0000-0000-0000-0000000000d1', 'dueno@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000'),
+  ('00000000-0000-0000-0000-0000000000e1', 'editor@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000'),
+  ('00000000-0000-0000-0000-0000000000c1', 'colab@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
+
+create temp table ids (k text primary key, v uuid) on commit drop;
+grant all on ids to authenticated;
+
+-- Hacer de alguien (como hace Supabase con su sesión)
+create or replace function pg_temp.como(u text) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true), set_config('role', 'authenticated', true);
+$$;
+create or replace function pg_temp.filas(sql text) returns int language plpgsql as $$
+declare n int; begin execute sql; get diagnostics n = row_count; return n; exception when others then return 0; end $$;
+create or replace function pg_temp.falla(sql text) returns boolean language plpgsql as $$
+begin execute sql; return false; exception when others then return true; end $$;
+
+-- Dueño: espacio, equipo y piezas
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'esp', (crear_espacio('@prueba')).id;
+select invitar((select v from ids where k='esp'), 'editor@prueba.test', 'editor', 'Editor');
+select invitar((select v from ids where k='esp'), 'colab@prueba.test', 'colaborador', 'Colab');
+insert into ids select 'p_editor', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Del editor","fase":"grabado","bruto_url":"https://drive.google.com/x","asignado_a":"00000000-0000-0000-0000-0000000000e1"}')).id;
+insert into ids select 'p_claude', (crear_pieza((select v from ids where k='esp'), '{"titulo":"De Claude","fase":"grabado","fecha":"2027-01-05","asignado_claude":true}')).id;
+
+-- Editor: ve todas, mueve el calendario, sube y marca listo; no aprueba ni asigna
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor ve todas las piezas (2)', (select count(*) from piezas) = 2);
+select mover_pieza((select v from ids where k='p_claude'), '2027-01-07', '18:00');
+insert into resultado values ('editor mueve una pieza ajena en el calendario', (select fecha from piezas where id = (select v from ids where k='p_claude')) = '2027-01-07');
+insert into resultado values ('editor no cambia el título por la tabla', pg_temp.filas(format('update piezas set titulo = %L where id = %L', 'x', (select v from ids where k='p_claude'))) = 0);
+select subir_editado((select v from ids where k='p_editor'), 'https://drive.google.com/file/d/v1/view', 'v1');
+select listo_para_revisar((select v from ids where k='p_editor'));
+insert into resultado values ('editor no aprueba', pg_temp.falla(format('select aprobar(%L)', (select v from ids where k='p_editor'))));
+insert into resultado values ('editor no asigna', pg_temp.falla(format('select asignar(%L, null, true)', (select v from ids where k='p_editor'))));
+insert into resultado values ('editor no sube editado a lo ajeno', pg_temp.falla(format('select subir_editado(%L, %L)', (select v from ids where k='p_claude'), 'https://x.test/v.mp4')));
+
+-- Dueño corrige con el minuto; editor corrige; dueño aprueba
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select corregir((select v from ids where k='p_editor'), '[{"minuto":12,"texto":"Sube los subtítulos"}]');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+select marcar_correccion(id, true) from correcciones where pieza_id = (select v from ids where k='p_editor');
+select subir_editado((select v from ids where k='p_editor'), 'https://drive.google.com/file/d/v2/view', 'v2');
+select listo_para_revisar((select v from ids where k='p_editor'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select aprobar((select v from ids where k='p_editor'));
+insert into resultado values ('recorrido: aprobada en v2 y en Listo', (select fase = 'listo' and version_actual = 2 from piezas where id = (select v from ids where k='p_editor')));
+
+-- El dueño apaga «ver todas» al editor: deja de ver lo ajeno (pero sí el calendario)
+select cambiar_permisos((select id from miembros where email = 'editor@prueba.test'), '{"ver_todas_las_piezas":false,"editar_calendario":false}');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('sin «ver todas», el editor solo ve la suya', (select count(*) from piezas) = 1);
+insert into resultado values ('…pero ve el calendario entero', (select count(*) from calendario((select v from ids where k='esp'), '2027-01-01', '2027-01-31')) = 1);
+insert into resultado values ('sin «editar calendario» no mueve', pg_temp.falla(format('select mover_pieza(%L, %L, null)', (select v from ids where k='p_claude'), '2027-01-09')));
+
+-- Colaborador: crea ideas y sube brutos; no mueve, no aprueba, no ve lo ajeno
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into ids select 'p_idea', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Idea","fase":"listo"}')).id;
+insert into resultado values ('la idea del colaborador queda en Idea', (select fase from piezas where id = (select v from ids where k='p_idea')) = 'idea');
+insert into resultado values ('colaborador no ve piezas ajenas', (select count(*) from piezas) = 1);
+insert into resultado values ('colaborador no mueve el calendario', pg_temp.falla(format('select mover_pieza(%L, %L, null)', (select v from ids where k='p_idea'), '2027-01-09')));
+insert into resultado values ('colaborador no aprueba', pg_temp.falla(format('select aprobar(%L)', (select v from ids where k='p_editor'))));
+insert into resultado values ('colaborador no cambia la fase de su idea', pg_temp.falla(format('update piezas set fase = %L where id = %L', 'listo', (select v from ids where k='p_idea'))));
+insert into resultado values ('colaborador no invita', pg_temp.falla(format('select invitar(%L, %L, %L)', (select v from ids where k='esp'), 'a@b.test', 'dueno')));
+insert into resultado values ('colaborador no escribe en el chat de lo ajeno', pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto) values (%L, %L, %L)', (select v from ids where k='p_editor'), '00000000-0000-0000-0000-0000000000c1', 'hola')));
+select subir_bruto((select v from ids where k='p_idea'), 'https://drive.google.com/b');
+insert into resultado values ('colaborador sube el bruto de su idea', (select fase from piezas where id = (select v from ids where k='p_idea')) = 'grabado');
+
+-- Alguien de fuera no ve nada
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('alguien de fuera no ve piezas', (select count(*) from piezas) = 0);
+insert into resultado values ('alguien de fuera no ve el calendario', pg_temp.falla(format('select * from calendario(%L, %L, %L)', (select v from ids where k='esp'), '2027-01-01', '2027-01-31')));
+
+reset role;
+-- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
+do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',
+  (select string_agg(case when ok then 'OK     ' else 'FALLA  ' end || paso, E'\n') from resultado); end $$;

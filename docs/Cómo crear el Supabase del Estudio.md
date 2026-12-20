@@ -1,0 +1,45 @@
+# Cómo crear el Supabase del Estudio
+
+Para Moha. Son unos 15 minutos. Es un proyecto **nuevo y aparte** del de Nutri OS: aquí no entra ningún dato de clientes.
+
+## 1. Crear el proyecto
+
+1. Entra en [supabase.com](https://supabase.com) con tu cuenta → **New project**.
+2. Nombre: `estudio-contenido`. Región: **Central EU (Frankfurt)** (datos en Europa).
+3. Contraseña de la base de datos: genera una y guárdala en tu gestor de contraseñas (no la pegues en ningún chat ni nota).
+4. Plan gratuito. **Create new project** y espera a que termine (1-2 minutos).
+
+## 2. Pegar el SQL
+
+En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detrás de otro, los archivos de la carpeta `supabase/` del repositorio:
+
+1. `parte1_tablas.sql`
+2. `parte2_permisos.sql`
+3. `parte3_acciones.sql`
+4. `parte4_tiempo_real.sql`
+
+Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
+
+## 3. Comprobar los permisos
+
+Pega y ejecuta `pruebas_rls.sql`. Saldrá **un mensaje en rojo a propósito** con la lista de comprobaciones: todas deben decir `OK` y ninguna `FALLA`. Es en rojo porque así Supabase deshace la prueba y no queda nada guardado. Si alguna dice `FALLA`, pásale a Claude el mensaje entero.
+
+## 4. Entrar por enlace al correo
+
+**Authentication → Sign In / Providers → Email**: deja activado *Email* y el inicio sin contraseña (*magic link*).
+**Authentication → URL Configuration**: en *Site URL* y *Redirect URLs* pon la dirección donde se publique la app (Claude te la dará cuando se publique; para probar en el Mac, `http://127.0.0.1:8820`).
+
+## 5. Pasarle a Claude dos datos (son públicos)
+
+En **Project Settings → API**:
+- **Project URL** (algo como `https://xxxx.supabase.co`)
+- La clave **anon public**
+
+Claude los pone en `app/config.js`. **Nunca** pases la clave `service_role` ni la contraseña de la base de datos: no hacen falta.
+
+## 6. Primer uso
+
+1. Entras en la app con tu correo, pulsas el enlace que te llega y creas el espacio `@mohadietista` (quedas como dueño).
+2. En **Equipo** invitas a Ayman con su correo y el rol **Editor** (ve todas las piezas y puede mover el calendario; no aprueba ni asigna, salvo que le actives «Asignar piezas»).
+3. Le dices que entre en la app con ese mismo correo: al entrar verá el espacio.
+4. En **Equipo → Reparto de la semana** comprueba que lunes, miércoles y viernes son de Ayman.
