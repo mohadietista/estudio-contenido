@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Prueba del paso 2b del trabajador (recoger brutos y editar lo pedido en el Estudio) sin red, sin Claude y sin tocar Drive
+ni el editor de siempre: Supabase de juguete, carpetas temporales, y recoger_brutos.py importado DE VERDAD (sus PROMPT y
+funciones reales) con lanzar(), el juez, la transcripción, Drive y su registro cambiados por falsos en memoria.
+Uso: python3 pruebas/trabajador_edicion_prueba.py"""
+import json
+import os
+import re
+import sys
+import tempfile
+import urllib.parse
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+tmp = Path(tempfile.mkdtemp(prefix="estudio-edicion-prueba-"))
+for d in ("entrada", "editados", "usados", "trabajo", "cache"):
+    (tmp / d).mkdir()
+(tmp / "clave").write_text("sb_secret_" + "x" * 30)
+os.chmod(tmp / "clave", 0o600)
+os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "entrada"), ESTUDIO_TRABAJO=str(tmp / "trabajo"),
+                  ESTUDIO_ESTABLE="0", ESTUDIO_PANEL_ESTADO=str(tmp / "panel-estado.json"))
+AQUI = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(AQUI / "trabajador"))
+import estudio_trabajador as T  # noqa: E402
+import directo_estudio as DS  # noqa: E402
+
+R = T.editor_de_siempre()   # el de verdad, sin cambiarlo; abajo se cambian SOLO sus efectos (en este proceso)
+R.EDITADOS, R.USADOS, R.LOG, R.LIMITE = tmp / "editados", tmp / "usados", tmp / "editor.log", tmp / "limite"
+R.enlace_drive = lambda archivo, espera=90: f"https://drive.google.com/file/d/{archivo.stem.replace(' ', '_')}/view"
+R.transcribir = lambda video, trabajo, segundos=None, salida=None: {"texto": "hoy os hablo de algo que no tiene que ver", "segmentos": []}
+R.medidas = lambda p: (1080, 1920)
+R.juzgar = lambda tipo, archivo, tr, cands: {"ficha": None, "confianza": 0, "titulo": "Bruto sin pieza"}
+PROMPTS, MODO = [], {"v": "ok"}
+
+
+def lanzar_falso(prompt, esfuerzo, horas, turnos):
+    PROMPTS.append((esfuerzo, prompt))
+    if "Tú NO montas ni renderizas" in prompt:                    # director
+        if MODO["v"] == "dudas":
+            Path(re.search(r"Carpeta de trabajo: (\S.*?)\. Transcripción", prompt).group(1), "PREGUNTAS.md").write_text("¿Qué estilo?")
+            return 0, ""
+        if MODO["v"] == "limite":
+            return 1, "You've hit your 5-hour limit · resets 11pm"
+        plan = Path(re.search(r"Escribe `(.+?PLAN\.md)`", prompt).group(1))
+        plan.parent.mkdir(parents=True, exist_ok=True)
+        plan.write_text("Plan")
+    elif "revisas el montaje terminado" in prompt:                # revisión del director
+        Path(re.search(r"Escribe `(.+?REVISION_\d\.md)`", prompt).group(1)).write_text("VEREDICTO: APROBADO\nBien.")
+    else:                                                         # montador
+        local = Path(re.search(r"exporta el MP4 final a `(.+?\.mp4)`|deja el MP4 final .*? en `(.+?\.mp4)`", prompt, re.S).group(1)
+                     or re.search(r"en `(.+?\.mp4)`", prompt).group(1))
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_bytes(b"montaje")
+    return 0, "ok"
+
+
+R.lanzar = lanzar_falso
+n = fallos = 0
+
+
+def ok(c, m):
+    global n, fallos
+    n += 1
+    if not c:
+        fallos += 1
+    print("  ok  " if c else "  FALLA", m)
+
+
+class Falso:
+    """PostgREST y Storage de juguete con los filtros que usa el trabajador: eq., in.(…), is.null/true/false y order."""
+    def __init__(self):
+        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno"}], "espacios": [{"id": "E1", "nombre": "Moha"}],
+                  "canales": [{"id": "C-IG", "espacio_id": "E1", "plataforma": "instagram", "activo": True, "orden": 2},
+                              {"id": "C-YT", "espacio_id": "E1", "plataforma": "youtube", "activo": True, "orden": 0}],
+                  "piezas": [], "editor_estado": [], "ediciones": [], "versiones": [], "correcciones": []}
+        self.objetos, self.ids = {}, 0
+
+    def _f(self, filas, q):
+        for k, v in q.items():
+            if k in ("select", "order", "on_conflict"):
+                continue
+            if v.startswith("eq."):
+                filas = [f for f in filas if str(f.get(k)) == v[3:]]
+            elif v.startswith("in."):
+                xs = v[4:-1].split(",")
+                filas = [f for f in filas if str(f.get(k)) in xs]
+            elif v.startswith("is."):
+                want = {"null": None, "true": True, "false": False}[v[3:]]
+                filas = [f for f in filas if f.get(k) is want or (want is False and f.get(k) is False)]
+        return filas
+
+    def __call__(self, metodo, ruta, cuerpo=None, cab=None):
+        u = urllib.parse.urlparse(ruta)
+        q = dict(urllib.parse.parse_qsl(u.query))
+        if u.path.startswith("/storage/"):
+            if metodo == "POST":
+                self.objetos[u.path] = cuerpo
+            return {}
+        tabla = u.path.rsplit("/", 1)[1]
+        filas = self._f(self.t[tabla], q)
+        if metodo == "GET":
+            return [json.loads(json.dumps(f)) for f in filas]
+        if metodo == "PATCH":
+            for f in filas:
+                f.update(cuerpo)
+            return filas
+        if metodo == "POST":
+            k = q.get("on_conflict")
+            for fila in cuerpo:
+                hay = next((f for f in self.t[tabla] if k and f.get(k) == fila.get(k)), None)
+                if hay:
+                    hay.update(fila)
+                else:
+                    self.ids += 1
+                    self.t[tabla].append({"id": f"00000000-0000-0000-0000-{self.ids:012d}", **fila})
+            return [self.t[tabla][-1]] if not k else cuerpo
+        raise AssertionError(metodo)
+
+
+F = Falso()
+sb = T.cliente(F)
+pieza = {"id": "11111111-1111-1111-1111-111111111111", "espacio_id": "E1", "canal_id": "C-IG", "titulo": "Creatina antes de competir", "formato": "reel",
+         "fase": "por_grabar", "fecha": "2027-01-05", "idea": "Si tomar creatina la semana de competir", "guion_gancho": "", "guion_desarrollo": "", "guion_cta": "",
+         "indicaciones": "Música suave", "estilo": "lista", "editar": "pedido", "editar_pedido": "2026-12-20T10:00:00", "orden_edicion": None,
+         "bruto_ruta": None, "bruto_url": None, "version_actual": 0, "asignado_claude": True, "editado_url": None}
+F.t["piezas"].append(pieza)
+T.latido(sb, forzar=True)
+
+print("Sin bruto: la pieza pedida espera; no hay trabajo que lanzar")
+ok(not T.hay_trabajo(sb) and T.siguiente(sb) is None, "pedida sin bruto: nada que hacer")
+T.publicar_cola(sb)
+ok(F.t["editor_estado"][0]["pedidos"] == [{"pieza_id": pieza["id"], "titulo": pieza["titulo"], "tipo": "edición", "bruto": False}], "la cola sale en el estado del editor")
+
+print("Recoger: el bruto de «1 · Brutos ESTUDIO» se une a su pieza por el nombre (como el editor de siempre)")
+(tmp / "entrada" / "Creatina antes de competir.mp4").write_bytes(b"bruto")
+ok(T.hay_trabajo(sb), "hay un bruto: hay trabajo")
+T.recoger_uno(sb)
+ok(pieza["bruto_ruta"] and Path(pieza["bruto_ruta"]).name.startswith("Estudio - ") and (Path(pieza["bruto_ruta"]) / "bruto" / "Creatina antes de competir.mp4").exists(), "copiado a su carpeta de trabajo «Estudio - …»")
+ok(pieza["fase"] == "grabado" and not (tmp / "entrada" / "Creatina antes de competir.mp4").exists() and (tmp / "usados" / "Creatina antes de competir.mp4").exists(), "pieza en Grabado y el original a «3 · Brutos ya usados»")
+(tmp / "entrada" / "IMG_2002.MOV").write_bytes(b"otro")
+T.recoger_uno(sb)
+nueva = next(p for p in F.t["piezas"] if p.get("titulo") == "Bruto sin pieza")
+ok(nueva["canal_id"] == "C-IG" and nueva["fase"] == "grabado" and nueva["bruto_ruta"], "sin pieza clara: pieza nueva «Grabado» en el Instagram con su bruto")
+
+print("Editar: director → montador → revisión con los PROMPT de siempre, hacia el Estudio")
+(tmp / "editados" / "Creatina antes de competir.mp4").write_bytes(b"de la Panel")   # un editado de la Panel con el mismo título
+(tmp / "panel-estado.json").write_text(json.dumps({"editor": {"que": "editando", "latido": __import__("datetime").datetime.now().isoformat()}}))
+ok(T.trabajo(sb) == "panel", "si el editor de siempre está editando lo de la Panel, espera")
+(tmp / "panel-estado.json").unlink()
+ok(T.trabajo(sb) == "hecho", "edición hecha")
+esf = [e for e, _ in PROMPTS]
+ok(esf == ["high", "medium", "high"], "director (alto) → montador (medio) → revisión (alto)")
+todo = "\n".join(pm for _, pm in PROMPTS)
+ok("directo_estudio.py" in todo and "en_directo.py" not in todo and "Música suave" in todo and "lista" in todo, "progreso al Estudio (no a la Panel), con indicaciones y estilo")
+ok(pieza["editar"] == "hecho" and pieza["fase"] == "para_revisar" and pieza["version_actual"] == 1 and pieza["editado_url"].startswith("https://"), "pieza Para revisar, v1, con el enlace de Drive")
+ok([v["n"] for v in F.t["versiones"]] == [1] and (tmp / "editados" / "Estudio - Creatina antes de competir.mp4").exists(), "versión 1 y el editado en «2 · Editados para revisar»")
+ok((tmp / "editados" / "Creatina antes de competir.mp4").read_bytes() == b"de la Panel", "el editado de la Panel con el mismo título no se toca")
+ed = next(e for e in F.t["ediciones"] if e["pieza_id"] == pieza["id"])
+ok(ed["terminado"] and ed["resultado"] == "hecho" and any("Listo para revisar" in x["paso"] for x in ed["pasos"]), "pasos y fin de la edición en el Estudio")
+ficha = Path(pieza["bruto_ruta"]) / "ficha.md"
+ok(DS.pieza_de(ficha) == pieza["id"], "la ficha de trabajo dice de qué pieza es")
+DS.main(["paso", str(ficha), "Subtítulos"], F)
+ok(ed["pasos"][-1]["paso"] == "Subtítulos", "directo_estudio.py paso → paso de la pieza en el Estudio")
+
+print("Corregir: versión 2 con las correcciones, y la v1 del Estudio se borra de «2»")
+pieza.update(editar="corregir", fase="editando")
+F.t["correcciones"].append({"id": "c1", "pieza_id": pieza["id"], "minuto": 12, "texto": "Sube los subtítulos", "hecha": False})
+PROMPTS.clear()
+ok(T.trabajo(sb) == "hecho" and pieza["version_actual"] == 2 and F.t["correcciones"][0]["hecha"] is True, "v2 hecha y la corrección marcada")
+ok("Sube los subtítulos" in PROMPTS[0][1] and "CORRECCIÓN" in PROMPTS[0][1], "el director recibe las correcciones")
+ok((tmp / "editados" / "Estudio - Creatina antes de competir v2.mp4").exists() and not (tmp / "editados" / "Estudio - Creatina antes de competir.mp4").exists()
+   and (tmp / "editados" / "Creatina antes de competir.mp4").exists(), "solo queda la v2 del Estudio; lo de la Panel sigue")
+
+print("Dudas y límite de uso")
+nueva.update(editar="pedido")
+MODO["v"] = "dudas"
+ok(T.trabajo(sb) == "dudas" and nueva["editar"] == "dudas" and "¿Qué estilo?" in nueva["editor_dudas"], "con PREGUNTAS.md: «dudas» y la pregunta en la pieza")
+nueva.update(editar="pedido")
+(Path(nueva["bruto_ruta"]) / "PREGUNTAS.md").unlink()
+MODO["v"] = "limite"
+ok(T.trabajo(sb) == "espera" and nueva["editar"] == "pedido" and (tmp / "limite").exists(), "límite de uso: vuelve a la cola y apunta hasta cuándo")
+ok(T.trabajo(sb).startswith("límite hasta"), "dentro del límite no se lanza otra edición")
+
+print("Probar (no cambia nada)")
+(tmp / "limite").unlink()
+antes = json.dumps(F.t, sort_keys=True, default=str)
+ok(T.trabajo(sb, probar=True) == "prueba" and json.dumps(F.t, sort_keys=True, default=str) == antes, "--probar no toca nada")
+
+print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
+sys.exit(1 if fallos else 0)

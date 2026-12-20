@@ -11,7 +11,7 @@ Versión: ver `VERSION` y `CHANGELOG.md`. Publicada en https://mohadietista.gith
 - `docs/`: «Cómo crear el Supabase del Estudio» (para Moha).
 - `herramientas/traspaso_panel.py`: genera el SQL del traspaso de la app Panel (ver abajo).
 - `trabajador/`: el trabajador del Mac del Estudio (estado del editor, pasos y vistas previas), su LaunchAgent preparado y `LEEME.md`.
-- `pruebas/trabajador_prueba.py`: prueba del trabajador sin red.
+- `pruebas/trabajador_prueba.py` y `pruebas/trabajador_edicion_prueba.py`: pruebas del trabajador sin red (estado y edición).
 - `pruebas/recorrido-demo.mjs`: prueba del recorrido y de los permisos en el motor demo.
 - `referencia-panel/`: copia de la app Panel 3.7.1, **solo de consulta** (diseño y piezas que se reaprovechan).
 

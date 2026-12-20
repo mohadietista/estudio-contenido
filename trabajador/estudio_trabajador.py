@@ -11,8 +11,10 @@ Se identifica con la clave secreta del proyecto `estudio-contenido` que Moha gua
 ~/.config/mohadietista/estudio-clave-secreta (permisos 600). Este código solo la LEE; si no está, se para y avisa.
 Guía: docs/Cómo crear la clave del trabajador.md. La dirección del proyecto sale de app/config.js (es pública).
 
-Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demás):
-  python3 estudio_trabajador.py vuelta                      latido de cada espacio de Moha y limpieza de previas viejas
+Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demás, a través de directo_estudio.py):
+  python3 estudio_trabajador.py vuelta                      latido, cola y, si hay trabajo, lanza `trabajo` aparte
+  python3 estudio_trabajador.py trabajo [--probar]          recoge UN bruto de «1 · Brutos ESTUDIO» y edita el siguiente pedido
+  python3 estudio_trabajador.py cola                        enseña la cola de edición del Estudio (no cambia nada)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -50,6 +52,16 @@ DIAS_PREVIA = 7          # las previas de más de 7 días se borran (cuota gratu
 MAX_PREVIA = 50e6        # límite por archivo del plan gratuito de Supabase
 LATIDO_CADA = 100        # segundos: el latido sube como mucho cada 100 s (la app avisa a los 10 min sin señal)
 QUE = ("esperando", "recogiendo", "identificando", "editando", "revisando")
+# Paso 2b: brutos y ediciones del Estudio. Carpeta de entrada PROPIA (el editor de siempre no la mira: así nunca coge
+# los dos el mismo bruto). La crea Moha en Drive; si no existe, el trabajador no recoge nada.
+DRIVE = Path(os.environ.get("ESTUDIO_DRIVE", HOME / "Library/CloudStorage/GoogleDrive-mohadietista@gmail.com/Mi unidad/2. ÁREAS/EDITOR DE VIDEOS"))
+ENTRADA = Path(os.environ.get("ESTUDIO_ENTRADA", DRIVE / "1 · Brutos ESTUDIO"))
+TRABAJO_DIR = Path(os.environ.get("ESTUDIO_TRABAJO", HOME / "Proyectos/Contenido/Estudio"))
+DIRECTO_ESTUDIO = Path(__file__).resolve().parent / "directo_estudio.py"   # mismas órdenes que en_directo.py, hacia el Estudio
+ESTABLE = int(os.environ.get("ESTUDIO_ESTABLE", 120))   # segundos sin cambiar de tamaño para dar un bruto por subido
+PANEL_MUDO = 15 * 60
+PANEL_ESTADO = Path(os.environ.get("ESTUDIO_PANEL_ESTADO", EDITOR_DIR / ".directo/estado.json"))   # lo escribe en_directo.py; solo se lee
+R = None   # el módulo recoger_brutos del editor de siempre (se importa al usarlo; las pruebas lo cambian por uno falso)
 
 
 class SinClave(Exception):
@@ -135,6 +147,17 @@ class Supa:
     def subir(self, ruta, contenido):
         return self._t("POST", f"/storage/v1/object/{CUBO}/{urllib.parse.quote(ruta)}", contenido,
                        {"Content-Type": "video/mp4", "x-upsert": "true", "Cache-Control": "3600"})
+
+    def consulta(self, tabla, q):
+        """GET con filtros de PostgREST ya escritos (in., is., order…)."""
+        return self._t("GET", f"/rest/v1/{tabla}?{q}") or []
+
+    def insertar(self, tabla, fila):
+        r = self._t("POST", f"/rest/v1/{tabla}", [fila], {"Prefer": "return=representation"})
+        return r[0] if isinstance(r, list) and r else r
+
+    def cambiar_q(self, tabla, cambios, q):
+        return self._t("PATCH", f"/rest/v1/{tabla}?{q}", cambios, {"Prefer": "return=representation"})
 
     def borrar(self, rutas):
         rutas = [r for r in rutas if r]
@@ -309,9 +332,14 @@ def limpiar_previas(sb, espacio):
     return len(viejas)
 
 
-def vuelta(sb):
-    """Lo que hace el LaunchAgent cada 30 s en el paso 2a: latido y limpieza (una vez por hora). Los pedidos llegan en el 2b."""
+def vuelta(sb, lanzar_trabajo=None):
+    """Lo que hace el LaunchAgent cada 30 s: latido, la cola en el estado del editor, limpieza (una vez por hora) y, si hay
+    algo que recoger o editar y no hay otro `trabajo` en marcha, lo lanza aparte (una edición tarda minutos u horas y el
+    latido tiene que seguir llegando)."""
     latido(sb)
+    publicar_cola(sb)
+    if hay_trabajo(sb) and not trabajo_en_marcha():
+        (lanzar_trabajo or _lanzar_trabajo)()
     marca = CACHE / "limpieza"
     try:
         reciente = (datetime.now().timestamp() - marca.stat().st_mtime) < 3600
@@ -323,6 +351,377 @@ def vuelta(sb):
             log(f"previas viejas borradas: {n}")
         CACHE.mkdir(parents=True, exist_ok=True)
         marca.write_text(ahora())
+
+
+# ================================================================== paso 2b: recoger brutos y editar lo pedido en el Estudio
+def editor_de_siempre():
+    """recoger_brutos.py importado SIN cambiarlo: sus PROMPT, director/montador/revisor, lanzar(), transcribir(), el juez…
+    Se usan sus funciones puras; nunca las que escriben en la bóveda, en su cola o en la rama `editor` de la Panel."""
+    global R
+    if R is None:
+        sys.path.insert(0, str(EDITOR_DIR))
+        antes, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+        try:
+            import recoger_brutos   # noqa: PLC0415
+        finally:
+            sys.path.pop(0)
+            sys.dont_write_bytecode = antes
+        R = recoger_brutos
+    return R
+
+
+COLS = "id,espacio_id,canal_id,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url"
+
+
+def cola(sb, espacio):
+    """Pedidos del Estudio por orden: el que pone el dueño con las flechas, luego por fecha de salida y por orden de pedido."""
+    xs = sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)")
+    return sorted(xs, key=lambda p: (p.get("orden_edicion") is None, p.get("orden_edicion") or 0, str(p.get("fecha") or "9999"), str(p.get("editar_pedido") or "")))
+
+
+def publicar_cola(sb):
+    """La cola va al estado del editor (la app la enseña también desde las piezas, así que esto es solo informativo)."""
+    for e in mis_espacios(sb):
+        ped = [{"pieza_id": p["id"], "titulo": p["titulo"], "tipo": "corrección" if p["editar"] == "corregir" else "edición", "bruto": bool(p.get("bruto_ruta"))}
+               for p in cola(sb, e)]
+        viejo = sb.uno("editor_estado", "pedidos", espacio_id=e) or {}
+        if viejo.get("pedidos") != ped:
+            sb.cambiar("editor_estado", {"pedidos": ped, "actualizado": ahora()}, espacio_id=e)
+
+
+def entradas():
+    """Brutos en la carpeta de entrada del Estudio: archivos sueltos (un bruto) y subcarpetas (varias tomas de un vídeo)."""
+    if not ENTRADA.exists():
+        return []
+    ext = {".mov", ".mp4", ".m4v"}
+    out = []
+    for x in sorted(ENTRADA.iterdir()):
+        if x.name.startswith("."):
+            continue
+        if x.is_dir():
+            vs = sorted(v for v in x.rglob("*") if v.is_file() and v.suffix.lower() in ext and not any(y.startswith(".") for y in v.relative_to(x).parts))
+            if vs:
+                out.append((x, vs))
+        elif x.suffix.lower() in ext:
+            out.append((x, [x]))
+    return out
+
+
+def estables():
+    """Solo lo que lleva ESTABLE segundos sin cambiar (Drive sigue subiendo los vídeos grandes un buen rato)."""
+    vistos_f = CACHE / "vistos.json"
+    try:
+        vistos = json.loads(vistos_f.read_text())
+    except (OSError, ValueError):
+        vistos = {}
+    nuevos, listos = {}, []
+    for x, vs in entradas():
+        firma = [[str(v), v.stat().st_size] for v in vs]
+        k = str(x)
+        antes = vistos.get(k) or {}
+        desde = antes.get("desde") if antes.get("firma") == firma else datetime.now().timestamp()
+        nuevos[k] = {"firma": firma, "desde": desde}
+        if datetime.now().timestamp() - desde >= ESTABLE:
+            listos.append((x, vs))
+    CACHE.mkdir(parents=True, exist_ok=True)
+    vistos_f.write_text(json.dumps(nuevos))
+    return listos
+
+
+def hay_trabajo(sb):
+    if entradas():
+        return True
+    return any(p.get("bruto_ruta") for e in mis_espacios(sb) for p in cola(sb, e))
+
+
+def _cerrojo_trabajo():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    return open(CACHE / "trabajo.lock", "w")
+
+
+def trabajo_en_marcha():
+    f = _cerrojo_trabajo()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True
+    finally:
+        f.close()
+
+
+def _lanzar_trabajo():
+    import subprocess   # noqa: PLC0415
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "trabajo"], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+
+
+def panel_ocupado():
+    """¿Está el editor de siempre con algo (lo pedido en la Panel)? Se lee su estado (en_directo.py) sin tocarlo: el Mac
+    hace las cosas de una en una, como hasta ahora, y lo de la Panel no espera por lo del Estudio más de una edición."""
+    try:
+        est = json.loads(PANEL_ESTADO.read_text())
+        E = est.get("editor") or {}
+        vivo = (datetime.now() - datetime.fromisoformat(E.get("latido") or "")).total_seconds() < PANEL_MUDO
+        return vivo and E.get("que") in ("editando", "recogiendo", "identificando")
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+# ---------- recoger un bruto y unirlo a su pieza (el mismo juez que el editor de siempre) ----------
+def candidatos(sb, tipo):
+    """Piezas del Estudio sin bruto del mismo tipo (largo con largos; reel, clip o carrusel con reels) y aún sin aprobar."""
+    xs = []
+    for e in mis_espacios(sb):
+        for p in sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{e}&bruto_ruta=is.null&fase=in.(idea,guion,por_grabar,grabado,editando)"):
+            if (tipo == "largo") == (p.get("formato") == "largo"):
+                xs.append(p)
+    return xs
+
+
+def _como_fichas(piezas):
+    """Las piezas con la forma (ruta, texto, propiedades) que esperan por_nombre() y juzgar() del editor de siempre."""
+    out = {}
+    for p in piezas:
+        ruta = Path(f"{p['id']}.md")
+        texto = f"---\nfase: {p.get('fase')}\n---\n# {p.get('titulo')}\n\n**Idea:** {(p.get('idea') or p.get('guion_gancho') or '').strip()[:400]}\n"
+        out[ruta] = (ruta, texto, {"fase": p.get("fase")}, p)
+    return out
+
+
+def recoger_uno(sb, probar=False):
+    """El primer bruto ya subido de «1 · Brutos ESTUDIO»: a su carpeta de trabajo, transcribe el principio, el juez dice de
+    qué pieza es y se une (o, si no está claro, se crea una pieza nueva «Grabado» con la propuesta en la idea)."""
+    R_ = editor_de_siempre()
+    lista = estables()
+    if not lista:
+        return None
+    x, vs = lista[0]
+    tipo = "largo" if (R_.medidas(vs[0]) or (0, 1))[0] > (R_.medidas(vs[0]) or (0, 1))[1] else "reel"
+    nombre = R_.limpio(x.stem if x.is_file() else x.name)
+    if probar:
+        log(f"[prueba] recogería {x.name} ({tipo}, {len(vs)} toma(s))")
+        return x.name
+    editor(sb, {"que": "recogiendo", "detalle": f"{x.name}", "evento": f"Recogiendo {x.name}"})
+    # «Estudio - » delante: los editados del Estudio nunca se llaman como los de la Panel en «2 · Editados para revisar»
+    # (borrar_viejas() borra las versiones anteriores por nombre: así nunca toca un editado de la Panel)
+    trabajo = R_.libre(TRABAJO_DIR / ("Estudio - " + R_.seguro(nombre)))
+    (trabajo / "bruto").mkdir(parents=True, exist_ok=True)
+    import shutil   # noqa: PLC0415
+    copias = []
+    for v in vs:
+        dest = trabajo / "bruto" / v.name
+        shutil.copy2(v, dest)
+        copias.append(dest)
+    R_.USADOS.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(x), str(R_.libre(R_.USADOS / x.name)))   # el original, a «3 · Brutos ya usados» (como hace el editor)
+    editor(sb, {"que": "identificando", "detalle": f"{x.name}"})
+    tr = R_.transcribir_tomas(copias, trabajo, R_.ESCUCHAR[tipo]) if len(copias) > 1 else R_.transcribir(copias[0], trabajo, R_.ESCUCHAR[tipo])
+    fichas = _como_fichas(candidatos(sb, tipo))
+    cands = [f[:3] for f in fichas.values()]
+    elegida, conf, d = R_.por_nombre(x.name, cands), 1.0, None
+    if not elegida:
+        d = R_.juzgar(tipo, x.name, tr, cands) or {}
+        elegida, conf = d.get("ficha"), d.get("confianza") or 0
+    pieza = fichas[elegida][3] if elegida in fichas and conf >= R_.CLARA else None
+    if pieza:
+        cambios = {"bruto_ruta": str(trabajo)}
+        if pieza.get("fase") in ("idea", "guion", "por_grabar"):
+            cambios["fase"] = "grabado"
+        sb.cambiar("piezas", cambios, id=pieza["id"])
+        editor(sb, {"que": "esperando", "detalle": "", "pieza_id": pieza["id"], "evento": f"Recogido {x.name} → «{pieza['titulo']}»"})
+        return pieza["id"]
+    # Sin pieza clara: una nueva en el primer espacio, «Grabado», en el canal que toque; si hubo propuesta, va en la idea
+    esp = mis_espacios(sb)[0]
+    plat = "youtube" if tipo == "largo" else "instagram"
+    canal = next(iter(sb.consulta("canales", f"select=id&espacio_id=eq.{esp}&plataforma=eq.{plat}&activo=is.true&order=orden")), None)
+    dudosa = fichas.get(elegida)[3] if elegida in fichas and conf >= R_.DUDOSA else None
+    titulo = (d or {}).get("titulo") or R_.titulo_respaldo(nombre, tr.get("texto", ""))
+    nueva = sb.insertar("piezas", {"espacio_id": esp, "canal_id": canal["id"] if canal else None, "titulo": titulo[:200], "formato": "largo" if tipo == "largo" else "reel",
+                                   "fase": "grabado", "redes": ["youtube"] if tipo == "largo" else ["instagram", "shorts"], "bruto_ruta": str(trabajo),
+                                   "idea": f"¿Es la grabación de «{dudosa['titulo']}»? El editor no está seguro: si lo es, pásale el bruto a esa pieza y borra esta." if dudosa else ""})
+    editor(sb, {"que": "esperando", "detalle": "", "pieza_id": nueva.get("id"), "evento": f"Recogido {x.name} → pieza nueva «{titulo}»" + (" (¿es otra?)" if dudosa else "")})
+    return nueva.get("id")
+
+
+# ---------- editar lo pedido: director → montador → revisión, como recoger_brutos.editar() ----------
+def ficha_de_trabajo(p, trabajo, corrs):
+    """La «ficha» que leen el director y el montador (en la carpeta de trabajo, no en la bóveda): lo de la pieza del Estudio."""
+    mm = lambda s: "—" if s is None else f"{int(s) // 60}:{int(s) % 60:02d}"   # noqa: E731
+    f = trabajo / "ficha.md"
+    f.write_text(
+        f"---\npieza_id: {p['id']}\nformato: {p.get('formato')}\nestilo: {p.get('estilo') or ''}\neditar: {p.get('editar')}\n---\n\n"
+        f"# {p.get('titulo')}\n\nFicha de una pieza del Estudio de contenido (la original vive en el Estudio, no en la bóveda).\n\n"
+        f"**Idea:** {p.get('idea') or ''}\n\n## 🎬 Guion\n\n### Gancho\n\n{p.get('guion_gancho') or ''}\n\n{p.get('guion_desarrollo') or ''}\n\n"
+        f"### CTA\n\n{p.get('guion_cta') or ''}\n\n### Indicaciones para el editor\n\n{p.get('indicaciones') or ''}\n\n## Correcciones\n\n"
+        + "\n".join(f"- [ ] ({mm(c.get('minuto'))}) {c['texto']}" for c in corrs) + "\n")
+    return f
+
+
+def editar_pieza(sb, p, probar=False):
+    """Edita una pieza del Estudio igual que recoger_brutos.editar() edita una ficha de la Panel: mismos PROMPT, mismo
+    director (esfuerzo alto) → montador (medio) → revisión del director (alto, hasta 2 rondas de cambios), mismas skills y
+    misma carpeta «2 · Editados para revisar». El progreso va al Estudio (directo_estudio.py), no a la rama de la Panel."""
+    R_ = editor_de_siempre()
+    import shutil   # noqa: PLC0415
+    import time     # noqa: PLC0415
+    trabajo = Path(p["bruto_ruta"])
+    largo = p.get("formato") == "largo"
+    corregir = p.get("editar") == "corregir"
+    video = R_.video_en(trabajo) if trabajo.exists() else None
+    if not video:
+        sb.cambiar("piezas", {"editar": "error", "editor_dudas": f"No encuentro el bruto en {trabajo}."}, id=p["id"])
+        return "error"
+    corrs = sb.consulta("correcciones", f"select=id,minuto,texto&pieza_id=eq.{p['id']}&hecha=is.false&order=minuto.nullsfirst") if corregir else []
+    nota = ficha_de_trabajo(p, trabajo, corrs)
+    estilo = p.get("estilo") or R_.estilo_de(R_.limpio(video.name)) or ("el del perfil del canal" if largo else "el que toque (dedúcelo)")
+    base = trabajo.name
+    previas = R_.versiones(base)
+    ultima = max([R_.version_de(x.name, base) or 0 for x in previas] + [int(p.get("version_actual") or 0)])
+    salida = base + (f" v{ultima + 1}" if ultima else "")
+    vn = f"v{ultima + 1}"
+    dirv = trabajo / "direccion" / vn
+    local = trabajo / "export" / f"{salida}.mp4"
+    tr = trabajo / "transcripcion.json"
+    quitar = R_.notas_al_editor(json.loads(tr.read_text()).get("segmentos", [])) if tr.exists() else []
+    tomas = sorted((trabajo / "bruto").glob("*")) if (trabajo / "bruto").exists() else []
+    tomas = [t for t in tomas if t.suffix.lower() in (".mov", ".mp4", ".m4v")]
+    bruto = video if len(tomas) < 2 else (f"{len(tomas)} tomas del MISMO reel (Moha las subió juntas en una carpeta: hay que "
+                                          f"juntarlas en un único reel): " + "; ".join(str(t) for t in tomas))
+    prompt = (R_.PROMPT_LARGO if largo else R_.PROMPT).format(bruto=bruto, trabajo=trabajo, estilo=estilo, editados=R_.EDITADOS, salida=salida,
+                                                              nota=nota, directo=DIRECTO_ESTUDIO, local=local)
+    extra = ""
+    if (p.get("indicaciones") or "").strip():
+        extra += R_.EXTRA_INDICACIONES.format(indicaciones=p["indicaciones"].strip())
+    if quitar:
+        extra += R_.EXTRA_QUITAR.format(tramos="\n".join(f"- {R_.mmss(a)}-{R_.mmss(b)} del bruto: «{t}»" for t, a, b in quitar))
+    if corregir:
+        extra += R_.EXTRA_CORREGIR.format(trabajo=trabajo, anterior=previas[-1].name if previas else "(mira `export/` de la carpeta de trabajo)",
+                                          correcciones="\n".join(f"- ({c.get('minuto') if c.get('minuto') is not None else '—'} s) {c['texto']}" for c in corrs) or "(sin texto)")
+        extra += "\nEs una corrección: el plan dice SOLO qué cambia respecto a la versión anterior (lee los planes y revisiones de `" \
+                 + str(trabajo / "direccion") + "`) y deja lo demás como estaba.\n"
+    skill = ".claude/skills/editar-video-youtube" if largo else ".claude/skills/editar-reel"
+    comun = dict(skill=skill, estilo=estilo, perfil=", y el perfil del canal en `canales/`" if largo else "", nota=nota, bruto=bruto,
+                 trabajo=trabajo, ffdir=R_.FFMPEG.parent, py=R_.PY_TRANSCRIBIR, tr=R_.TRANSCRIBIR, directo=DIRECTO_ESTUDIO, plan=dirv / "PLAN.md",
+                 local=local, dirv=dirv)
+    if probar:
+        log(f"[prueba] editaría «{p['titulo']}» ({'corrección' if corregir else 'edición'}) → {salida}.mp4\n" + R_.PROMPT_DIRECTOR.format(extra=extra, **comun))
+        return "prueba"
+    sb.cambiar("piezas", {"editar": "editando", "fase": "editando", "editor_dudas": ""}, id=p["id"])
+    editor(sb, {"que": "editando", "detalle": f"{'Corrigiendo' if corregir else 'Editando'} «{p['titulo']}» ({vn})", "pieza_id": p["id"],
+                "evento": f"{'Corrige' if corregir else 'Empieza'} «{p['titulo']}» ({vn})"})
+    inicio(sb, p["id"], vn)
+    t0 = time.time()
+    dirv.mkdir(parents=True, exist_ok=True)
+    preguntas = trabajo / "PREGUNTAS.md"
+    hay_preguntas = lambda: preguntas.exists() and preguntas.stat().st_mtime >= t0 - 60   # noqa: E731
+    codigo, salida_txt = R_.lanzar(R_.PROMPT_DIRECTOR.format(extra=extra, **comun), "high", 1 if largo else 0.5, 200)
+    plan = dirv / "PLAN.md"
+    veredicto, rev, ronda = None, None, 0
+    if plan.exists() and not hay_preguntas():
+        for ronda in range(3):
+            pm = prompt + extra + R_.EXTRA_PLAN.format(plan=plan)
+            if rev:
+                pm += R_.EXTRA_RONDA.format(local=local, rev=rev, directo=DIRECTO_ESTUDIO, nota=nota)
+            codigo, salida_txt = R_.lanzar(pm, "medium", 10 if largo else 4, 900 if largo else 300)
+            if hay_preguntas() or not (local.exists() and local.stat().st_mtime >= t0 - 60):
+                break
+            _previa_segura(sb, p["id"], local, "montaje")
+            prev = rev
+            rev = dirv / f"REVISION_{ronda + 1}.md"
+            R_.lanzar(R_.PROMPT_REVISOR.format(rev=rev, n=ronda + 1, ronda="" if not ronda else f" ({ronda + 1}.ª)",
+                                               previas=f" Revisión anterior: `{prev}`." if prev else "", **comun), "high", 1 if largo else 0.5, 200)
+            veredicto = "aprobado" if rev.exists() and rev.read_text().lstrip().upper().startswith("VEREDICTO: APROBADO") else "cambios"
+            log(f"«{p['titulo']}»: revisión {ronda + 1} del director: {veredicto}")
+            if veredicto == "aprobado" or not rev.exists():
+                break
+        if local.exists() and local.stat().st_mtime >= t0 - 60 and not hay_preguntas():
+            R_.EDITADOS.mkdir(parents=True, exist_ok=True)
+            shutil.copy(local, R_.EDITADOS / f"{salida}.mp4")
+    elif not plan.exists() and not hay_preguntas():
+        salida_txt = "el director no dejó el plan. " + (salida_txt or "")
+    final = R_.EDITADOS / f"{salida}.mp4"
+    if final.exists() and final.stat().st_mtime >= t0 - 60:
+        url = R_.enlace_drive(final) or ""
+        R_.borrar_viejas(base, final)
+        n = int(p.get("version_actual") or 0) + 1
+        rv = (" · el director lo aprobó" + (f" tras {ronda} ronda(s) de cambios" if ronda else "")) if veredicto == "aprobado" else \
+             " · el director aún pedía cambios tras 2 rondas" if veredicto == "cambios" else ""
+        if url.startswith("https://"):
+            sb.insertar("versiones", {"pieza_id": p["id"], "n": n, "url": url, "nota": f"Editor del Mac ({vn}){rv}"})
+        sb.cambiar("piezas", {"editar": "hecho", "fase": "para_revisar", "version_actual": n, **({"editado_url": url} if url.startswith("https://") else {}),
+                              "editor_dudas": "" if url.startswith("https://") else f"El editado está en «2 · Editados para revisar/{final.name}», pero Drive aún no me ha dado su enlace."}, id=p["id"])
+        if corrs:
+            sb.cambiar_q("correcciones", {"hecha": True, "hecha_en": ahora()}, f"pieza_id=eq.{p['id']}&hecha=is.false")
+        _previa_segura(sb, p["id"], final, "final")
+        fin(sb, p["id"], "hecho")
+        editor(sb, {"que": "esperando", "detalle": "", "pieza_id": None, "evento": f"{'Corregido' if corregir else 'Editado'} «{p['titulo']}» ({vn})"})
+        return "hecho"
+    if hay_preguntas():
+        sb.cambiar("piezas", {"editar": "dudas", "fase": "grabado", "editor_dudas": preguntas.read_text().strip()[:4000]}, id=p["id"])
+        fin(sb, p["id"], "dudas")
+        editor(sb, {"que": "esperando", "detalle": "", "pieza_id": None, "evento": f"«{p['titulo']}»: el editor tiene dudas"})
+        return "dudas"
+    vuelta_ = R_.limite_en(salida_txt)
+    if vuelta_:   # límite de uso de Claude: el mismo aviso que usa el editor de siempre (es la misma cuenta)
+        R_.LIMITE.write_text(str(vuelta_.timestamp()))
+        sb.cambiar("piezas", {"editar": "corregir" if corregir else "pedido", "editor_dudas": f"En espera: Claude llegó al límite de uso; sigue sola a partir de las {vuelta_:%H:%M}."}, id=p["id"])
+        paso(sb, p["id"], f"En espera: límite de uso de Claude, sigue a las {vuelta_:%H:%M}")
+        fin(sb, p["id"], "espera")
+        editor(sb, {"que": "esperando", "detalle": f"Límite de uso de Claude hasta las {vuelta_:%H:%M}", "pieza_id": None})
+        return "espera"
+    ult = next((x.strip() for x in reversed((salida_txt or "").splitlines()) if x.strip()), "")
+    sb.cambiar("piezas", {"editar": "error", "fase": "grabado", "editor_dudas": f"La edición no terminó ({codigo}). {ult[:300]}".strip()}, id=p["id"])
+    fin(sb, p["id"], "error")
+    editor(sb, {"que": "esperando", "detalle": "", "pieza_id": None, "evento": f"«{p['titulo']}»: la edición no terminó"})
+    return "error"
+
+
+def _previa_segura(sb, pieza, video, tipo):
+    try:
+        previa(sb, pieza, video, tipo)
+    except Exception as e:   # noqa: BLE001  la previa nunca para la edición
+        log(f"previa {tipo} de {pieza}: {e!r}")
+
+
+def siguiente(sb):
+    """El siguiente pedido con bruto, por el orden de la cola, del primer espacio que tenga alguno."""
+    for e in mis_espacios(sb):
+        for p in cola(sb, e):
+            if p.get("bruto_ruta"):
+                return p
+    return None
+
+
+def trabajo(sb, probar=False):
+    """Lo lanza `vuelta` aparte. De uno en uno (cerrojo). Primero recoge un bruto; luego edita el siguiente pedido, si el
+    editor de siempre no está ocupado con lo de la Panel y no estamos en el límite de uso de Claude."""
+    f = _cerrojo_trabajo()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return "ocupado"
+    try:
+        R_ = editor_de_siempre()
+        try:
+            recoger_uno(sb, probar)
+        except Exception as e:   # noqa: BLE001
+            log(f"recoger: {e!r}")
+            editor(sb, {"que": "esperando", "detalle": "", "evento": f"No pude recoger un bruto: {str(e)[:150]}"})
+        p = siguiente(sb)
+        if not p:
+            return "nada"
+        if panel_ocupado():
+            log("el editor de siempre está ocupado con lo de la Panel: espero")
+            return "panel"
+        lim = R_.en_limite()
+        if lim:
+            return f"límite hasta {lim:%H:%M}"
+        return editar_pieza(sb, p, probar)
+    finally:
+        fcntl.flock(f, fcntl.LOCK_UN)
+        f.close()
 
 
 def ver(sb, espacio=None):
@@ -343,7 +742,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola"):
         print(__doc__)
         return 0
     try:
@@ -380,9 +779,15 @@ def main(a, transporte=None):
             ver(sb, a[1] if len(a) > 1 else None)
         elif orden == "comprobar":
             comprobar(sb)
+        elif orden == "trabajo":
+            print(trabajo(sb, probar="--probar" in a))
+        elif orden == "cola":
+            for e in mis_espacios(sb):
+                for i, p in enumerate(cola(sb, e), 1):
+                    print(f"{i}. {p['titulo']} · {p['editar']} · {'con bruto' if p.get('bruto_ruta') else 'esperando el bruto'}")
     except Exception as e:   # noqa: BLE001  nunca para una edición
         log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar"):
+        if orden in ("ver", "comprobar", "cola", "trabajo"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0

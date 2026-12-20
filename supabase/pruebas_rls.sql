@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 7.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 8.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -166,6 +166,31 @@ insert into resultado values ('alguien de fuera no ve las previas', (select coun
 select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
 insert into resultado values ('el dueño de otro espacio no ve este editor ni sus previas', (select count(*) from editor_estado) = 0
   and (select count(*) from storage.objects where bucket_id = 'previas') = 0);
+
+-- Mandar a editar (parte 8): solo el dueño; ordenar la cola, quien puede editar el calendario; corregir vuelve a la cola
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor no manda a editar', pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p_claude'))));
+insert into resultado values ('editor sin «editar calendario» no ordena la cola', pg_temp.falla(format('select ordenar_cola(%L, %L)', (select v from ids where k='esp'), array[(select v from ids where k='p_claude')])));
+insert into resultado values ('editor no se pone la edición por la tabla', pg_temp.filas(format('update piezas set editar = %L where id = %L', 'pedido', (select v from ids where k='p_claude'))) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('colaborador no manda a editar ni ordena', pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p_idea')))
+  and pg_temp.falla(format('select ordenar_cola(%L, %L)', (select v from ids where k='esp'), array[(select v from ids where k='p_idea')])));
+insert into resultado values ('colaborador no cambia el estilo de su idea por la tabla', pg_temp.falla(format('update piezas set estilo = %L where id = %L', 'lista', (select v from ids where k='p_idea'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select mandar_a_editar((select v from ids where k='p_claude'), 'lista', 'Música suave');
+insert into resultado values ('dueño manda a editar: en cola, para Claude, con estilo e indicaciones', (select editar = 'pedido' and asignado_claude and asignado_a is null and estilo = 'lista'
+  and indicaciones = 'Música suave' and editar_pedido is not null from piezas where id = (select v from ids where k='p_claude')));
+select ordenar_cola((select v from ids where k='esp'), array[(select v from ids where k='p_claude')]);
+insert into resultado values ('dueño ordena la cola', (select orden_edicion from piezas where id = (select v from ids where k='p_claude')) = 1);
+select cancelar_edicion((select v from ids where k='p_claude'));
+insert into resultado values ('dueño quita de la cola', (select editar from piezas where id = (select v from ids where k='p_claude')) is null);
+reset role;
+update piezas set fase = 'para_revisar', version_actual = 1, editado_url = 'https://drive.google.com/file/d/c1/view', editar = 'hecho' where id = (select v from ids where k='p_claude');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select corregir((select v from ids where k='p_claude'), '[{"minuto":5,"texto":"Más corto el gancho"}]');
+insert into resultado values ('corregir una pieza de Claude la vuelve a poner en la cola', (select fase = 'editando' and editar = 'corregir' from piezas where id = (select v from ids where k='p_claude')));
+insert into resultado values ('volver a mandar una corrección la deja como corrección', not pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p_claude')))
+  and (select editar from piezas where id = (select v from ids where k='p_claude')) = 'corregir');
 
 reset role;
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.

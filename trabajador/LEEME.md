@@ -6,6 +6,25 @@ edición, sus pasos y la vista previa (cubo privado `previas` de Supabase). Es e
 `ligera()` de `en_directo.py` para hacer la previa igual. Lo pedido en el Estudio lo edita este trabajador (paso 2b); lo
 pedido en la Panel, el editor de siempre.
 
+## Mandar a editar (paso 2b)
+
+1. En la ficha de una pieza, el dueño elige el estilo y pulsa **Mandar a editar** (usa las indicaciones de la pieza).
+2. El bruto se sube a la carpeta de Drive **«EDITOR DE VIDEOS/1 · Brutos ESTUDIO»** (la crea Moha; mejor con el título de
+   la pieza en el nombre del archivo; una subcarpeta = varias tomas de un mismo vídeo). El editor de siempre no mira esa
+   carpeta: así nunca cogen los dos el mismo bruto. Lo de la Panel se sigue subiendo a sus carpetas de siempre.
+3. `vuelta` (cada 30 s) lanza `trabajo` aparte cuando hay algo: recoge UN bruto (a `~/Proyectos/Contenido/Estudio/Estudio - …/`,
+   el original a «3 · Brutos ya usados», unido a su pieza con el juez de siempre) y edita el siguiente pedido con
+   `recoger_brutos.py` importado sin cambiarlo (mismos PROMPT, director → montador → revisión). El editado va a
+   «2 · Editados para revisar» con «Estudio - » delante y la pieza queda «Para revisar» con su previa.
+4. Si el editor de siempre está con algo de la Panel, espera; si Claude está en el límite de uso, también (el mismo aviso).
+
+Probar sin cambiar nada: `python3 estudio_trabajador.py trabajo --probar` (apunta en el registro lo que haría). Ver la cola:
+`python3 estudio_trabajador.py cola`.
+
+**Ojo al instalarlo:** el editor de siempre entra en Drive a través de `Editor Brutos.app` (seguramente por los permisos de
+macOS para `~/Library/CloudStorage`). Si en el registro sale «Operation not permitted» al leer «1 · Brutos ESTUDIO» o al
+copiar a «2 · Editados para revisar», el LaunchAgent tiene que lanzar el trabajador igual, desde una app con ese permiso.
+
 ## Antes de instalarlo
 
 1. Supabase con las partes 1 a 7 ejecutadas (`supabase/parte7_editor.sql` crea las tablas y el cubo).
@@ -31,8 +50,9 @@ No toca `com.mohadietista.editor-brutos` ni `com.mohadietista.editor-chat`.
 
 ## Órdenes
 
-- `vuelta` (la del LaunchAgent, cada 30 s): latido de los espacios de Moha (como mucho cada 100 s) y, una vez por hora,
-  borra las previas de más de 7 días.
+- `vuelta` (la del LaunchAgent, cada 30 s): latido de los espacios de Moha (como mucho cada 100 s), la cola en el estado
+  del editor, una vez por hora borra las previas de más de 7 días y, si hay brutos o pedidos, lanza `trabajo` aparte.
+- `trabajo [--probar]` y `cola`: ver arriba.
 - `editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}'`, `inicio <pieza> [vN]`, `paso <pieza> "texto"`,
   `previa <pieza> <video> [corte|montaje|final]`, `fin <pieza> <hecho|dudas|error|espera>`: los usará la edición del 2b
   (como hoy `en_directo.py`). Solo una previa por pieza: al subir una nueva se borra la anterior.
@@ -44,4 +64,8 @@ Sin la clave, se para: no hace nada y lo apunta en el registro como mucho una ve
 
 ```bash
 python3 ~/Proyectos/Apps/estudio-contenido/pruebas/trabajador_prueba.py
+```
+
+```bash
+python3 ~/Proyectos/Apps/estudio-contenido/pruebas/trabajador_edicion_prueba.py
 ```

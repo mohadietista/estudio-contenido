@@ -23,6 +23,12 @@ export const PLATAFORMAS = [
   { id: 'youtube', nombre: 'YouTube' }, { id: 'instagram', nombre: 'Instagram' }, { id: 'tiktok', nombre: 'TikTok' }, { id: 'otra', nombre: 'Otra' },
 ];
 export const COLORES_CANAL = ['#0077B6', '#E1306C', '#FF0000', '#7C3AED', '#0F9D58', '#F59E0B', '#111827'];
+// Estilos de edición de los reels (skill editar-reel); los largos usan el del perfil del canal
+export const ESTILOS = [['', 'Que lo decida el editor'], ['natural', 'Natural'], ['lista', 'Lista'], ['clon', 'Clon'], ['testimonio', 'Testimonio'], ['pizarra', 'Pizarra']];
+// Orden de la cola del editor (como el trabajador del Mac): flechas del dueño, luego fecha de salida y orden de pedido
+export const ordenCola = ps => ps.filter(p => ['pedido', 'corregir'].includes(p.editar))
+  .sort((a, b) => ((a.orden_edicion == null) - (b.orden_edicion == null)) || ((a.orden_edicion || 0) - (b.orden_edicion || 0))
+    || String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')) || String(a.editar_pedido || '').localeCompare(String(b.editar_pedido || '')));
 export const ROLES = { dueno: 'Dueño', editor: 'Editor', colaborador: 'Colaborador' };
 // Permisos por miembro (decisión de Moha, 20-12-2026): el rol pone los valores por defecto y el dueño enciende o apaga
 // cada interruptor en Equipo. Para añadir uno: ponerlo aquí, en PERMISOS_DEFECTO y en supabase/parte2_permisos.sql (tiene_permiso).
@@ -69,14 +75,15 @@ export function teToca(piezas, rol, yo) {
       if (p.correcciones_abiertas > 0 && p.fase === 'editando') out.push({ pieza: p, tipo: 'corregir', texto: `${p.correcciones_abiertas} ${p.correcciones_abiertas === 1 ? 'corrección' : 'correcciones'} por hacer` });
       else if (['grabado', 'editando'].includes(p.fase)) out.push({ pieza: p, tipo: 'editar', texto: p.bruto_url ? (p.editado_url ? 'Terminar y marcar «Listo para revisar»' : 'Editar y subir el editado') : 'Editar (falta el bruto)' });
     }
+    if (rol === 'dueno' && ['dudas', 'error'].includes(p.editar)) out.push({ pieza: p, tipo: 'dudas', texto: p.editar === 'dudas' ? 'El editor del Mac tiene dudas' : 'La edición del Mac no terminó' });
     if (rol === 'colaborador' && p.fase === 'por_grabar' && !p.bruto_url) out.push({ pieza: p, tipo: 'bruto', texto: 'Subir el bruto cuando esté grabado' });
   }
-  const peso = { revisar: 0, corregir: 1, editar: 2, asignar: 3, bruto: 4 };
+  const peso = { revisar: 0, dudas: 1, corregir: 2, editar: 3, asignar: 4, bruto: 5 };
   return out.sort((a, b) => (peso[a.tipo] - peso[b.tipo]) || String(a.pieza.fecha || '9').localeCompare(String(b.pieza.fecha || '9')));
 }
 
 // ================================================================== motor DEMO
-const CLAVE = 'estudio-demo-v3'; // v3: con canales (0.2.0)
+const CLAVE = 'estudio-demo-v4'; // v3: con canales (0.2.0); v4: editor del Mac (0.4.0)
 const CLAVE_SESION = 'estudio-demo-sesion';
 export const USUARIOS_DEMO = [
   { id: 'u-moha', nombre: 'Moha', email: 'moha@demo.test', descripcion: 'Dueño del espacio' },
@@ -87,6 +94,8 @@ export const USUARIOS_DEMO = [
 // Editor del Mac de prueba (fase 2a): lo que en Supabase escribe el trabajador (trabajador/estudio_trabajador.py)
 function editorDemo(E, piezas) {
   const hace = min => new Date(Date.now() - min * 60000).toISOString();
+  Object.assign(piezas[1], { editar: 'editando', estilo: 'natural', editar_pedido: hace(30), bruto_ruta: 'demo/bruto' });
+  Object.assign(piezas[5], { editar: 'pedido', editar_pedido: hace(20), asignado_claude: true });
   const pasos = (...xs) => xs.map(([m, paso]) => ({ hora: hace(m), paso }));
   return {
     editor_estado: [{
@@ -387,7 +396,9 @@ function motorDemo() {
       const ok = (lista || []).map(c => ({ minuto: Number.isFinite(c.minuto) ? Math.max(0, Math.round(c.minuto)) : null, texto: String(c.texto || '').trim() })).filter(c => c.texto);
       if (!ok.length) throw new Error('Escribe al menos una corrección.');
       ok.forEach(c => db.correcciones.push({ id: uid(), pieza_id: id, version: p.version_actual, minuto: c.minuto, texto: c.texto, autor_id: yo(), hecha: false, hecha_por: null, hecha_en: null, creado: ahora() }));
-      p.fase = 'editando'; tocar(p); guardar();
+      p.fase = 'editando';
+      if (p.asignado_claude && p.editar) { p.editar = 'corregir'; p.editar_pedido = ahora(); } // si la editó el Mac desde el Estudio, vuelve a su cola
+      tocar(p); guardar();
     },
     async marcarCorreccion(corrId, hecha) {
       const c = db.correcciones.find(c => c.id === corrId); if (!c) throw new Error('No existe.');
@@ -398,7 +409,28 @@ function motorDemo() {
     async aprobar(id) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño aprueba.');
       exigir(p.fase === 'para_revisar', 'Solo se aprueba lo que está «Para revisar».');
-      p.fase = 'listo'; tocar(p); guardar();
+      p.fase = 'listo'; if (p.editar) p.editar = 'aprobado'; tocar(p); guardar();
+    },
+    // «Mandar a editar» (fase 2b): solo el dueño; la pieza pasa a Claude y entra en la cola del Mac
+    async mandarAEditar(id, { estilo, indicaciones } = {}) {
+      const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño manda a editar.');
+      if (p.editar === 'editando') throw new Error('Ya se está editando.');
+      if (!faseAntes(p.fase, 'para_revisar')) throw new Error('Ya está editada: corrígela o apruébala desde la revisión.');
+      Object.assign(p, { editar: p.editar === 'corregir' ? 'corregir' : 'pedido', editar_pedido: ahora(), editor_dudas: '', asignado_claude: true, asignado_a: null });
+      if (estilo != null && String(estilo).trim()) p.estilo = String(estilo).trim();
+      if (indicaciones != null) p.indicaciones = indicaciones;
+      if ((p.bruto_ruta || p.bruto_url) && faseAntes(p.fase, 'grabado')) p.fase = 'grabado';
+      tocar(p); guardar();
+    },
+    async cancelarEdicion(id) {
+      const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño quita de la cola.');
+      if (!['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar)) throw new Error('No hay ninguna edición en cola.');
+      p.editar = null; tocar(p); guardar();
+    },
+    async ordenarCola(esp, ids) {
+      exigir(permiso(esp, 'editar_calendario'), 'No puedes ordenar la cola.');
+      db.piezas.forEach(p => { if (p.espacio_id === esp && (p.orden_edicion != null || ids.includes(p.id))) p.orden_edicion = ids.includes(p.id) ? ids.indexOf(p.id) + 1 : null; });
+      guardar();
     },
     async enviarMensaje(id, texto) {
       const p = pieza(id); exigir(puedeVer(p), 'No puedes escribir en esta pieza.');
@@ -528,6 +560,9 @@ function motorSupabase(cfg) {
     async corregir(id, lista) { ok(await sb.rpc('corregir', { p_pieza: id, p_lista: lista })); },
     async marcarCorreccion(corrId, hecha) { ok(await sb.rpc('marcar_correccion', { p_correccion: corrId, p_hecha: !!hecha })); },
     async aprobar(id) { ok(await sb.rpc('aprobar', { p_pieza: id })); },
+    async mandarAEditar(id, { estilo, indicaciones } = {}) { ok(await sb.rpc('mandar_a_editar', { p_pieza: id, p_estilo: estilo || null, p_indicaciones: indicaciones == null ? null : indicaciones })); },
+    async cancelarEdicion(id) { ok(await sb.rpc('cancelar_edicion', { p_pieza: id })); },
+    async ordenarCola(esp, ids) { ok(await sb.rpc('ordenar_cola', { p_espacio: esp, p_orden: ids })); },
     async enviarMensaje(id, texto) { texto = String(texto || '').trim(); if (!texto) return; ok(await sb.from('mensajes').insert({ pieza_id: id, autor_id: yoId, texto })); },
     async rellenarSemana(esp, lunes, canal = null) { return ok(await sb.rpc('rellenar_semana', { p_espacio: esp, p_lunes: lunes, p_canal: canal || null })); },
   };

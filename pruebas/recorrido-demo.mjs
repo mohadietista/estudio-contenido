@@ -157,5 +157,40 @@ E = await como('u-moha');
 await d.borrarPieza(enCurso.pieza_id);
 ok(!(await d.editorEstado(E)).ediciones.some(x => x.pieza_id === enCurso.pieza_id), 'al borrar una pieza se va su edición');
 
+console.log('Mandar a editar (fase 2b): solo el dueño; la cola la ordena quien puede editar el calendario');
+E = await como('u-moha');
+const pm = await d.crearPieza(E, { canal_id: IG, titulo: 'Para el Mac', fase: 'por_grabar', fecha: sumarDias(lunes, 3) });
+await d.mandarAEditar(pm.id, { estilo: 'lista', indicaciones: 'Subtítulos grandes' });
+let q = await d.pieza(pm.id);
+ok(q.editar === 'pedido' && q.asignado_claude && !q.asignado_a && q.estilo === 'lista' && q.indicaciones === 'Subtítulos grandes' && q.fase === 'por_grabar', 'en cola del Mac, para Claude, con estilo e indicaciones (sin bruto sigue Por grabar)');
+const { ordenCola } = await import('../app/datos.js');
+let cola_ = ordenCola(await d.piezas(E));
+ok(cola_.some(x => x.id === pm.id), 'sale en la cola');
+E = await como('u-ayman');
+await prohibido(() => d.mandarAEditar(pm.id), 'Ayman no manda a editar');
+await d.ordenarCola(E, [pm.id]);
+ok((await d.pieza(pm.id)).orden_edicion === 1 && ordenCola(await d.piezas(E))[0].id === pm.id, 'Ayman ordena la cola (editar calendario) y la pieza pasa la primera');
+E = await como('u-sara');
+await prohibido(() => d.ordenarCola(E, [pm.id]), 'Sara no ordena la cola (no puedes)');
+await prohibido(() => d.mandarAEditar(idea.id), 'Sara no manda a editar');
+E = await como('u-moha');
+await d.cancelarEdicion(pm.id);
+ok((await d.pieza(pm.id)).editar === null, 'el dueño la quita de la cola');
+await d.mandarAEditar(pm.id);
+// lo que haría el trabajador del Mac al terminar (en Supabase lo escribe él con su clave)
+{ const k = 'estudio-demo-v4'; const db = JSON.parse(localStorage.getItem(k)); const x = db.piezas.find(z => z.id === pm.id);
+  Object.assign(x, { editar: 'hecho', fase: 'para_revisar', version_actual: 1, editado_url: 'demo/muestra.mp4' }); localStorage.setItem(k, JSON.stringify(db)); }
+const d2 = (await import('../app/datos.js')).crearDatos(); await d2.entrarComo('u-moha');
+await d2.corregir(pm.id, [{ minuto: 4, texto: 'Gancho más corto' }]);
+q = await d2.pieza(pm.id);
+ok(q.editar === 'corregir' && q.fase === 'editando', 'corregir una pieza del Mac la vuelve a poner en la cola como corrección');
+await d2.mandarAEditar(pm.id);
+ok((await d2.pieza(pm.id)).editar === 'corregir', 'volver a mandarla no la convierte en edición nueva');
+{ const pz = (await d2.piezas(E)).find(x => x.asignado_claude && !x.editar && x.fase !== 'para_revisar');
+  const k = 'estudio-demo-v4'; const db = JSON.parse(localStorage.getItem(k)); Object.assign(db.piezas.find(z => z.id === pz.id), { fase: 'para_revisar', version_actual: 1, editado_url: 'demo/muestra.mp4' }); localStorage.setItem(k, JSON.stringify(db));
+  const d3 = (await import('../app/datos.js')).crearDatos(); await d3.entrarComo('u-moha'); await d3.corregir(pz.id, [{ minuto: 1, texto: 'x' }]);
+  ok((await d3.pieza(pz.id)).editar == null, 'corregir algo que no se pidió en el Estudio (lo de la Panel) no lo mete en la cola del Mac'); }
+ok(teToca([{ ...q, editar: 'dudas' }], 'dueno', 'u-moha').some(t => t.tipo === 'dudas'), '«Te toca» avisa al dueño si el editor tiene dudas');
+
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);
