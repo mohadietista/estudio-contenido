@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Trabajador del Estudio de contenido: cada 30 s, latido, cola y (si hay algo) recoger y editar lo pedido en el Estudio.
-     PREPARADO, NO INSTALADO. Cómo instalarlo: trabajador/LEEME.md. No toca los LaunchAgents del editor de siempre. -->
+     Se lanza a través de ~/Applications/Estudio Trabajador.app (un AppleScript que llama a `estudio_trabajador.py vuelta`),
+     igual que el editor de siempre con «Editor Brutos.app»: así macOS le deja leer Google Drive (lanzado directamente con
+     python3 daba «Operation not permitted»). No toca los LaunchAgents del editor de siempre. Cómo instalarlo: LEEME.md. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.mohadietista.estudio-trabajador</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
-    <string>/Users/moha/Proyectos/Apps/estudio-contenido/trabajador/estudio_trabajador.py</string>
-    <string>vuelta</string>
+    <string>/usr/bin/open</string>
+    <string>-n</string>
+    <string>-g</string>
+    <string>-a</string>
+    <string>/Users/moha/Applications/Estudio Trabajador.app</string>
   </array>
   <key>StartInterval</key><integer>30</integer>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
-  <key>LowPriorityIO</key><true/>
-  <key>StandardOutPath</key><string>/Users/moha/Library/Logs/estudio-trabajador.salida.log</string>
-  <key>StandardErrorPath</key><string>/Users/moha/Library/Logs/estudio-trabajador.salida.log</string>
 </dict>
 </plist>

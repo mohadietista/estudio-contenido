@@ -21,9 +21,15 @@ pedido en la Panel, el editor de siempre.
 Probar sin cambiar nada: `python3 estudio_trabajador.py trabajo --probar` (apunta en el registro lo que haría). Ver la cola:
 `python3 estudio_trabajador.py cola`.
 
-**Ojo al instalarlo:** el editor de siempre entra en Drive a través de `Editor Brutos.app` (seguramente por los permisos de
-macOS para `~/Library/CloudStorage`). Si en el registro sale «Operation not permitted» al leer «1 · Brutos ESTUDIO» o al
-copiar a «2 · Editados para revisar», el LaunchAgent tiene que lanzar el trabajador igual, desde una app con ese permiso.
+**Permisos de Drive (resuelto el 20-12-2026):** lanzado directamente con `python3`, macOS daba «Operation not permitted» al
+leer Drive. Por eso el LaunchAgent abre `~/Applications/Estudio Trabajador.app` (un AppleScript, como `Editor Brutos.app`
+del editor de siempre) y la app llama a `estudio_trabajador.py vuelta`. Rehacer la app si se pierde:
+
+```bash
+echo 'do shell script "/usr/bin/python3 /Users/moha/Proyectos/Apps/estudio-contenido/trabajador/estudio_trabajador.py vuelta >> /Users/moha/Library/Logs/estudio-trabajador.salida.log 2>&1"' > /tmp/estudio.applescript && osacompile -o ~/Applications/"Estudio Trabajador.app" /tmp/estudio.applescript
+```
+
+(Después: `CFBundleIdentifier` = `com.mohadietista.estudio-trabajador` y `LSUIElement` = true en su Info.plist, y `codesign --force --sign -`.)
 
 ## Antes de instalarlo
 
