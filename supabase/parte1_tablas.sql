@@ -1,6 +1,6 @@
 -- Estudio de contenido · parte 1: tablas (Supabase / PostgreSQL)
 -- Pegar entero en Supabase → SQL Editor → Run. Se puede volver a ejecutar sin romper nada.
--- Orden: parte1_tablas → parte2_permisos → parte3_acciones → parte4_tiempo_real.
+-- Orden: parte1_tablas → parte2_permisos → parte3_acciones → parte4_tiempo_real → parte5_canales.
 -- Regla de oro: cada persona solo ve los espacios a los que la han invitado y, dentro, lo que su rol y sus permisos dejan.
 -- Aquí NO entra ningún dato de clientes de Nutri OS: es otro proyecto de Supabase.
 

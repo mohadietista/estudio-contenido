@@ -17,6 +17,7 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 2. `parte2_permisos.sql`
 3. `parte3_acciones.sql`
 4. `parte4_tiempo_real.sql`
+5. `parte5_canales.sql` (canales y cuentas de cada espacio, desde la 0.2.0; si ya tenías las partes 1 a 4, basta con esta)
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

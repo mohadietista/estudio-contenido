@@ -7,14 +7,16 @@ const { crearDatos, teToca, hoyIso, lunesDe, sumarDias } = await import('../app/
 const d = crearDatos();
 let fallos = 0, n = 0;
 const ok = (c, m) => { n++; if (c) console.log('  ok  ', m); else { fallos++; console.log('  FALLA', m); } };
-const prohibido = async (f, m) => { try { await f(); ok(false, m + ' (debía dar error)'); } catch (e) { ok(e.name === 'SinPermiso' || /permiso|solo|no puedes|primero|al menos/i.test(e.message), m + ' → «' + e.message + '»'); } };
+const prohibido = async (f, m) => { try { await f(); ok(false, m + ' (debía dar error)'); } catch (e) { ok(e.name === 'SinPermiso' || /permiso|solo|no puedes|primero|al menos|elige el canal|archivado/i.test(e.message), m + ' → «' + e.message + '»'); } };
 const como = async id => { await d.entrarComo(id); return (await d.espacios())[0].id; };
 
 console.log('Recorrido: Moha crea y asigna a Ayman');
 let E = await como('u-moha');
 const lunes = sumarDias(lunesDe(hoyIso()), 7);
-const p = await d.crearPieza(E, { titulo: 'Prueba recorrido', formato: 'reel', fase: 'grabado', fecha: lunes, hora: '20:00', bruto_url: 'https://drive.google.com/file/d/bruto/view', asignado_a: 'u-ayman', indicaciones: 'Estilo natural' });
-ok(p.asignado_a === 'u-ayman' && p.fase === 'grabado', 'pieza creada, en Grabado y asignada a Ayman');
+const canales = await d.canales(E);
+const IG = canales.find(c => c.plataforma === 'instagram').id, ZOURI = canales.find(c => c.nombre === 'Moha Zouri').id;
+const p = await d.crearPieza(E, { canal_id: IG, titulo: 'Prueba recorrido', formato: 'reel', fase: 'grabado', fecha: lunes, hora: '20:00', bruto_url: 'https://drive.google.com/file/d/bruto/view', asignado_a: 'u-ayman', indicaciones: 'Estilo natural' });
+ok(p.asignado_a === 'u-ayman' && p.fase === 'grabado' && p.canal_id === IG, 'pieza creada en el Instagram, en Grabado y asignada a Ayman');
 
 console.log('Ayman ve, sube el editado y lo marca listo');
 E = await como('u-ayman');
@@ -75,7 +77,7 @@ E = await como('u-moha'); await d.cambiarPermisos(E, mAy.id, { ver_todas_las_pie
 
 console.log('Colaboradora (Sara): crea ideas y sube brutos; no mueve, no aprueba, no asigna');
 E = await como('u-sara');
-const idea = await d.crearPieza(E, { titulo: 'Idea de Sara', fase: 'listo', asignado_a: 'u-sara' });
+const idea = await d.crearPieza(E, { canal_id: IG, titulo: 'Idea de Sara', fase: 'listo', asignado_a: 'u-sara' });
 ok(idea.fase === 'idea' && !idea.asignado_a, 'su idea queda en «Idea» y sin asignar aunque pida otra cosa');
 await d.actualizarPieza(idea.id, { idea: 'más detalle' });
 ok((await d.pieza(idea.id)).idea === 'más detalle', 'puede completar su idea');
@@ -102,11 +104,40 @@ ok(!(await d.miembros(E)).some(m => m.email === 'nuevo@demo.test'), 'acceso quit
 const yoMoha = (await d.miembros(E)).find(m => m.usuario_id === 'u-moha');
 await prohibido(() => d.quitarMiembro(E, yoMoha.id), 'no se queda el espacio sin dueño');
 
-console.log('Reparto: rellenar la semana (L, X, V → Ayman; el resto → Claude)');
+console.log('Canales: el espacio de Moha tiene 3; solo el dueño los cambia');
+ok(canales.length === 3 && canales.filter(c => c.plataforma === 'youtube').length === 2, '3 canales: 2 de YouTube (@mohadietista y Moha Zouri) y el Instagram');
+await prohibido(() => d.crearPieza(E, { titulo: 'Sin canal' }), 'con canales, una pieza sin canal no se crea');
+const tik = await d.crearCanal(E, { plataforma: 'tiktok', nombre: 'TikTok de prueba', cuenta: '@prueba', color: '#111827' });
+ok((await d.canales(E)).length === 4 && tik.activo, 'Moha añade un canal');
+await d.guardarCanal(tik.id, { nombre: 'TikTok renombrado' });
+ok((await d.canales(E)).find(c => c.id === tik.id).nombre === 'TikTok renombrado', 'Moha renombra el canal');
+await prohibido(() => d.guardarCanal(tik.id, { reparto: { 2: { tipo: 'persona', usuario_id: 'u-sara' } } }), 'el reparto no asigna a una colaboradora (al menos)');
+await d.archivarCanal(tik.id, false);
+await prohibido(() => d.crearPieza(E, { titulo: 'x', canal_id: tik.id }), 'canal archivado: no admite piezas nuevas (no puedes)');
+ok((await d.canales(E)).find(c => c.id === tik.id).activo === false, 'el canal archivado sigue en la lista');
+const pz = await d.crearPieza(E, { titulo: 'Vídeo de Moha Zouri', canal_id: ZOURI, formato: 'largo' });
+await d.actualizarPieza(pz.id, { canal_id: IG });
+ok((await d.pieza(pz.id)).canal_id === IG, 'Moha cambia el canal de una pieza');
+await prohibido(() => d.actualizarPieza(pz.id, { canal_id: 'canal-de-otro-espacio' }), 'no se pone un canal de otro espacio (no puedes)');
+E = await como('u-ayman');
+ok((await d.canales(E)).length === 4, 'Ayman ve los canales');
+await prohibido(() => d.crearCanal(E, { plataforma: 'instagram', nombre: 'Otro' }), 'Ayman no crea canales');
+await prohibido(() => d.guardarCanal(IG, { nombre: 'Mío' }), 'Ayman no cambia canales');
+await prohibido(() => d.archivarCanal(IG, false), 'Ayman no archiva canales');
+await prohibido(() => d.actualizarPieza(pz.id, { canal_id: ZOURI }), 'Ayman no cambia el canal de una pieza');
+ok((await d.calendario(E, sumarDias(lunes, -14), sumarDias(lunes, 14))).every(e => 'canal_id' in e), 'el calendario lleva el canal de cada pieza');
+E = await como('u-sara');
+await prohibido(() => d.crearCanal(E, { plataforma: 'instagram', nombre: 'Otro' }), 'Sara no crea canales');
+E = await como('u-moha');
+
+console.log('Reparto por canal: el Instagram tiene L, X, V → Ayman y el resto → Claude; los de YouTube, nada');
 const sig = sumarDias(lunes, 14);
 const creadas = await d.rellenarSemana(E, sig);
 const sem = await d.calendario(E, sig, sumarDias(sig, 6));
-ok(creadas === 7 && [0, 2, 4].every(i => sem.find(e => e.fecha === sumarDias(sig, i)).asignado_a === 'u-ayman') && [1, 3, 5, 6].every(i => sem.find(e => e.fecha === sumarDias(sig, i)).asignado_claude), '7 piezas: L/X/V Ayman, el resto Claude');
+ok(creadas === 7 && sem.every(e => e.canal_id === IG) && [0, 2, 4].every(i => sem.find(e => e.fecha === sumarDias(sig, i)).asignado_a === 'u-ayman') && [1, 3, 5, 6].every(i => sem.find(e => e.fecha === sumarDias(sig, i)).asignado_claude), '7 piezas en el Instagram: L/X/V Ayman, el resto Claude');
+ok(await d.rellenarSemana(E, sig) === 0, 'rellenar otra vez no duplica');
+await d.guardarCanal(ZOURI, { reparto: { 2: { tipo: 'persona', usuario_id: 'u-ayman' } } });
+ok(await d.rellenarSemana(E, sig, ZOURI) === 1 && (await d.calendario(E, sig, sumarDias(sig, 6))).some(e => e.canal_id === ZOURI && e.fecha === sumarDias(sig, 1) && e.asignado_a === 'u-ayman'), 'Moha Zouri con reparto del martes: 1 pieza, en su canal y para Ayman, aunque el Instagram ya tenga pieza ese día');
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);

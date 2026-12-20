@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 4.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 5.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -74,9 +74,36 @@ insert into resultado values ('colaborador no escribe en el chat de lo ajeno', p
 select subir_bruto((select v from ids where k='p_idea'), 'https://drive.google.com/b');
 insert into resultado values ('colaborador sube el bruto de su idea', (select fase from piezas where id = (select v from ids where k='p_idea')) = 'grabado');
 
+-- Canales (parte 5): el dueño los crea, cambia y archiva; los miembros los ven; nadie más los toca
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'canal', (crear_canal((select v from ids where k='esp'), '{"plataforma":"youtube","nombre":"Canal de prueba","cuenta":"@prueba","color":"#FF0000","reparto":{"1":{"tipo":"persona","usuario_id":"00000000-0000-0000-0000-0000000000e1"}}}')).id;
+insert into resultado values ('dueño crea un canal', (select count(*) from canales where espacio_id = (select v from ids where k='esp')) = 1);
+insert into resultado values ('con canales, una pieza sin canal no se crea', pg_temp.falla(format('select crear_pieza(%L, %L)', (select v from ids where k='esp'), '{"titulo":"Sin canal"}')));
+insert into ids select 'p_canal', (crear_pieza((select v from ids where k='esp'), jsonb_build_object('titulo', 'Con canal', 'canal_id', (select v from ids where k='canal')))).id;
+insert into resultado values ('la pieza queda en su canal', (select canal_id from piezas where id = (select v from ids where k='p_canal')) = (select v from ids where k='canal'));
+select guardar_canal((select v from ids where k='canal'), '{"nombre":"Canal renombrado"}');
+insert into resultado values ('dueño renombra el canal', (select nombre from canales where id = (select v from ids where k='canal')) = 'Canal renombrado');
+insert into resultado values ('el reparto no asigna a un colaborador', pg_temp.falla(format('select guardar_canal(%L, %L)', (select v from ids where k='canal'), '{"reparto":{"2":{"tipo":"persona","usuario_id":"00000000-0000-0000-0000-0000000000c1"}}}')));
+insert into resultado values ('reparto por canal: solo el lunes, para el editor', (select rellenar_semana((select v from ids where k='esp'), '2027-02-01', (select v from ids where k='canal'))) = 1
+  and (select asignado_a from piezas where fecha = '2027-02-01' and canal_id = (select v from ids where k='canal')) = '00000000-0000-0000-0000-0000000000e1');
+
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor ve los canales', (select count(*) from canales) = 1);
+insert into resultado values ('editor no crea canales', pg_temp.falla(format('select crear_canal(%L, %L)', (select v from ids where k='esp'), '{"plataforma":"instagram","nombre":"Otro"}')));
+insert into resultado values ('editor no cambia canales', pg_temp.falla(format('select guardar_canal(%L, %L)', (select v from ids where k='canal'), '{"nombre":"Mío"}')));
+insert into resultado values ('editor no archiva canales', pg_temp.falla(format('select archivar_canal(%L, false)', (select v from ids where k='canal'))));
+insert into resultado values ('editor no cambia canales por la tabla', pg_temp.filas(format('update canales set nombre = %L where id = %L', 'x', (select v from ids where k='canal'))) = 0);
+insert into resultado values ('editor no inserta canales por la tabla', pg_temp.falla(format('insert into canales (espacio_id, plataforma, nombre) values (%L, %L, %L)', (select v from ids where k='esp'), 'otra', 'x')));
+
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select archivar_canal((select v from ids where k='canal'), false);
+insert into resultado values ('canal archivado: no admite piezas nuevas', pg_temp.falla(format('select crear_pieza(%L, %L)', (select v from ids where k='esp'), jsonb_build_object('titulo', 'x', 'canal_id', (select v from ids where k='canal')))));
+
 -- Alguien de fuera no ve nada
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('alguien de fuera no ve piezas', (select count(*) from piezas) = 0);
+insert into resultado values ('alguien de fuera no ve canales', (select count(*) from canales) = 0);
+insert into resultado values ('alguien de fuera no crea canales', pg_temp.falla(format('select crear_canal(%L, %L)', (select v from ids where k='esp'), '{"plataforma":"otra","nombre":"x"}')));
 insert into resultado values ('alguien de fuera no sube editado', pg_temp.falla(format('select subir_editado(%L, %L)', (select v from ids where k='p_editor'), 'https://x.test/v.mp4')));
 insert into resultado values ('alguien de fuera no sube bruto', pg_temp.falla(format('select subir_bruto(%L, %L)', (select v from ids where k='p_claude'), 'https://x.test/b.mp4')));
 insert into resultado values ('alguien de fuera no ve el calendario', pg_temp.falla(format('select * from calendario(%L, %L, %L)', (select v from ids where k='esp'), '2027-01-01', '2027-01-31')));

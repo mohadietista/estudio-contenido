@@ -1,11 +1,11 @@
 // Estudio de contenido · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 const datos = crearDatos();
-const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
-window.__estudio = { datos, S }; // para depurar desde la consola
+const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
+window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
 
 // ------------------------------------------------------------------ utilidades
 const $ = (s, el = document) => el.querySelector(s);
@@ -36,6 +36,22 @@ function quienEdita(p, corto) {
 const nombreEditor = p => p.asignado_claude ? 'Claude' : p.asignado_a ? ((persona(p.asignado_a) || {}).nombre || 'alguien sin acceso') : 'nadie todavía';
 const fasePill = f => `<span class="fase f-${esc(f)}">${esc(faseNombre(f))}</span>`;
 const redesHtml = rs => `<span class="ics">${(rs || []).map(redIco).join('')}</span>`;
+// ---- canales (0.2.0): cada pieza va a un canal del espacio; filtro «Todos» por defecto, recordado por espacio
+const canalDe = id => S.canales.find(c => c.id === id) || null;
+const activos = () => S.canales.filter(c => c.activo);
+const platIco = pl => redIco(pl) || ico('share');
+const platNombre = pl => (PLATAFORMAS.find(x => x.id === pl) || {}).nombre || pl;
+const nombreCanal = c => c ? `${c.nombre}${activos().filter(x => x.nombre === c.nombre).length > 1 ? ' · ' + platNombre(c.plataforma) : ''}` : '';
+const chipCanal = (id, largo) => { const c = canalDe(id); if (!c) return ''; return `<span class="cch${c.activo ? '' : ' arch'}" style="--cc:${esc(c.color)}" title="${esc(c.nombre + ' · ' + platNombre(c.plataforma) + (c.activo ? '' : ' (archivado)'))}">${platIco(c.plataforma)}<span>${esc(largo ? nombreCanal(c) : c.nombre)}</span></span>`; };
+const enFiltro = p => !S.filtro || p.canal_id === S.filtro;
+const conFiltro = ps => ps.filter(enFiltro);
+// Reparto que manda para una pieza nueva o un día: el del canal (si el espacio tiene canales) o el del espacio (0.1.0)
+const repartoDe = canalId => { const c = canalDe(canalId); return c ? (c.reparto || {}) : activos().length ? {} : (S.esp.reparto || {}); };
+function barraCanales() {
+  const cs = activos(); if (!cs.length) return '';
+  return `<div class="canales" role="tablist" aria-label="Filtrar por canal"><button class="cfil${S.filtro ? '' : ' on'}" data-act="filtro" data-id="" role="tab" aria-selected="${!S.filtro}">Todos</button>
+    ${cs.map(c => `<button class="cfil${S.filtro === c.id ? ' on' : ''}" style="--cc:${esc(c.color)}" data-act="filtro" data-id="${c.id}" role="tab" aria-selected="${S.filtro === c.id}">${platIco(c.plataforma)}<span>${esc(nombreCanal(c))}</span></button>`).join('')}</div>`;
+}
 const tecleando = () => { const a = document.activeElement; return a && $('#app').contains(a) && (a.matches('input,textarea,select') || a.isContentEditable); };
 
 function toast(msg, err) { $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2400); }
@@ -62,8 +78,10 @@ async function accion(btn, fn, okMsg) {
 // ------------------------------------------------------------------ carga
 async function recargar() {
   if (!S.esp) return;
-  const [m, p, pe] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id)]);
-  S.miembros = m; S.piezas = p; S.perm = pe || {};
+  const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
+  S.miembros = m; S.piezas = p; S.perm = pe || {}; S.canales = c || [];
+  S.filtro = store.get('filtro:' + S.esp.id, '');
+  if (S.filtro && !activos().some(x => x.id === S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
 }
 async function arrancar() {
   S.yo = await datos.sesion();
@@ -153,34 +171,35 @@ function vistaSinEspacio() {
 function filaTeToca(t) {
   const p = t.pieza; const i = { revisar: 'eye', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload' }[t.tipo];
   return `<a class="fila" href="#/pieza/${p.id}"><span class="tt-ico ${t.tipo}">${ico(i)}</span><div class="grow"><div class="t">${esc(p.titulo)}</div>
-    <div class="s"><span>${esc(t.texto)}</span>${p.fecha ? `<span>· ${esc(fecha(p.fecha))}${p.hora ? ' ' + esc(p.hora) : ''}</span>` : ''}</div></div>${ico('right')}</a>`;
+    <div class="s">${chipCanal(p.canal_id)}<span>${esc(t.texto)}</span>${p.fecha ? `<span>· ${esc(fecha(p.fecha))}${p.hora ? ' ' + esc(p.hora) : ''}</span>` : ''}</div></div>${ico('right')}</a>`;
 }
 function filaPieza(p) {
   return `<a class="fila" href="#/pieza/${p.id}"><div class="fecha">${p.fecha ? `<b>${new Date(p.fecha + 'T12:00').getDate()}</b><span>${esc(fecha(p.fecha, { weekday: 'short' }))}</span>` : '<span>sin fecha</span>'}</div>
-    <div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${fasePill(p.fase)}<span>${esc(formatoNombre(p.formato))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${quienEdita(p, true)}</div></div>${ico('right')}</a>`;
+    <div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${fasePill(p.fase)}${chipCanal(p.canal_id)}<span>${esc(formatoNombre(p.formato))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${quienEdita(p, true)}</div></div>${ico('right')}</a>`;
 }
 const porFecha = (a, b) => String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')) || String(a.hora || '').localeCompare(String(b.hora || ''));
 function vistaInicio() {
-  const tt = teToca(S.piezas, rol(), S.yo.id);
+  const piezas = conFiltro(S.piezas);
+  const tt = teToca(piezas, rol(), S.yo.id);
   const bloqueTt = `<section class="sec"><h2>${ico('flag')}Te toca</h2>${tt.length ? `<div class="lista">${tt.map(filaTeToca).join('')}</div>` : `<div class="lista"><p class="vacio">Nada pendiente por tu parte. Buen trabajo.</p></div>`}</section>`;
   if (rol() === 'editor') {
-    const mias = S.piezas.filter(p => p.asignado_a === S.yo.id).sort(porFecha);
+    const mias = piezas.filter(p => p.asignado_a === S.yo.id).sort(porFecha);
     const abiertas = mias.filter(p => faseAntes(p.fase, 'listo')), hechas = mias.filter(p => !faseAntes(p.fase, 'listo'));
-    return cabecera('Mis piezas', `${esc(S.esp.nombre)} · lo que tienes asignado`) + `<main>${bloqueTt}
+    return cabecera('Mis piezas', `${esc(S.esp.nombre)} · lo que tienes asignado`) + `<main>${barraCanales()}${bloqueTt}
       <section class="sec"><h2>${ico('film')}Asignadas a ti</h2><div class="lista">${abiertas.map(filaPieza).join('') || '<p class="vacio">No tienes piezas asignadas ahora mismo.</p>'}</div></section>
       ${hechas.length ? `<section class="sec"><h2>${ico('check')}Terminadas</h2><div class="lista">${hechas.reverse().slice(0, 10).map(filaPieza).join('')}</div></section>` : ''}
       <p class="help">${puede('ver_todas_las_piezas') ? 'Ves también el resto de piezas del espacio en Tablero y Calendario' : 'Solo abres las piezas que te asignan; el calendario lo ves entero'}${puede('editar_calendario') ? ', y puedes mover las piezas de día y hora.' : ', en lectura.'}</p></main>`;
   }
   const L = lunesDe(hoyIso()), D = sumarDias(L, 6);
-  const semana = S.piezas.filter(p => p.fecha && p.fecha >= L && p.fecha <= D).sort(porFecha);
+  const semana = piezas.filter(p => p.fecha && p.fecha >= L && p.fecha <= D).sort(porFecha);
   if (rol() === 'colaborador') {
-    const ideas = S.piezas.filter(p => p.fase === 'idea').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
-    return cabecera('Inicio', `${esc(S.esp.nombre)} · colaborador`, botonNueva()) + `<main>${bloqueTt}
+    const ideas = piezas.filter(p => p.fase === 'idea').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+    return cabecera('Inicio', `${esc(S.esp.nombre)} · colaborador`, botonNueva()) + `<main>${barraCanales()}${bloqueTt}
       <section class="sec"><h2>${ico('bulb')}Ideas</h2><div class="lista">${ideas.map(filaPieza).join('') || '<p class="vacio">Sin ideas todavía.</p>'}</div></section>
       <section class="sec"><h2>${ico('cal')}Esta semana</h2><div class="lista">${semana.map(filaPieza).join('') || '<p class="vacio">Nada con fecha esta semana.</p>'}</div></section></main>`;
   }
-  const cuenta = f => S.piezas.filter(p => f.includes(p.fase)).length;
-  return cabecera('Te toca', `${esc(S.esp.nombre)} · dueño`, botonNueva()) + `<main>
+  const cuenta = f => piezas.filter(p => f.includes(p.fase)).length;
+  return cabecera('Te toca', `${esc(S.esp.nombre)} · dueño`, botonNueva()) + `<main>${barraCanales()}
     <div class="resumen"><div><b>${cuenta(['para_revisar'])}</b><span>Para revisar</span></div><div><b>${cuenta(['editando', 'grabado'])}</b><span>En edición</span></div><div><b>${cuenta(['listo', 'programado'])}</b><span>Listas</span></div><div><b>${semana.length}</b><span>Esta semana</span></div></div>
     ${bloqueTt}<section class="sec"><h2>${ico('cal')}Esta semana</h2><div class="lista">${semana.map(filaPieza).join('') || '<p class="vacio">Nada con fecha esta semana. En Calendario → Semana puedes rellenarla con el reparto.</p>'}</div></section></main>`;
 }
@@ -191,29 +210,37 @@ const COLUMNAS = [
   { t: 'Para revisar', f: ['para_revisar'] }, { t: 'Listo', f: ['listo', 'programado'] }, { t: 'Publicado', f: ['publicado'] },
 ];
 function tarjeta(p) {
-  return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${fasePill(p.fase)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
+  return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${fasePill(p.fase)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
     <div class="nt">${esc(p.titulo)}</div><div class="nm">${quienEdita(p, true)}<span>${p.fecha ? esc(fecha(p.fecha)) : ''}${p.hora ? ' · ' + esc(p.hora) : ''}</span></div></a>`;
 }
 function vistaTablero() {
-  const cols = COLUMNAS.map(c => { const ps = S.piezas.filter(p => c.f.includes(p.fase)).sort(porFecha); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
+  const cols = COLUMNAS.map(c => { const ps = conFiltro(S.piezas).filter(p => c.f.includes(p.fase)).sort(porFecha); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
     return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span>${esc(c.t)}<span class="count">${ps.length}</span></summary><div class="cards">${ps.map(tarjeta).join('') || '<p class="vacio small">Vacío</p>'}</div></details>`; }).join('');
-  return cabecera(esDueno() ? 'Tablero' : rol() === 'editor' ? 'Tablero' : 'Fichas', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main><div class="board">${cols}</div></main>`;
+  return cabecera(esDueno() ? 'Tablero' : rol() === 'editor' ? 'Tablero' : 'Fichas', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main>${barraCanales()}<div class="board">${cols}</div></main>`;
 }
 
 // ------------------------------------------------------------------ calendario (mes y semana, con quién edita)
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 function colorPieza(p) { return p.asignado_claude ? '#C66A4A' : p.asignado_a ? colorDe(p.asignado_a) : '#9AA0AC'; }
-function reglaDia(i) { const r = (S.esp.reparto || {})[i + 1] || (S.esp.reparto || {}).defecto; if (!r) return ''; if (r.tipo === 'claude') return avClaude(); if (r.tipo === 'persona' && persona(r.usuario_id)) return avatar(r.usuario_id); return ''; }
+// Quién edita la pieza principal del día según el reparto: del canal filtrado, o de cada canal activo (sin canales, el del espacio)
+function reglaDia(i) {
+  const fuentes = activos().length ? activos().filter(c => !S.filtro || c.id === S.filtro).map(c => c.reparto || {}) : [S.esp.reparto || {}];
+  const vistos = new Set();
+  return fuentes.map(rep => rep[i + 1] || rep.defecto).filter(Boolean).map(r => {
+    const k = r.tipo === 'persona' ? r.usuario_id : r.tipo; if (vistos.has(k)) return ''; vistos.add(k);
+    return r.tipo === 'claude' ? avClaude() : r.tipo === 'persona' && persona(r.usuario_id) ? avatar(r.usuario_id) : '';
+  }).join('');
+}
 async function vistaCalendario() {
   const { modo, ref } = S.cal; const hoy = hoyIso();
   let desde, hasta, titulo;
   if (modo === 'mes') { const d = new Date(ref + 'T12:00'); const primero = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; desde = lunesDe(primero); hasta = sumarDias(desde, 41); titulo = fecha(primero, { month: 'long', year: 'numeric' }); }
   else { desde = lunesDe(ref); hasta = sumarDias(desde, 6); titulo = `${fecha(desde, { day: 'numeric', month: 'short' })} – ${fecha(hasta, { day: 'numeric', month: 'short' })}`; }
-  const evs = (await datos.calendario(S.esp.id, desde, hasta)).sort(porFecha);
+  const evs = conFiltro(await datos.calendario(S.esp.id, desde, hasta)).sort(porFecha);
   const delDia = f => evs.filter(e => e.fecha === f);
   const arr = e => e.puede_mover ? ` draggable="true" data-arrastra="${e.id}"` : '';
-  const ev = e => `<button class="ev${e.puede_abrir ? '' : ' cerrada'}"${arr(e)} style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-mueve="${e.puede_mover ? 1 : 0}" data-quien="${esc(nombreEditor(e))}" title="${esc(e.titulo)} · ${esc(faseNombre(e.fase))} · edita ${esc(nombreEditor(e))}">
-    ${e.asignado_claude ? avClaude() : e.asignado_a ? avatar(e.asignado_a) : ''}<span class="eh">${esc(e.hora || '')}</span><span class="et">${esc(e.titulo)}</span></button>`;
+  const ev = e => `<button class="ev${e.puede_abrir ? '' : ' cerrada'}"${arr(e)} style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-mueve="${e.puede_mover ? 1 : 0}" data-quien="${esc(nombreEditor(e))}" title="${esc(e.titulo)} · ${esc(faseNombre(e.fase))}${canalDe(e.canal_id) ? ' · ' + esc(canalDe(e.canal_id).nombre) : ''} · edita ${esc(nombreEditor(e))}">
+    ${e.asignado_claude ? avClaude() : e.asignado_a ? avatar(e.asignado_a) : ''}${canalDe(e.canal_id) ? `<i class="cdot" style="--cc:${esc(canalDe(e.canal_id).color)}" title="${esc(canalDe(e.canal_id).nombre)}"></i>` : ''}<span class="eh">${esc(e.hora || '')}</span><span class="et">${esc(e.titulo)}</span></button>`;
   let cuerpo;
   if (modo === 'mes') {
     const mesRef = ref.slice(0, 7);
@@ -223,15 +250,15 @@ async function vistaCalendario() {
     cuerpo = `<div class="semana">${Array.from({ length: 7 }, (_, i) => { const f = sumarDias(desde, i);
       return `<div class="dia${f === hoy ? ' hoy' : ''}" data-dia="${f}"><h3>${esc(fecha(f, { weekday: 'long', day: 'numeric' }))}<span class="rep" title="Reparto: quién edita la pieza principal">${reglaDia(i)}</span></h3>
         ${delDia(f).map(e => `<button class="evs"${arr(e)} style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-mueve="${e.puede_mover ? 1 : 0}" data-quien="${esc(nombreEditor(e))}">
-          <div class="m">${fasePill(e.fase)}<span>${esc(e.hora || '')}</span></div><div class="t">${esc(e.titulo)}</div><div class="m">${quienEdita(e, true)}${e.puede_mover ? `<span class="mover" data-act="mover" data-id="${e.id}" data-f="${e.fecha}" data-h="${esc(e.hora || '')}" data-t="${esc(e.titulo)}" role="button" aria-label="Mover de día">${ico('cal')}</span>` : e.puede_abrir ? '' : ico('lock')}</div></button>`).join('') || '<p class="vacio small">—</p>'}</div>`; }).join('')}</div>`;
+          <div class="m">${fasePill(e.fase)}${chipCanal(e.canal_id)}<span>${esc(e.hora || '')}</span></div><div class="t">${esc(e.titulo)}</div><div class="m">${quienEdita(e, true)}${e.puede_mover ? `<span class="mover" data-act="mover" data-id="${e.id}" data-f="${e.fecha}" data-h="${esc(e.hora || '')}" data-t="${esc(e.titulo)}" role="button" aria-label="Mover de día">${ico('cal')}</span>` : e.puede_abrir ? '' : ico('lock')}</div></button>`).join('') || '<p class="vacio small">—</p>'}</div>`; }).join('')}</div>`;
   }
   const personas = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
-  return cabecera('Calendario', `${esc(S.esp.nombre)} · quién edita cada pieza${puede('editar_calendario') ? (esDueno() ? '' : ' · puedes moverlas') : ' · lectura'}`, botonNueva()) + `<main>
+  return cabecera('Calendario', `${esc(S.esp.nombre)} · quién edita cada pieza${puede('editar_calendario') ? (esDueno() ? '' : ' · puedes moverlas') : ' · lectura'}`, botonNueva()) + `<main>${barraCanales()}
     <div class="calbar"><div class="vsw" role="tablist"><button class="${modo === 'semana' ? 'on' : ''}" data-act="cal-modo" data-m="semana">Semana</button><button class="${modo === 'mes' ? 'on' : ''}" data-act="cal-modo" data-m="mes">Mes</button></div>
       <button class="iconbtn" data-act="cal-mover" data-n="-1" aria-label="Anterior">${ico('left')}</button><h2>${esc(titulo)}</h2><button class="iconbtn" data-act="cal-mover" data-n="1" aria-label="Siguiente">${ico('right')}</button>
-      <button class="btn sm ghost" data-act="cal-hoy">Hoy</button>${esDueno() && modo === 'semana' ? `<button class="btn sm" data-act="rellenar" data-lunes="${desde}">${ico('spark')}Rellenar con el reparto</button>` : ''}</div>
+      <button class="btn sm ghost" data-act="cal-hoy">Hoy</button>${esDueno() && modo === 'semana' ? `<button class="btn sm" data-act="rellenar" data-lunes="${desde}" title="${S.filtro ? 'Solo en el canal elegido' : 'En todos los canales con reparto'}">${ico('spark')}Rellenar con el reparto${S.filtro && canalDe(S.filtro) ? ' · ' + esc(canalDe(S.filtro).nombre) : ''}</button>` : ''}</div>
     ${cuerpo}
-    <div class="leyenda">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Claude (fase 2)</span></span>${puede('editar_calendario') ? `<span class="quien">${ico('cal')}<span>Arrastra una pieza a otro día para moverla</span></span>` : `<span class="quien">${ico('lock')}<span>Calendario en lectura</span></span>`}</div></main>`;
+    <div class="leyenda">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Claude (fase 2)</span></span>${!S.filtro ? activos().map(c => chipCanal(c.id, true)).join('') : ''}${puede('editar_calendario') ? `<span class="quien">${ico('cal')}<span>Arrastra una pieza a otro día para moverla</span></span>` : `<span class="quien">${ico('lock')}<span>Calendario en lectura</span></span>`}</div></main>`;
 }
 
 // ------------------------------------------------------------------ ficha de la pieza
@@ -301,6 +328,7 @@ async function vistaPieza(id) {
   const sel = (campo, opciones, valor) => `<select class="inp" data-campo="${campo}">${opciones.map(([v, t]) => `<option value="${esc(v)}" ${v === valor ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const props = `<section class="blk"><div class="bhd"><h2>${ico('status')}Datos</h2></div><dl class="props">
     <dt>${ico('status')}Fase</dt><dd>${dueno ? sel('fase', FASES.map(f => [f.id, f.nombre]), p.fase) : fasePill(p.fase)}</dd>
+    ${S.canales.length ? `<dt>${ico('share')}Canal</dt><dd>${editaFicha ? `<select class="inp" data-campo="canal_id">${p.canal_id ? '' : '<option value="">Sin canal</option>'}${S.canales.filter(c => c.activo || c.id === p.canal_id).map(c => `<option value="${c.id}" ${c.id === p.canal_id ? 'selected' : ''}>${esc(nombreCanal(c))} · ${esc(platNombre(c.plataforma))}${c.activo ? '' : ' (archivado)'}</option>`).join('')}</select>` : (chipCanal(p.canal_id, true) || 'Sin canal')}</dd>` : ''}
     <dt>${ico('film')}Formato</dt><dd>${editaFicha ? sel('formato', FORMATOS.map(f => [f.id, f.nombre]), p.formato) : esc(formatoNombre(p.formato))}</dd>
     <dt>${ico('cal')}Fecha</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
     <dt>${ico('clock')}Hora</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
@@ -313,23 +341,38 @@ async function vistaPieza(id) {
     ${textoBloque('guion_gancho', 'Gancho', p.guion_gancho, editaFicha, 'Los primeros segundos')}
     ${textoBloque('guion_desarrollo', 'Desarrollo', p.guion_desarrollo, editaFicha, '')}
     ${textoBloque('guion_cta', 'Llamada a la acción', p.guion_cta, editaFicha, '')}
-    ${textoBloque('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}</section>`;
+    ${textoBloque('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
+    ${canalDe(p.canal_id) && canalDe(p.canal_id).estilo ? `<label class="f">Estilo del canal ${esc(canalDe(p.canal_id).nombre)}<div class="texto" style="margin-top:4px;color:var(--text);font-weight:400">${esc(canalDe(p.canal_id).estilo)}</div></label>` : ''}</section>`;
 
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
     <div class="chl" id="chl">${p.mensajes.map(m => `<div class="msg ${m.autor_id === S.yo.id ? 'yo' : ''}"><div class="bur">${esc(m.texto)}</div><span class="mh">${m.autor_id === S.yo.id ? 'Tú' : esc((persona(m.autor_id) || {}).nombre || 'Alguien')} · ${esc(fechaHora(m.creado))}</span></div>`).join('') || '<p class="vacio">Escribid aquí lo que haga falta de esta pieza: dudas del bruto, referencias, cambios…</p>'}</div>
     <div class="chin"><textarea class="inp" id="chtx" rows="2" placeholder="Escribe un mensaje…">${esc(store.get('chat:' + id, ''))}</textarea><button class="btn primary" data-act="enviar">${ico('send')}Enviar</button></div></section>`;
 
   const color = { idea: '#8E95A3', guion: '#9B7BD0', por_grabar: '#D9844F', grabado: '#C9A227', editando: '#4F8DD6', para_revisar: '#C8507A', listo: '#2E9D6A', programado: '#5C7FD6', publicado: '#57A66F' }[p.fase];
-  return cabecera(formatoNombre(p.formato), esc(S.esp.nombre), dueno ? `<button class="iconbtn" data-act="borrar" aria-label="Borrar pieza">${ico('trash')}</button>` : '', true) + `<main><div class="ficha">
+  return cabecera(formatoNombre(p.formato), esc(S.esp.nombre) + (canalDe(p.canal_id) ? ' · ' + esc(nombreCanal(canalDe(p.canal_id))) : ''), dueno ? `<button class="iconbtn" data-act="borrar" aria-label="Borrar pieza">${ico('trash')}</button>` : '', true) + `<main><div class="ficha">
     <div class="pcover" style="--c:${color}"></div>
-    <div class="pchips"><span class="pchip">${fasePill(p.fase)}</span>${p.fecha ? `<span class="pchip">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pchip">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pchip">${redesHtml(p.redes)}</span>` : ''}</div>
+    <div class="pchips"><span class="pchip">${fasePill(p.fase)}</span>${canalDe(p.canal_id) ? `<span class="pchip">${chipCanal(p.canal_id, true)}</span>` : ''}${p.fecha ? `<span class="pchip">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pchip">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pchip">${redesHtml(p.redes)}</span>` : ''}</div>
     <h1 class="ptitle" ${editaFicha ? 'contenteditable="true" spellcheck="false" data-titulo' : ''}>${esc(p.titulo)}</h1>
     ${aviso}${revision}${edicion}${correcciones}${versiones}${props}${guion}${chat}</div></main>`;
 }
 
 // ------------------------------------------------------------------ equipo y reparto
+// Resumen de un reparto: «lunes Ayman · miércoles Ayman · viernes Ayman · el resto Claude»
+function resumenReparto(rep) {
+  const q = r => !r ? '' : r.tipo === 'claude' ? 'Claude' : r.tipo === 'nadie' ? 'sin asignar' : ((persona(r.usuario_id) || {}).nombre || 'alguien sin acceso');
+  const partes = DIAS.map((d, i) => rep[i + 1] ? `${d} ${q(rep[i + 1])}` : '').filter(Boolean);
+  if (rep.defecto) partes.push(`${partes.length ? 'el resto' : 'todos los días'} ${q(rep.defecto)}`);
+  return partes.length ? partes.join(' · ') : 'Sin reparto: «Rellenar» no crea piezas en este canal';
+}
+function filaCanal(c, dueno) {
+  return `<div class="miembro canal${c.activo ? '' : ' arch'}"><span class="csw" style="--cc:${esc(c.color)}">${platIco(c.plataforma)}</span>
+    <div class="grow"><b>${esc(c.nombre)}</b>${c.activo ? '' : ' <span class="pill warn">Archivado</span>'}<div class="small muted">${esc(platNombre(c.plataforma))}${c.cuenta ? ' · ' + esc(c.cuenta) : ''}</div>
+    ${dueno ? `<div class="small muted">Reparto: ${esc(resumenReparto(c.reparto || {}))}</div>` : ''}</div>
+    ${dueno ? `<button class="btn sm" data-act="canal-editar" data-id="${c.id}">${ico('edit')}Cambiar</button><button class="iconbtn" data-act="canal-archivar" data-id="${c.id}" data-activo="${c.activo ? 0 : 1}" aria-label="${c.activo ? 'Archivar' : 'Recuperar'} ${esc(c.nombre)}" title="${c.activo ? 'Archivar' : 'Recuperar'}">${ico(c.activo ? 'trash' : 'refresh')}</button>` : ''}</div>`;
+}
 function vistaEquipo() {
-  if (!esDueno()) return cabecera('Equipo', esc(S.esp.nombre)) + `<main><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : '<span class="av lg">?</span>'}<div class="grow"><b>${esc(m.nombre)}</b><div class="small muted">${esc(ROLES[m.rol])}</div></div></div>`).join('')}</div></main>`;
+  if (!esDueno()) return cabecera('Equipo', esc(S.esp.nombre)) + `<main><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : '<span class="av lg">?</span>'}<div class="grow"><b>${esc(m.nombre)}</b><div class="small muted">${esc(ROLES[m.rol])}</div></div></div>`).join('')}</div>
+    ${activos().length ? `<section class="sec"><h2>${ico('share')}Canales</h2><div class="lista">${activos().map(c => filaCanal(c, false)).join('')}</div></section>` : ''}</main>`;
   const opRol = (m) => `<select class="inp" data-act-change="rol" data-id="${m.id}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${m.rol === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
   const rep = S.esp.reparto || {};
   const opReparto = i => { const r = rep[i] || { tipo: 'defecto' }; const v = r.tipo === 'persona' ? r.usuario_id : r.tipo;
@@ -347,11 +390,14 @@ function vistaEquipo() {
       <label class="f">Rol<select class="inp" id="inv-rol"><option value="editor">Editor</option><option value="colaborador">Colaborador</option><option value="dueno">Dueño</option></select></label>
       <div class="botonera"><button class="btn primary" data-act="invitar">${ico('plus')}Invitar</button></div>
       <p class="help">${datos.modo === 'demo' ? 'Modo de prueba: no se manda ningún correo; la persona aparece como «Invitación pendiente».' : 'Dile que entre en la app con ese correo: al entrar, verá el espacio con su rol.'}</p></div></section>
-    <section class="sec"><h2>${ico('cal')}Reparto de la semana</h2><div class="blk" style="margin-top:0">
-      <p class="help" style="margin-top:0">Quién edita la pieza principal de cada día. Se usa al crear una pieza con fecha y con «Rellenar con el reparto» en el calendario.</p>
+    <section class="sec"><h2>${ico('share')}Canales y cuentas</h2><div class="lista">${S.canales.map(c => filaCanal(c, true)).join('') || '<p class="vacio">Sin canales todavía. Añade tus canales de YouTube y cuentas de Instagram o TikTok: cada pieza irá a uno y podrás filtrar por canal.</p>'}</div>
+      <div class="botonera"><button class="btn primary" data-act="canal-nuevo">${ico('plus')}Añadir canal</button></div>
+      <p class="help">Cada canal tiene su color, su estilo de edición y su reparto de la semana (quién edita la pieza principal de cada día). Archivar un canal no borra sus piezas.</p></section>
+    ${S.canales.some(c => c.activo) ? '' : `<section class="sec"><h2>${ico('cal')}Reparto de la semana</h2><div class="blk" style="margin-top:0">
+      <p class="help" style="margin-top:0">Quién edita la pieza principal de cada día. Se usa al crear una pieza con fecha y con «Rellenar con el reparto» en el calendario. Cuando añadas canales, el reparto pasa a ser de cada canal.</p>
       <div class="reparto" style="margin-top:10px">${DIAS.map((d, i) => `<label>${d}</label>${opReparto(i + 1)}`).join('')}
         <label>El resto</label><select class="inp" data-reparto="defecto">${[['claude', 'Claude (fase 2)'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])].map(([k, t]) => `<option value="${esc(k)}" ${k === vDef ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
-      <div class="botonera"><button class="btn primary" data-act="guardar-reparto">${ico('check')}Guardar reparto</button></div></div></section>
+      <div class="botonera"><button class="btn primary" data-act="guardar-reparto">${ico('check')}Guardar reparto</button></div></div></section>`}
     <section class="sec"><h2>${ico('folder')}Carpetas de Drive</h2><div class="blk" style="margin-top:0">
       <label class="f">Para editar (brutos)<input class="inp" id="drive-brutos" type="url" value="${esc(S.esp.drive_brutos || '')}" placeholder="https://drive.google.com/drive/folders/…"></label>
       <label class="f">Editados<input class="inp" id="drive-editados" type="url" value="${esc(S.esp.drive_editados || '')}" placeholder="https://drive.google.com/drive/folders/…"></label>
@@ -371,11 +417,43 @@ function vistaAjustes() {
     <p class="help">Estudio de contenido ${VERSION} · ${datos.modo === 'demo' ? 'modo de prueba (sin servidor)' : 'conectado a Supabase'}.</p></main>`;
 }
 
+// ------------------------------------------------------------------ canal: añadir o cambiar (solo el dueño)
+function abrirCanal(c) {
+  const nuevo = !c; c = c || { plataforma: 'instagram', nombre: '', cuenta: '', color: COLORES_CANAL[activos().length % COLORES_CANAL.length], estilo: '', reparto: {} };
+  const rep = c.reparto || {};
+  const editores = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
+  const opRep = (k, conDefecto) => { const r = rep[k]; const v = !r ? (conDefecto ? 'defecto' : 'ninguno') : r.tipo === 'persona' ? r.usuario_id : r.tipo;
+    const ops = [...(conDefecto ? [['defecto', 'Como el resto']] : [['ninguno', 'No crear pieza']]), ['claude', 'Claude (fase 2)'], ['nadie', 'Pieza sin asignar'], ...editores.map(m => [m.usuario_id, m.nombre])];
+    return `<select class="inp" data-crep="${k}">${ops.map(([x, t]) => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
+  const h = hoja(`<h2>${nuevo ? 'Añadir canal' : 'Cambiar canal'}</h2>
+    <div class="f2"><label class="f">Plataforma<select class="inp" id="c-plat">${PLATAFORMAS.map(x => `<option value="${x.id}" ${x.id === c.plataforma ? 'selected' : ''}>${x.nombre}</option>`).join('')}</select></label>
+    <label class="f">Nombre<input class="inp" id="c-nombre" maxlength="60" value="${esc(c.nombre)}" placeholder="Moha Zouri"></label></div>
+    <label class="f">Cuenta<input class="inp" id="c-cuenta" maxlength="80" value="${esc(c.cuenta)}" placeholder="@usuario"></label>
+    <label class="f">Color<div class="colores">${COLORES_CANAL.map(x => `<label class="col-op" style="--cc:${x}"><input type="radio" name="c-color" value="${x}" ${x.toLowerCase() === String(c.color).toLowerCase() ? 'checked' : ''} aria-label="${x}"></label>`).join('')}<input type="color" id="c-color-libre" value="${esc(c.color)}" aria-label="Otro color"></div></label>
+    <label class="f">Estilo de edición (texto libre, de momento)<textarea class="inp" id="c-estilo" placeholder="Cómo se edita en este canal: ritmo, subtítulos, música, gráficos…">${esc(c.estilo)}</textarea></label>
+    <label class="f">Reparto de la semana en este canal</label><p class="help" style="margin-top:0">Quién edita la pieza principal de cada día. Lo usan «Rellenar con el reparto» y las piezas nuevas con fecha.</p>
+    <div class="reparto">${DIAS.map((d, i) => `<label>${d}</label>${opRep(String(i + 1), true)}`).join('')}<label>El resto</label>${opRep('defecto', false)}</div>
+    <div class="botonera"><button class="btn primary" id="c-ok">${ico('check')}${nuevo ? 'Añadir' : 'Guardar'}</button><button class="btn ghost" id="c-no">Cancelar</button></div>`);
+  const el = h.el;
+  $('#c-color-libre', el).addEventListener('input', () => $$('[name=c-color]', el).forEach(x => { x.checked = false; }));
+  $('#c-no', el).onclick = h.cerrar;
+  $('#c-ok', el).onclick = async e => {
+    const marcado = $('[name=c-color]:checked', el);
+    const reparto = {}; $$('[data-crep]', el).forEach(s => { const v = s.value; if (v === 'defecto' || v === 'ninguno') return; reparto[s.dataset.crep] = v === 'claude' || v === 'nadie' ? { tipo: v } : { tipo: 'persona', usuario_id: v }; });
+    const d = { plataforma: $('#c-plat', el).value, nombre: $('#c-nombre', el).value.trim(), cuenta: $('#c-cuenta', el).value.trim(), color: marcado ? marcado.value : $('#c-color-libre', el).value, estilo: $('#c-estilo', el).value, reparto };
+    if (!d.nombre) { toast('Ponle nombre al canal', 1); $('#c-nombre', el).focus(); return; }
+    e.target.disabled = true;
+    try { if (nuevo) await datos.crearCanal(S.esp.id, d); else await datos.guardarCanal(c.id, d); h.cerrar(); toast(nuevo ? 'Canal añadido' : 'Canal guardado'); await recargar(); render(true); }
+    catch (er) { toast(er.message, 1); e.target.disabled = false; }
+  };
+}
+
 // ------------------------------------------------------------------ nueva pieza / idea
 function abrirNueva() {
   const dueno = esDueno();
   const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
   const h = hoja(`<h2>${dueno ? 'Nueva pieza' : 'Nueva idea'}</h2><p class="help" style="margin-top:0">${dueno ? 'Al poner la fecha, se asigna sola según el reparto (puedes cambiarlo).' : 'Queda como «Idea» para que el dueño la vea.'}</p>
+    ${activos().length ? `<label class="f">Canal<select class="inp" id="n-canal">${activos().length > 1 && !S.filtro ? '<option value="">Elige el canal…</option>' : ''}${activos().map(c => `<option value="${c.id}" ${c.id === S.filtro ? 'selected' : ''}>${esc(nombreCanal(c))} · ${esc(platNombre(c.plataforma))}</option>`).join('')}</select></label>` : ''}
     <label class="f">Título<input class="inp" id="n-titulo" placeholder="De qué va" autofocus></label>
     <div class="f2"><label class="f">Formato<select class="inp" id="n-formato">${FORMATOS.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('')}</select></label>
     ${dueno ? `<label class="f">Fase<select class="inp" id="n-fase">${FASES.slice(0, 5).map(f => `<option value="${f.id}" ${f.id === 'grabado' ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>` : '<span></span>'}</div>
@@ -385,18 +463,27 @@ function abrirNueva() {
     <label class="f">Idea<textarea class="inp" id="n-idea" placeholder="Opcional"></textarea></label>
     ${dueno ? `<label class="f">Indicaciones para quien edita<textarea class="inp" id="n-ind" placeholder="Estilo, música, qué cortar…"></textarea></label><label class="f">Bruto (enlace de Drive)<input class="inp" id="n-bruto" type="url" placeholder="Opcional"></label>` : ''}
     <div class="botonera"><button class="btn primary" id="n-crear">${ico('plus')}Crear</button><button class="btn ghost" id="n-cancelar">Cancelar</button></div>`);
-  const el = h.el; let tocado = false;
+  const el = h.el; let tocado = false, redesTocadas = false;
+  const canalSel = () => { const c = $('#n-canal', el); return c ? c.value : ''; };
+  // Al poner la fecha (o cambiar de canal), se propone quién edita según el reparto de ese canal
+  const proponer = () => {
+    const f = $('#n-fecha', el).value; if (tocado || !f) return; const i = (new Date(f + 'T12:00').getDay() + 6) % 7 + 1;
+    const rep = repartoDe(canalSel()); const r = rep[i] || rep.defecto || {};
+    $('#n-asig', el).value = r.tipo === 'claude' ? 'claude' : r.tipo === 'persona' && asignables.some(m => m.usuario_id === r.usuario_id) ? r.usuario_id : '';
+  };
+  // Las redes siguen a la plataforma del canal mientras no las toques
+  const redesDelCanal = () => { const c = canalDe(canalSel()); if (!c || redesTocadas) return; const rs = { youtube: ['youtube'], instagram: ['instagram'], tiktok: ['tiktok'] }[c.plataforma] || [];
+    $$('.redes input', el).forEach(x => { x.checked = rs.includes(x.value); }); if (c.plataforma === 'youtube' && $('#n-formato', el).value === 'reel') $('#n-formato', el).value = 'largo'; };
+  $$('.redes input', el).forEach(x => x.addEventListener('change', () => { redesTocadas = true; }));
+  if ($('#n-canal', el)) { $('#n-canal', el).addEventListener('change', () => { redesDelCanal(); if (dueno) proponer(); }); redesDelCanal(); }
   if (dueno) {
     $('#n-asig', el).addEventListener('change', () => { tocado = true; });
-    $('#n-fecha', el).addEventListener('change', e => {
-      if (tocado || !e.target.value) return; const i = (new Date(e.target.value + 'T12:00').getDay() + 6) % 7 + 1;
-      const r = (S.esp.reparto || {})[i] || (S.esp.reparto || {}).defecto || {};
-      $('#n-asig', el).value = r.tipo === 'claude' ? 'claude' : r.tipo === 'persona' && asignables.some(m => m.usuario_id === r.usuario_id) ? r.usuario_id : '';
-    });
+    $('#n-fecha', el).addEventListener('change', proponer);
   }
   $('#n-cancelar', el).onclick = h.cerrar;
   $('#n-crear', el).onclick = async e => {
     const d = { titulo: $('#n-titulo', el).value, formato: $('#n-formato', el).value, idea: $('#n-idea', el).value, redes: $$('.redes input:checked', el).map(x => x.value) };
+    if ($('#n-canal', el)) { if (!canalSel()) { toast('Elige el canal', 1); $('#n-canal', el).focus(); return; } d.canal_id = canalSel(); }
     if (!d.titulo.trim()) { toast('Ponle un título', 1); return; }
     if (dueno) Object.assign(d, { fase: $('#n-fase', el).value, fecha: $('#n-fecha', el).value || null, hora: $('#n-hora', el).value || null, indicaciones: $('#n-ind', el).value, bruto_url: $('#n-bruto', el).value,
       asignado_a: ['', 'claude'].includes($('#n-asig', el).value) ? null : $('#n-asig', el).value, asignado_claude: $('#n-asig', el).value === 'claude' });
@@ -471,13 +558,14 @@ async function onClick(b) {
     case 'crear-espacio': return accion(b, async () => { await datos.crearEspacio($('#nuevo-esp').value); await arrancar(); }, 'Espacio creado');
     case 'nueva': return abrirNueva();
     case 'tema': store.set('tema', b.dataset.t); const d = b.dataset.t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : b.dataset.t; document.documentElement.dataset.theme = d; return render(true);
+    case 'filtro': S.filtro = b.dataset.id || ''; store.set('filtro:' + S.esp.id, S.filtro); return render(true);
     case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);
     case 'cal-mover': S.cal.ref = S.cal.modo === 'mes' ? (() => { const d = new Date(S.cal.ref + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() + (+b.dataset.n)); return d.toISOString().slice(0, 10); })() : sumarDias(S.cal.ref, 7 * (+b.dataset.n)); return render(true);
     case 'cal-hoy': S.cal.ref = hoyIso(); return render(true);
     case 'abrir-ev': if (b.dataset.abre === '1') return go('#/pieza/' + b.dataset.id); if (b.dataset.mueve === '1') return abrirMover({ id: b.dataset.id, f: '', h: '', t: b.title.split(' · ')[0] }); return toast(`Solo lectura: esta pieza la edita ${b.dataset.quien}.`);
     case 'mover': return abrirMover(b.dataset);
     case 'permiso': return accion(null, () => datos.cambiarPermisos(S.esp.id, b.dataset.id, { [b.dataset.k]: b.checked }), 'Permiso cambiado');
-    case 'rellenar': return accion(b, async () => { const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes); toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
+    case 'rellenar': return accion(b, async () => { const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes, S.filtro || null); toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
     // ficha
     case 'borrar': if (await preguntar('¿Borrar esta pieza con sus versiones, correcciones y chat? No se puede deshacer.', 'Borrar', true)) { await accion(null, () => datos.borrarPieza(id), 'Pieza borrada'); go('#/tablero'); } return;
     case 'subir-bruto': return accion(b, () => datos.subirBruto(id, $('#bruto').value), 'Bruto guardado');
@@ -517,6 +605,13 @@ async function onClick(b) {
     case 'guardar-reparto': {
       const rep = {}; $$('[data-reparto]').forEach(s => { const k = s.dataset.reparto, v = s.value; if (v === 'defecto') return; rep[k] = v === 'claude' || v === 'nadie' ? { tipo: v } : { tipo: 'persona', usuario_id: v }; });
       return accion(b, () => datos.guardarEspacio(S.esp.id, { reparto: rep }).then(() => arrancar()), 'Reparto guardado');
+    }
+    case 'canal-nuevo': return abrirCanal(null);
+    case 'canal-editar': return abrirCanal(S.canales.find(c => c.id === b.dataset.id));
+    case 'canal-archivar': {
+      const c = S.canales.find(x => x.id === b.dataset.id); const activar = b.dataset.activo === '1';
+      if (!activar && !(await preguntar(`¿Archivar ${c ? c.nombre : 'este canal'}? Sus piezas se quedan, pero no se podrán crear piezas nuevas en él.`, 'Archivar'))) return;
+      return accion(b, () => datos.archivarCanal(b.dataset.id, activar), activar ? 'Canal recuperado' : 'Canal archivado');
     }
     case 'guardar-drive': return accion(b, () => datos.guardarEspacio(S.esp.id, { drive_brutos: $('#drive-brutos').value, drive_editados: $('#drive-editados').value }).then(() => arrancar()), 'Carpetas guardadas');
   }

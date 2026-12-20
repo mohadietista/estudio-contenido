@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.2.0 · 20-12-2026 · Fase 1.1: canales y cuentas en cada espacio
+
+Decisión de Moha (20-12): «tiene que tener opción por ejemplo yo de elegir entre mis dos canales de YouTube o si quiero elegir otra cuenta de Instagram, Amal igual poder tener varias cuentas de Instagram o YouTube».
+
+- **Canales por espacio**: plataforma (YouTube, Instagram, TikTok u otra), nombre, cuenta, color, estilo de edición por defecto (texto libre) y activo/archivado. Los ven todos los miembros; los crean, cambian y archivan solo los dueños (Equipo → Canales y cuentas).
+- **Cada pieza va a un canal**: obligatorio al crearla si el espacio tiene canales; se cambia en la ficha (dueño, o colaborador en su idea). El estilo del canal aparece en la ficha junto a las indicaciones.
+- **Filtro por canal** (Todos por defecto, recordado por espacio) en Te toca / Mis piezas, Tablero y Calendario; el canal se ve en cada tarjeta, fila y evento (color y nombre corto).
+- **Reparto de la semana por canal**: cada canal tiene el suyo; «Rellenar con el reparto» crea la pieza del día en cada canal que lo tenga (o solo en el filtrado) sin duplicar; las piezas nuevas con fecha proponen quién edita según el reparto de su canal. Un espacio sin canales sigue con el reparto del espacio.
+- **Preparado, sin usar aún**: `piezas.pieza_madre` para la versión de una pieza en otro canal (reel + Short).
+- **SQL**: `supabase/parte5_canales.sql`, migración sobre las partes 1 a 4 que se puede ejecutar dos veces (tabla `canales` con RLS, `piezas.canal_id`, funciones `crear_canal`, `guardar_canal`, `archivar_canal`, `crear_pieza` y `calendario` con canal, `rellenar_semana` por canal, tiempo real). Comprobaciones con `coalesce(…, false)`. `pruebas_rls.sql` suma 15 comprobaciones de canales (37 en total).
+- **Demo**: el espacio de Moha trae 3 canales («@mohadietista» YouTube, «Moha Zouri» YouTube, «@mohadietista» Instagram, este con el reparto L/X/V de Ayman). Los datos de prueba se reinician solos (clave `estudio-demo-v3`). `node pruebas/recorrido-demo.mjs`: 54/54.
+
 ## 0.1.0 · 20-12-2026 · Fase 1: Ayman en el espacio de Moha
 
 Primera versión, en modo de prueba local (sin publicar; sin proyecto de Supabase todavía).

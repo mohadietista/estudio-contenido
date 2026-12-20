@@ -291,3 +291,27 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .evs .mover{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--muted)}
 .evs .mover:hover{background:var(--hover);color:var(--text)}
 .evs .mover svg.ui{width:16px;height:16px}
+
+/* ---- canales (0.2.0): filtro, chip en cada tarjeta, punto en el calendario, muestra en Equipo */
+.canales{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;padding-bottom:2px}
+.canales::-webkit-scrollbar{display:none}
+.cfil{--cc:var(--muted);display:inline-flex;align-items:center;gap:6px;flex:none;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 12px 5px 9px;font-size:13.5px;font-weight:650;cursor:pointer;white-space:nowrap}
+.cfil .ic,.cfil svg{width:16px;height:16px}
+.cfil:hover{background:var(--sel)}
+.cfil.on{border-color:var(--cc);color:var(--text);background:color-mix(in srgb,var(--cc) 12%,var(--card));box-shadow:inset 0 0 0 1px var(--cc)}
+.cfil:first-child.on{--cc:var(--text)}
+.cch{--cc:var(--muted);display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:650;padding:1px 7px 1px 4px;border-radius:6px;background:color-mix(in srgb,var(--cc) 13%,transparent);color:color-mix(in srgb,var(--cc) 70%,var(--text));white-space:nowrap;max-width:150px}
+.cch>span{overflow:hidden;text-overflow:ellipsis}
+.cch .ic,.cch svg{width:13px;height:13px;flex:none}
+.cch.arch{opacity:.65}
+.cdot{--cc:var(--muted);display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cc);flex:none}
+.csw{--cc:var(--muted);display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--cc) 16%,transparent);color:var(--cc);flex:none}
+.csw .ic,.csw svg{width:22px;height:22px}
+.miembro.canal{flex-wrap:wrap}
+.miembro.canal.arch{opacity:.7}
+.colores{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.col-op{--cc:#999;width:28px;height:28px;border-radius:50%;background:var(--cc);display:inline-grid;place-items:center;cursor:pointer;box-shadow:0 0 0 1px var(--line)}
+.col-op input{appearance:none;-webkit-appearance:none;margin:0;width:100%;height:100%;border-radius:50%;cursor:pointer}
+.col-op input:checked{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--cc)}
+.col-op input:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.colores input[type=color]{width:34px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:2px;cursor:pointer}

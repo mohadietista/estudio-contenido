@@ -4,8 +4,8 @@
 //   - «supabase»: el proyecto de Supabase del Estudio (UE). Los permisos los garantiza la base de datos (RLS, supabase/*.sql);
 //     el motor demo copia esas mismas reglas para poder probar los roles sin servidor.
 //
-// Roles por espacio: «dueno» (todo), «editor» (solo sus piezas asignadas + el calendario en lectura),
-// «colaborador» (calendario y fichas en lectura, crea ideas, sube brutos y escribe en el chat; no aprueba).
+// Roles por espacio: «dueno» (todo), «editor» y «colaborador», con interruptores por persona (PERMISOS, abajo).
+// Cada espacio tiene sus canales (0.2.0): cada pieza va a un canal; el reparto de la semana es por canal.
 
 export const FASES = [
   { id: 'idea', nombre: 'Idea' }, { id: 'guion', nombre: 'Guion' }, { id: 'por_grabar', nombre: 'Por grabar' },
@@ -18,6 +18,11 @@ export const FORMATOS = [
 export const REDES = [
   { id: 'instagram', nombre: 'Instagram' }, { id: 'youtube', nombre: 'YouTube' }, { id: 'shorts', nombre: 'Shorts' }, { id: 'tiktok', nombre: 'TikTok' },
 ];
+// Canales y cuentas de cada espacio (fase 1.1, 20-12-2026): «elegir entre mis dos canales de YouTube o […] otra cuenta de Instagram»
+export const PLATAFORMAS = [
+  { id: 'youtube', nombre: 'YouTube' }, { id: 'instagram', nombre: 'Instagram' }, { id: 'tiktok', nombre: 'TikTok' }, { id: 'otra', nombre: 'Otra' },
+];
+export const COLORES_CANAL = ['#0077B6', '#E1306C', '#FF0000', '#7C3AED', '#0F9D58', '#F59E0B', '#111827'];
 export const ROLES = { dueno: 'Dueño', editor: 'Editor', colaborador: 'Colaborador' };
 // Permisos por miembro (decisión de Moha, 20-12-2026): el rol pone los valores por defecto y el dueño enciende o apaga
 // cada interruptor en Equipo. Para añadir uno: ponerlo aquí, en PERMISOS_DEFECTO y en supabase/parte2_permisos.sql (tiene_permiso).
@@ -36,9 +41,9 @@ const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
 
 // Campos de una pieza que puede cambiar el dueño directamente (lo demás va por acciones: subir, corregir, aprobar…)
-const CAMPOS_DUENO = ['titulo', 'formato', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url'];
+const CAMPOS_DUENO = ['titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url'];
 // Lo que puede cambiar un colaborador en una idea suya mientras sigue en «Idea»
-const CAMPOS_IDEA = ['titulo', 'formato', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
+const CAMPOS_IDEA = ['titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
 
 export class SinPermiso extends Error { constructor(m) { super(m || 'No tienes permiso para esto.'); this.name = 'SinPermiso'; } }
 
@@ -71,7 +76,7 @@ export function teToca(piezas, rol, yo) {
 }
 
 // ================================================================== motor DEMO
-const CLAVE = 'estudio-demo-v2';
+const CLAVE = 'estudio-demo-v3'; // v3: con canales (0.2.0)
 const CLAVE_SESION = 'estudio-demo-sesion';
 export const USUARIOS_DEMO = [
   { id: 'u-moha', nombre: 'Moha', email: 'moha@demo.test', descripcion: 'Dueño del espacio' },
@@ -82,22 +87,32 @@ export const USUARIOS_DEMO = [
 function semillaDemo() {
   // Todo inventado: ninguna pieza ni persona real salvo los nombres de Moha y Ayman como usuarios de prueba.
   const hoy = hoyIso(), L = lunesDe(hoy), E = 'esp-moha';
+  // Tres canales de prueba en el espacio de Moha. El reparto L/X/V para Ayman va en el Instagram.
+  const C_YT = 'can-yt-mohadietista', C_ZOURI = 'can-yt-moha-zouri', C_IG = 'can-ig-mohadietista';
+  const canal = (o) => ({ espacio_id: E, cuenta: '', color: '#0077B6', estilo: '', reparto: {}, activo: true, creado: ahora(), ...o });
+  const canales = [
+    canal({ id: C_YT, plataforma: 'youtube', nombre: '@mohadietista', cuenta: '@mohadietista', color: '#FF0000', orden: 0, estilo: 'Divulgativo: cortes y cambios de plano, poco texto, un gráfico cada minuto o minuto y medio.' }),
+    canal({ id: C_ZOURI, plataforma: 'youtube', nombre: 'Moha Zouri', cuenta: '@mohazouri', color: '#7C3AED', orden: 1 }),
+    canal({ id: C_IG, plataforma: 'instagram', nombre: '@mohadietista', cuenta: '@mohadietista', color: '#E1306C', orden: 2, estilo: 'Reels: natural, subtítulos grandes.',
+      reparto: { 1: { tipo: 'persona', usuario_id: 'u-ayman' }, 3: { tipo: 'persona', usuario_id: 'u-ayman' }, 5: { tipo: 'persona', usuario_id: 'u-ayman' }, defecto: { tipo: 'claude' } } }),
+  ];
   const p = (o) => ({
-    id: uid(), espacio_id: E, titulo: '', formato: 'reel', fase: 'idea', fecha: null, hora: null, redes: ['instagram', 'shorts'],
+    id: uid(), espacio_id: E, canal_id: C_IG, pieza_madre: null, titulo: '', formato: 'reel', fase: 'idea', fecha: null, hora: null, redes: ['instagram', 'shorts'],
     idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', asignado_a: null, asignado_claude: false,
     bruto_url: null, editado_url: null, version_actual: 0, creado_por: 'u-moha', creado: ahora(), actualizado: ahora(), ...o,
   });
   const piezas = [
     p({ titulo: 'Qué como el día antes de competir', fase: 'publicado', fecha: sumarDias(L, -5), hora: '20:00', asignado_a: 'u-ayman', bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto', editado_url: 'demo/muestra.mp4', version_actual: 1 }),
     p({ titulo: 'Creatina: lo que nadie te cuenta', fase: 'grabado', fecha: sumarDias(L, 1), hora: '20:00', asignado_claude: true, bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto-2', indicaciones: 'Estilo natural, subtítulos grandes.' }),
-    p({ titulo: 'Vídeo largo: cómo hacer un corte de peso seguro', formato: 'largo', redes: ['youtube'], fase: 'guion', fecha: sumarDias(L, 3), hora: '20:00', idea: 'Paso a paso de la semana del pesaje, con lo que dice la evidencia.' }),
+    p({ titulo: 'Vídeo largo: cómo hacer un corte de peso seguro', formato: 'largo', canal_id: C_YT, redes: ['youtube'], fase: 'guion', fecha: sumarDias(L, 3), hora: '20:00', idea: 'Paso a paso de la semana del pesaje, con lo que dice la evidencia.' }),
     p({ titulo: 'Tier list de desayunos para entrenar', fase: 'editando', fecha: sumarDias(L, 4), hora: '20:00', asignado_a: 'u-ayman', bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto-3', indicaciones: 'Estilo lista: fotos redondas al nombrar cada desayuno. Música suave.' }),
     p({ titulo: 'Carrusel: 5 errores al volver de vacaciones', formato: 'carrusel', redes: ['instagram'], fase: 'idea', creado_por: 'u-sara', idea: 'Ideas sueltas que salieron hablando con atletas del gimnasio.' }),
-    p({ titulo: 'Clip del vídeo de creatina', formato: 'clip', fase: 'por_grabar', fecha: sumarDias(L, 6), hora: '15:00' }),
+    p({ titulo: 'Clip del vídeo de creatina', formato: 'clip', canal_id: C_ZOURI, redes: ['youtube'], fase: 'por_grabar', fecha: sumarDias(L, 6), hora: '15:00' }),
   ];
   const v0 = { id: uid(), pieza_id: piezas[0].id, n: 1, url: 'demo/muestra.mp4', nota: 'Primera versión', subida_por: 'u-ayman', creado: ahora() };
   return {
     usuarios: USUARIOS_DEMO.map(({ id, nombre, email }) => ({ id, nombre, email })),
+    canales,
     espacios: [{
       id: E, nombre: '@mohadietista',
       drive_brutos: 'https://drive.google.com/drive/folders/carpeta-para-editar-ejemplo',
@@ -117,6 +132,7 @@ function semillaDemo() {
 function motorDemo() {
   const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { return null; } };
   let db = leer() || semillaDemo();
+  if (!db.canales) db.canales = []; // datos de una versión anterior
   const oyentes = new Set();
   const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
   if (!leer()) guardar();
@@ -134,6 +150,35 @@ function motorDemo() {
   const conResumen = p => ({ ...p, correcciones_abiertas: db.correcciones.filter(c => c.pieza_id === p.id && !c.hecha).length });
   const tocar = p => { p.actualizado = ahora(); };
   const esAsignado = p => p.asignado_a === yo();
+  const canalesActivos = esp => db.canales.filter(c => c.espacio_id === esp && c.activo);
+  // Igual que _reparto_limpio() en el SQL: días 1-7 y «defecto»; personas, solo editores o dueños del espacio
+  const repartoLimpio = (esp, rep) => {
+    const out = {}; if (!rep || typeof rep !== 'object') return out;
+    for (const [k, v] of Object.entries(rep)) {
+      if (!/^([1-7]|defecto)$/.test(k) || !v || typeof v !== 'object') continue;
+      if (v.tipo === 'claude' || v.tipo === 'nadie') out[k] = { tipo: v.tipo };
+      else if (v.tipo === 'persona') {
+        if (!db.miembros.some(m => m.espacio_id === esp && m.usuario_id === v.usuario_id && m.rol !== 'colaborador')) throw new Error('El reparto solo puede asignar a un editor o al dueño del espacio.');
+        out[k] = { tipo: 'persona', usuario_id: v.usuario_id };
+      }
+    }
+    return out;
+  };
+  const datosCanal = (d, c) => {
+    if ('nombre' in d) { const n = String(d.nombre || '').trim(); if (!n) throw new Error('Ponle nombre al canal.'); if (n.length > 60) throw new Error('Nombre demasiado largo.'); c.nombre = n; }
+    if ('plataforma' in d) { if (!PLATAFORMAS.some(x => x.id === d.plataforma)) throw new Error('Plataforma desconocida.'); c.plataforma = d.plataforma; }
+    if ('cuenta' in d) c.cuenta = String(d.cuenta || '').trim().slice(0, 80);
+    if ('color' in d) { if (!/^#[0-9a-f]{6}$/i.test(d.color || '')) throw new Error('Color no válido.'); c.color = d.color; }
+    if ('estilo' in d) c.estilo = String(d.estilo || '').slice(0, 4000);
+    if ('reparto' in d) c.reparto = repartoLimpio(c.espacio_id, d.reparto);
+    if ('orden' in d) c.orden = Number(d.orden) || 0;
+  };
+  const comprobarCanal = (esp, canalId, nuevo) => {
+    if (!canalId) { if (nuevo && canalesActivos(esp).length) throw new Error('Elige el canal de la pieza.'); return null; }
+    const c = db.canales.find(c => c.id === canalId && c.espacio_id === esp);
+    if (!c || (nuevo && !c.activo)) throw new Error('Ese canal no es de este espacio o está archivado.');
+    return canalId;
+  };
 
   return {
     modo: 'demo',
@@ -184,6 +229,27 @@ function motorDemo() {
       m.permisos = ok; guardar();
     },
     async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
+    // Canales: los ven todos los miembros (también los archivados, para enseñar las piezas viejas); solo el dueño los cambia
+    async canales(esp) {
+      exigir(rolEn(esp), 'No eres de este espacio.');
+      return db.canales.filter(c => c.espacio_id === esp).sort((a, b) => a.orden - b.orden).map(c => ({ ...c }));
+    },
+    async crearCanal(esp, datos) {
+      exigir(rolEn(esp) === 'dueno', 'Solo el dueño crea canales.');
+      const c = { id: uid(), espacio_id: esp, plataforma: 'otra', nombre: '', cuenta: '', color: '#0077B6', estilo: '', reparto: {}, activo: true, creado: ahora(),
+        orden: Math.max(-1, ...db.canales.filter(c => c.espacio_id === esp).map(c => c.orden)) + 1 };
+      datosCanal({ nombre: '', ...datos }, c); db.canales.push(c); guardar(); return { ...c };
+    },
+    async guardarCanal(canalId, datos) {
+      const c = db.canales.find(c => c.id === canalId); if (!c) throw new Error('Ese canal ya no existe.');
+      exigir(rolEn(c.espacio_id) === 'dueno', 'Solo el dueño cambia los canales.');
+      const copia = { ...c }; datosCanal(datos, copia); Object.assign(c, copia); guardar(); return { ...c };
+    },
+    async archivarCanal(canalId, activo = false) {
+      const c = db.canales.find(c => c.id === canalId); if (!c) throw new Error('Ese canal ya no existe.');
+      exigir(rolEn(c.espacio_id) === 'dueno', 'Solo el dueño archiva canales.');
+      c.activo = !!activo; guardar();
+    },
     async quitarMiembro(esp, miembroId) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño quita accesos.');
       const m = db.miembros.find(m => m.id === miembroId && m.espacio_id === esp); if (!m) return;
@@ -202,7 +268,7 @@ function motorDemo() {
     async calendario(esp, desde, hasta) {
       exigir(rolEn(esp), 'No eres de este espacio.');
       return db.piezas.filter(p => p.espacio_id === esp && p.fecha && p.fecha >= desde && p.fecha <= hasta)
-        .map(p => ({ id: p.id, titulo: p.titulo, formato: p.formato, fase: p.fase, fecha: p.fecha, hora: p.hora, redes: p.redes, asignado_a: p.asignado_a, asignado_claude: p.asignado_claude, puede_abrir: puedeVer(p), puede_mover: permiso(esp, 'editar_calendario') }));
+        .map(p => ({ id: p.id, titulo: p.titulo, formato: p.formato, fase: p.fase, fecha: p.fecha, hora: p.hora, redes: p.redes, asignado_a: p.asignado_a, asignado_claude: p.asignado_claude, canal_id: p.canal_id || null, puede_abrir: puedeVer(p), puede_mover: permiso(esp, 'editar_calendario') }));
     },
     async pieza(id) {
       const p = pieza(id); exigir(puedeVer(p), 'Esta pieza no está asignada a ti.');
@@ -215,13 +281,14 @@ function motorDemo() {
     },
     async crearPieza(esp, datos) {
       const r = rolEn(esp); exigir(r === 'dueno' || r === 'colaborador', 'Los editores no crean piezas.');
+      const canal_id = comprobarCanal(esp, datos.canal_id, true);
       const p = {
-        id: uid(), espacio_id: esp, titulo: String(datos.titulo || '').trim() || 'Sin título', formato: datos.formato || 'reel', fase: 'idea', fecha: null, hora: null,
+        id: uid(), espacio_id: esp, canal_id, pieza_madre: null, titulo: String(datos.titulo || '').trim() || 'Sin título', formato: datos.formato || 'reel', fase: 'idea', fecha: null, hora: null,
         redes: Array.isArray(datos.redes) ? datos.redes : [], idea: datos.idea || '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '',
         asignado_a: null, asignado_claude: false, bruto_url: null, editado_url: null, version_actual: 0, creado_por: yo(), creado: ahora(), actualizado: ahora(),
       };
       if (r === 'dueno') {
-        for (const k of CAMPOS_DUENO) if (k in datos && k !== 'titulo') p[k] = k === 'bruto_url' ? limpiarUrl(datos[k]) : datos[k];
+        for (const k of CAMPOS_DUENO) if (k in datos && k !== 'titulo' && k !== 'canal_id') p[k] = k === 'bruto_url' ? limpiarUrl(datos[k]) : datos[k];
         if (datos.asignado_claude) p.asignado_claude = true; else if (datos.asignado_a) { exigir(db.miembros.some(m => m.espacio_id === esp && m.usuario_id === datos.asignado_a), 'Solo se asigna a miembros del espacio.'); p.asignado_a = datos.asignado_a; }
       }
       db.piezas.push(p); guardar(); return { ...p };
@@ -232,7 +299,10 @@ function motorDemo() {
         ...((r === 'colaborador' && p.creado_por === yo() && p.fase === 'idea') ? CAMPOS_IDEA : []),
         ...(permiso(p.espacio_id, 'editar_calendario') ? ['fecha', 'hora'] : [])];
       exigir(permitidos.length, 'No puedes cambiar esta ficha.');
-      for (const [k, v] of Object.entries(cambios)) { exigir(permitidos.includes(k), `No puedes cambiar «${k}».`); p[k] = k === 'bruto_url' ? limpiarUrl(v) : v; }
+      for (const [k, v] of Object.entries(cambios)) {
+        exigir(permitidos.includes(k), `No puedes cambiar «${k}».`);
+        p[k] = k === 'bruto_url' ? limpiarUrl(v) : k === 'canal_id' ? comprobarCanal(p.espacio_id, v, false) : v;
+      }
       tocar(p); guardar(); return { ...p };
     },
     // Mover una pieza en el calendario (fecha y hora): dueño o quien tenga «editar_calendario»
@@ -298,19 +368,28 @@ function motorDemo() {
       texto = String(texto || '').trim(); if (!texto) return; if (texto.length > 4000) throw new Error('Mensaje demasiado largo.');
       db.mensajes.push({ id: uid(), pieza_id: id, autor_id: yo(), texto, creado: ahora() }); tocar(p); guardar();
     },
-    // Plantilla del reparto: crea la pieza principal de cada día de la semana que aún no tenga ninguna, asignada según el reparto
-    async rellenarSemana(esp, lunes) {
+    // Plantilla del reparto, por canal (0.2.0): en cada canal activo (o solo en «canal»), crea la pieza principal (20:00) de cada día
+    // que según su reparto toque y que aún no tenga pieza en ese canal. Sin canales, usa el reparto del espacio (como en la 0.1.0).
+    async rellenarSemana(esp, lunes, canal = null) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño rellena la semana.');
-      const e = db.espacios.find(e => e.id === esp); const rep = e.reparto || {}; let n = 0;
+      if (canal) comprobarCanal(esp, canal, true);
+      const e = db.espacios.find(e => e.id === esp); let n = 0;
       const nombres = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-      for (let i = 0; i < 7; i++) {
-        const f = sumarDias(lunes, i); if (db.piezas.some(p => p.espacio_id === esp && p.fecha === f)) continue;
-        const regla = rep[i + 1] || rep.defecto || { tipo: 'nadie' };
-        const valido = regla.tipo === 'persona' && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === regla.usuario_id);
-        db.piezas.push({ id: uid(), espacio_id: esp, titulo: `Pieza principal del ${nombres[i]}`, formato: 'reel', fase: 'idea', fecha: f, hora: '20:00', redes: ['instagram', 'shorts'],
-          idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', asignado_a: valido ? regla.usuario_id : null, asignado_claude: regla.tipo === 'claude',
-          bruto_url: null, editado_url: null, version_actual: 0, creado_por: yo(), creado: ahora(), actualizado: ahora() });
-        n++;
+      const activos = canalesActivos(esp).filter(c => !canal || c.id === canal);
+      const fuentes = activos.length ? activos : (canal ? [] : [{ id: null, nombre: null, plataforma: null, reparto: e.reparto || {} }]);
+      const redes = { youtube: ['youtube'], instagram: ['instagram'], tiktok: ['tiktok'], otra: [] };
+      for (const c of fuentes) {
+        const rep = c.reparto || {};
+        for (let i = 0; i < 7; i++) {
+          const f = sumarDias(lunes, i); const regla = rep[i + 1] || rep.defecto; if (!regla) continue;
+          if (db.piezas.some(p => p.espacio_id === esp && p.fecha === f && (p.canal_id || null) === c.id)) continue;
+          const valido = regla.tipo === 'persona' && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === regla.usuario_id);
+          db.piezas.push({ id: uid(), espacio_id: esp, canal_id: c.id, pieza_madre: null, titulo: `Pieza principal del ${nombres[i]}` + (c.nombre ? ` · ${c.nombre}` : ''),
+            formato: c.plataforma === 'youtube' ? 'largo' : 'reel', fase: 'idea', fecha: f, hora: '20:00', redes: c.plataforma ? [...redes[c.plataforma]] : ['instagram', 'shorts'],
+            idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', asignado_a: valido ? regla.usuario_id : null, asignado_claude: regla.tipo === 'claude',
+            bruto_url: null, editado_url: null, version_actual: 0, creado_por: yo(), creado: ahora(), actualizado: ahora() });
+          n++;
+        }
       }
       guardar(); return n;
     },
@@ -343,7 +422,7 @@ function motorSupabase(cfg) {
     async salir() { await sb.auth.signOut(); },
     escuchar(esp, f) {
       const ch = sb.channel('estudio-' + esp);
-      for (const t of ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros']) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => f());
+      for (const t of ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales']) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => f());
       ch.subscribe(); return () => sb.removeChannel(ch);
     },
     async espacios() {
@@ -362,6 +441,10 @@ function motorSupabase(cfg) {
     async misPermisos(esp) { return ok(await sb.rpc('mis_permisos', { p_espacio: esp })) || {}; },
     async moverPieza(id, fecha, hora) { ok(await sb.rpc('mover_pieza', { p_pieza: id, p_fecha: fecha === undefined ? null : (fecha || null), p_hora: hora === undefined ? null : (hora || null), p_cambiar_fecha: fecha !== undefined, p_cambiar_hora: hora !== undefined })); },
     async quitarMiembro(esp, miembroId) { ok(await sb.rpc('quitar_miembro', { p_miembro: miembroId })); },
+    async canales(esp) { return ok(await sb.from('canales').select('*').eq('espacio_id', esp).order('orden')); },
+    async crearCanal(esp, datos) { return ok(await sb.rpc('crear_canal', { p_espacio: esp, p_datos: datos })); },
+    async guardarCanal(canalId, datos) { return ok(await sb.rpc('guardar_canal', { p_canal: canalId, p_datos: datos })); },
+    async archivarCanal(canalId, activo = false) { ok(await sb.rpc('archivar_canal', { p_canal: canalId, p_activo: !!activo })); },
     async piezas(esp) { return conResumen(ok(await sb.from('piezas').select('*').eq('espacio_id', esp))); },
     async calendario(esp, desde, hasta) { return ok(await sb.rpc('calendario', { p_espacio: esp, p_desde: desde, p_hasta: hasta })); },
     async pieza(id) {
@@ -391,7 +474,7 @@ function motorSupabase(cfg) {
     async marcarCorreccion(corrId, hecha) { ok(await sb.rpc('marcar_correccion', { p_correccion: corrId, p_hecha: !!hecha })); },
     async aprobar(id) { ok(await sb.rpc('aprobar', { p_pieza: id })); },
     async enviarMensaje(id, texto) { texto = String(texto || '').trim(); if (!texto) return; ok(await sb.from('mensajes').insert({ pieza_id: id, autor_id: yoId, texto })); },
-    async rellenarSemana(esp, lunes) { return ok(await sb.rpc('rellenar_semana', { p_espacio: esp, p_lunes: lunes })); },
+    async rellenarSemana(esp, lunes, canal = null) { return ok(await sb.rpc('rellenar_semana', { p_espacio: esp, p_lunes: lunes, p_canal: canal || null })); },
   };
 }
 
