@@ -1,0 +1,501 @@
+// Estudio de contenido · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
+import { ico, redIco } from './iconos.js';
+
+export const VERSION = '0.1.0';
+const datos = crearDatos();
+const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
+window.__estudio = { datos, S }; // para depurar desde la consola
+
+// ------------------------------------------------------------------ utilidades
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k, d) { try { const v = localStorage.getItem('estudio-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('estudio-' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('estudio-' + k); } catch (e) {} } };
+const fecha = (iso, o = { weekday: 'short', day: 'numeric', month: 'short' }) => iso ? new Intl.DateTimeFormat('es-ES', o).format(new Date(iso + 'T12:00:00')).replace(/\./g, '') : '';
+const fechaHora = ts => ts ? new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ts)).replace(/\./g, '') : '';
+const mmss = s => { if (s == null || !isFinite(s)) return '—'; s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const leerMin = t => { t = String(t || '').trim(); if (!t) return null; const m = t.match(/^(\d+)(?::(\d{1,2}))?$/); if (!m) return null; return m[2] != null ? (+m[1]) * 60 + (+m[2]) : +m[1]; };
+const faseNombre = id => (FASES.find(f => f.id === id) || {}).nombre || id;
+const formatoNombre = id => (FORMATOS.find(f => f.id === id) || {}).nombre || id;
+const rol = () => S.esp && S.esp.rol;
+const esDueno = () => rol() === 'dueno';
+const go = h => { if (location.hash === h) render(); else location.hash = h; };
+const COLORES = ['#4F8DD6', '#2E9D6A', '#C8507A', '#D9844F', '#9B7BD0', '#3FA7A0', '#C9A227'];
+const colorDe = id => { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES[h % COLORES.length]; };
+const persona = id => S.miembros.find(m => m.usuario_id === id);
+const iniciales = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+const avatar = (id, extra = '') => { const m = persona(id); return `<span class="av ${extra}" style="--c:${colorDe(id)}" title="${esc(m ? m.nombre : '')}">${esc(iniciales(m ? m.nombre : '?'))}</span>`; };
+const avClaude = (extra = '') => `<span class="av claude ${extra}" title="Claude">C</span>`;
+function quienEdita(p, corto) {
+  if (p.asignado_claude) return `<span class="quien">${avClaude()}<span>Claude${corto ? '' : ' (fase 2)'}</span></span>`;
+  if (p.asignado_a) { const m = persona(p.asignado_a); return `<span class="quien">${avatar(p.asignado_a)}<span>${esc(m ? m.nombre : 'Sin acceso')}</span></span>`; }
+  return `<span class="quien"><span class="av" style="--c:var(--line)">–</span><span>Sin asignar</span></span>`;
+}
+const nombreEditor = p => p.asignado_claude ? 'Claude' : p.asignado_a ? ((persona(p.asignado_a) || {}).nombre || 'alguien sin acceso') : 'nadie todavía';
+const fasePill = f => `<span class="fase f-${esc(f)}">${esc(faseNombre(f))}</span>`;
+const redesHtml = rs => `<span class="ics">${(rs || []).map(redIco).join('')}</span>`;
+const tecleando = () => { const a = document.activeElement; return a && $('#app').contains(a) && (a.matches('input,textarea,select') || a.isContentEditable); };
+
+function toast(msg, err) { $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2400); }
+function hoja(html) {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  const cerrar = () => { bg.remove(); document.removeEventListener('keydown', tecla); };
+  const tecla = e => { if (e.key === 'Escape') cerrar(); };
+  bg.addEventListener('click', e => { if (e.target === bg) cerrar(); }); document.addEventListener('keydown', tecla);
+  document.body.appendChild(bg); return { el: bg.firstElementChild, cerrar };
+}
+function preguntar(texto, ok = 'Sí', peligro = false) {
+  return new Promise(res => {
+    const h = hoja(`<h2>${esc(texto)}</h2><div class="botonera"><button class="btn ${peligro ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button><button class="btn ghost" data-r="0">Cancelar</button></div>`);
+    h.el.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) { h.cerrar(); res(b.dataset.r === '1'); } });
+  });
+}
+// Ejecuta una acción con su botón desactivado; si falla, lo dice; si va bien, vuelve a pintar
+async function accion(btn, fn, okMsg) {
+  if (btn) btn.disabled = true;
+  try { const r = await fn(); if (okMsg) toast(okMsg); await recargar(); render(); return r; }
+  catch (e) { console.warn(e); toast(e instanceof SinPermiso ? 'Sin permiso: ' + e.message : e.message || String(e), 1); if (btn) btn.disabled = false; }
+}
+
+// ------------------------------------------------------------------ carga
+async function recargar() {
+  if (!S.esp) return;
+  const [m, p] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id)]);
+  S.miembros = m; S.piezas = p;
+}
+async function arrancar() {
+  S.yo = await datos.sesion();
+  if (!S.yo) return render();
+  S.espacios = await datos.espacios();
+  const elegido = store.get('espacio', null);
+  S.esp = S.espacios.find(e => e.id === elegido) || S.espacios[0] || null;
+  if (S.quitarOyente) S.quitarOyente();
+  if (S.esp) {
+    await recargar();
+    let t; S.quitarOyente = datos.escuchar(S.esp.id, () => { clearTimeout(t); t = setTimeout(async () => {
+      try { S.espacios = await datos.espacios(); S.esp = S.espacios.find(e => e.id === (S.esp && S.esp.id)) || S.espacios[0] || null; await recargar(); } catch (e) { console.warn(e); }
+      if (tecleando()) S.pend = true; else render(true);
+    }, 150); });
+  }
+  render();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (S.pend && !tecleando() && !$('.sheet-bg')) { S.pend = false; render(true); } }, 400));
+window.addEventListener('hashchange', () => render());
+
+// ------------------------------------------------------------------ marco: pestañas por rol
+function tabs() {
+  const n = teToca(S.piezas, rol(), S.yo.id).length;
+  const T = esDueno() ? [['inicio', '#/', 'Te toca', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['equipo', '#/equipo', 'Equipo', 'users'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
+    : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
+    : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Fichas', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
+  const on = vistaActual();
+  return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
+    ${T.map(([k, h, t, i]) => `<a href="${h}" class="tb${on === k ? ' on' : ''}" ${on === k ? 'aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${k === 'inicio' && n ? `<span class="badge" aria-label="${n} cosas te tocan">${n}</span>` : ''}</a>`).join('')}
+    <div class="tb-pie">${esc(S.yo.nombre)} · v${VERSION}${datos.modo === 'demo' ? ' · prueba' : ''}</div></nav>`;
+}
+const vistaActual = () => { const h = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]; return h === 'pieza' ? 'pieza' : (h || 'inicio'); };
+const bandaDemo = () => datos.modo === 'demo' ? `<div class="demo-band">${ico('info')}<span>Modo de prueba: datos inventados en este navegador. Eres <b>${esc(S.yo ? S.yo.nombre : '')}</b>.</span> <button data-act="cambiar-usuario">Cambiar de usuario</button></div>` : '';
+function cabecera(titulo, sub, acciones = '', atras = false) {
+  return `${bandaDemo()}<header class="top"><div class="hrow">${atras ? `<button class="iconbtn" data-act="atras" aria-label="Atrás">${ico('back')}</button>` : ''}
+    <div class="htit grow"><h1>${esc(titulo)}</h1>${sub ? `<div class="hsub">${sub}</div>` : ''}</div><div class="row">${acciones}</div></div></header>`;
+}
+const botonNueva = () => esDueno() ? `<button class="btn primary sm" data-act="nueva">${ico('plus')}Nueva pieza</button>` : rol() === 'colaborador' ? `<button class="btn primary sm" data-act="nueva">${ico('bulb')}Nueva idea</button>` : '';
+
+let pintando = 0;
+async function render(conservarScroll) {
+  const yo = ++pintando; const app = $('#app'); const y = scrollY;
+  try {
+    let html;
+    if (!S.yo) html = vistaEntrar();
+    else if (!S.esp) html = vistaSinEspacio();
+    else {
+      const v = vistaActual();
+      const cuerpo = v === 'pieza' ? await vistaPieza(location.hash.split('/')[2])
+        : v === 'tablero' && rol() !== 'editor' ? vistaTablero()
+        : v === 'calendario' ? await vistaCalendario()
+        : v === 'equipo' ? vistaEquipo()
+        : v === 'ajustes' ? vistaAjustes()
+        : vistaInicio();
+      html = cuerpo + tabs();
+    }
+    if (yo !== pintando) return;
+    document.body.classList.toggle('sin-tabs', !S.yo || !S.esp);
+    app.innerHTML = html; enlazar(app);
+    if (conservarScroll) scrollTo(0, y); else if (!conservarScroll) scrollTo(0, 0);
+  } catch (e) {
+    console.error(e); if (yo !== pintando) return;
+    app.innerHTML = cabecera('No se puede abrir', '', '', true) + `<main><div class="aviso">${ico('lock')}<div><b>${esc(e instanceof SinPermiso ? 'Sin permiso' : 'Algo ha fallado')}</b>${esc(e.message)}</div></div><p><a href="#/">Volver al inicio</a></p></main>` + (S.esp ? tabs() : '');
+    enlazar(app);
+  }
+}
+
+// ------------------------------------------------------------------ entrar
+function vistaEntrar() {
+  if (datos.modo === 'demo') return `<div class="entrar"><img class="logo" src="icon.svg" alt=""><h1>Estudio de contenido</h1>
+    <p class="muted">Modo de prueba: no hay cuentas de verdad ni se manda ningún correo. Elige con quién quieres entrar para probar cada rol.</p>
+    <div class="usuarios">${datos.usuariosDemo().map(u => `<button class="usuario" data-act="entrar-como" data-id="${u.id}"><span class="av lg" style="--c:${colorDe(u.id)}">${esc(iniciales(u.nombre))}</span><div><b>${esc(u.nombre)}</b><span>${esc(u.descripcion)}</span></div></button>`).join('')}</div>
+    <p class="help" style="margin-top:18px">Consejo: abre dos ventanas (una como Moha y otra como Ayman) y verás los cambios de una en la otra.</p></div>`;
+  return `<div class="entrar"><img class="logo" src="icon.svg" alt=""><h1>Estudio de contenido</h1>
+    <p class="muted">Escribe tu correo y te mandamos un enlace para entrar. Sin contraseñas.</p>
+    <label class="f">Correo<input class="inp" type="email" id="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com"></label>
+    <div class="botonera"><button class="btn primary full" data-act="enviar-enlace">${ico('send')}Mandarme el enlace</button></div><p class="help" id="enviado"></p></div>`;
+}
+function vistaSinEspacio() {
+  return `${bandaDemo()}<div class="entrar"><h1>Hola, ${esc(S.yo.nombre)}</h1>
+    <p class="muted">Todavía no estás en ningún espacio. Si alguien te ha invitado, entra con el mismo correo al que llegó la invitación.</p>
+    <label class="f">O crea tu propio espacio<input class="inp" id="nuevo-esp" placeholder="@tucuenta"></label>
+    <div class="botonera"><button class="btn primary" data-act="crear-espacio">${ico('plus')}Crear espacio</button><button class="btn ghost" data-act="salir">${ico('logout')}Salir</button></div></div>`;
+}
+
+// ------------------------------------------------------------------ inicio (Te toca / Mis piezas)
+function filaTeToca(t) {
+  const p = t.pieza; const i = { revisar: 'eye', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload' }[t.tipo];
+  return `<a class="fila" href="#/pieza/${p.id}"><span class="tt-ico ${t.tipo}">${ico(i)}</span><div class="grow"><div class="t">${esc(p.titulo)}</div>
+    <div class="s"><span>${esc(t.texto)}</span>${p.fecha ? `<span>· ${esc(fecha(p.fecha))}${p.hora ? ' ' + esc(p.hora) : ''}</span>` : ''}</div></div>${ico('right')}</a>`;
+}
+function filaPieza(p) {
+  return `<a class="fila" href="#/pieza/${p.id}"><div class="fecha">${p.fecha ? `<b>${new Date(p.fecha + 'T12:00').getDate()}</b><span>${esc(fecha(p.fecha, { weekday: 'short' }))}</span>` : '<span>sin fecha</span>'}</div>
+    <div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${fasePill(p.fase)}<span>${esc(formatoNombre(p.formato))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${quienEdita(p, true)}</div></div>${ico('right')}</a>`;
+}
+const porFecha = (a, b) => String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')) || String(a.hora || '').localeCompare(String(b.hora || ''));
+function vistaInicio() {
+  const tt = teToca(S.piezas, rol(), S.yo.id);
+  const bloqueTt = `<section class="sec"><h2>${ico('flag')}Te toca</h2>${tt.length ? `<div class="lista">${tt.map(filaTeToca).join('')}</div>` : `<div class="lista"><p class="vacio">Nada pendiente por tu parte. Buen trabajo.</p></div>`}</section>`;
+  if (rol() === 'editor') {
+    const mias = S.piezas.filter(p => p.asignado_a === S.yo.id).sort(porFecha);
+    const abiertas = mias.filter(p => faseAntes(p.fase, 'listo')), hechas = mias.filter(p => !faseAntes(p.fase, 'listo'));
+    return cabecera('Mis piezas', `${esc(S.esp.nombre)} · lo que tienes asignado`) + `<main>${bloqueTt}
+      <section class="sec"><h2>${ico('film')}Asignadas a ti</h2><div class="lista">${abiertas.map(filaPieza).join('') || '<p class="vacio">No tienes piezas asignadas ahora mismo.</p>'}</div></section>
+      ${hechas.length ? `<section class="sec"><h2>${ico('check')}Terminadas</h2><div class="lista">${hechas.reverse().slice(0, 10).map(filaPieza).join('')}</div></section>` : ''}
+      <p class="help">${ico('lock', 'sm')} Solo ves las piezas que te asignan. El calendario lo ves entero, en lectura.</p></main>`;
+  }
+  const L = lunesDe(hoyIso()), D = sumarDias(L, 6);
+  const semana = S.piezas.filter(p => p.fecha && p.fecha >= L && p.fecha <= D).sort(porFecha);
+  if (rol() === 'colaborador') {
+    const ideas = S.piezas.filter(p => p.fase === 'idea').sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
+    return cabecera('Inicio', `${esc(S.esp.nombre)} · colaborador`, botonNueva()) + `<main>${bloqueTt}
+      <section class="sec"><h2>${ico('bulb')}Ideas</h2><div class="lista">${ideas.map(filaPieza).join('') || '<p class="vacio">Sin ideas todavía.</p>'}</div></section>
+      <section class="sec"><h2>${ico('cal')}Esta semana</h2><div class="lista">${semana.map(filaPieza).join('') || '<p class="vacio">Nada con fecha esta semana.</p>'}</div></section></main>`;
+  }
+  const cuenta = f => S.piezas.filter(p => f.includes(p.fase)).length;
+  return cabecera('Te toca', `${esc(S.esp.nombre)} · dueño`, botonNueva()) + `<main>
+    <div class="resumen"><div><b>${cuenta(['para_revisar'])}</b><span>Para revisar</span></div><div><b>${cuenta(['editando', 'grabado'])}</b><span>En edición</span></div><div><b>${cuenta(['listo', 'programado'])}</b><span>Listas</span></div><div><b>${semana.length}</b><span>Esta semana</span></div></div>
+    ${bloqueTt}<section class="sec"><h2>${ico('cal')}Esta semana</h2><div class="lista">${semana.map(filaPieza).join('') || '<p class="vacio">Nada con fecha esta semana. En Calendario → Semana puedes rellenarla con el reparto.</p>'}</div></section></main>`;
+}
+
+// ------------------------------------------------------------------ tablero
+const COLUMNAS = [
+  { t: 'Ideas y guion', f: ['idea', 'guion'] }, { t: 'Por grabar', f: ['por_grabar'] }, { t: 'Grabado', f: ['grabado'] }, { t: 'Editando', f: ['editando'] },
+  { t: 'Para revisar', f: ['para_revisar'] }, { t: 'Listo', f: ['listo', 'programado'] }, { t: 'Publicado', f: ['publicado'] },
+];
+function tarjeta(p) {
+  return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${fasePill(p.fase)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
+    <div class="nt">${esc(p.titulo)}</div><div class="nm">${quienEdita(p, true)}<span>${p.fecha ? esc(fecha(p.fecha)) : ''}${p.hora ? ' · ' + esc(p.hora) : ''}</span></div></a>`;
+}
+function vistaTablero() {
+  const cols = COLUMNAS.map(c => { const ps = S.piezas.filter(p => c.f.includes(p.fase)).sort(porFecha); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
+    return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span>${esc(c.t)}<span class="count">${ps.length}</span></summary><div class="cards">${ps.map(tarjeta).join('') || '<p class="vacio small">Vacío</p>'}</div></details>`; }).join('');
+  return cabecera(esDueno() ? 'Tablero' : 'Fichas', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main><div class="board">${cols}</div></main>`;
+}
+
+// ------------------------------------------------------------------ calendario (mes y semana, con quién edita)
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+function colorPieza(p) { return p.asignado_claude ? '#C66A4A' : p.asignado_a ? colorDe(p.asignado_a) : '#9AA0AC'; }
+function reglaDia(i) { const r = (S.esp.reparto || {})[i + 1] || (S.esp.reparto || {}).defecto; if (!r) return ''; if (r.tipo === 'claude') return avClaude(); if (r.tipo === 'persona' && persona(r.usuario_id)) return avatar(r.usuario_id); return ''; }
+async function vistaCalendario() {
+  const { modo, ref } = S.cal; const hoy = hoyIso();
+  let desde, hasta, titulo;
+  if (modo === 'mes') { const d = new Date(ref + 'T12:00'); const primero = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; desde = lunesDe(primero); hasta = sumarDias(desde, 41); titulo = fecha(primero, { month: 'long', year: 'numeric' }); }
+  else { desde = lunesDe(ref); hasta = sumarDias(desde, 6); titulo = `${fecha(desde, { day: 'numeric', month: 'short' })} – ${fecha(hasta, { day: 'numeric', month: 'short' })}`; }
+  const evs = (await datos.calendario(S.esp.id, desde, hasta)).sort(porFecha);
+  const delDia = f => evs.filter(e => e.fecha === f);
+  const ev = e => `<button class="ev${e.puede_abrir ? '' : ' cerrada'}" style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-quien="${esc(nombreEditor(e))}" title="${esc(e.titulo)} · ${esc(faseNombre(e.fase))} · edita ${esc(nombreEditor(e))}">
+    ${e.asignado_claude ? avClaude() : e.asignado_a ? avatar(e.asignado_a) : ''}<span class="eh">${esc(e.hora || '')}</span><span class="et">${esc(e.titulo)}</span></button>`;
+  let cuerpo;
+  if (modo === 'mes') {
+    const mesRef = ref.slice(0, 7);
+    cuerpo = `<div class="mes">${DIAS.map(d => `<div class="dn">${d.slice(0, 3)}</div>`).join('')}${Array.from({ length: 42 }, (_, i) => { const f = sumarDias(desde, i);
+      return `<div class="cd${f === hoy ? ' hoy' : ''}${f.slice(0, 7) !== mesRef ? ' fuera' : ''}"><span class="cn">${+f.slice(8)}</span>${delDia(f).map(ev).join('')}</div>`; }).join('')}</div>`;
+  } else {
+    cuerpo = `<div class="semana">${Array.from({ length: 7 }, (_, i) => { const f = sumarDias(desde, i);
+      return `<div class="dia${f === hoy ? ' hoy' : ''}"><h3>${esc(fecha(f, { weekday: 'long', day: 'numeric' }))}<span class="rep" title="Reparto: quién edita la pieza principal">${reglaDia(i)}</span></h3>
+        ${delDia(f).map(e => `<button class="evs" style="--c:${colorPieza(e)}" data-act="abrir-ev" data-id="${e.id}" data-abre="${e.puede_abrir ? 1 : 0}" data-quien="${esc(nombreEditor(e))}">
+          <div class="m">${fasePill(e.fase)}<span>${esc(e.hora || '')}</span></div><div class="t">${esc(e.titulo)}</div><div class="m">${quienEdita(e, true)}${e.puede_abrir ? '' : ico('lock')}</div></button>`).join('') || '<p class="vacio small">—</p>'}</div>`; }).join('')}</div>`;
+  }
+  const personas = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
+  return cabecera('Calendario', `${esc(S.esp.nombre)} · quién edita cada pieza${esDueno() ? '' : ' · lectura'}`, botonNueva()) + `<main>
+    <div class="calbar"><div class="vsw" role="tablist"><button class="${modo === 'semana' ? 'on' : ''}" data-act="cal-modo" data-m="semana">Semana</button><button class="${modo === 'mes' ? 'on' : ''}" data-act="cal-modo" data-m="mes">Mes</button></div>
+      <button class="iconbtn" data-act="cal-mover" data-n="-1" aria-label="Anterior">${ico('left')}</button><h2>${esc(titulo)}</h2><button class="iconbtn" data-act="cal-mover" data-n="1" aria-label="Siguiente">${ico('right')}</button>
+      <button class="btn sm ghost" data-act="cal-hoy">Hoy</button>${esDueno() && modo === 'semana' ? `<button class="btn sm" data-act="rellenar" data-lunes="${desde}">${ico('spark')}Rellenar con el reparto</button>` : ''}</div>
+    ${cuerpo}
+    <div class="leyenda">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Claude (fase 2)</span></span>${esDueno() ? '' : `<span class="quien">${ico('lock')}<span>No asignada a ti: solo lectura</span></span>`}</div></main>`;
+}
+
+// ------------------------------------------------------------------ ficha de la pieza
+const esVideoDirecto = u => /^demo\//.test(u) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(u);
+const driveId = u => { const m = String(u).match(/drive\.google\.com\/file\/d\/([\w-]+)/); return m ? m[1] : null; };
+function previa(url) {
+  if (esVideoDirecto(url)) return `<video id="vv" controls playsinline preload="metadata" src="${esc(url)}"></video>`;
+  const id = driveId(url); if (id) return `<iframe id="vf" src="https://drive.google.com/file/d/${esc(id)}/preview" allow="autoplay" title="Vista previa del editado"></iframe><p class="help">Con la vista de Drive no se puede leer el minuto solo: escríbelo en la casilla.</p>`;
+  return `<p class="help">Este enlace no se puede ver aquí: ábrelo en Drive y escribe el minuto en la casilla.</p>`;
+}
+const enlace = (url, txt) => url ? `<a class="enlace" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}<span>${esc(txt || url)}</span>${ico('right')}</a>` : '';
+function textoBloque(campo, titulo, valor, editable, ph) {
+  return `<label class="f">${esc(titulo)}${editable ? `<textarea class="inp" data-campo="${campo}" placeholder="${esc(ph || '')}">${esc(valor || '')}</textarea>` : `<div class="texto${valor ? '' : ' vacio-t'}" style="margin-top:4px;color:var(--text);font-weight:400">${esc(valor || 'Vacío')}</div>`}</label>`;
+}
+async function vistaPieza(id) {
+  const p = await datos.pieza(id); S.pieza = p;
+  const r = rol(), mia = p.asignado_a === S.yo.id, dueno = r === 'dueno';
+  const editaFicha = dueno || (r === 'colaborador' && p.creado_por === S.yo.id && p.fase === 'idea');
+  const subeBruto = dueno || r === 'colaborador' || (r === 'editor' && mia);
+  const subeEditado = dueno || (r === 'editor' && mia && faseAntes(p.fase, 'para_revisar') && (p.bruto_url || !faseAntes(p.fase, 'grabado')));
+  const marcaListo = (dueno || (r === 'editor' && mia)) && p.editado_url && ['grabado', 'editando'].includes(p.fase);
+  const cierraCorr = dueno || (r === 'editor' && mia);
+  const revisa = dueno && p.fase === 'para_revisar';
+  const abiertas = p.correcciones.filter(c => !c.hecha);
+
+  // Aviso «Te toca» contextual
+  let aviso = '';
+  if (revisa) aviso = `<div class="aviso">${ico('eye')}<div><b>Te toca revisar</b>Mira el editado, pulsa «Corregir aquí» en cada minuto que quieras cambiar y después «Mandar correcciones» o «Aprobar».</div></div>`;
+  else if (r === 'editor' && mia && p.fase === 'editando' && abiertas.length) aviso = `<div class="aviso">${ico('edit')}<div><b>Te toca corregir</b>${abiertas.length} ${abiertas.length === 1 ? 'corrección' : 'correcciones'}. Márcalas como hechas, sube la versión nueva y pulsa «Listo para revisar».</div></div>`;
+  else if (r === 'editor' && mia && ['grabado', 'editando'].includes(p.fase)) aviso = `<div class="aviso">${ico('film')}<div><b>Te toca editar</b>${p.bruto_url ? 'Descarga el bruto, edítalo, sube el editado y pulsa «Listo para revisar».' : 'Falta el bruto: avisa por el chat de la pieza.'}</div></div>`;
+  else if (r === 'editor' && mia && p.fase === 'para_revisar') aviso = `<div class="aviso info">${ico('clock')}<div><b>En revisión</b>Moha lo está revisando. Te llegarán aquí las correcciones o la aprobación.</div></div>`;
+  else if (['listo', 'programado', 'publicado'].includes(p.fase) && p.version_actual) aviso = `<div class="aviso ok">${ico('check')}<div><b>${esc(faseNombre(p.fase))}</b>Aprobada en la versión ${p.version_actual}. Sale el ${esc(fecha(p.fecha) || 'día que se ponga')}${p.hora ? ' a las ' + esc(p.hora) : ''}.</div></div>`;
+  else if (r === 'colaborador' && !editaFicha) aviso = `<div class="aviso info">${ico('eye')}<div><b>Solo lectura</b>Puedes subir el bruto y escribir en el chat de la pieza.</div></div>`;
+
+  // Revisión: vista previa + «Corregir aquí»
+  const borr = store.get('corr:' + id, []);
+  const revision = p.editado_url ? `<section class="blk" id="secRev"><div class="bhd"><h2>${ico('play')}Editado · versión ${p.version_actual}</h2></div>
+    <div class="vprev"><div class="vtag">${esc(fechaHora((p.versiones.at(-1) || {}).creado))}${(p.versiones.at(-1) || {}).nota ? ' · «' + esc(p.versiones.at(-1).nota) + '»' : ''}</div>${previa(p.editado_url)}</div>
+    <div class="botonera">${enlace(p.editado_url, 'Abrir el editado')}</div>
+    ${revisa ? `<div class="subida"><input class="inp minuto" id="minuto" value="0:00" aria-label="Minuto" inputmode="numeric"><button class="btn primary" data-act="corregir-aqui">${ico('edit')}Corregir aquí</button><button class="btn ghost" data-act="corr-sin-min">Sin minuto</button></div>
+      <div class="borrador" id="borrador">${borr.map((c, i) => `<div class="corr"><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span><textarea class="inp" data-borr="${i}" placeholder="Qué cambiarías en ese momento…">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`).join('')}</div>
+      <div class="botonera"><button class="btn primary" data-act="mandar-corr" ${borr.length ? '' : 'disabled'}>${ico('send')}Mandar correcciones${borr.length ? ` (${borr.length})` : ''}</button><button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button></div>` : ''}
+  </section>` : '';
+
+  // Edición: bruto, editado, listo para revisar
+  const edicion = `<section class="blk"><div class="bhd"><h2>${ico('film')}Edición</h2><span class="grow"></span>${quienEdita(p)}</div>
+    <label class="f">Bruto</label>${p.bruto_url ? enlace(p.bruto_url, 'Abrir el bruto en Drive') : '<p class="help">Todavía no hay bruto.</p>'}
+    ${subeBruto ? `<div class="subida"><input class="inp" id="bruto" type="url" placeholder="Pega el enlace de Drive del bruto" value=""><button class="btn" data-act="subir-bruto">${ico('upload')}${p.bruto_url ? 'Cambiar' : 'Guardar'}</button></div>` : ''}
+    ${subeEditado ? `<label class="f">Subir el editado ${p.version_actual ? `(será la versión ${p.version_actual + 1})` : ''}</label>
+      ${S.esp.drive_editados ? `<p class="help">Súbelo a la carpeta compartida y pega aquí su enlace: ${enlace(S.esp.drive_editados, 'Carpeta «Editados» del espacio')}</p>` : ''}
+      <div class="subida"><input class="inp" id="editado" type="url" placeholder="https://drive.google.com/file/d/…"><input class="inp" id="nota-ed" placeholder="Nota (opcional): qué has cambiado"><button class="btn primary" data-act="subir-editado">${ico('upload')}Subir</button></div>
+      ${datos.modo === 'demo' ? `<button class="btn sm ghost" data-act="usar-muestra">${ico('play')}Usar el vídeo de muestra (prueba)</button>` : ''}` : ''}
+    ${marcaListo || (cierraCorr && p.fase === 'editando' && !p.editado_url) ? `<div class="botonera"><button class="btn primary" data-act="listo" ${p.editado_url ? '' : 'disabled'}>${ico('check')}Listo para revisar</button>${abiertas.length ? `<span class="pill rosa">${abiertas.length} sin marcar</span>` : ''}</div>` : ''}
+  </section>`;
+
+  // Correcciones agrupadas por versión
+  const porVersion = {}; p.correcciones.forEach(c => { (porVersion[c.version] = porVersion[c.version] || []).push(c); });
+  const correcciones = p.correcciones.length ? `<section class="blk"><div class="bhd"><h2>${ico('edit')}Correcciones</h2><span class="grow"></span>${abiertas.length ? `<span class="pill rosa">${abiertas.length} por hacer</span>` : '<span class="pill ok">Todas hechas</span>'}</div>
+    ${Object.keys(porVersion).sort((a, b) => b - a).map(v => `<div class="vgrupo">Sobre la versión ${v}</div><ul class="clist">${porVersion[v].map(c => `<li class="${c.hecha ? 'hecha' : ''}">
+      <input type="checkbox" data-act="corr-hecha" data-id="${c.id}" ${c.hecha ? 'checked' : ''} ${cierraCorr ? '' : 'disabled'} aria-label="Hecha"><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>
+      <span class="ct">${esc(c.texto)}<span class="cm">${esc((persona(c.autor_id) || {}).nombre || '')} · ${esc(fechaHora(c.creado))}${c.hecha ? ` · hecha por ${esc((persona(c.hecha_por) || {}).nombre || '')}` : ''}</span></span></li>`).join('')}</ul>`).join('')}</section>` : '';
+
+  const versiones = p.versiones.length ? `<section class="blk"><div class="bhd"><h2>${ico('list')}Versiones</h2></div><ul class="versiones">${p.versiones.slice().reverse().map(v => `<li><span class="vn">v${v.n}</span><div class="grow"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.nota || 'Sin nota')}</a><div class="small muted">${esc((persona(v.subida_por) || {}).nombre || '')} · ${esc(fechaHora(v.creado))}</div></div></li>`).join('')}</ul></section>` : '';
+
+  // Propiedades (como en Notion)
+  const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
+  const sel = (campo, opciones, valor) => `<select class="inp" data-campo="${campo}">${opciones.map(([v, t]) => `<option value="${esc(v)}" ${v === valor ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const props = `<section class="blk"><div class="bhd"><h2>${ico('status')}Datos</h2></div><dl class="props">
+    <dt>${ico('status')}Fase</dt><dd>${dueno ? sel('fase', FASES.map(f => [f.id, f.nombre]), p.fase) : fasePill(p.fase)}</dd>
+    <dt>${ico('film')}Formato</dt><dd>${editaFicha ? sel('formato', FORMATOS.map(f => [f.id, f.nombre]), p.formato) : esc(formatoNombre(p.formato))}</dd>
+    <dt>${ico('cal')}Fecha</dt><dd>${dueno ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
+    <dt>${ico('clock')}Hora</dt><dd>${dueno ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
+    <dt>${ico('user')}Edita</dt><dd>${dueno ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Claude (fase 2: aún no edita)</option></select>` : quienEdita(p)}</dd>
+    <dt>${ico('share')}Redes</dt><dd>${editaFicha ? `<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" data-red="${x.id}" ${(p.redes || []).includes(x.id) ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : (redesHtml(p.redes) || '—')}</dd>
+  </dl></section>`;
+
+  const guion = `<section class="blk"><div class="bhd"><h2>${ico('file')}Idea y guion</h2></div>
+    ${textoBloque('idea', 'Idea', p.idea, editaFicha, 'De qué va y por qué ahora')}
+    ${textoBloque('guion_gancho', 'Gancho', p.guion_gancho, editaFicha, 'Los primeros segundos')}
+    ${textoBloque('guion_desarrollo', 'Desarrollo', p.guion_desarrollo, editaFicha, '')}
+    ${textoBloque('guion_cta', 'Llamada a la acción', p.guion_cta, editaFicha, '')}
+    ${textoBloque('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}</section>`;
+
+  const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
+    <div class="chl" id="chl">${p.mensajes.map(m => `<div class="msg ${m.autor_id === S.yo.id ? 'yo' : ''}"><div class="bur">${esc(m.texto)}</div><span class="mh">${m.autor_id === S.yo.id ? 'Tú' : esc((persona(m.autor_id) || {}).nombre || 'Alguien')} · ${esc(fechaHora(m.creado))}</span></div>`).join('') || '<p class="vacio">Escribid aquí lo que haga falta de esta pieza: dudas del bruto, referencias, cambios…</p>'}</div>
+    <div class="chin"><textarea class="inp" id="chtx" rows="2" placeholder="Escribe un mensaje…">${esc(store.get('chat:' + id, ''))}</textarea><button class="btn primary" data-act="enviar">${ico('send')}Enviar</button></div></section>`;
+
+  const color = { idea: '#8E95A3', guion: '#9B7BD0', por_grabar: '#D9844F', grabado: '#C9A227', editando: '#4F8DD6', para_revisar: '#C8507A', listo: '#2E9D6A', programado: '#5C7FD6', publicado: '#57A66F' }[p.fase];
+  return cabecera(formatoNombre(p.formato), esc(S.esp.nombre), dueno ? `<button class="iconbtn" data-act="borrar" aria-label="Borrar pieza">${ico('trash')}</button>` : '', true) + `<main><div class="ficha">
+    <div class="pcover" style="--c:${color}"></div>
+    <div class="pchips"><span class="pchip">${fasePill(p.fase)}</span>${p.fecha ? `<span class="pchip">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pchip">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pchip">${redesHtml(p.redes)}</span>` : ''}</div>
+    <h1 class="ptitle" ${editaFicha ? 'contenteditable="true" spellcheck="false" data-titulo' : ''}>${esc(p.titulo)}</h1>
+    ${aviso}${revision}${edicion}${correcciones}${versiones}${props}${guion}${chat}</div></main>`;
+}
+
+// ------------------------------------------------------------------ equipo y reparto
+function vistaEquipo() {
+  if (!esDueno()) return cabecera('Equipo', esc(S.esp.nombre)) + `<main><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : '<span class="av lg">?</span>'}<div class="grow"><b>${esc(m.nombre)}</b><div class="small muted">${esc(ROLES[m.rol])}</div></div></div>`).join('')}</div></main>`;
+  const opRol = (m) => `<select class="inp" data-act-change="rol" data-id="${m.id}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${m.rol === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+  const rep = S.esp.reparto || {};
+  const opReparto = i => { const r = rep[i] || { tipo: 'defecto' }; const v = r.tipo === 'persona' ? r.usuario_id : r.tipo;
+    const ops = [['defecto', 'Como el resto'], ['claude', 'Claude (fase 2)'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])];
+    return `<select class="inp" data-reparto="${i}">${ops.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
+  const def = rep.defecto || { tipo: 'claude' }; const vDef = def.tipo === 'persona' ? def.usuario_id : def.tipo;
+  return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`) + `<main>
+    <section class="sec"><h2>${ico('users')}Personas del espacio</h2><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : `<span class="av lg" style="--c:var(--faint)">${esc(iniciales(m.nombre))}</span>`}
+      <div class="grow"><b>${esc(m.nombre)}</b>${m.usuario_id === S.yo.id ? ' <span class="pill">Tú</span>' : ''}${m.pendiente ? ' <span class="pill warn">Invitación pendiente</span>' : ''}<div class="small muted">${esc(m.email)}</div></div>
+      ${m.usuario_id === S.yo.id ? `<span class="pill">${esc(ROLES[m.rol])}</span>` : `${opRol(m)}<button class="iconbtn" data-act="quitar" data-id="${m.id}" aria-label="Quitar acceso a ${esc(m.nombre)}">${ico('trash')}</button>`}</div>`).join('')}</div>
+      <p class="help"><b>Dueño</b>: todo. <b>Editor</b>: solo sus piezas asignadas y el calendario en lectura. <b>Colaborador</b>: calendario y fichas en lectura, crea ideas y sube brutos; no aprueba.</p></section>
+    <section class="sec"><h2>${ico('send')}Invitar</h2><div class="blk" style="margin-top:0">
+      <div class="f2"><label class="f">Correo<input class="inp" id="inv-correo" type="email" placeholder="correo@ejemplo.com"></label><label class="f">Nombre<input class="inp" id="inv-nombre" placeholder="Cómo se llama"></label></div>
+      <label class="f">Rol<select class="inp" id="inv-rol"><option value="editor">Editor</option><option value="colaborador">Colaborador</option><option value="dueno">Dueño</option></select></label>
+      <div class="botonera"><button class="btn primary" data-act="invitar">${ico('plus')}Invitar</button></div>
+      <p class="help">${datos.modo === 'demo' ? 'Modo de prueba: no se manda ningún correo; la persona aparece como «Invitación pendiente».' : 'Dile que entre en la app con ese correo: al entrar, verá el espacio con su rol.'}</p></div></section>
+    <section class="sec"><h2>${ico('cal')}Reparto de la semana</h2><div class="blk" style="margin-top:0">
+      <p class="help" style="margin-top:0">Quién edita la pieza principal de cada día. Se usa al crear una pieza con fecha y con «Rellenar con el reparto» en el calendario.</p>
+      <div class="reparto" style="margin-top:10px">${DIAS.map((d, i) => `<label>${d}</label>${opReparto(i + 1)}`).join('')}
+        <label>El resto</label><select class="inp" data-reparto="defecto">${[['claude', 'Claude (fase 2)'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])].map(([k, t]) => `<option value="${esc(k)}" ${k === vDef ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+      <div class="botonera"><button class="btn primary" data-act="guardar-reparto">${ico('check')}Guardar reparto</button></div></div></section>
+    <section class="sec"><h2>${ico('folder')}Carpetas de Drive</h2><div class="blk" style="margin-top:0">
+      <label class="f">Para editar (brutos)<input class="inp" id="drive-brutos" type="url" value="${esc(S.esp.drive_brutos || '')}" placeholder="https://drive.google.com/drive/folders/…"></label>
+      <label class="f">Editados<input class="inp" id="drive-editados" type="url" value="${esc(S.esp.drive_editados || '')}" placeholder="https://drive.google.com/drive/folders/…"></label>
+      <div class="botonera"><button class="btn" data-act="guardar-drive">${ico('check')}Guardar carpetas</button></div>
+      <p class="help">Los vídeos viven en tu Drive; aquí solo se guardan los enlaces. Comparte cada carpeta en Drive con quien la necesite.</p></div></section></main>`;
+}
+
+// ------------------------------------------------------------------ ajustes
+function vistaAjustes() {
+  const tema = store.get('tema', 'auto');
+  return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main>
+    <section class="sec"><h2>${ico('user')}Tu cuenta</h2><div class="lista"><div class="miembro">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div></div></section>
+    ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
+    <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
+    <section class="sec"><h2>${ico('logout')}Sesión</h2><div class="botonera" style="margin-top:0">
+      ${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Salir</button>`}</div></section>
+    <p class="help">Estudio de contenido ${VERSION} · ${datos.modo === 'demo' ? 'modo de prueba (sin servidor)' : 'conectado a Supabase'}.</p></main>`;
+}
+
+// ------------------------------------------------------------------ nueva pieza / idea
+function abrirNueva() {
+  const dueno = esDueno();
+  const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
+  const h = hoja(`<h2>${dueno ? 'Nueva pieza' : 'Nueva idea'}</h2><p class="help" style="margin-top:0">${dueno ? 'Al poner la fecha, se asigna sola según el reparto (puedes cambiarlo).' : 'Queda como «Idea» para que el dueño la vea.'}</p>
+    <label class="f">Título<input class="inp" id="n-titulo" placeholder="De qué va" autofocus></label>
+    <div class="f2"><label class="f">Formato<select class="inp" id="n-formato">${FORMATOS.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('')}</select></label>
+    ${dueno ? `<label class="f">Fase<select class="inp" id="n-fase">${FASES.slice(0, 5).map(f => `<option value="${f.id}" ${f.id === 'grabado' ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>` : '<span></span>'}</div>
+    ${dueno ? `<div class="f2"><label class="f">Fecha<input class="inp" id="n-fecha" type="date"></label><label class="f">Hora<input class="inp" id="n-hora" type="time" value="20:00"></label></div>
+    <label class="f">Edita<select class="inp" id="n-asig"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}">${esc(m.nombre)}</option>`).join('')}<option value="claude">Claude (fase 2)</option></select></label>` : ''}
+    <label class="f">Redes<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" value="${x.id}" ${['instagram', 'shorts'].includes(x.id) ? 'checked' : ''}>${x.nombre}</label>`).join('')}</div></label>
+    <label class="f">Idea<textarea class="inp" id="n-idea" placeholder="Opcional"></textarea></label>
+    ${dueno ? `<label class="f">Indicaciones para quien edita<textarea class="inp" id="n-ind" placeholder="Estilo, música, qué cortar…"></textarea></label><label class="f">Bruto (enlace de Drive)<input class="inp" id="n-bruto" type="url" placeholder="Opcional"></label>` : ''}
+    <div class="botonera"><button class="btn primary" id="n-crear">${ico('plus')}Crear</button><button class="btn ghost" id="n-cancelar">Cancelar</button></div>`);
+  const el = h.el; let tocado = false;
+  if (dueno) {
+    $('#n-asig', el).addEventListener('change', () => { tocado = true; });
+    $('#n-fecha', el).addEventListener('change', e => {
+      if (tocado || !e.target.value) return; const i = (new Date(e.target.value + 'T12:00').getDay() + 6) % 7 + 1;
+      const r = (S.esp.reparto || {})[i] || (S.esp.reparto || {}).defecto || {};
+      $('#n-asig', el).value = r.tipo === 'claude' ? 'claude' : r.tipo === 'persona' && asignables.some(m => m.usuario_id === r.usuario_id) ? r.usuario_id : '';
+    });
+  }
+  $('#n-cancelar', el).onclick = h.cerrar;
+  $('#n-crear', el).onclick = async e => {
+    const d = { titulo: $('#n-titulo', el).value, formato: $('#n-formato', el).value, idea: $('#n-idea', el).value, redes: $$('.redes input:checked', el).map(x => x.value) };
+    if (!d.titulo.trim()) { toast('Ponle un título', 1); return; }
+    if (dueno) Object.assign(d, { fase: $('#n-fase', el).value, fecha: $('#n-fecha', el).value || null, hora: $('#n-hora', el).value || null, indicaciones: $('#n-ind', el).value, bruto_url: $('#n-bruto', el).value,
+      asignado_a: ['', 'claude'].includes($('#n-asig', el).value) ? null : $('#n-asig', el).value, asignado_claude: $('#n-asig', el).value === 'claude' });
+    e.target.disabled = true;
+    try { const p = await datos.crearPieza(S.esp.id, d); h.cerrar(); toast(dueno ? 'Pieza creada' : 'Idea guardada'); await recargar(); go('#/pieza/' + p.id); }
+    catch (er) { toast(er.message, 1); e.target.disabled = false; }
+  };
+}
+
+// ------------------------------------------------------------------ eventos
+function enlazar(app) {
+  // Vídeo: el minuto sigue al vídeo; se recuerda por dónde ibas si la ficha se vuelve a pintar
+  const v = $('#vv', app), min = $('#minuto', app);
+  if (v && S.pieza) {
+    const k = S.pieza.id + ':' + S.pieza.version_actual;
+    v.addEventListener('loadedmetadata', () => { if (S.vt[k]) v.currentTime = S.vt[k]; }, { once: true });
+    v.addEventListener('timeupdate', () => { S.vt[k] = v.currentTime; if (min && document.activeElement !== min) min.value = mmss(v.currentTime); });
+  }
+  // Borrador de correcciones: se guarda en este dispositivo hasta mandarlo
+  $$('[data-borr]', app).forEach(t => t.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); b[+t.dataset.borr].texto = t.value; store.set('corr:' + S.pieza.id, b); }));
+  const ch = $('#chtx', app);
+  if (ch) {
+    ch.addEventListener('input', () => store.set('chat:' + S.pieza.id, ch.value));
+    ch.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-act=enviar]', app).click(); } });
+    const l = $('#chl', app); if (l) l.scrollTop = l.scrollHeight;
+  }
+  // Ficha: campos que se guardan solos al salir
+  $$('[data-campo]', app).forEach(c => c.addEventListener('change', () => guardarCampo(c.dataset.campo, c.value)));
+  $$('[data-red]', app).forEach(c => c.addEventListener('change', () => guardarCampo('redes', $$('[data-red]:checked', app).map(x => x.dataset.red))));
+  const tit = $('[data-titulo]', app);
+  if (tit) { tit.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tit.blur(); } }); tit.addEventListener('blur', () => { const t = tit.textContent.trim(); if (t && t !== S.pieza.titulo) guardarCampo('titulo', t); }); }
+  $$('[data-act-change]', app).forEach(s => s.addEventListener('change', () => onChange(s)));
+  app.onclick = e => { const b = e.target.closest('[data-act]'); if (b && app.contains(b) && b.tagName !== 'INPUT') onClick(b, e); };
+  $$('input[data-act]', app).forEach(c => c.addEventListener('change', () => onClick(c)));
+}
+async function guardarCampo(campo, valor) {
+  try { await datos.actualizarPieza(S.pieza.id, { [campo]: valor === '' && ['fecha', 'hora'].includes(campo) ? null : valor }); toast('Guardado'); await recargar(); if (!tecleando()) render(true); else S.pend = true; }
+  catch (e) { toast(e.message, 1); render(true); }
+}
+async function onChange(s) {
+  const a = s.dataset.actChange;
+  if (a === 'asignar') return accion(null, () => datos.asignar(S.pieza.id, s.value || null), s.value === 'claude' ? 'Asignada a Claude (editará desde la fase 2)' : s.value ? 'Asignada a ' + ((persona(s.value) || {}).nombre || '') : 'Sin asignar');
+  if (a === 'rol') return accion(null, () => datos.cambiarRol(S.esp.id, s.dataset.id, s.value), 'Rol cambiado');
+  if (a === 'espacio') { store.set('espacio', s.value); return arrancar(); }
+}
+async function onClick(b) {
+  const a = b.dataset.act, id = S.pieza && S.pieza.id;
+  switch (a) {
+    case 'atras': return history.length > 1 ? history.back() : go('#/');
+    case 'entrar-como': await datos.entrarComo(b.dataset.id); location.hash = '#/'; return arrancar();
+    case 'enviar-enlace': { const c = $('#correo').value; if (!c) return; b.disabled = true; try { await datos.entrar(c); $('#enviado').textContent = 'Listo: mira tu correo y pulsa el enlace desde este dispositivo.'; } catch (e) { toast(e.message, 1); } b.disabled = false; return; }
+    case 'cambiar-usuario': case 'salir': await datos.salir(); S.yo = null; S.esp = null; location.hash = '#/'; return arrancar();
+    case 'reiniciar': if (await preguntar('¿Borrar los cambios y volver a los datos de prueba del principio?', 'Reiniciar', true)) { datos.reiniciarDemo(); Object.keys(localStorage).filter(k => /^estudio-(corr|chat):/.test(k)).forEach(k => localStorage.removeItem(k)); toast('Datos de prueba reiniciados'); return arrancar(); } return;
+    case 'crear-espacio': return accion(b, async () => { await datos.crearEspacio($('#nuevo-esp').value); await arrancar(); }, 'Espacio creado');
+    case 'nueva': return abrirNueva();
+    case 'tema': store.set('tema', b.dataset.t); const d = b.dataset.t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : b.dataset.t; document.documentElement.dataset.theme = d; return render(true);
+    case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);
+    case 'cal-mover': S.cal.ref = S.cal.modo === 'mes' ? (() => { const d = new Date(S.cal.ref + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() + (+b.dataset.n)); return d.toISOString().slice(0, 10); })() : sumarDias(S.cal.ref, 7 * (+b.dataset.n)); return render(true);
+    case 'cal-hoy': S.cal.ref = hoyIso(); return render(true);
+    case 'abrir-ev': if (b.dataset.abre === '1') return go('#/pieza/' + b.dataset.id); return toast(`Solo lectura: esta pieza la edita ${b.dataset.quien}.`);
+    case 'rellenar': return accion(b, async () => { const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes); toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
+    // ficha
+    case 'borrar': if (await preguntar('¿Borrar esta pieza con sus versiones, correcciones y chat? No se puede deshacer.', 'Borrar', true)) { await accion(null, () => datos.borrarPieza(id), 'Pieza borrada'); go('#/tablero'); } return;
+    case 'subir-bruto': return accion(b, () => datos.subirBruto(id, $('#bruto').value), 'Bruto guardado');
+    case 'usar-muestra': $('#editado').value = 'demo/muestra.mp4'; $('#nota-ed').focus(); return;
+    case 'subir-editado': return accion(b, () => datos.subirEditado(id, $('#editado').value, $('#nota-ed').value), 'Editado subido');
+    case 'listo': {
+      const abiertas = S.pieza.correcciones.filter(c => !c.hecha).length;
+      if (abiertas && !(await preguntar(`Quedan ${abiertas} ${abiertas === 1 ? 'corrección' : 'correcciones'} sin marcar como hechas. ¿Mandar a revisar igualmente?`, 'Mandar a revisar'))) return;
+      return accion(b, () => datos.listoParaRevisar(id), 'Enviado a revisar');
+    }
+    case 'corregir-aqui': case 'corr-sin-min': {
+      const v = $('#vv'); if (v) v.pause();
+      const m = a === 'corr-sin-min' ? null : (leerMin($('#minuto').value) ?? (v ? Math.floor(v.currentTime) : null));
+      if (a === 'corregir-aqui' && m == null) { toast('Escribe el minuto así: 1:23', 1); return; }
+      const bo = store.get('corr:' + id, []); bo.push({ minuto: m, texto: '' }); store.set('corr:' + id, bo); await render(true);
+      const ts = $$('[data-borr]'); const t = ts[ts.length - 1]; if (t) { t.focus(); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      return;
+    }
+    case 'borr-quitar': { const bo = store.get('corr:' + id, []); bo.splice(+b.dataset.i, 1); store.set('corr:' + id, bo); return render(true); }
+    case 'mandar-corr': {
+      const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());
+      if (!bo.length) { toast('Escribe qué cambiarías en cada corrección', 1); return; }
+      return accion(b, async () => { await datos.corregir(id, bo); store.del('corr:' + id); }, `${bo.length} ${bo.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} a ${nombreEditor(S.pieza)}`);
+    }
+    case 'aprobar': {
+      const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());
+      if (bo.length && !(await preguntar(`Tienes ${bo.length} ${bo.length === 1 ? 'corrección escrita' : 'correcciones escritas'} sin mandar. ¿Aprobar igualmente y descartarlas?`, 'Aprobar'))) return;
+      return accion(b, async () => { await datos.aprobar(id); store.del('corr:' + id); }, 'Aprobada: pasa a Listo');
+    }
+    case 'corr-hecha': return accion(null, () => datos.marcarCorreccion(b.dataset.id, b.checked));
+    case 'enviar': { const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus(); return accion(b, async () => { await datos.enviarMensaje(id, txt); store.del('chat:' + id); }); }
+    // equipo
+    case 'quitar': { const m = S.miembros.find(x => x.id === b.dataset.id); if (await preguntar(`¿Quitar el acceso a ${m ? m.nombre : 'esta persona'}? Sus piezas asignadas se quedan sin asignar.`, 'Quitar acceso', true)) return accion(b, () => datos.quitarMiembro(S.esp.id, b.dataset.id), 'Acceso quitado'); return; }
+    case 'invitar': return accion(b, () => datos.invitar(S.esp.id, $('#inv-correo').value, $('#inv-rol').value, $('#inv-nombre').value), 'Invitación guardada');
+    case 'guardar-reparto': {
+      const rep = {}; $$('[data-reparto]').forEach(s => { const k = s.dataset.reparto, v = s.value; if (v === 'defecto') return; rep[k] = v === 'claude' || v === 'nadie' ? { tipo: v } : { tipo: 'persona', usuario_id: v }; });
+      return accion(b, () => datos.guardarEspacio(S.esp.id, { reparto: rep }).then(() => arrancar()), 'Reparto guardado');
+    }
+    case 'guardar-drive': return accion(b, () => datos.guardarEspacio(S.esp.id, { drive_brutos: $('#drive-brutos').value, drive_editados: $('#drive-editados').value }).then(() => arrancar()), 'Carpetas guardadas');
+  }
+}
+
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (store.get('tema', 'auto') === 'auto') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; });
+arrancar().catch(e => { console.error(e); $('#app').innerHTML = `<div class="entrar"><h1>No se ha podido abrir</h1><p class="muted">${esc(e.message)}</p></div>`; });
