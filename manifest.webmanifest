@@ -1,0 +1,23 @@
+{
+ "name": "Estudio de contenido",
+ "short_name": "Estudio",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#0E0F11",
+ "theme_color": "#0E0F11",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ],
+ "id": "estudio-contenido",
+ "description": "Tu día y tu contenido de YouTube e Instagram"
+}
