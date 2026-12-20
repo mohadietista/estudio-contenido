@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.2.1';
+export const VERSION = '0.3.0';
 const datos = crearDatos();
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
@@ -338,6 +338,8 @@ async function vistaPieza(id) {
     <dt>${ico('cal')}Fecha</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
     <dt>${ico('clock')}Hora</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
     <dt>${ico('user')}Edita</dt><dd>${puede('asignar_piezas') ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Claude (fase 2: aún no edita)</option></select>` : quienEdita(p)}</dd>
+    ${p.publicado_url ? `<dt>${ico('link')}Publicado</dt><dd>${enlace(p.publicado_url, 'Ver la publicación')}</dd>` : ''}
+    ${p.origen && dueno ? `<dt>${ico('file')}Ficha</dt><dd class="small muted" title="Viene de la app Panel; al repetir el traspaso se actualiza desde aquí">${esc(p.origen.split('/').pop().replace(/\.md$/, ''))}</dd>` : ''}
     <dt>${ico('share')}Redes</dt><dd>${editaFicha ? `<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" data-red="${x.id}" ${(p.redes || []).includes(x.id) ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : (redesHtml(p.redes) || '—')}</dd>
   </dl></section>`;
 

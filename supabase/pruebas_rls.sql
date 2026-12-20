@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 5.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 6.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -109,6 +109,34 @@ insert into resultado values ('alguien de fuera no crea canales', pg_temp.falla(
 insert into resultado values ('alguien de fuera no sube editado', pg_temp.falla(format('select subir_editado(%L, %L)', (select v from ids where k='p_editor'), 'https://x.test/v.mp4')));
 insert into resultado values ('alguien de fuera no sube bruto', pg_temp.falla(format('select subir_bruto(%L, %L)', (select v from ids where k='p_claude'), 'https://x.test/b.mp4')));
 insert into resultado values ('alguien de fuera no ve el calendario', pg_temp.falla(format('select * from calendario(%L, %L, %L)', (select v from ids where k='esp'), '2027-01-01', '2027-01-31')));
+
+-- Dueño invitado por correo (parte 6, como el espacio que crea el traspaso): sin cuenta, se une al entrar
+reset role;
+with e as (insert into espacios (nombre) values ('Invitado') returning id) insert into ids select 'esp_inv', id from e;
+insert into miembros (espacio_id, usuario_id, email, nombre, rol, permisos)
+  values ((select v from ids where k='esp_inv'), null, 'invitado@prueba.test', 'Invitado', 'dueno', permisos_defecto('dueno'));
+insert into miembros (espacio_id, usuario_id, email, nombre, rol, permisos)
+  values ((select v from ids where k='esp_inv'), null, 'tarde@prueba.test', 'Tarde', 'editor', permisos_defecto('editor'));
+-- a) entra por primera vez después de la invitación: el disparador lo une
+insert into auth.users (id, email, aud, role, instance_id) values
+  ('00000000-0000-0000-0000-0000000000a1', 'Invitado@Prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('dueño invitado: al entrar ya es dueño de su espacio', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'dueno', false));
+insert into resultado values ('dueño invitado: puede crear canales', not pg_temp.falla(format('select crear_canal(%L, %L)', (select v from ids where k='esp_inv'), '{"plataforma":"instagram","nombre":"IG"}')));
+-- b) la cuenta ya existía y la invitación llegó después: aceptar_invitaciones() la une
+reset role;
+insert into auth.users (id, email, aud, role, instance_id) values
+  ('00000000-0000-0000-0000-0000000000a2', 'otra@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
+update miembros set email = 'otra@prueba.test' where email = 'tarde@prueba.test';
+select pg_temp.como('00000000-0000-0000-0000-0000000000a2');
+insert into resultado values ('invitación posterior: sin aceptar no entra', mi_rol((select v from ids where k='esp_inv')) is null);
+select aceptar_invitaciones();
+insert into resultado values ('invitación posterior: aceptar_invitaciones la une', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'editor', false));
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+select aceptar_invitaciones();
+reset role;
+insert into resultado values ('aceptar_invitaciones no une a quien no tiene invitación', (select count(*) from miembros where usuario_id = '00000000-0000-0000-0000-0000000000ff') = 0
+  and (select count(*) from miembros where espacio_id = (select v from ids where k='esp_inv') and usuario_id is null) = 0);
 
 reset role;
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.

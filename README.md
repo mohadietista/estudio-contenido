@@ -9,6 +9,7 @@ Versión: ver `VERSION` y `CHANGELOG.md`. Publicada en https://mohadietista.gith
 - `app/`: la app (web instalable sin compilar). `index.html`, `app.js` (interfaz), `datos.js` (datos y permisos), `iconos.js`, `estilos.css`, `config.js` (vacío = modo de prueba), `vendor/` (supabase-js e Inter), `demo/muestra.mp4` (vídeo de prueba con contador).
 - `supabase/`: el SQL por partes (tablas, permisos RLS, acciones, tiempo real, canales) y `pruebas_rls.sql`.
 - `docs/`: «Cómo crear el Supabase del Estudio» (para Moha).
+- `herramientas/traspaso_panel.py`: genera el SQL del traspaso de la app Panel (ver abajo).
 - `pruebas/recorrido-demo.mjs`: prueba del recorrido y de los permisos en el motor demo.
 - `referencia-panel/`: copia de la app Panel 3.7.1, **solo de consulta** (diseño y piezas que se reaprovechan).
 
@@ -42,6 +43,37 @@ Los interruptores son por persona (Equipo); el rol pone los valores por defecto.
 ## Canales y cuentas (0.2.0)
 
 Cada espacio tiene sus canales (YouTube, Instagram, TikTok u otra), con nombre, cuenta, color, estilo de edición (texto libre de momento) y su propio reparto de la semana. Si el espacio tiene canales, cada pieza nueva va a uno (obligatorio). Tablero, calendario, «Te toca» y «Mis piezas» se filtran por canal (Todos por defecto, se recuerda por espacio) y cada tarjeta enseña su canal. «Rellenar con el reparto» rellena todos los canales o solo el filtrado. Archivar un canal no borra sus piezas. Preparado sin usar aún: `piezas.pieza_madre`, para la versión de una pieza en otro canal (el Short de un reel).
+
+## Traspaso de la app Panel (0.3.0)
+
+```bash
+cd ~/Proyectos/Apps/estudio-contenido && python3 herramientas/traspaso_panel.py
+```
+
+Genera `supabase/traspaso_generado.sql` (en `.gitignore`: lleva títulos y textos de Moha; nunca se sube). Se pega en Supabase → SQL Editor (rol postgres) **después** de `parte6_traspaso.sql`. Se puede repetir cuantas veces haga falta: la clave es `piezas.origen` (ruta de la ficha).
+
+Qué fichas: `tipo: contenido` de `04 Proyectos` y `01 Entrada`, sin plantillas, las que enseña la Panel (`redDeNota`) más la del canal Moha Zouri. No pasan los artículos ni los mensajes de WhatsApp (la Panel tampoco los enseña), los derivados que se quedaron en `Publicados/` sin publicar (igual que en la Panel) ni lo **aparcado** (el Estudio no tiene esa fase).
+
+| Panel | Estudio |
+|---|---|
+| idea, validacion, investigacion, borrador, por_revisar (o sin fase) | idea |
+| guion · por_grabar | guion · por_grabar |
+| por_editar, indicaciones | grabado |
+| montaje | editando |
+| para_revisar | para_revisar |
+| programar | listo |
+| programado | programado |
+| publicado, analizado | publicado |
+| aparcado | no se pasa |
+
+- **Canal**: `canal: mohazouri` → «Moha Zouri» YouTube; plataforma YouTube (largos, y también los Shorts y clips publicados en YouTube) → «@mohadietista» YouTube; Instagram (reels, clips y carruseles) → «@mohadietista» Instagram.
+- **Formato**: reel/vertical → reel; largo; carrusel; clip y short → clip. **Redes**: según la plataforma y las casillas `instagram`, `youtube_shorts` y `tiktok` de la ficha.
+- **Título**: `titulo_publicado` o el nombre de la ficha sin «Reel - », «Short - », «Clip - », «Carrusel - » ni la fecha delante.
+- **Fecha y hora**: `fecha_publicacion`/`hora_publicacion` si ya salió; si no, `fecha_objetivo`/`hora_objetivo`.
+- **Textos**: idea = «**Idea:**»; de la sección «🎬 Guion», el gancho (### Gancho o **Gancho:**), la llamada a la acción (### CTA, **CTA:** o **Cierre:**) y el resto como desarrollo; indicaciones = «### Indicaciones para el editor» (y el `estilo` de la ficha delante).
+- **Enlaces**: bruto solo si es `https://` (las rutas del Mac no); `editado_url`; publicado = `url`, `url_youtube` o `url_instagram`.
+- **Quién edita**: Ayman donde la ficha dice que lo edita él, si ya es miembro (si no, sin asignar; al repetir el traspaso después de que entre, se le asigna); si no, Claude en reels y largos, y sin asignar en clips y carruseles.
+- **Al repetir**: se actualizan canal, título, formato, fecha, hora, redes y textos; el bruto y el enlace publicado solo si la ficha trae uno. Se respeta lo del Estudio: el editado si ya hay versiones subidas, la fase si la pieza tiene persona asignada y está en editando, para revisar o listo (salvo que la ficha ya diga programado o publicado), y la persona asignada. Las piezas creadas en el Estudio (sin origen) no se tocan nunca.
 
 ## Pasar a Supabase
 

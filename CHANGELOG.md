@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.3.0 · 20-12-2026 · Fase 1.2: traspaso de la app Panel
+
+Moha (20-12): «¿Podrías trasladar todo lo que hay en la app antigua a la nueva y usar esas mismas carpetas? Así ya tendríamos cosas para probar y empezar a usarla estas semanas».
+
+- **`herramientas/traspaso_panel.py`**: lee las fichas `tipo: contenido` de la bóveda (mismo criterio que la app Panel) y genera `supabase/traspaso_generado.sql` (fuera del repositorio: lleva textos de Moha). No se conecta a Supabase ni usa claves.
+- **Repetible**: `piezas.origen` (ruta de la ficha, única). Al repetirlo actualiza lo que viene de la Panel sin duplicar, respeta lo hecho en el Estudio (editado subido, fase de edición de una pieza con persona, asignación a una persona) y no toca lo creado en el Estudio.
+- **Espacio «Moha»** con el dueño invitado por correo, las carpetas de Drive de Ayman y los 3 canales (reparto del Instagram: L/X/V Ayman cuando entre, el resto Claude).
+- **`supabase/parte6_traspaso.sql`**: columnas `origen` y `publicado_url`, guardián ampliado y `aceptar_invitaciones()` con `coalesce(…, false)`. `pruebas_rls.sql` suma 5 comprobaciones de un dueño o editor invitado por correo (42 en total).
+- **Ficha**: enlace a la publicación y, para el dueño, el nombre de la ficha de la que viene.
+
 
 ## 0.2.1 (20-12-2026) · Entrar con código
 
