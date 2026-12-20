@@ -1,5 +1,11 @@
 # Cambios
 
+
+## 0.2.1 (20-12-2026) · Entrar con código
+
+- Moha: «si entro y lo pongo en la pantalla de inicio, al abrirla va al navegador otra vez, no va a la app de inicio, habría que poner un código como nutriOS». El correo trae un código y se escribe dentro de la app (`verifyOtp`, tipo `email`), como en la app de clientes de Nutri OS; el botón del correo sigue valiendo en el navegador. La app recuerda el correo y que ya pidió el código.
+- Plantillas de correo de Supabase («Magic Link» y «Confirm signup») con el código `{{ .Token }}`.
+
 ## 0.2.0 · 20-12-2026 · Fase 1.1: canales y cuentas en cada espacio
 
 Decisión de Moha (20-12): «tiene que tener opción por ejemplo yo de elegir entre mis dos canales de YouTube o si quiero elegir otra cuenta de Instagram, Amal igual poder tener varias cuentas de Instagram o YouTube».

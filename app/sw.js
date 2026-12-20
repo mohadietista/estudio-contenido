@@ -1,6 +1,6 @@
 /* Estudio de contenido: la app abre aunque no haya conexión. Siempre intenta la red primero (así cada versión nueva llega sola).
    Caché propia («estudio-app-…»), distinta de la de la app Panel. Solo guarda lo de la propia app, nunca datos de Supabase. */
-const C = 'estudio-app-0.2.0';
+const C = 'estudio-app-0.2.1';
 const ASSETS = ['./', 'index.html', 'estilos.css', 'app.js', 'datos.js', 'iconos.js', 'config.js', 'tema.js', 'sw-registro.js', 'manifest.webmanifest', 'vendor/supabase-2.45.4.min.js', 'icon-192.png', 'icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(ASSETS)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('estudio-app-') && k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

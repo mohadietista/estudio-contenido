@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 const datos = crearDatos();
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
@@ -156,9 +156,14 @@ function vistaEntrar() {
     <div class="usuarios">${datos.usuariosDemo().map(u => `<button class="usuario" data-act="entrar-como" data-id="${u.id}"><span class="av lg" style="--c:${colorDe(u.id)}">${esc(iniciales(u.nombre))}</span><div><b>${esc(u.nombre)}</b><span>${esc(u.descripcion)}</span></div></button>`).join('')}</div>
     <p class="help" style="margin-top:18px">Consejo: abre dos ventanas (una como Moha y otra como Ayman) y verás los cambios de una en la otra.</p></div>`;
   return `<div class="entrar"><img class="logo" src="icon.svg" alt=""><h1>Estudio de contenido</h1>
-    <p class="muted">Escribe tu correo y te mandamos un enlace para entrar. Sin contraseñas.</p>
-    <label class="f">Correo<input class="inp" type="email" id="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com"></label>
-    <div class="botonera"><button class="btn primary full" data-act="enviar-enlace">${ico('send')}Mandarme el enlace</button></div><p class="help" id="enviado"></p></div>`;
+    <p class="muted">Escribe tu correo y te mandamos un código para entrar. Sin contraseñas.</p>
+    <label class="f">Correo<input class="inp" type="email" id="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com" value="${esc(store.get('correo-entrar', '') || '')}"></label>
+    <div class="botonera"><button class="btn ${store.get('codigo-pedido', false) ? '' : 'primary '}full" data-act="enviar-enlace">${ico('send')}${store.get('codigo-pedido', false) ? 'Mandarme otro código' : 'Mandarme el código'}</button></div>
+    <div id="paso-codigo"${store.get('codigo-pedido', false) ? '' : ' hidden'}>
+      <label class="f">Código del correo<input class="inp codigo" id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="12345678"></label>
+      <div class="botonera"><button class="btn primary full" data-act="entrar-codigo">${ico('check')}Entrar</button></div>
+    </div>
+    <p class="help" id="enviado">${store.get('codigo-pedido', false) ? 'Escribe aquí el código que te ha llegado al correo.' : ''}</p></div>`;
 }
 function vistaSinEspacio() {
   return `${bandaDemo()}<div class="entrar"><h1>Hola, ${esc(S.yo.nombre)}</h1>
@@ -552,7 +557,13 @@ async function onClick(b) {
   switch (a) {
     case 'atras': return history.length > 1 ? history.back() : go('#/');
     case 'entrar-como': await datos.entrarComo(b.dataset.id); location.hash = '#/'; return arrancar();
-    case 'enviar-enlace': { const c = $('#correo').value; if (!c) return; b.disabled = true; try { await datos.entrar(c); $('#enviado').textContent = 'Listo: mira tu correo y pulsa el enlace desde este dispositivo.'; } catch (e) { toast(e.message, 1); } b.disabled = false; return; }
+    case 'enviar-enlace': { const c = $('#correo').value.trim(); if (!c) return; b.disabled = true;
+      try { await datos.entrar(c); store.set('correo-entrar', c); store.set('codigo-pedido', true); $('#paso-codigo').hidden = false;
+        $('#enviado').textContent = 'Te hemos mandado un correo con un código. Escríbelo aquí para entrar (también vale el botón del correo si estás en el navegador).'; $('#codigo').focus(); }
+      catch (e) { toast(e.message, 1); } b.disabled = false; return; }
+    case 'entrar-codigo': { const c = $('#correo').value.trim(), k = $('#codigo').value.replace(/\D/g, ''); if (!c || k.length < 6) { toast('Escribe el código del correo', 1); return; } b.disabled = true;
+      try { await datos.verificarCodigo(c, k); store.del('codigo-pedido'); return arrancar(); }
+      catch (e) { toast(/expired|invalid/i.test(e.message) ? 'Ese código no vale o ha caducado: pide otro.' : e.message, 1); } b.disabled = false; return; }
     case 'cambiar-usuario': case 'salir': await datos.salir(); S.yo = null; S.esp = null; location.hash = '#/'; return arrancar();
     case 'reiniciar': if (await preguntar('¿Borrar los cambios y volver a los datos de prueba del principio?', 'Reiniciar', true)) { datos.reiniciarDemo(); Object.keys(localStorage).filter(k => /^estudio-(corr|chat):/.test(k)).forEach(k => localStorage.removeItem(k)); toast('Datos de prueba reiniciados'); return arrancar(); } return;
     case 'crear-espacio': return accion(b, async () => { await datos.crearEspacio($('#nuevo-esp').value); await arrancar(); }, 'Espacio creado');

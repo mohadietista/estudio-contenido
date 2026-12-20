@@ -186,6 +186,7 @@ function motorDemo() {
     usuariosDemo: () => USUARIOS_DEMO,
     async entrarComo(id) { if (!db.usuarios.some(u => u.id === id)) throw new Error('Usuario de prueba desconocido'); localStorage.setItem(CLAVE_SESION, id); },
     async entrar() { throw new Error('En el modo de prueba se entra eligiendo un usuario.'); },
+    async verificarCodigo() { throw new Error('En el modo de prueba se entra eligiendo un usuario.'); },
     async salir() { localStorage.removeItem(CLAVE_SESION); },
     reiniciarDemo() { db = semillaDemo(); guardar(); },
     escuchar(_esp, f) { oyentes.add(f); return () => oyentes.delete(f); },
@@ -419,6 +420,9 @@ function motorSupabase(cfg) {
       return perfil || { id: u.id, nombre: u.email.split('@')[0], email: u.email };
     },
     async entrar(email) { ok(await sb.auth.signInWithOtp({ email: String(email).trim().toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } })); },
+    // 0.2.1: entrar con el código del correo, dentro de la app (en el iPhone, el enlace abre Safari y la app de la pantalla
+    // de inicio guarda su sesión aparte). Como en la app de clientes de Nutri OS.
+    async verificarCodigo(email, codigo) { ok(await sb.auth.verifyOtp({ email: String(email).trim().toLowerCase(), token: String(codigo).replace(/\D/g, ''), type: 'email' })); },
     async salir() { await sb.auth.signOut(); },
     escuchar(esp, f) {
       const ch = sb.channel('estudio-' + esp);
