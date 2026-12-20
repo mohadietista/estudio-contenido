@@ -77,6 +77,8 @@ insert into resultado values ('colaborador sube el bruto de su idea', (select fa
 -- Alguien de fuera no ve nada
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('alguien de fuera no ve piezas', (select count(*) from piezas) = 0);
+insert into resultado values ('alguien de fuera no sube editado', pg_temp.falla(format('select subir_editado(%L, %L)', (select v from ids where k='p_editor'), 'https://x.test/v.mp4')));
+insert into resultado values ('alguien de fuera no sube bruto', pg_temp.falla(format('select subir_bruto(%L, %L)', (select v from ids where k='p_claude'), 'https://x.test/b.mp4')));
 insert into resultado values ('alguien de fuera no ve el calendario', pg_temp.falla(format('select * from calendario(%L, %L, %L)', (select v from ids where k='esp'), '2027-01-01', '2027-01-31')));
 
 reset role;

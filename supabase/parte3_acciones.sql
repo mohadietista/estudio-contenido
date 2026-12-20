@@ -129,10 +129,12 @@ begin
   update piezas set asignado_a = case when p_claude then null else p_usuario end, asignado_claude = coalesce(p_claude, false) where id = p_pieza;
 end $$;
 
+-- 20-12-2026: las comprobaciones van con coalesce(…, false): si la pieza no tiene persona asignada (la edita Claude) o
+-- quien llama no es del espacio, la comparación da NULL y `if not (NULL)` NO saltaba (lo cazó pruebas_rls.sql).
 create or replace function subir_bruto(p_pieza uuid, p_url text) returns void language plpgsql security definer set search_path = public as $$
 declare p piezas := _pieza(p_pieza); r text := mi_rol(p.espacio_id);
 begin
-  if not (r = 'dueno' or (r = 'colaborador' and puede_ver_pieza(p_pieza)) or (r = 'editor' and p.asignado_a = auth.uid())) then
+  if not coalesce((r = 'dueno' or (r = 'colaborador' and puede_ver_pieza(p_pieza)) or (r = 'editor' and p.asignado_a = auth.uid())), false) then
     perform _sin_permiso('no puedes subir el bruto de esta pieza'); end if;
   perform _accion();
   update piezas set bruto_url = nullif(p_url, ''),
@@ -142,7 +144,7 @@ end $$;
 create or replace function subir_editado(p_pieza uuid, p_url text, p_nota text default '') returns void language plpgsql security definer set search_path = public as $$
 declare p piezas := _pieza(p_pieza); r text := mi_rol(p.espacio_id);
 begin
-  if not (r = 'dueno' or (r = 'editor' and p.asignado_a = auth.uid())) then perform _sin_permiso('solo quien edita la pieza sube el editado'); end if;
+  if not coalesce((r = 'dueno' or (r = 'editor' and p.asignado_a = auth.uid())), false) then perform _sin_permiso('solo quien edita la pieza sube el editado'); end if;
   if r <> 'dueno' and fase_orden(p.fase) >= fase_orden('para_revisar') then perform _sin_permiso('está en revisión'); end if;
   if r <> 'dueno' and fase_orden(p.fase) < fase_orden('grabado') and p.bruto_url is null then raise exception 'Todavía no hay bruto.'; end if;
   if nullif(p_url, '') is null then raise exception 'Pega el enlace del editado.'; end if;
@@ -155,7 +157,7 @@ end $$;
 create or replace function listo_para_revisar(p_pieza uuid) returns void language plpgsql security definer set search_path = public as $$
 declare p piezas := _pieza(p_pieza); r text := mi_rol(p.espacio_id);
 begin
-  if not (r = 'dueno' or (r = 'editor' and p.asignado_a = auth.uid())) then perform _sin_permiso('solo quien edita la pieza la marca lista'); end if;
+  if not coalesce((r = 'dueno' or (r = 'editor' and p.asignado_a = auth.uid())), false) then perform _sin_permiso('solo quien edita la pieza la marca lista'); end if;
   if p.editado_url is null then raise exception 'Sube primero el editado.'; end if;
   if p.fase not in ('grabado', 'editando') then raise exception 'Esta pieza no está en edición.'; end if;
   perform _accion(); update piezas set fase = 'para_revisar' where id = p_pieza;
@@ -182,7 +184,7 @@ declare c correcciones; p piezas; r text;
 begin
   select * into c from correcciones where id = p_correccion; if not found then raise exception 'No existe.'; end if;
   p := _pieza(c.pieza_id); r := mi_rol(p.espacio_id);
-  if not (r = 'dueno' or (r = 'editor' and p.asignado_a = auth.uid())) then perform _sin_permiso('solo quien edita la pieza cierra correcciones'); end if;
+  if not coalesce((r = 'dueno' or (r = 'editor' and p.asignado_a = auth.uid())), false) then perform _sin_permiso('solo quien edita la pieza cierra correcciones'); end if;
   update correcciones set hecha = p_hecha, hecha_por = case when p_hecha then auth.uid() end, hecha_en = case when p_hecha then now() end where id = p_correccion;
 end $$;
 
