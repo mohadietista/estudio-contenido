@@ -239,6 +239,14 @@ function estilosDemo(esp) {
   ];
 }
 
+// 0.12.0 · las mismas comprobaciones que `pedir_estilo` (parte 15)
+const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\/\S*$/;
+const ACCIONES_ESTILO = ['crear', 'mejorar', 'renombrar', 'editar', 'archivar', 'recuperar', 'duplicar', 'aprobar', 'aceptar', 'descartar'];
+function videosOk(d) {
+  const v = d.videos || [];
+  return Array.isArray(v) && v.length <= 5 && v.every(x => typeof x === 'string' && x.length <= 500 && URL_REF.test(x))
+    && (!d.carpeta || /^[^/\\.][^/\\]{0,79}$/.test(d.carpeta)) && (v.length > 0 || !!d.carpeta) && String(d.nota || '').length <= 2000;
+}
 const ESPERA_CLAUDE = { pensar: 500, contestar: 1200 };
 export const esperaClaudeDemo = ESPERA_CLAUDE;
 
@@ -253,6 +261,7 @@ function motorDemo() {
   // 0.10.0: quién tiene editor automático (uno por persona) y de quién es el que edita cada pieza (como la parte 13)
   const completarEstilos = () => {   // 0.11.0
     if (!db.estilos) db.estilos = estilosDemo((db.espacios[0] || {}).id);
+    if (!db.estilos_peticiones) db.estilos_peticiones = [];   // 0.12.0
     (db.canales || []).forEach(c => { if (c.plataforma === 'instagram' && c.estilo_vertical === undefined) c.estilo_vertical = 'natural'; if (c.plataforma === 'youtube' && c.nombre === '@mohadietista' && c.estilo_largo === undefined) c.estilo_largo = 'divulgativo'; });
   };
   completarEstilos();
@@ -260,6 +269,67 @@ function motorDemo() {
   const editorPorDefecto = esp => (db.miembros.filter(m => m.espacio_id === esp && m.rol === 'dueno' && db.editores_auto.some(e => e.usuario_id === m.usuario_id && e.activo))[0] || {}).usuario_id || null;
   const normalizarEditores = () => db.piezas.forEach(p => { if (!p.asignado_claude) p.editor_auto_de = null; else if (!p.editor_auto_de) p.editor_auto_de = editorPorDefecto(p.espacio_id); });
   const guardar = () => { normalizarEditores(); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
+  function validarPeticionEstilo(esp, accion, clave, d) {
+    const n = String(d.nombre || '').trim();
+    if (!ACCIONES_ESTILO.includes(accion)) throw new Error('No conozco esa acción.');
+    if (accion === 'crear') {
+      if (!['vertical', 'largo'].includes(d.formato)) throw new Error('Elige el tipo: vertical o largo.');
+      if (n.length < 2 || n.length > 60) throw new Error('Ponle un nombre (de 2 a 60 letras).');
+      if (!videosOk(d)) throw new Error('Pon de 1 a 5 enlaces de YouTube, Instagram o TikTok, o la carpeta de Drive.');
+      if (db.estilos_peticiones.filter(x => x.espacio_id === esp && x.accion === 'crear' && ['pendiente', 'en_marcha'].includes(x.estado)).length >= 3) throw new Error('Ya hay 3 estilos creándose: espera a que acabe alguno.');
+      return { formato: d.formato, nombre: n, videos: d.videos || [], ...(d.carpeta ? { carpeta: d.carpeta } : {}), ...(d.nota ? { nota: d.nota } : {}) };
+    }
+    const e = db.estilos.find(x => x.espacio_id === esp && x.clave === clave);
+    if (!e) throw new Error('Ese estilo no existe.');
+    if (['mejorar', 'renombrar', 'editar', 'archivar', 'duplicar'].includes(accion) && e.estado === 'archivado') throw new Error('Ese estilo está archivado: recupéralo antes.');
+    if (accion === 'recuperar' && e.estado !== 'archivado') throw new Error('Ese estilo no está archivado.');
+    if (accion === 'aprobar' && e.estado !== 'borrador') throw new Error('Ese estilo no es un borrador.');
+    if (accion === 'mejorar' && !videosOk(d)) throw new Error('Pon de 1 a 5 enlaces de YouTube, Instagram o TikTok, o la carpeta de Drive.');
+    if (['renombrar', 'duplicar'].includes(accion) && (n.length < 2 || n.length > 60)) throw new Error('Ponle un nombre (de 2 a 60 letras).');
+    if (accion === 'editar' && (!String(d.descripcion || '').trim() || !String(d.montaje || '').trim() || d.descripcion.length > 2000 || d.montaje.length > 30000)) throw new Error('La descripción y «Cómo se edita» no pueden quedar vacíos.');
+    if (['aceptar', 'descartar'].includes(accion)) {
+      const o = db.estilos_peticiones.find(x => x.id === d.peticion && x.espacio_id === esp);
+      if (!o || o.accion !== 'mejorar' || o.clave !== clave || o.estado !== 'hecha' || !(o.resultado || {}).propuesta) throw new Error('No hay propuesta que aceptar o descartar.');
+      if (o.resultado.decision) throw new Error('Esa propuesta ya está decidida.');
+    }
+    if (db.estilos_peticiones.some(x => x.espacio_id === esp && x.clave === clave && ['pendiente', 'en_marcha'].includes(x.estado))) throw new Error('Ya hay un cambio en marcha en este estilo: espera a que acabe.');
+    return { mejorar: { videos: d.videos || [], ...(d.carpeta ? { carpeta: d.carpeta } : {}), ...(d.nota ? { nota: d.nota } : {}) }, renombrar: { nombre: n }, duplicar: { nombre: n },
+      editar: { descripcion: d.descripcion, montaje: d.montaje }, aceptar: { peticion: d.peticion }, descartar: { peticion: d.peticion } }[accion] || {};
+  }
+  // Lo que haría el ordenador, inventado: las rápidas en 1,5 s y las de vídeos en 5 s (con sus pasos)
+  function avanzarPeticionesDemo(forzar) {
+    if (!db || !db.estilos_peticiones) return;
+    const ahora = Date.now(); let cambio = false;
+    const paso = (x, t) => { x.pasos.push({ t: new Date().toISOString(), texto: t }); };
+    const claveDe = nombre => { let b = nombre.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34) || 'estilo', c = b, i = 2;
+      while (db.estilos.some(e => e.clave === c)) c = `${b}-${i++}`; return c; };
+    for (const x of db.estilos_peticiones.filter(x => ['pendiente', 'en_marcha'].includes(x.estado))) {
+      const lento = ['crear', 'mejorar'].includes(x.accion), edad = ahora - (x._t || 0);
+      if (!forzar && edad < (lento ? 5000 : 1500)) { if (lento && x.estado === 'pendiente' && edad > 800) { x.estado = 'en_marcha'; paso(x, 'Bajando los vídeos de referencia'); paso(x, 'Fotogramas y hojas de contacto'); cambio = true; } continue; }
+      const e = db.estilos.find(y => y.espacio_id === x.espacio_id && y.clave === x.clave), d = x.datos || {};
+      if (x.accion === 'crear') {
+        const clave = claveDe(d.nombre);
+        db.estilos.push({ id: uid(), espacio_id: x.espacio_id, clave, formato: d.formato, nombre: d.nombre, descripcion: 'Estilo de prueba sacado de los vídeos de referencia (inventado en el modo de prueba).', cuando: '',
+          contenido_md: '', secciones: { montaje: '### Ritmo\n- Un corte cada segundo y medio.\n\n### Subtítulos\n- Palabra a palabra, centrados.', reglas: [] }, n_reglas: 0, hash: clave, origen_ruta: '', estado: 'borrador', actualizado: new Date().toISOString() });
+        paso(x, 'Claude está analizando los vídeos (unos minutos)'); paso(x, `Borrador creado: ${d.nombre}`); x.resultado = { clave };
+      } else if (x.accion === 'mejorar') {
+        const antes = (e.secciones || {}).montaje || '';
+        paso(x, 'Claude está analizando los vídeos (unos minutos)'); paso(x, 'Propuesta lista: acéptala o descártala');
+        x.resultado = { antes: `## Montaje\n${antes}`, propuesta: `## Montaje\n${antes}\n- Zoom suave en cada idea clave (de los vídeos nuevos).`, resumen: '- Añade un zoom suave en cada idea clave.' };
+      } else if (x.accion === 'aceptar' || x.accion === 'descartar') {
+        const o = db.estilos_peticiones.find(y => y.id === d.peticion);
+        o.resultado.decision = x.accion === 'aceptar' ? 'aceptada' : 'descartada';
+        if (x.accion === 'aceptar') e.secciones = { ...e.secciones, montaje: o.resultado.propuesta.replace(/^## Montaje\n/, '') };
+        paso(x, x.accion === 'aceptar' ? 'Propuesta aceptada (copia de antes guardada)' : 'Propuesta descartada');
+      } else if (x.accion === 'renombrar') { e.nombre = d.nombre; paso(x, 'Hecho (copia de antes guardada)'); }
+      else if (x.accion === 'editar') { e.descripcion = d.descripcion; e.secciones = { ...e.secciones, montaje: d.montaje }; paso(x, 'Hecho (copia de antes guardada)'); }
+      else if (x.accion === 'archivar') { e.estado = 'archivado'; db.canales.forEach(c => { if (c.espacio_id === x.espacio_id && c.estilo_vertical === e.clave) c.estilo_vertical = null; if (c.espacio_id === x.espacio_id && c.estilo_largo === e.clave) c.estilo_largo = null; }); paso(x, 'Archivado: se puede recuperar'); }
+      else if (x.accion === 'recuperar' || x.accion === 'aprobar') { e.estado = 'activo'; paso(x, x.accion === 'aprobar' ? 'Aprobado: ya se puede elegir' : 'Recuperado'); }
+      else if (x.accion === 'duplicar') { const clave = claveDe(d.nombre); db.estilos.push({ ...JSON.parse(JSON.stringify(e)), id: uid(), clave, nombre: d.nombre, estado: 'activo' }); paso(x, `Copia creada: ${d.nombre}`); x.resultado = { clave }; }
+      x.estado = 'hecha'; cambio = true;
+    }
+    if (cambio) guardar();
+  }
   normalizarEditores();
   if (!leer()) guardar();
   // Otra pestaña (por ejemplo, Ayman en una y Moha en otra) cambia los datos: se recargan y se avisa a la vista
@@ -373,7 +443,16 @@ function motorDemo() {
     async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
     // Editor del Mac (fase 2a): lo leen los miembros del espacio; lo escribe solo el trabajador del Mac (aquí, la semilla).
     // En el modo de prueba el Mac está siempre «encendido» (el latido es ahora).
-    async estilos(esp) { if (!rolEn(esp)) return []; return JSON.parse(JSON.stringify(db.estilos.filter(e => e.espacio_id === esp && e.estado !== 'archivado'))); },
+    async estilos(esp) { if (!rolEn(esp)) return []; return JSON.parse(JSON.stringify(db.estilos.filter(e => e.espacio_id === esp))); },
+    // 0.12.0 · gestionar estilos: cada acción es una petición; aquí (modo de prueba) se «hace» sola al rato, sin ordenador
+    async peticionesEstilos(esp) { if (rolEn(esp) !== 'dueno') return []; avanzarPeticionesDemo(false); return JSON.parse(JSON.stringify(db.estilos_peticiones.filter(x => x.espacio_id === esp).slice(-40).reverse())); },
+    async pedirEstilo(esp, accion, clave, datos) {
+      exigir(rolEn(esp) === 'dueno', 'Solo el dueño gestiona los estilos.');
+      const d = validarPeticionEstilo(esp, accion, clave, datos || {});
+      const pr = { id: uid(), espacio_id: esp, accion, clave: accion === 'crear' ? null : clave, datos: d, estado: 'pendiente', pasos: [], resultado: {}, error: '', creado: new Date().toISOString(), _t: Date.now() };
+      db.estilos_peticiones.push(pr); guardar(); return JSON.parse(JSON.stringify(pr));
+    },
+    hacerPeticionesDemo() { avanzarPeticionesDemo(true); },
     async estiloPorDefecto(canalId, formato, clave) {
       const c = db.canales.find(x => x.id === canalId); exigir(c && rolEn(c.espacio_id) === 'dueno', 'Solo el dueño elige el estilo por defecto de un canal.');
       if (clave) exigir(db.estilos.some(e => e.espacio_id === c.espacio_id && e.clave === clave && e.formato === formato && e.estado === 'activo'), 'Ese estilo no existe en el espacio (o no es de ese formato).');
@@ -742,10 +821,15 @@ function motorSupabase(cfg) {
       if (String(quien || '').startsWith('auto:')) return ok(await sb.rpc('asignar_editor', { p_pieza: id, p_tipo: 'auto', p_usuario: quien.slice(5) }));
       ok(await sb.rpc('asignar', { p_pieza: id, p_usuario: quien === 'claude' ? null : quien, p_claude: quien === 'claude' }));
     },
-    async estilos(esp) {   // parte 14; si aún no está, ninguno (la app sigue con la lista de siempre)
-      const { data, error } = await sb.from('estilos').select('*').eq('espacio_id', esp).neq('estado', 'archivado').order('nombre');
+    async estilos(esp) {   // parte 14; si aún no está, ninguno (la app sigue con la lista de siempre). Todos: la app filtra por estado
+      const { data, error } = await sb.from('estilos').select('*').eq('espacio_id', esp).order('nombre');
       return error ? [] : (data || []);
     },
+    async peticionesEstilos(esp) {   // parte 15 (solo las ve el dueño); si aún no está, ninguna
+      const { data, error } = await sb.from('estilos_peticiones').select('*').eq('espacio_id', esp).order('creado', { ascending: false }).limit(40);
+      return error ? [] : (data || []);
+    },
+    async pedirEstilo(esp, accion, clave, datos) { return ok(await sb.rpc('pedir_estilo', { p_espacio: esp, p_accion: accion, p_clave: clave || null, p_datos: datos || {} })); },
     async estiloPorDefecto(canalId, formato, clave) { ok(await sb.rpc('estilo_por_defecto', { p_canal: canalId, p_formato: formato, p_clave: clave || '' })); },
     async editoresAuto(esp) {   // parte 13; si aún no está, ninguno (la app sigue con «Editor automático»)
       const { data, error } = await sb.rpc('editores_auto_del_espacio', { p_espacio: esp });

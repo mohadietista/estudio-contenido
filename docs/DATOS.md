@@ -314,6 +314,22 @@ Los **estilos de edición** de cada espacio. La fuente es el archivo de estilo d
 
 La ven los miembros del espacio. Nadie la escribe desde la app ni desde el conector. Lo de E2 (vídeos de ejemplo y «afinado» de cada estilo) irá en tablas aparte colgadas de `estilos.id`.
 
+### estilos_peticiones (parte 15)
+
+Lo que el dueño pide hacer con los estilos desde «Estilos». Lo hace el editor automático sobre el archivo del estilo.
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `accion` | texto | `crear`, `mejorar`, `renombrar`, `editar`, `archivar`, `recuperar`, `duplicar`, `aprobar`, `aceptar` o `descartar` |
+| `clave` | texto | El estilo (todas menos `crear`) |
+| `datos` | json | Lo que hace falta: tipo, nombre, vídeos, carpeta y nota; el texto nuevo; o la propuesta que se acepta |
+| `estado` | texto | `pendiente`, `en_marcha`, `hecha` o `error` |
+| `pasos` | json | Lo que va haciendo, con su hora |
+| `resultado` | json | Lo que ha salido; en `mejorar`, `antes`, `propuesta`, `resumen` y `decision` |
+| `error` | texto | Por qué no se ha podido, en palabras de la app |
+
+La ve y la pide solo el dueño (con `pedir_estilo(espacio, acción, clave, datos)`); el conector no puede; la escribe el editor automático.
+
 **En `canales` (parte 14):** `estilo_vertical` y `estilo_largo`, el estilo por defecto de cada canal. Solo el dueño, con `estilo_por_defecto(canal, formato, clave)`; la clave vacía lo quita.
 
 ## 3. Roles y permisos

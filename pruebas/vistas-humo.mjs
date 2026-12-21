@@ -89,7 +89,7 @@ const fuente053 = _rf(new URL('../app/app.js', import.meta.url), 'utf8') + _rf(n
 // ---------- 0.5.3
 const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
-  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', editoresAuto: await datos.editoresAuto(S.esp.id), estilos: await datos.estilos(S.esp.id) }); return p; };
+  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', editoresAuto: await datos.editoresAuto(S.esp.id), estilos: await datos.estilos(S.esp.id), peticiones: await datos.peticionesEstilos(S.esp.id) }); return p; };
 {
   // Ayman SIN «ver todas las piezas»: la pestaña Editor no enseña ni enlaza lo que no es suyo
   await entra('u-moha');
@@ -560,6 +560,73 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!ajena || !/Cómo se edita/.test(await ver('#/estilo/' + ajena.clave)), '8 · un estilo que no usa ninguna de sus piezas no lo abre');
   await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
 }
+// ---------- 0.12.0 · gestionar estilos desde el Estudio (paso E-G): cada acción es una petición al ordenador
+{
+  const p = await entra('u-moha');
+  const pedir = (acc, clave, d) => datos.pedirEstilo(S.esp.id, acc, clave, d);
+  const hacer = async () => { datos.hacerPeticionesDemo(); await entra('u-moha'); };
+  let h = await ver('#/estilos');
+  ok(/data-act="estilo-crear"/.test(h) && /Crear estilo/.test(h), 'el dueño tiene «Crear estilo»');
+  // crear: queda pendiente, se ve en marcha y acaba en borrador (fuera de los selectores)
+  await pedir('crear', null, { formato: 'vertical', nombre: 'Ritmo rápido', videos: ['https://www.youtube.com/shorts/AbC123'], nota: 'el ritmo' });
+  await entra('u-moha'); h = await ver('#/estilos');
+  ok(/class="blk est-pets"/.test(h) && /<b>Crear estilo<\/b> «Ritmo rápido»/.test(h) && /Pendiente/.test(h), 'la petición se ve en «En marcha y recientes», pendiente');
+  await hacer(); h = await ver('#/estilos');
+  const borr = S.estilos.find(e => e.nombre === 'Ritmo rápido');
+  ok(borr && borr.estado === 'borrador' && /class="sec est-sec borradores"/.test(h) && /Ver el borrador/.test(h), 'acaba en «Borradores», con «Ver el borrador»');
+  const reel = p.find(x => x.formato === 'reel');
+  ok(!new RegExp(`value="${borr.clave}"`).test(await ver('#/pieza/' + reel.id)), 'un borrador no se puede elegir en las piezas');
+  h = await ver('#/estilos/' + borr.clave);
+  ok(/Todavía no se puede elegir/.test(h) && /data-act="estilo-aprobar"/.test(h) && /data-act="estilo-mejorar"/.test(h), 'su ficha dice que es borrador y deja aprobarlo');
+  await pedir('aprobar', borr.clave, {}); await hacer();
+  ok(S.estilos.find(e => e.clave === borr.clave).estado === 'activo' && new RegExp(`value="${borr.clave}"`).test(await ver('#/pieza/' + reel.id)), 'aprobado, ya se elige en las piezas');
+  // cambiar nombre (misma clave), editar y duplicar
+  await pedir('renombrar', 'natural', { nombre: 'Natural de siempre' });
+  await entra('u-moha'); h = await ver('#/estilos/natural');
+  ok(/data-act="estilo-renombrar"[^>]*disabled/.test(h) && /<b>Cambiar nombre<\/b>/.test(h), 'mientras hay un cambio en marcha, los botones del estilo esperan');
+  let fallo = ''; try { await pedir('archivar', 'natural', {}); } catch (e) { fallo = e.message; }
+  ok(/Ya hay un cambio en marcha/.test(fallo), 'y no se pide otro cambio a la vez');
+  await hacer();
+  ok(S.estilos.find(e => e.clave === 'natural').nombre === 'Natural de siempre', '«Cambiar nombre»: el nombre nuevo, con la misma clave');
+  await pedir('editar', 'natural', { descripcion: 'A cámara, versión nueva.', montaje: '- Subtítulos más grandes.' }); await hacer();
+  h = await ver('#/estilos/natural');
+  ok(/A cámara, versión nueva\./.test(h) && /Subtítulos más grandes\./.test(h), '«Editar»: la descripción y «Cómo se edita» nuevos');
+  await pedir('duplicar', 'natural', { nombre: 'Natural con zooms' }); await hacer();
+  ok(S.estilos.some(e => e.nombre === 'Natural con zooms' && e.clave !== 'natural' && e.estado === 'activo'), '«Duplicar»: una copia con otro nombre y otra clave');
+  // archivar y recuperar: sale de los selectores; la pieza que lo usaba, con el del canal
+  await datos.actualizarPieza(reel.id, { estilo: 'lista' });
+  await pedir('archivar', 'lista', {}); await hacer();
+  h = await ver('#/estilos');
+  ok(/class="blk plegable est-arch"/.test(h) && /data-act="estilo-recuperar" data-clave="lista"/.test(h) && !/class="est-card vertical" href="#\/estilos\/lista"/.test(h), '«Archivar»: pasa a «Archivados», con «Recuperar»');
+  h = await ver('#/pieza/' + reel.id);
+  const selR = (h.match(/data-campo="estilo" data-estilos="vertical">([\s\S]*?)<\/select>/) || [])[1] || '';
+  const defR = (S.canales.find(c => c.id === reel.canal_id) || {}).estilo_vertical;
+  ok(!/value="lista"/.test(selR) && (defR ? new RegExp(`value="${defR}" selected`).test(selR) : !/ selected/.test(selR)), 'la pieza que lo usaba se queda con el estilo de su canal');
+  await pedir('recuperar', 'lista', {}); await hacer();
+  ok(S.estilos.find(e => e.clave === 'lista').estado === 'activo', '«Recuperar»: vuelve');
+  await datos.actualizarPieza(reel.id, { estilo: '' });
+  // mejorar con vídeos: propuesta con qué cambia, y aceptarla
+  await pedir('mejorar', 'divulgativo', { videos: ['https://www.tiktok.com/@x/video/1'] }); await hacer();
+  h = await ver('#/estilos/divulgativo');
+  ok(/class="blk est-prop"/.test(h) && /class="df mas"/.test(h) && /data-act="estilo-aceptar"/.test(h) && /data-act="estilo-descartar"/.test(h), '«Mejorar con vídeos»: la propuesta, con lo que entra en verde, y «Aceptar» o «Descartar»');
+  const prop = S.peticiones.find(x => x.accion === 'mejorar');
+  await pedir('aceptar', 'divulgativo', { peticion: prop.id }); await hacer();
+  h = await ver('#/estilos/divulgativo');
+  ok(!/class="blk est-prop"/.test(h) && /Zoom suave en cada idea clave/.test(h), 'al aceptar, el estilo cambia y la propuesta desaparece');
+  fallo = ''; try { await pedir('aceptar', 'divulgativo', { peticion: prop.id }); } catch (e) { fallo = e.message; }
+  ok(/ya está decidida/.test(fallo), 'no se acepta dos veces');
+  // lo que no vale
+  fallo = ''; try { await pedir('crear', null, { formato: 'vertical', nombre: 'Malo', videos: ['https://ejemplo.com/x.mp4'] }); } catch (e) { fallo = e.message; }
+  ok(/YouTube, Instagram o TikTok/.test(fallo), 'solo enlaces de YouTube, Instagram o TikTok (o la carpeta de Drive)');
+  fallo = ''; try { await pedir('crear', null, { formato: 'vertical', nombre: 'Malo', carpeta: '../fuera' }); } catch (e) { fallo = e.message; }
+  ok(!!fallo, 'una carpeta de Drive con «..» no vale');
+  await entra('u-ayman');
+  h = await ver('#/estilos/natural');
+  ok(!/data-act="estilo-crear"/.test(await ver('#/estilos')) && !/data-act="estilo-renombrar"/.test(h) && !S.peticiones.length, 'el editor ve los estilos, pero ni los gestiona ni ve las peticiones');
+  fallo = ''; try { await pedir('archivar', 'natural', {}); } catch (e) { fallo = e.message; }
+  ok(/Solo el dueño/.test(fallo), 'y si lo intenta, no puede');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
@@ -573,7 +640,7 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
   await datos.entrarComo(u);
   S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
-  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', estilos: await datos.estilos(S.esp.id) });
+  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', estilos: await datos.estilos(S.esp.id), peticiones: await datos.peticionesEstilos(S.esp.id) });
   const hrefs = new Set(pintadas.filter(x => x.u === u).flatMap(x => [...x.html.matchAll(/href="(#\/[^"]*)"/g)].map(m => m[1])));
   const malos = [];
   for (const h of hrefs) {
