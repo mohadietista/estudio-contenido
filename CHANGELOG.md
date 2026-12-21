@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.8.0 · 21-12-2026 · Una sola fuente (fase 2e)
+
+Moha: «Sí, haz el traspaso y empiezo a usar el Estudio». Desde hoy las piezas viven en el Estudio y la Panel queda de respaldo. La app no cambia; cambia cómo se trabaja con ella desde Claude.
+
+- **Orden `estudio`** (`trabajador/estudio_cli.py`, con el atajo `trabajador/estudio` para enlazar en `~/.local/bin`): `piezas` (por fechas, fase o canal), `pieza <id o parte del título>`, `crear` (con opciones o con JSON), `actualizar` (título, formato, idea, guion, indicaciones, fecha y hora; la fase, solo entre idea, guion, por grabar y grabado), `mover`, `mandar-editar` y `papelera`. Usa la clave del trabajador y solo el espacio de Moha. Todo pasa por las comprobaciones del chat con Claude (`aplicar_acciones`) y queda en el historial de la pieza y en el registro del trabajador. Nunca borra: como mucho, a la papelera (y pide `--si`). Una pieza nueva necesita su canal; si falta, dice cuáles valen.
+- **Copia en Obsidian** (`estudio_trabajador.py copia`, y `vuelta` cada 5 min): una nota de solo lectura por pieza en `04 Proyectos/@mohadietista/Estudio (copia)/AAAA-MM/`, con `tipo: contenido`, `estudio_id`, canal, plataforma, formato, fase, fecha, url, el guion y el aviso «se edita en el Estudio». Solo reescribe lo que cambió; si una pieza cambia de título o de mes, quita la nota de antes; si va a la papelera, quita su copia. Solo borra sus propias copias (con `estudio_id` y dentro de su carpeta) y no toca las fichas de la Panel. **Apagada** hasta `copia_obsidian=si` en el archivo fijado: hasta filtrar las bases y dos scripts de la Panel, saldría repetida (propuesta en la nota del proyecto).
+- `crear_pieza` (también desde el chat) acepta las indicaciones.
+- Pruebas: `pruebas/fuente_prueba.py` (39, con Supabase de juguete y una bóveda temporal).
+
 ## 0.7.0 · 21-12-2026 · Métricas y lo publicado (fase 2d)
 
 Moha: «añadir la parte de las métricas claro». Lo que ya calculan la rutina de la nube (`Publicaciones.json`) y la tarea de los domingos (`Metricas.json`, `Estadisticas.json`) llega al Estudio. Nada nuevo llama a YouTube ni a Metricool, y no se gastan créditos de vidIQ: el trabajador solo LEE esos JSON.

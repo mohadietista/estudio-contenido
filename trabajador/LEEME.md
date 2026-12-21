@@ -97,6 +97,37 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
   `metricas --probar`**: dice qué cambiaría en cada pieza (fase, enlace, fecha, hora) y cuántas métricas subiría, sin escribir nada.
 - Prueba sin red: `python3 pruebas/metricas_prueba.py` (usa copias de los JSON reales en una carpeta temporal).
 
+## La orden `estudio` (fase 2e, 0.8.0)
+
+Para que Claude (y las skills) creen y cambien piezas en el Estudio en vez de escribir fichas en la bóveda.
+Instalar el atajo (una vez): `ln -s ~/Proyectos/Apps/estudio-contenido/trabajador/estudio ~/.local/bin/estudio`.
+
+    estudio piezas [--desde F] [--hasta F] [--fase F] [--canal NOMBRE] [--json]
+    estudio pieza <id|parte del título> [--json]
+    estudio crear --titulo T --canal NOMBRE [--formato F] [--fase idea|guion|por_grabar] [--fecha F] [--hora H] [--idea …] [--gancho …] [--desarrollo …] [--cta …] [--indicaciones …]
+    estudio crear --json '{…}'   (o --json - desde la entrada)
+    estudio actualizar <id> [--titulo …] [--idea …] [--gancho …] [--desarrollo …] [--cta …] [--indicaciones …] [--añadir-indicaciones …] [--fase …] [--fecha F] [--hora H]
+    estudio mover <id> [--fecha F|--sin-fecha] [--hora H]
+    estudio mandar-editar <id> [--estilo natural|lista|clon|testimonio|pizarra]
+    estudio papelera <id> --si
+
+- Usa la clave del trabajador y el espacio del archivo fijado (`metricas=` o el único). Las comprobaciones son las del chat
+  con Claude (`aplicar_acciones`); cada cambio queda en `piezas_historial` («trabajador») y en el registro.
+- A mano, la fase solo se mueve entre idea, guion, por grabar y grabado: editar, revisar, aprobar y publicar van por sus
+  botones o los pone el trabajador. Nunca borra (como mucho, a la papelera).
+- Sale con 0 si todo fue bien, 1 si algo no se pudo (y dice por qué), 2 si falta la clave o el espacio.
+
+## Copia en Obsidian (fase 2e, 0.8.0)
+
+- `estudio_trabajador.py copia [--probar|--forzar]` (y `vuelta`, cada 5 min) escribe una nota de solo lectura por pieza en
+  `04 Proyectos/@mohadietista/Estudio (copia)/AAAA-MM/<título> · <id>.md`: frontmatter (`tipo: contenido`, `estudio_id`,
+  canal, plataforma, formato, fase, fecha, hora, url, `solo_lectura: true`) y la idea, el guion y las indicaciones.
+- Solo escribe lo que cambió (lo recuerda en `~/Library/Caches/estudio-trabajador/copia-obsidian.json`); quita la nota vieja si
+  cambia el título o el mes, y la de lo que va a la papelera. Solo borra sus copias (con `estudio_id`, dentro de su carpeta).
+- **Apagada** hasta poner `copia_obsidian=si` en el archivo fijado. Antes, filtrar la carpeta en las bases `Contenido`,
+  `Instagram`, `Vídeos` y `Shorts`, y en `leer_fichas()` de `fichas_auto.py` y `controles_semanales.py` (ver la propuesta 2e
+  en la nota del proyecto): si no, saldría repetida.
+
 ## Antes de instalarlo
 
 1. Supabase con las partes 1 a 10 ejecutadas (`parte7_editor.sql` crea las tablas y el cubo; `parte9_chat_claude.sql`, el chat con Claude).
