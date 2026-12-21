@@ -37,7 +37,7 @@ if not reales:   # muestra con la misma forma que los de verdad
     (v / "lista.md").write_text("# Estilo de reel: «Lista»\n\n**Qué es:** una lista.\n\n## Montaje\n- Números.\n\n## Reglas de gusto aprendidas (de este estilo)\n")
     (v / "caso-real.md").write_text("# Estilo de reel: «Testimonio»\n\n**Qué es:** un caso.\n\n## Montaje\n- Selfie.\n")
     (l_ / "divulgativo.md").write_text("# Estilo de edición: Divulgativo (el oficial)\n\n**Qué es:** enseñar.\n\n**Cuándo elegirlo:** explicar.\n\n## Montaje\n- Cortes.\n\n## Qué NO se copia\n- Nada.\n\n## Reglas de gusto aprendidas (de este estilo)\n- (V03) Un solo texto — sobrecarga.\n")
-    (l_ / "cuaderno.md").write_text("# Estilo de edición: Cuaderno de dietista (a mano)\n\n**Qué es:** todo dibujado.\n**Canal por defecto:** @mohadietista.\n\n## Reglas visuales\n- Papel.\n\n## Rótulos\n- Caveat.\n\n## Qué NO se copia\n- Nada.\n\n## Reglas de gusto aprendidas (de este estilo)\n- (V05) Más grande.\n")
+    (v / "clon.md").write_text("# Estilo de reel: «Clon» (dos tomas)\n\n**Qué es:** todo dibujado.\n**Canal por defecto:** @mohadietista.\n\n## Reglas visuales\n- Papel.\n\n## Rótulos\n- Caveat.\n\n## Qué NO se copia\n- Nada.\n\n## Reglas de gusto aprendidas (de este estilo)\n- (V05) Más grande.\n")
     (l_ / "_plantilla.md").write_text("# Estilo de edición: <nombre> (<de dónde>)\n\n**Qué es:** <…>\n\n## Montaje\n<…>\n")
 tabla = tmp / "Estilos de edición.md"
 if TABLA_REAL.exists():
@@ -269,14 +269,15 @@ d = T.parsear_estilo(archivo(f"{CARPETAS[1]}/divulgativo.md"), "divulgativo.md",
 ok(d["descripcion"] == "Enseñar con pruebas, versión nueva." and "Corte cada 3 s." in d["secciones"]["montaje"], "cambia la descripción y «Cómo se edita»")
 ok(d["secciones"]["reglas"] == reglas_antes and "### Esto no abre apartado" in d["secciones"]["montaje"], "las reglas aprendidas no se tocan y un «##» del texto no rompe el archivo")
 ok(d["cuando"] == T.parsear_estilo(antes, "divulgativo.md", "largo")["cuando"], "ni los demás campos («Cuándo elegirlo»)")
-cu_antes = archivo(f"{CARPETAS[1]}/cuaderno.md")
-pedir("editar", "cuaderno", {"descripcion": "Dibujado a mano.", "montaje": "- Papel oscuro."})
+cu_antes = archivo(f"{CARPETAS[0]}/clon.md")   # un estilo sin «## Montaje» (desde el 21-12, cuaderno ya no es un estilo: es la piel del «Cuaderno de dietista»)
+pedir("editar", "clon", {"descripcion": "Dos tomas.", "montaje": "- Papel oscuro."})
 hacer()
-cu = archivo(f"{CARPETAS[1]}/cuaderno.md")
-pc = T.parsear_estilo(cu, "cuaderno.md", "largo")
-ok("## Montaje\n- Papel oscuro." in cu and pc["secciones"]["montaje"].strip() == "- Papel oscuro." and pc["n_reglas"] == T.parsear_estilo(cu_antes, "cuaderno.md", "largo")["n_reglas"],
+cu = archivo(f"{CARPETAS[0]}/clon.md")
+pc = T.parsear_estilo(cu, "clon.md", "vertical")
+ok("## Montaje\n- Papel oscuro." in cu and pc["secciones"]["montaje"].strip() == "- Papel oscuro." and pc["n_reglas"] == T.parsear_estilo(cu_antes, "clon.md", "vertical")["n_reglas"],
    "un estilo sin «## Montaje» pasa a tenerlo, con sus reglas intactas")
-ok("Canal por defecto" in cu and ("## Qué NO se copia" in cu) == ("## Qué NO se copia" in cu_antes), "y conserva sus campos (y «Qué NO se copia» si lo tenía)")
+ok("**Qué es:** Dos tomas." in cu and all((x in cu) == (x in cu_antes) for x in ("**Canal por defecto:**", "## Qué NO se copia", "## Lo que quedó superado")),
+   "y conserva sus campos y los apartados que no son de montaje («Qué NO se copia», «Lo que quedó superado»)")
 
 print("Archivar y recuperar")
 pedir("archivar", "lista")

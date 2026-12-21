@@ -125,7 +125,7 @@ python3 pruebas/estilos_prueba.py
 
 Los **estilos de edición**: leer cada archivo (nombre, descripción, cuándo, montaje y reglas con fecha y frase), subirlos solo si cambian y archivar los que faltan. Usa copias de los archivos reales en una carpeta temporal (o unos de muestra si no están) y comprueba que los originales no se tocan y que ningún texto de estilo entra en el repositorio.
 
-### `pruebas/estilos_ejemplos_prueba.py` · 21 comprobaciones
+### `pruebas/estilos_ejemplos_prueba.py` · 22 comprobaciones
 
 ```sh
 python3 pruebas/estilos_ejemplos_prueba.py

@@ -98,7 +98,8 @@ F.t["estilos"] = [{"espacio_id": "E1", "clave": "natural", "formato": "vertical"
                   {"espacio_id": "E1", "clave": "lista", "formato": "vertical", "estado": "activo", "ficha": {}},
                   {"espacio_id": "E1", "clave": "divulgativo", "formato": "largo", "estado": "activo", "ficha": {"linea": "Ya tenía"}},
                   {"espacio_id": "E1", "clave": "viejo", "formato": "vertical", "estado": "archivado", "ficha": {}},
-                  {"espacio_id": "E1", "clave": "euge-oller-tutorial", "formato": "largo", "estado": "activo", "ficha": {}}]
+                  {"espacio_id": "E1", "clave": "euge-oller-tutorial", "formato": "largo", "estado": "activo", "ficha": {}},
+                  {"espacio_id": "E1", "clave": "cuaderno", "formato": "largo", "estado": "archivado", "ficha": {}}]
 F.t["canales"] = [{"id": "C1", "espacio_id": "E1", "estilo_vertical": "natural", "estilo_largo": "divulgativo"}]
 cortes = []
 
@@ -122,7 +123,7 @@ ej = lambda clave: sorted([x for x in F.t["estilo_ejemplos"] if x["estilo_clave"
 print("Semilla del diseño (fichas y clips iniciales)")
 diseno = tmp / "diseno"
 (diseno / "media").mkdir(parents=True)
-for v in ("natural", "natural-2", "natural-3", "natural-4", "lista", "otro"):
+for v in ("natural", "natural-2", "natural-3", "natural-4", "lista", "otro", "cuaderno", "cuaderno-2"):
     (diseno / "media" / f"{v}.mp4").write_bytes(f"mp4-{v}".encode())
     (diseno / "media" / f"{v}.jpg").write_bytes(b"jpg")
 DISENO = [{"clave": "natural", "linea": "Habla a cámara.", "cuando": "Un consejo.", "rasgos": ["Plano fijo", "Subtítulos 64 px"],
@@ -131,7 +132,8 @@ DISENO = [{"clave": "natural", "linea": "Habla a cámara.", "cuando": "Un consej
           {"clave": "lista", "linea": "Top 5.", "rasgos": ["Título fijo"], "ejemplos": [{"v": "lista", "t": "3 señales v3", "d": "20 dic"}]},
           {"clave": "divulgativo", "linea": "Otra", "ejemplos": [{"v": "../../fuera", "t": "x"}]},
           {"clave": "no-existe", "linea": "x", "ejemplos": [{"v": "otro", "t": "x"}]},
-          {"clave": "euge-oller", "linea": "Pantalla grande.", "ejemplos": []}]
+          {"clave": "euge-oller", "linea": "Pantalla grande.", "ejemplos": []},
+          {"clave": "cuaderno", "linea": "Otra línea", "rasgos": ["Papel oscuro", "Trazo a mano", "Tercero"], "ejemplos": [{"v": "cuaderno", "t": "Cómo ganar masa muscular v3", "d": "9:25"}, {"v": "cuaderno-2", "t": "Cómo ganar masa muscular v3", "d": "11:44"}]}]
 leer = lambda c: json.loads(json.dumps(DISENO))  # noqa: E731
 r = T.estilos_semilla(sb, diseno, probar=True, leer=leer)
 ok(r.startswith("PRUEBA") and not F.t["estilo_ejemplos"] and not F.cubos["estilos-ejemplos"], f"--probar no sube nada («{r}»)")
@@ -143,8 +145,9 @@ ok(all(F.cubos["estilos-ejemplos"].get(x["video"]) and x["video"].startswith("E1
 fi = {e["clave"]: e["ficha"] for e in F.t["estilos"]}
 ok(fi["natural"] == {"linea": "Habla a cámara.", "cuando": "Un consejo.", "rasgos": ["Plano fijo", "Subtítulos 64 px"]} and fi["divulgativo"] == {"linea": "Ya tenía"},
    "las fichas, sin pisar una que ya había")
-ok(not ej("divulgativo") and not any("no-existe" in k for k in F.cubos["estilos-ejemplos"]), "un nombre de vídeo raro («../..») o un estilo que no está, nada")
+ok(len(ej("divulgativo")) == 2 and not any("no-existe" in k for k in F.cubos["estilos-ejemplos"]), "un nombre de vídeo raro («../..») o un estilo que no está, nada")
 ok(fi["euge-oller-tutorial"] == {"linea": "Pantalla grande."}, "una clave acortada en el diseño («euge-oller») encuentra la suya")
+ok([x["detalle"] for x in ej("divulgativo")] == ["9:25", "11:44"] and not ej("cuaderno") and fi["cuaderno"] == {}, "los clips de «cuaderno» van al «Cuaderno de dietista» (divulgativo); el archivado no recibe nada")
 antes = dict(F.cubos["estilos-ejemplos"])
 T.estilos_semilla(sb, diseno, leer=leer)
 ok(F.cubos["estilos-ejemplos"] == antes and len(ej("natural")) == 3, "repetirla no duplica nada")
@@ -170,9 +173,9 @@ T.ejemplos_estilos(sb, cortar=cortar)
 lis = ej("lista")
 ok(len(lis) == 3 and {x["pieza_id"] for x in lis} == {"P7", "P8", "P9"}, "como mucho 3: se quedan las 3 más recientes")
 ok(not any(k.endswith(".mp4") and k not in {x["video"] for x in F.t["estilo_ejemplos"]} for k in F.cubos["estilos-ejemplos"]), "lo que sale se borra también del cubo")
-pieza(10, "Un largo", estilo="divulgativo", formato="largo")
+pieza(10, "Un largo", estilo="cuaderno", formato="largo")   # una pieza que aún dice «cuaderno» cuenta para «divulgativo»
 T.ejemplos_estilos(sb, cortar=cortar)
-ok(ej("divulgativo") and cortes[-1][1] == "largo", "los largos, con el ancho de largo")
+ok(any(x.get("pieza_id") == "P10" for x in ej("divulgativo")) and cortes[-1][1] == "largo", "los largos, con el ancho de largo (y «cuaderno» cuenta como «divulgativo»)")
 F.t["estilo_ejemplos"].append({"id": "Y1", "espacio_id": "E1", "estilo_clave": "viejo", "video": "E1/viejo/x.mp4", "poster": "", "orden": 0, "bytes": 0})
 F.cubos["estilos-ejemplos"]["E1/viejo/x.mp4"] = b"x"
 T.ejemplos_estilos(sb, cortar=cortar)

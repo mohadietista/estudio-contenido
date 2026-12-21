@@ -685,6 +685,15 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/img-src 'self' data: blob: https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co;/.test(idx), 'CSP: los pósteres firmados de Supabase se pueden ver');
   await entra('u-moha'); S.ejemplos = {}; S.ejemplosHora = 0;
 }
+// ---------- 0.12.0 · «cuaderno» ya no es un estilo: una pieza que aún lo diga se ve con el «Cuaderno de dietista» (divulgativo)
+{
+  await entra('u-moha');
+  const largo = S.piezas.find(x => x.formato === 'largo' && x.fase !== 'publicado');
+  await datos.actualizarPieza(largo.id, { estilo: 'cuaderno' }); await entra('u-moha');
+  const h = await ver('#/pieza/' + largo.id);
+  ok(/data-campo="estilo" data-estilos="largo">[^]*?<option value="divulgativo" selected>/.test(h), 'una pieza con «cuaderno» sale con el estilo «divulgativo» elegido');
+  await datos.actualizarPieza(largo.id, { estilo: '' }); await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

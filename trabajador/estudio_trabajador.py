@@ -1203,6 +1203,7 @@ def aplicar_acciones(sb, esp, autor, acciones, pide_aprobar=False):
             elif tipo == "mandar_a_editar":
                 p = pieza(a.get("pieza_id"))
                 estilo = str(a.get("estilo") or "")
+                estilo = CLAVES_UNIDAS.get(estilo, estilo)
                 if estilo not in ESTILOS and estilo not in claves_estilos(sb, esp):   # 0.11.0: también los del Estudio
                     raise ValueError(f"no conozco el estilo «{estilo}»")
                 if p.get("editar") == "editando":
@@ -1883,7 +1884,10 @@ def _quitar_copia(ruta_):
 # Aquí solo se LEEN y se suben al Estudio cuando cambian, para enseñarlos y elegirlos. Nada vuelve a los archivos (E1).
 SKILLS = Path(os.environ.get("ESTUDIO_SKILLS", PKM / ".claude/skills"))
 CARPETAS_ESTILOS = (("vertical", "editar-reel/estilos"), ("largo", "editar-video-youtube/estilos"))
-ALIAS_ESTILO = {"caso-real": "testimonio"}   # el archivo se llama caso-real; las piezas y el editor lo conocen como testimonio
+ALIAS_ESTILO = {"caso-real": "testimonio"}
+# Claves que ya no son un estilo y se editan con otro (21-12-2026: «cuaderno» es la piel del «Cuaderno de dietista», que es
+# la clave «divulgativo»; su archivo pasó a `_piel-cuaderno.md`). Una pieza que aún diga «cuaderno» se edita con «divulgativo».
+CLAVES_UNIDAS = {"cuaderno": "divulgativo"}   # el archivo se llama caso-real; las piezas y el editor lo conocen como testimonio
 ESTILOS_CADA = 300
 
 
@@ -2009,7 +2013,7 @@ def estilo_para_editar(sb, p):
     reel, clip y Short; `estilo_largo` para el largo); «auto» = que lo decida el editor. Si el suyo ya no está activo
     (archivado, o borrador sin aprobar), el del canal. Devuelve "" cuando lo tiene que deducir. Sin archivos de estilos en
     este ordenador, no se comprueba si está activo."""
-    estilo = (p.get("estilo") or "").strip()
+    estilo = CLAVES_UNIDAS.get((p.get("estilo") or "").strip(), (p.get("estilo") or "").strip())
     if estilo == "auto":
         return ""
     hay_archivos = bool(archivos_estilo())
@@ -2022,6 +2026,7 @@ def estilo_para_editar(sb, p):
     except Exception:   # noqa: BLE001  sin la parte 14 o sin red: lo deduce, como antes
         c = None
     defecto = (c or {}).get("estilo_largo" if p.get("formato") == "largo" else "estilo_vertical") or ""
+    defecto = CLAVES_UNIDAS.get(defecto, defecto)
     return defecto if defecto and (not hay_archivos or estilo_activo(defecto)) else ""
 
 
@@ -2608,10 +2613,10 @@ def estilo_efectivo(p, canales):
     e = (p.get("estilo") or "").strip()
     if e == "auto":
         return ""
-    if e:
-        return e
-    c = canales.get(p.get("canal_id")) or {}
-    return (c.get("estilo_largo") if p.get("formato") == "largo" else c.get("estilo_vertical")) or ""
+    if not e:
+        c = canales.get(p.get("canal_id")) or {}
+        e = (c.get("estilo_largo") if p.get("formato") == "largo" else c.get("estilo_vertical")) or ""
+    return CLAVES_UNIDAS.get(e, e)
 
 
 def _cerrojo_ejemplos():
@@ -2709,15 +2714,33 @@ def estilos_semilla(sb, carpeta, forzar=False, probar=False, leer=None):
     esp = metricas_espacio(sb)
     if not esp:
         return "sin espacio"
-    estilos = {e["clave"]: e for e in sb.consulta("estilos", f"select=clave,formato,ficha&espacio_id=eq.{esp}")}
+    estilos = {e["clave"]: e for e in sb.consulta("estilos", f"select=clave,formato,ficha&espacio_id=eq.{esp}&estado=eq.activo")}
     hay = sb.consulta("estilo_ejemplos", f"select=id,estilo_clave,video,poster&espacio_id=eq.{esp}")
     fichas = clips = 0
+    # Cada estilo de la maqueta, a su clave de verdad; los que ahora son uno solo («cuaderno» → «divulgativo»), juntos:
+    # la ficha del propio (con los rasgos de los dos) y los clips de los dos, primero los suyos.
+    juntos = {}
     for d in (leer or _leer_diseno)(carpeta):
-        clave = d.get("clave")
+        c = d.get("clave")
+        clave = CLAVES_UNIDAS.get(c, c)
         if clave not in estilos:   # la maqueta acorta alguna clave («euge-oller» por «euge-oller-tutorial»)
             clave = next((k for k in estilos if clave and k.startswith(clave + "-")), None)
         if not clave:
             continue
+        propio = c == clave or c not in CLAVES_UNIDAS
+        g = juntos.setdefault(clave, {"clave": clave, "linea": "", "cuando": "", "rasgos": [], "ejemplos": [], "otros": []})
+        if propio:
+            g.update({k: d.get(k) or g[k] for k in ("linea", "cuando")})
+            g["rasgos"] = list(d.get("rasgos") or []) + g["rasgos"]
+            g["ejemplos"] = list(d.get("ejemplos") or []) + g["ejemplos"]
+        else:
+            g["rasgos"] += [x for x in (d.get("rasgos") or [])][:2]
+            g["otros"] += list(d.get("ejemplos") or [])
+    for g in juntos.values():
+        g["ejemplos"] += g.pop("otros")
+        g["rasgos"] = list(dict.fromkeys(g["rasgos"]))
+    for d in juntos.values():
+        clave = d["clave"]
         ficha = {k: v for k, v in {"linea": (d.get("linea") or "")[:200], "cuando": (d.get("cuando") or "")[:400],
                                    "rasgos": [str(x)[:40] for x in (d.get("rasgos") or [])][:6]}.items() if v}
         if ficha and (forzar or not (estilos[clave].get("ficha") or {})):

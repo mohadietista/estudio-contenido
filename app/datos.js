@@ -235,7 +235,7 @@ function estilosDemo(esp) {
     e('clon', 'vertical', 'Clon', 'Dos tomas de la misma persona haciendo de dos personajes que conversan en un solo plano.', '', '1. Grabar las dos tomas con el móvil quieto.\n2. Unirlas con la línea de corte difuminada.', []),
     e('testimonio', 'vertical', 'Testimonio', 'Un caso contado de cerca, con lo que cuenta en pantalla.', '', '- Selfie cerca de la cámara.\n- Lo que se cuenta, en pantalla.', []),
     e('pizarra', 'vertical', 'Pizarra', 'Una clase corta delante de una pizarra: el dibujo hace de gráfico.', '', '- Planos fijos.\n- Zoom suave al señalar.', []),
-    e('divulgativo', 'largo', 'Divulgativo', 'Enseñar algo con pruebas: estudios en pantalla, recursos que apoyan y cortinillas entre bloques.', 'Vídeos que explican, comparan o recomiendan con evidencia.',
+    e('divulgativo', 'largo', 'Cuaderno de dietista', 'Enseñar algo con pruebas: estudios en pantalla, recursos que apoyan y cortinillas entre bloques.', 'Vídeos que explican, comparan o recomiendan con evidencia.',
       '### Ritmo\n- Cambio de plano cada pocos segundos.\n- Una cortinilla al empezar cada bloque.\n\n### Recursos\n- El estudio en pantalla cuando se cita.\n- Gráficos sencillos, uno cada minuto o minuto y medio.',
       [regla('La intro, con un solo texto.', null, 'V03', null), regla('Los recursos, en un lado y cortos.', '2026-11-12', 'V06, 12-11-2026', 'me quitaba el vídeo')]),
     e('documental', 'largo', 'Documental', 'Contar una historia con planos de recurso, música y voz en off.', 'Vlogs y historias.', '- Planos de recurso entre las frases.\n- Música que acompaña.', []),

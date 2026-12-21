@@ -905,7 +905,11 @@ const estilosDe = formato => (S.estilos || []).filter(e => e.formato === formato
 const estiloDe = clave => (S.estilos || []).find(e => e.clave === clave);
 const estiloDefectoDe = (canalId, formato) => { const c = canalDe(canalId); return c ? (formato === 'largo' ? c.estilo_largo : c.estilo_vertical) || '' : ''; };
 // El estilo con el que se edita de verdad una pieza (la clave), o '' si lo decide el editor. Una publicada: solo el que se guardó.
+// Claves que ya no son un estilo y se ven como otro (21-12-2026: «cuaderno» es la piel del «Cuaderno de dietista», clave «divulgativo»)
+const CLAVES_UNIDAS = { cuaderno: 'divulgativo' };
+const conEstiloUnido = p => (CLAVES_UNIDAS[p.estilo] ? { ...p, estilo: CLAVES_UNIDAS[p.estilo] } : p);
 function estiloEfectivo(p) {
+  p = conEstiloUnido(p);
   const fmt = formatoEstilo(p.formato); if (!fmt) return '';
   if (p.estilo === 'auto') return '';
   if (p.fase === 'publicado') return p.estilo || '';   // publicada: solo el que se guardó
@@ -1220,6 +1224,7 @@ async function accionEstilo(b, act) {
 }
 // El nombre del estilo de la pieza para «Lo esencial» (o '' si no hay que decir nada)
 function nombreEstiloPieza(p) {
+  p = conEstiloUnido(p);
   const fmt = formatoEstilo(p.formato); if (!fmt) return '';
   if (p.fase === 'publicado') { const e = estiloDe(p.estilo); return e ? e.nombre : ''; }   // publicada: solo el que se guardó
   if (p.estilo === 'auto') return 'Lo decide el editor';
@@ -1228,6 +1233,7 @@ function nombreEstiloPieza(p) {
 }
 // En Edición: el dueño lo elige (antes de publicar); los demás ven cuál es y lo abren si pueden
 function bloqueEstiloPieza(p, dueno) {
+  p = conEstiloUnido(p);
   const fmt = formatoEstilo(p.formato); if (!fmt) return '';
   const publicada = p.fase === 'publicado';
   if (dueno && !publicada) return `<section class="blk est-pieza ${fmt}"><div class="bhd"><h2>${ico('paleta')}Estilo de edición</h2></div>${selectorEstilo(p.formato, p.canal_id, p.estilo, { campo: 'estilo', etiqueta: 'Con qué estilo se edita' })}</section>`;
@@ -1246,6 +1252,7 @@ function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', eti
   const opciones = xs.length ? xs.map(e => [e.clave, e.nombre]) : ESTILOS.filter(([k]) => k);
   const eDef = xs.find(e => e.clave === estiloDefectoDe(canalId, fmt));
   const base = eDef ? [['', `El del canal (${eDef.nombre})`], ['auto', 'Que lo decida el editor']] : [['', 'Que lo decida el editor']];
+  valor = CLAVES_UNIDAS[valor] || valor;
   let v = valor === 'auto' ? (eDef ? 'auto' : '') : valor && opciones.some(([k]) => k === valor) ? valor : '';
   const e = v === 'auto' ? null : v ? estiloDe(v) : eDef;
   const href = e && enlace ? enlaceEstilo(e.clave) : '';

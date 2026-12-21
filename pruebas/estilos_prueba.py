@@ -141,6 +141,7 @@ ok(ee(sb, {"estilo": "", "formato": "reel", "canal_id": "C2"}) == "" and ee(sb, 
 ok(ee(sb, {"estilo": "auto", "formato": "reel", "canal_id": "C1"}) == "", "«auto» (que lo decida el editor): lo deduce, aunque el canal tenga uno")
 ok(ee(sb, {"estilo": "lista", "formato": "reel", "canal_id": "C1"}) == "lista", "un estilo elegido, tal cual")
 ok("auto" in T.ESTILOS, "el chat acepta «auto» al mandar a editar")
+ok(ee(sb, {"estilo": "cuaderno", "formato": "largo", "canal_id": "C2"}) == "divulgativo", "«cuaderno» (ya no es un estilo: es la piel del «Cuaderno de dietista») se edita con «divulgativo»")
 fuente_ed = (Path(__file__).resolve().parent.parent / "trabajador/estudio_trabajador.py").read_text()
 ok("estilo = estilo_para_editar(sb, p) or R_.estilo_de(" in fuente_ed, "la edición usa ese estilo (y solo si sale vacío, lo deduce del bruto)")
 
