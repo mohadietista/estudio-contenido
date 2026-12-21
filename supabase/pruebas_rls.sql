@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 14.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 15.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -414,6 +414,43 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('estilos: quien no es del espacio no los ve', (select count(*) from estilos) = 0);
 select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000d1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
 insert into resultado values ('estilos: un conector no elige el estilo de un canal', pg_temp.falla(format('select estilo_por_defecto(%L, %L, %L)', (select v from ids where k='canal'), 'vertical', 'natural')));
+reset role; select set_config('request.jwt.claims', '', true);
+
+-- Parte 15 · gestionar estilos: peticiones que crea solo el dueño (con su RPC) y hace el editor automático
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'pe_crear', (pedir_estilo((select v from ids where k='esp'), 'crear', null, '{"formato":"vertical","nombre":"Mi estilo","videos":["https://www.youtube.com/shorts/AbC123"],"nota":"el ritmo","sobra":"x"}')).id;
+insert into resultado values ('gestión de estilos: el dueño pide crear uno (y solo se guarda lo que vale)',
+  (select estado = 'pendiente' and clave is null and datos ->> 'nombre' = 'Mi estilo' and not datos ? 'sobra' from estilos_peticiones where id = (select v from ids where k='pe_crear')));
+insert into resultado values ('gestión de estilos: crear pide vídeos de YouTube, Instagram o TikTok',
+  pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Malo","videos":["https://ejemplo.com/x.mp4"]}'))
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Sin vídeos","videos":[]}'))
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Carpeta","carpeta":"../fuera"}')));
+insert into ids select 'pe_ren', (pedir_estilo((select v from ids where k='esp'), 'renombrar', 'natural', '{"nombre":"Natural de siempre"}')).id;
+insert into resultado values ('gestión de estilos: el dueño pide renombrar', (select accion = 'renombrar' and clave = 'natural' from estilos_peticiones where id = (select v from ids where k='pe_ren')));
+insert into resultado values ('gestión de estilos: un solo cambio a la vez por estilo', pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'natural', '{}')));
+insert into resultado values ('gestión de estilos: no un estilo que no existe ni recuperar uno activo',
+  pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'inventado', '{}'))
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'recuperar', 'divulgativo', '{}')));
+insert into resultado values ('gestión de estilos: aceptar solo una propuesta de «mejorar» ya hecha',
+  pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'aceptar', 'natural', jsonb_build_object('peticion', (select v from ids where k='pe_ren')))));
+insert into resultado values ('gestión de estilos: nadie las escribe a mano', pg_temp.falla(format('insert into estilos_peticiones (espacio_id, accion) values (%L, %L)', (select v from ids where k='esp'), 'archivar'))
+  and pg_temp.filas('update estilos_peticiones set estado = ''hecha''') = 0 and pg_temp.filas('delete from estilos_peticiones') = 0);
+insert into resultado values ('gestión de estilos: el dueño ve sus peticiones', (select count(*) from estilos_peticiones) = 2);
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('gestión de estilos: el editor ni pide ni las ve', (select count(*) from estilos_peticiones) = 0
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'divulgativo', '{}')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('gestión de estilos: el colaborador tampoco', (select count(*) from estilos_peticiones) = 0
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'divulgativo', '{}')));
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000d1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
+insert into resultado values ('gestión de estilos: un conector no pide cambios', pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'divulgativo', '{}')));
+-- «aceptar» una propuesta: el editor automático la deja hecha; el dueño la acepta una vez
+reset role; select set_config('request.jwt.claims', '', true);
+with x as (insert into estilos_peticiones (espacio_id, accion, clave, estado, resultado) values ((select v from ids where k='esp'), 'mejorar', 'divulgativo', 'hecha', '{"propuesta": "x"}') returning id)
+insert into ids select 'pe_mej', id from x;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'pe_ace', (pedir_estilo((select v from ids where k='esp'), 'aceptar', 'divulgativo', jsonb_build_object('peticion', (select v from ids where k='pe_mej'), 'otra', 1))).id;
+insert into resultado values ('gestión de estilos: el dueño acepta la propuesta hecha (con solo su id)', (select datos = jsonb_build_object('peticion', (select v from ids where k='pe_mej')) from estilos_peticiones where id = (select v from ids where k='pe_ace')));
 reset role; select set_config('request.jwt.claims', '', true);
 
 -- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
