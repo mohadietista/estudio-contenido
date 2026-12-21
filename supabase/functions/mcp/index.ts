@@ -42,7 +42,7 @@ function esquema(parametros: Record<string, any>) {
 }
 
 export function servidor(sb: any, claims: any) {
-  // 0.12.1: las instrucciones generales (iguales para todos; lo de cada espacio, en la herramienta «instrucciones_del_espacio»)
+  // 0.12.2: las instrucciones generales (iguales para todos; lo de cada espacio, en la herramienta «instrucciones_del_espacio»)
   const s = new McpServer({ name: 'estudio', version: VERSION_CONECTOR }, { instructions: INSTRUCCIONES });
   for (const h of HERRAMIENTAS) {
     s.registerTool(h.nombre, { title: h.titulo, description: h.descripcion, inputSchema: esquema(h.parametros), annotations: h.anotaciones },

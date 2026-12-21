@@ -134,7 +134,7 @@ console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
 const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
-ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.1) (${nombres.length})`);
+ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.2) (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
    && HERRAMIENTAS.filter(h => h.anotaciones.destructiveHint).length === 1, 'las de escribir, marcadas para pedir permiso; solo «a_la_papelera» como destructiva');
@@ -281,7 +281,7 @@ ok(/Content-Security-Policy/.test(html) && /script-src 'self'/.test(html), 'con 
 ok(/window\.top !== window\.self/.test(cjs) && /shouldCreateUser: false/.test(cjs), 'no se abre dentro de otra página y no crea cuentas nuevas');
 ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
 
-// ---------- 0.12.1 · instrucciones: las generales (iguales para todos) y las de cada espacio y persona (datos)
+// ---------- 0.12.2 · instrucciones: las generales (iguales para todos) y las de cada espacio y persona (datos)
 {
   const nombres = HERRAMIENTAS.map(h => h.nombre);
   const citadas = [...INSTRUCCIONES.matchAll(/«([a-z_]+)»/g)].map(m => m[1]);
@@ -310,7 +310,7 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   ok(!/guardar_instrucciones_ia|guardar_sobre_mi/.test(readFileSync(new URL('../supabase/functions/mcp/herramientas.js', import.meta.url), 'utf8')), 'el conector nunca cambia las instrucciones (solo la app)');
 }
 
-// ---------- 0.12.1 · estilos: verlos y elegir el de una pieza (las mismas reglas que la app)
+// ---------- 0.12.2 · estilos: verlos y elegir el de una pieza (las mismas reglas que la app)
 {
   let r = await llamar(supabaseDe(U.sara), 'estilos', { espacio_id: E }, { uid: U.sara });
   ok(!r.error && /Natural \[natural\] · vertical · 1 reglas · por defecto en @mohadietista · instagram/.test(r.texto) && /Divulgativo/.test(r.texto) && !/Viejo|Ajeno/.test(r.texto), '«estilos»: los activos del espacio (no los archivados ni los de otro), con su canal por defecto');
@@ -342,7 +342,7 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   ok(h.anotaciones.readOnlyHint === false && !h.anotaciones.destructiveHint, '«poner_estilo» pide permiso (escribe) y no es destructiva');
 }
 
-// ---------- 0.12.1 · pedir un estilo nuevo o una mejora: solo la petición, nunca se aplica nada
+// ---------- 0.12.2 · pedir un estilo nuevo o una mejora: solo la petición, nunca se aplica nada
 {
   let r = await llamar(supabaseDe(U.moha), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'vertical', nombre: 'Ritmo rápido', videos: 'https://www.youtube.com/shorts/AbC123  https://www.tiktok.com/@x/video/1', nota: 'el ritmo' }, { uid: U.moha });
   const p1 = BD.peticiones.at(-1);

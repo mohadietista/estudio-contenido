@@ -1028,7 +1028,7 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
   .estilos .est-ab{grid-template-columns:1fr}
 }
 
-/* 0.12.1 · instrucciones para la IA */
+/* 0.12.2 · instrucciones para la IA */
 .ia-instr textarea{min-height:150px;line-height:1.5}
 .ia-leer{white-space:pre-wrap;font-size:14px;line-height:1.55;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .ia-yo{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}

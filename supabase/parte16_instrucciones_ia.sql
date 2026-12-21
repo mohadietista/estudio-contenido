@@ -1,4 +1,4 @@
--- Estudio de contenido · parte 16 · Instrucciones para la IA (0.12.1)
+-- Estudio de contenido · parte 16 · Instrucciones para la IA (0.12.2)
 -- Pegar en Supabase → SQL Editor → Run DESPUÉS de la parte 12 (no depende de la 14 ni de la 15). Es repetible.
 -- Luego, pruebas_rls.sql.
 --

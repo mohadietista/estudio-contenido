@@ -80,7 +80,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare e estilos; pr estilos_peticiones; c record; d jsonb := coalesce(p_datos, '{}'::jsonb); n text := trim(coalesce(p_datos ->> 'nombre', '')); orig estilos_peticiones;
 begin
   if not coalesce(mi_rol(p_espacio) = 'dueno', false) then perform _sin_permiso('solo el dueño gestiona los estilos'); end if;
-  -- 0.12.1: desde el conector, solo PEDIR un estilo nuevo o una mejora con vídeos (quedan como borrador o como propuesta que
+  -- 0.12.2: desde el conector, solo PEDIR un estilo nuevo o una mejora con vídeos (quedan como borrador o como propuesta que
   -- se acepta o descarta en la app); cambiar nombre, editar, archivar, aprobar o aceptar, solo desde la app.
   if coalesce(es_conector(), false) and coalesce(p_accion, '') not in ('crear', 'mejorar') then raise exception 'El conector no puede cambiar eso: hazlo desde la app del Estudio' using errcode = '42501'; end if;
   if p_accion is null or p_accion not in ('crear', 'mejorar', 'renombrar', 'editar', 'archivar', 'recuperar', 'duplicar', 'aprobar', 'aceptar', 'descartar') then

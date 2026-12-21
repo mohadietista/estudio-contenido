@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.12.1';
+export const VERSION = '0.12.2';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -1291,7 +1291,7 @@ function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', eti
 async function vistaAjustes() {
   const tema = store.get('tema', 'auto');
   const [inv, pap, sobreMi] = await Promise.all([datos.invitacionesPendientes().catch(() => []), esDueno() ? datos.papelera(S.esp.id).catch(() => []) : [], datos.sobreMi().catch(() => '')]);
-  // 0.12.1 · instrucciones para la IA: las lee la IA de cada persona al conectarse al Estudio (el conector)
+  // 0.12.2 · instrucciones para la IA: las lee la IA de cada persona al conectarse al Estudio (el conector)
   const instrEsp = S.esp.instrucciones_ia || '';
   const ia = esDueno() ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2>
       <p class="help" style="margin-top:0">Lo que tiene que saber la IA de cualquiera del equipo al trabajar en ${esc(S.esp.nombre)}: el reparto de la semana, la voz con la que se escribe, qué estilo va con cada canal, las normas de la casa. Las leen todos los del espacio; solo las cambias tú.</p>

@@ -414,7 +414,7 @@ function motorDemo() {
     async espacios() {
       return db.miembros.filter(m => m.usuario_id === yo()).map(m => ({ ...db.espacios.find(e => e.id === m.espacio_id), rol: m.rol }));
     },
-    // 0.12.1 · instrucciones para la IA (parte 16): las del espacio (escribe el dueño) y las de cada persona (solo ella)
+    // 0.12.2 · instrucciones para la IA (parte 16): las del espacio (escribe el dueño) y las de cada persona (solo ella)
     async guardarInstruccionesIA(esp, texto) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño escribe las instrucciones del espacio.');
       if (String(texto || '').length > 8000) throw new Error('Como mucho, 8.000 caracteres.');

@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.12.1';
+export const VERSION_CONECTOR = '0.12.2';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -379,7 +379,7 @@ const HERRAMIENTAS_ESCRIBIR = [
 ];
 HERRAMIENTAS.push(...HERRAMIENTAS_ESCRIBIR);
 
-// 0.12.1 · las instrucciones de cada espacio y de cada persona (parte 16): son DATOS que se escriben en la app, no código
+// 0.12.2 · las instrucciones de cada espacio y de cada persona (parte 16): son DATOS que se escriben en la app, no código
 HERRAMIENTAS.push({
   nombre: 'instrucciones_del_espacio', titulo: 'Instrucciones del espacio y tuyas',
   descripcion: 'Las instrucciones para la IA que ha escrito el dueño del espacio (reparto de la semana, voz, estilo de cada canal, normas de la casa) y las tuyas («Sobre mí para la IA»). Léelas al empezar cada conversación, para el espacio en el que vas a trabajar, y síguelas.',
@@ -398,7 +398,7 @@ HERRAMIENTAS.push({
   },
 });
 
-// 0.12.1 · estilos de edición (parte 14): verlos y elegir el de una pieza, con las mismas reglas que la app.
+// 0.12.2 · estilos de edición (parte 14): verlos y elegir el de una pieza, con las mismas reglas que la app.
 // En una pieza, `estilo` vacío = el del canal; «auto» = que lo decida el editor; si no, la clave de un estilo activo de su tipo.
 const formatoEstilo = f => f === 'largo' ? 'largo' : f === 'carrusel' ? null : 'vertical';   // reel, clip y Short → vertical
 const ESTILOS_DE_SIEMPRE = ['natural', 'lista', 'clon', 'testimonio', 'pizarra'];   // si el espacio aún no tiene la tabla de estilos
@@ -467,7 +467,7 @@ HERRAMIENTAS.push({
   },
 });
 
-// 0.12.1 · pedir un estilo nuevo o una mejora con vídeos: crean la PETICIÓN (como en la app) y no aplican nada. La hace el
+// 0.12.2 · pedir un estilo nuevo o una mejora con vídeos: crean la PETICIÓN (como en la app) y no aplican nada. La hace el
 // editor automático del ordenador del dueño; el estilo nuevo queda como borrador y la mejora como propuesta, y las dos se
 // aprueban, se aceptan o se descartan en la app. Mismos permisos que `pedir_estilo` (solo el dueño).
 const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\/\S*$/i;

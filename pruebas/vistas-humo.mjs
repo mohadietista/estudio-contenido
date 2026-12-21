@@ -732,7 +732,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   h = await ver('#/estilos/divulgativo');
   ok(h.indexOf('data-act="estilo-usar"') > 0 && h.indexOf('data-act="estilo-usar"') < h.indexOf('<div class="izq">'), '5 · en un largo, las acciones antes del vídeo (a la vista sin bajar)');
 }
-// ---------- 0.12.1 · instrucciones para la IA: las del espacio (el dueño) y «Sobre mí» (cada persona)
+// ---------- 0.12.2 · instrucciones para la IA: las del espacio (el dueño) y «Sobre mí» (cada persona)
 {
   await entra('u-moha');
   let h = await ver('#/ajustes');
