@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 13.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 14.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -388,6 +388,35 @@ insert into resultado values ('13b: mientras se edita no se cambia quién edita'
   and (select editar = 'editando' and asignado_claude from piezas where id = (select v from ids where k='p_claude')));
 reset role; select set_config('request.jwt.claims', '', true);
 update piezas set editar = null where id = (select v from ids where k='p_claude');
+
+-- Parte 14 · estilos de edición: los ven los miembros; los escribe solo el editor automático; el dueño elige el de cada canal
+reset role; select set_config('request.jwt.claims', '', true);
+insert into estilos (espacio_id, clave, formato, nombre, descripcion, secciones, n_reglas)
+  values ((select v from ids where k='esp'), 'natural', 'vertical', 'Natural', 'A cámara', '{"montaje": "Subtítulos", "reglas": []}', 0),
+         ((select v from ids where k='esp'), 'divulgativo', 'largo', 'Divulgativo', 'Enseñar con pruebas', '{}', 0)
+  on conflict (espacio_id, clave) do nothing;
+insert into ids select 'canal', (select id from canales where espacio_id = (select v from ids where k='esp') limit 1) where exists (select 1 from canales where espacio_id = (select v from ids where k='esp'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'canal', (crear_canal((select v from ids where k='esp'), '{"plataforma":"instagram","nombre":"@prueba"}')).id where not exists (select 1 from ids where k='canal');
+insert into resultado values ('estilos: el dueño los ve', (select count(*) from estilos) = 2);
+insert into resultado values ('estilos: nadie de la app los escribe', pg_temp.falla(format('insert into estilos (espacio_id, clave, formato, nombre) values (%L, %L, %L, %L)', (select v from ids where k='esp'), 'otro', 'vertical', 'Otro'))
+  and pg_temp.filas('update estilos set nombre = ''x''') = 0 and pg_temp.filas('delete from estilos') = 0);
+select estilo_por_defecto((select v from ids where k='canal'), 'vertical', 'natural');
+insert into resultado values ('estilos: el dueño pone el estilo vertical por defecto de un canal', (select estilo_vertical = 'natural' from canales where id = (select v from ids where k='canal')));
+insert into resultado values ('estilos: no un estilo que no existe ni de otro formato', pg_temp.falla(format('select estilo_por_defecto(%L, %L, %L)', (select v from ids where k='canal'), 'vertical', 'inventado'))
+  and pg_temp.falla(format('select estilo_por_defecto(%L, %L, %L)', (select v from ids where k='canal'), 'vertical', 'divulgativo')));
+select estilo_por_defecto((select v from ids where k='canal'), 'vertical', '');
+insert into resultado values ('estilos: y lo puede quitar', (select estilo_vertical is null from canales where id = (select v from ids where k='canal')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('estilos: el editor los ve y no elige el de un canal', (select count(*) from estilos) = 2
+  and pg_temp.falla(format('select estilo_por_defecto(%L, %L, %L)', (select v from ids where k='canal'), 'vertical', 'natural')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('estilos: el colaborador también los ve (para entender la pieza)', (select count(*) from estilos) = 2);
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('estilos: quien no es del espacio no los ve', (select count(*) from estilos) = 0);
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000d1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
+insert into resultado values ('estilos: un conector no elige el estilo de un canal', pg_temp.falla(format('select estilo_por_defecto(%L, %L, %L)', (select v from ids where k='canal'), 'vertical', 'natural')));
+reset role; select set_config('request.jwt.claims', '', true);
 
 -- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
 reset role; select set_config('request.jwt.claims', '', true);

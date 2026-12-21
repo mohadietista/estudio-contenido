@@ -21,6 +21,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py respaldo restaurar <fecha> --pieza <id>  devuelve una pieza con lo suyo, sin pisar lo que haya
   python3 estudio_trabajador.py metricas [--forzar|--probar] sube lo publicado y las métricas de los JSON de la Panel (vuelta, si cambian)
   python3 estudio_trabajador.py copia [--forzar|--probar]  copia de solo lectura de las piezas en Obsidian (si copia_obsidian=si)
+  python3 estudio_trabajador.py estilos [--forzar|--probar] sube los estilos de edición de la bóveda (vuelta, cada 5 min si cambian)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -488,6 +489,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None):
             copiar_documentacion()
         except Exception as e:   # noqa: BLE001  nunca para la vuelta
             log_una_vez(f"docs:{type(e).__name__}", f"documentación a la bóveda: {e!r}")
+    if _toca(CACHE / "estilos.mira", ESTILOS_CADA):   # 0.11.0: los estilos de la bóveda, al Estudio cuando cambian
+        try:
+            sincronizar_estilos(sb)
+        except Exception as e:   # noqa: BLE001  los estilos nunca paran la vuelta
+            log_una_vez(f"estilos:{type(e).__name__}:{str(e)[:80]}", f"estilos: {e!r}")
     if _toca(CACHE / "respaldo.marca", 24 * 3600, marcar=False) and not respaldo_en_marcha():
         (lanzar_respaldo or (lambda: _lanzar("respaldo")))()
 
@@ -947,7 +953,7 @@ una lista de acciones; el Mac lo comprueba y lo aplica, y Moha verá una línea 
 - {{"tipo": "correccion", "pieza_id": "…", "minuto": "0:12" o null, "texto": "…"}}: solo en piezas «para_revisar»; la pieza \
 vuelve a editarse con ellas si la editó el Mac.
 - {{"tipo": "indicaciones", "pieza_id": "…", "texto": "…", "modo": "añadir" o "sustituir"}}
-- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra" o ""}}: la edita el editor del Mac.
+- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra (o la clave de otro estilo del Estudio)" o ""}}: la edita el editor automático.
 - {{"tipo": "aprobar", "pieza_id": "…"}}: solo piezas «para_revisar», y SOLO si Moha te lo pide de forma explícita en su último mensaje («apruébala»). Si no, propónselo en la respuesta y no lo pongas.
 - {{"tipo": "mover", "pieza_id": "…", "fecha": "AAAA-MM-DD" o null, "hora": "HH:MM" o null}}
 - {{"tipo": "ordenar_cola", "orden": ["id", "id", …]}}: el orden de edición (solo piezas que ya están en la cola).
@@ -1169,7 +1175,7 @@ def aplicar_acciones(sb, esp, autor, acciones, pide_aprobar=False):
             elif tipo == "mandar_a_editar":
                 p = pieza(a.get("pieza_id"))
                 estilo = str(a.get("estilo") or "")
-                if estilo not in ESTILOS:
+                if estilo not in ESTILOS and estilo not in claves_estilos(sb, esp):   # 0.11.0: también los del Estudio
                     raise ValueError(f"no conozco el estilo «{estilo}»")
                 if p.get("editar") == "editando":
                     raise ValueError("ya se está editando")
@@ -1844,13 +1850,137 @@ def _quitar_copia(ruta_):
         pass
 
 
+# ================================================================== estilos de edición, paso E1 (0.11.0)
+# La FUENTE de cada estilo es su archivo de la bóveda (skills editar-reel y editar-video-youtube, carpeta `estilos/`).
+# Aquí solo se LEEN y se suben al Estudio cuando cambian, para enseñarlos y elegirlos. Nada vuelve a los archivos (E1).
+SKILLS = Path(os.environ.get("ESTUDIO_SKILLS", PKM / ".claude/skills"))
+CARPETAS_ESTILOS = (("vertical", "editar-reel/estilos"), ("largo", "editar-video-youtube/estilos"))
+ALIAS_ESTILO = {"caso-real": "testimonio"}   # el archivo se llama caso-real; las piezas y el editor lo conocen como testimonio
+ESTILOS_CADA = 300
+
+
+def _seccion(texto, empieza):
+    """El texto de la sección «## <empieza>…» hasta la siguiente «## »."""
+    m = re.search(rf"^##\s+{empieza}[^\n]*\n(.*?)(?=^##\s|\Z)", texto, re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def _campo(texto, nombre):
+    """«**Nombre:** texto» (el párrafo, hasta la línea en blanco)."""
+    m = re.search(rf"^\*\*{nombre}:?\*\*:?\s*(.+?)(?:\n\s*\n|\Z)", texto, re.M | re.S)
+    return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+
+
+def _reglas(texto):
+    """La lista de «Reglas de gusto aprendidas»: un elemento por guion de primer nivel (con sus subpuntos dentro)."""
+    sec = _seccion(texto, "Reglas de gusto aprendidas")
+    out, actual = [], None
+    for linea in sec.splitlines():
+        if linea.startswith("- "):
+            if actual:
+                out.append(actual)
+            actual = linea[2:].strip()
+        elif actual is not None and (linea.startswith("  ") or linea.startswith("\t")) and linea.strip():
+            actual += "\n" + linea.strip()
+        elif actual is not None and not linea.strip():
+            continue
+        elif actual is not None and not linea.startswith(">"):
+            actual += "\n" + linea.strip()
+    if actual:
+        out.append(actual)
+    reglas = []
+    for r in out:
+        origen = ""
+        m = re.match(r"^\(([^)]{1,120})\)\s*", r)
+        if m:
+            origen, r = m.group(1).strip(), r[m.end():]
+        f = re.search(r"\b(\d{2})-(\d{2})-(\d{4})\b", origen) or re.search(r"\b(\d{2})-(\d{2})-(\d{4})\b", r)
+        cita = re.search(r"«([^»]{8,400})»", r)
+        reglas.append({"texto": r.strip()[:3000], "origen": origen[:120], "fecha": f"{f.group(3)}-{f.group(2)}-{f.group(1)}" if f else None,
+                       "cita": cita.group(1).strip() if cita else None})
+    return reglas
+
+
+def parsear_estilo(texto, nombre_archivo, formato):
+    """De un archivo de estilo: clave, nombre, descripción, cuándo usarlo, montaje y reglas aprendidas."""
+    base = Path(nombre_archivo).stem
+    clave = ALIAS_ESTILO.get(base, base)
+    titulo = next((l[2:].strip() for l in texto.splitlines() if l.startswith("# ")), base)
+    m = re.search(r"«([^»]+)»", titulo)
+    nombre = m.group(1) if m else re.sub(r"\s*\(.*\)\s*$", "", titulo.split(":", 1)[-1]).strip() or base
+    descripcion = _campo(texto, "Qué es")
+    if not descripcion:   # si no hay «Qué es», la primera línea con texto después del título
+        descripcion = next((l.strip() for l in texto.splitlines()[1:] if l.strip() and not l.startswith("#")), "")
+    cuando = _campo(texto, "Cuándo elegirlo")
+    montaje = _seccion(texto, "Montaje")
+    if not montaje:   # sin «## Montaje»: todo lo que hay entre la presentación y las reglas aprendidas
+        trozos = re.split(r"^(?=##\s)", texto, flags=re.M)
+        montaje = "\n".join(t.strip() for t in trozos[1:] if not re.match(r"##\s+(Reglas de gusto|Qué NO se copia|Lo que quedó superado)", t)).strip()
+    reglas = _reglas(texto)
+    return {"clave": clave, "formato": formato, "nombre": nombre[:80], "descripcion": descripcion[:2000], "cuando": cuando[:2000],
+            "contenido_md": texto[:200000], "secciones": {"montaje": montaje[:150000], "reglas": reglas,
+                                                          "canal_defecto": _campo(texto, "Canal por defecto")[:300] or None},
+            "n_reglas": len(reglas), "hash": hashlib.sha256(texto.encode()).hexdigest()}
+
+
+def archivos_estilo():
+    out = []
+    for formato, carpeta in CARPETAS_ESTILOS:
+        d = SKILLS / carpeta
+        for f in sorted(d.glob("*.md")) if d.is_dir() else []:
+            if not f.name.startswith("_"):   # _plantilla.md no es un estilo
+                out.append((formato, f))
+    return out
+
+
+def sincronizar_estilos(sb, forzar=False, probar=False):
+    """Sube al Estudio los estilos cuyos archivos han cambiado (por su huella) y archiva los que ya no están. Solo lee la bóveda."""
+    archivos = archivos_estilo()
+    if not archivos:
+        return "sin archivos de estilos"
+    esp = metricas_espacio(sb)
+    if not esp:
+        return "sin espacio para los estilos"
+    hay = {r["clave"]: r for r in sb.consulta("estilos", f"select=clave,hash,estado&espacio_id=eq.{esp}")}
+    nuevos, vistos = [], set()
+    for formato, f in archivos:
+        try:
+            e = parsear_estilo(f.read_text(encoding="utf-8"), f.name, formato)
+        except (OSError, UnicodeDecodeError) as err:
+            log_una_vez(f"estilos:{f.name}", f"estilos: no se puede leer {f.name}: {err}", 86400)
+            continue
+        vistos.add(e["clave"])
+        viejo = hay.get(e["clave"])
+        if forzar or not viejo or viejo.get("hash") != e["hash"] or viejo.get("estado") == "archivado":
+            nuevos.append({**e, "espacio_id": esp, "origen_ruta": str(f.relative_to(SKILLS)), "estado": "activo", "actualizado": ahora()})
+    fuera = [k for k, r in hay.items() if k not in vistos and r.get("estado") != "archivado"]
+    if probar:
+        return f"PRUEBA (no se ha escrito nada): {len(archivos)} archivos; {len(nuevos)} se subirían y {len(fuera)} se archivarían"
+    if nuevos:
+        sb._t("POST", "/rest/v1/estilos?on_conflict=espacio_id,clave", nuevos, {"Prefer": "resolution=merge-duplicates,return=minimal"})
+    for k in fuera:   # el archivo ya no está: el estilo se archiva (no se borra: las piezas pueden seguir nombrándolo)
+        sb.cambiar_q("estilos", {"estado": "archivado", "actualizado": ahora()}, f"espacio_id=eq.{esp}&clave=eq.{urllib.parse.quote(k)}")
+    res = f"estilos: {len(nuevos)} subidos, {len(fuera)} archivados ({len(archivos)} archivos)"
+    if nuevos or fuera:
+        log(res)
+    return res
+
+
+def claves_estilos(sb, esp):
+    """Las claves de los estilos activos del espacio (para validar lo que piden el chat y la orden `estudio`)."""
+    try:
+        return {r["clave"] for r in sb.consulta("estilos", f"select=clave&espacio_id=eq.{esp}&estado=eq.activo")}
+    except Exception:   # noqa: BLE001  sin la tabla (parte 14 aún sin pasar) o sin red: solo los de siempre
+        return set()
+
+
 RESPALDOS = Path(os.environ.get("ESTUDIO_RESPALDOS", HOME / "Library/Application Support/estudio-respaldos"))
 # En Drive, en «Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido» (la carpeta «2. ÁREAS» ya existe; el resto se crea)
 DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / "COPIAS DE SEGURIDAD" / "Estudio de contenido"))
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
     "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
-    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id"}
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id"}
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}
 
@@ -2083,7 +2213,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos"):
         print(__doc__)
         return 0
     try:
@@ -2134,6 +2264,8 @@ def main(a, transporte=None):
                 print(respaldo(sb))
         elif orden == "docs":
             print(f"documentación a la bóveda: {copiar_documentacion()} archivo(s) escritos en {DOCS_BOVEDA}")
+        elif orden == "estilos":
+            print(sincronizar_estilos(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "copia":
             print(copia_obsidian(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "metricas":
@@ -2147,7 +2279,7 @@ def main(a, transporte=None):
             log_una_vez(f"vuelta:{type(e).__name__}:{str(e)[:80]}", f"{orden}: {e!r}")
         else:
             log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0

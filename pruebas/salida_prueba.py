@@ -21,7 +21,7 @@ tmp = Path(tempfile.mkdtemp(prefix="estudio-salida-"))
 os.chmod(tmp / "clave", 0o600)
 (tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
 os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
-                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"),
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_SKILLS=str(tmp / "sin-skills"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"),
                   ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_RESPALDOS=str(tmp / "respaldos"), ESTUDIO_DRIVE_RESPALDOS=str(tmp / "drive"))
 spec = importlib.util.spec_from_file_location("trabajador_medido", ruta)
 T = importlib.util.module_from_spec(spec)

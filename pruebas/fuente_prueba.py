@@ -21,7 +21,7 @@ otra = pkm / "04 Proyectos/@mohadietista/Contenido vertical/2026-12"
 otra.mkdir(parents=True)
 (otra / "Reel de la Panel.md").write_text("---\ntipo: contenido\nfase: idea\n---\nNota de la Panel: no se toca.\n")
 os.environ.update(ESTUDIO_DOCS_BOVEDA=str(tmp / "docs-boveda"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
-                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"),
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_SKILLS=str(tmp / "sin-skills"),
                   ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PKM=str(pkm))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
 import estudio_cli as CLI  # noqa: E402

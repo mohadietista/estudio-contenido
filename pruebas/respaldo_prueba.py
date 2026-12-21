@@ -21,7 +21,7 @@ os.chmod(tmp / "clave", 0o600)
 (tmp / "fijado").write_text("espacios=E1\ndueno_id=U1\n")
 (tmp / "drive" / "Mi unidad" / "2. AREAS").mkdir(parents=True)
 os.environ.update(ESTUDIO_DOCS_BOVEDA=str(tmp / "docs-boveda"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
-                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_RESPALDOS=str(tmp / "respaldos"),
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_SKILLS=str(tmp / "sin-skills"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_RESPALDOS=str(tmp / "respaldos"),
                   ESTUDIO_DRIVE_RESPALDOS=str(tmp / "drive" / "Mi unidad" / "2. AREAS" / "COPIAS DE SEGURIDAD" / "Estudio de contenido"),
                   ESTUDIO_ENTRADA=str(tmp / "no-existe"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
@@ -56,7 +56,8 @@ class Falso:
                   "altas_permitidas": [{"email": "moha@x.test", "puede_crear_espacio": True}],
                   "metricas_piezas": [{"espacio_id": "E1", "clave": "ig:ABC", "red": "instagram", "clase": "reel", "fecha": "2026-12-01", "ahora": {"vistas": 10}, "ventanas": {}, "extra": {}}],
                   "metricas_cuenta": [{"espacio_id": "E1", "estadisticas": {"youtube": {"suscriptores": 187}}, "cuenta_ig": {}}],
-                  "editores_auto": [{"usuario_id": "U1", "nombre": "Editor automático", "activo": True}]}
+                  "editores_auto": [{"usuario_id": "U1", "nombre": "Editor automático", "activo": True}],
+                  "estilos": [{"id": "S1", "espacio_id": "E1", "clave": "natural", "formato": "vertical", "nombre": "Natural", "secciones": {}}]}
         self.usuarios = [{"id": "U1", "email": "moha@x.test", "created_at": "2026-12-01T00:00:00Z", "app_metadata": {"secreto": "no se copia"}}]
         self.paginas = {}
 
