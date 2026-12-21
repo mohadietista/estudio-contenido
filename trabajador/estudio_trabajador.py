@@ -1650,7 +1650,7 @@ def sincronizar_metricas(sb, forzar=False, probar=False):
 # repetida (ver «Propuesta 2e» en la nota del proyecto).
 COPIA_DIR = Path(os.environ.get("ESTUDIO_COPIA_DIR", PKM / "04 Proyectos/@mohadietista/Estudio (copia)"))
 COPIA_CADA = 300   # segundos entre una mirada y otra (solo se escribe lo que ha cambiado)
-APP_URL = "https://estudio.mohadietista.com"
+APP_URL = "https://estudio.mohadietista.com/app"
 FASE_TXT = {"idea": "Idea", "guion": "Guion", "por_grabar": "Por grabar", "grabado": "Grabado", "editando": "Editando", "para_revisar": "Para revisar",
             "listo": "Listo", "programado": "Programado", "publicado": "Publicado"}
 
