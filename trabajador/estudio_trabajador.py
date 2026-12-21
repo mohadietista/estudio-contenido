@@ -486,7 +486,10 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
     colas = {e: cola(sb, e) for e in mis_espacios(sb)}   # H3: una sola consulta de la cola por espacio y vuelta
     publicar_cola(sb, colas)
     por_buscar = any(sin_bruto(p) and not (CACHE / f".bruto-{p['id']}-{hashlib.sha1(str(p.get('editar_pedido')).encode()).hexdigest()[:8]}").exists() for c in colas.values() for p in c)
-    if (entradas() or por_buscar or any(p.get("bruto_ruta") for c in colas.values() for p in c)) and not trabajo_en_marcha():
+    clips = any(p.get("formato") == "clip" and p.get("clip_de") and not p.get("bruto_ruta") for c in colas.values() for p in c)
+    if not clips and _toca(CACHE / "clips.mira", 60):
+        clips = any(sb.consulta("clips_peticiones", f"select=id&espacio_id=eq.{e}&estado=eq.pedida&limit=1") for e in colas)
+    if (entradas() or por_buscar or clips or any(p.get("bruto_ruta") for c in colas.values() for p in c)) and not trabajo_en_marcha():
         (lanzar_trabajo or _lanzar_trabajo)()
     if _toca(CACHE / "limpieza", 3600):
         n = sum(limpiar_previas(sb, e) for e in mis_espacios(sb))
@@ -555,7 +558,7 @@ def editor_de_siempre():
     return R
 
 
-COLS = "id,espacio_id,canal_id,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url,editor_auto_de"
+COLS = "id,espacio_id,canal_id,clip_de,pieza_madre,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url,editor_auto_de"
 
 
 def cola(sb, espacio):
@@ -1026,6 +1029,125 @@ def buscar_bruto(sb, p):
     log(f"«{titulo}»: no tenía bruto; uso {como}")
     editor(sb, {"que": "esperando", "detalle": "", "pieza_id": p["id"], "evento": f"«{titulo}» no tenía bruto: uso {como}"})
     return str(trabajo)
+# ---------- 0.14.2 (parte 21) · «Sacar clips» de un vídeo largo (Moha: «lo de los clips que salgan los mejores momentos y
+# poder elegir cuál quiero […] y ya se quedan listos»). El método es el del paso 11 de la skill editar-video-youtube (la única
+# fuente: aquí no se copia). 1) Una petición: se transcribe el editado y Claude propone de 3 a 6 momentos. 2) Cada clip elegido
+# es una pieza «clip» con su tramo (`clip_de`) y su vídeo largo (`pieza_madre`): aquí se corta ese tramo del editado como su
+# «bruto» (clon de APFS si se puede) y la edita el editor de siempre, en vertical, como un reel.
+PROMPT_CLIPS = """Eres el editor de Moha. Lee el paso «11 · Reutilizar el vídeo» de `{skill}` (y sus avisos de clips en «Avisos, \
+tiempos y clips»): es el método para elegir los clips. Aplícalo a este vídeo largo YA EDITADO: «{titulo}» ({dur} s).
+Transcripción con tiempos (segundos del editado): `{transcripcion}`.
+Elige SOLO los momentos top, de 3 a 6 (si solo hay 2 buenos, 2; si ninguno, ninguno): 20-60 s, un mensaje claro que se entiende \
+solo, que arranca con algo que choca y cierra la idea, mejor un solo tramo seguido, sin datos de clientes y sin depender de un gráfico.
+Escribe SOLO el archivo `{salida}` con una lista JSON, sin texto alrededor:
+[{{"desde": segundos, "hasta": segundos, "gancho": "la primera frase tal cual", "porque": "por qué funciona, en una frase", \
+"estilo": "natural|lista|clon|testimonio|pizarra o vacío", "titulo": "el mensaje en una frase (para el título de arriba)"}}]
+Nada más: no renderices, no toques otras carpetas, no escribas en la bóveda."""
+
+
+def editado_local(sb, p):
+    """El editado de un vídeo largo en este ordenador: el último de export/ de su carpeta de trabajo, o su archivo en
+    «2 · Editados para revisar» (por el título)."""
+    R_ = editor_de_siempre()
+    exts = (".mp4", ".mov", ".m4v")
+    tr = ruta_de_trabajo(p.get("bruto_ruta"))
+    if tr and (tr / "export").is_dir():
+        vs = sorted((x for x in (tr / "export").iterdir() if x.suffix.lower() in exts and x.stat().st_size > 0), key=lambda x: x.stat().st_mtime)
+        if vs:
+            return vs[-1]
+    ed = Path(R_.EDITADOS)
+    if ed.exists():
+        tit = re.sub(r"\s+", " ", (p.get("titulo") or "").lower()).strip()
+        vs = sorted((x for x in ed.iterdir() if x.suffix.lower() in exts and tit and tit in re.sub(r"\s+", " ", x.stem.lower())), key=lambda x: x.stat().st_mtime)
+        if vs:
+            return vs[-1]
+    return None
+
+
+def _duracion(video):
+    import subprocess   # noqa: PLC0415
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)], capture_output=True, text=True, timeout=60)
+        return float(r.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _mmss(s):
+    s = int(round(float(s)))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def procesar_clips(sb, probar=False):
+    """Las peticiones «Sacar clips» de mis espacios, de una en una: transcribe el editado y Claude propone los momentos."""
+    R_ = editor_de_siempre()
+    for e in mis_espacios(sb):
+        for pet in sb.consulta("clips_peticiones", f"select=id,pieza_id,estado&espacio_id=eq.{e}&estado=eq.pedida&order=creado"):
+            p = sb.uno("piezas", COLS, id=pet["pieza_id"])
+            video = editado_local(sb, p) if p else None
+            if not video:
+                sb.cambiar("clips_peticiones", {"estado": "error", "error": "No encuentro el editado en este ordenador (ni en su carpeta de trabajo ni en «2 · Editados para revisar»).", "actualizado": ahora()}, id=pet["id"])
+                continue
+            if probar:
+                log(f"[prueba] sacaría clips de {video.name}")
+                return "prueba"
+            sb.cambiar("clips_peticiones", {"estado": "trabajando", "actualizado": ahora()}, id=pet["id"])
+            carpeta = CACHE / "clips" / pet["id"]
+            carpeta.mkdir(parents=True, exist_ok=True)
+            tr = R_.transcribir(video, carpeta, None, salida=carpeta / "transcripcion.json")
+            lineas = [f"[{float(x.get('inicio', x.get('start', 0))):.1f}-{float(x.get('fin', x.get('end', 0))):.1f}] {(x.get('texto') or x.get('text') or '').strip()}" for x in tr.get("segmentos") or tr.get("segments") or []]
+            (carpeta / "transcripcion.txt").write_text("\n".join(lineas) or tr.get("texto", ""), encoding="utf-8")
+            dur = _duracion(video)
+            salida = carpeta / "propuestas.json"
+            codigo, txt = R_.lanzar(PROMPT_CLIPS.format(skill=PKM / ".claude/skills/editar-video-youtube/SKILL.md", titulo=p.get("titulo"), dur=int(dur or 0), transcripcion=carpeta / "transcripcion.txt", salida=salida), "high", 1, 60)
+            try:
+                crudas = json.loads(salida.read_text())
+                assert isinstance(crudas, list)
+            except (OSError, ValueError, AssertionError):
+                sb.cambiar("clips_peticiones", {"estado": "error", "error": ("Límite de uso de Claude: se vuelve a pedir más tarde." if R_.en_limite() else "El editor no ha dejado propuestas.")[:500], "actualizado": ahora()}, id=pet["id"])
+                continue
+            props = []
+            for c in crudas[:6]:
+                try:
+                    d, h = float(c["desde"]), float(c["hasta"])
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if not (0 <= d < h) or not (10 <= h - d <= 90) or (dur and h > dur + 1):
+                    continue
+                est = str(c.get("estilo") or "")
+                props.append({"desde": round(d, 2), "hasta": round(h, 2), "desde_txt": _mmss(d), "hasta_txt": _mmss(h), "duracion": round(h - d),
+                              "gancho": str(c.get("gancho") or "")[:300], "porque": str(c.get("porque") or "")[:300],
+                              "estilo": est if est in ("natural", "lista", "clon", "testimonio", "pizarra") else "", "titulo": str(c.get("titulo") or "")[:150]})
+            sb.cambiar("clips_peticiones", {"estado": "lista" if props else "error", "propuestas": props, "error": "" if props else "No ha salido ningún momento que se entienda solo.", "actualizado": ahora()}, id=pet["id"])
+            log(f"clips de «{p.get('titulo')}»: {len(props)} propuestas")
+            return len(props)
+    return None
+
+
+def preparar_clips(sb):
+    """Cada clip elegido (pieza «clip» con su tramo y su vídeo largo) que aún no tiene «bruto»: se corta ese tramo del editado."""
+    import subprocess   # noqa: PLC0415
+    R_ = editor_de_siempre()
+    for e in mis_espacios(sb):
+        for c in cola(sb, e):
+            if c.get("formato") != "clip" or c.get("bruto_ruta") or not c.get("clip_de") or not c.get("pieza_madre"):
+                continue
+            madre = sb.uno("piezas", COLS, id=c["pieza_madre"])
+            video = editado_local(sb, madre) if madre else None
+            if not video:
+                sb.cambiar("piezas", {"editar": "dudas", "editor_dudas": "No encuentro el editado del vídeo largo en este ordenador para sacar el clip."}, id=c["id"])
+                continue
+            d, h = float(c["clip_de"]["desde"]), float(c["clip_de"]["hasta"])
+            trabajo = R_.libre(TRABAJO_DIR / ("Estudio - " + R_.seguro(c.get("titulo") or "Clip")))
+            (trabajo / "bruto").mkdir(parents=True, exist_ok=True)
+            dest = trabajo / "bruto" / (nombre_limpio(c.get("titulo") or "clip") + ".mp4")
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{d:.2f}", "-to", f"{h:.2f}", "-i", str(video), "-c:v", "libx264", "-crf", "16", "-preset", "fast",
+                                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(dest)], capture_output=True, text=True, timeout=1800)
+            if r.returncode != 0 or not dest.exists():
+                sb.cambiar("piezas", {"editar": "error", "editor_dudas": "No se ha podido cortar el tramo del vídeo largo."}, id=c["id"])
+                continue
+            sb.cambiar("piezas", {"bruto_ruta": str(trabajo)}, id=c["id"])
+            log(f"clip «{c.get('titulo')}»: tramo {_mmss(d)}-{_mmss(h)} de {video.name}")
 
 
 def siguiente(sb):
@@ -1059,6 +1181,11 @@ def trabajo(sb, probar=False):
                         buscar_bruto(sb, q)
                     except Exception as ex:   # noqa: BLE001  nunca para el trabajo
                         log(f"buscar el bruto de «{q.get('titulo')}»: {ex!r}")
+        for paso in (preparar_clips, procesar_clips):   # 0.14.2: los clips elegidos, a su «bruto»; las peticiones, a propuestas
+            try:
+                paso(sb)
+            except Exception as ex:   # noqa: BLE001  nunca para el trabajo
+                log(f"{paso.__name__}: {ex!r}")
         p = siguiente(sb)
         if not p:
             return "nada"
@@ -2914,7 +3041,7 @@ DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / 
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
     "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
-    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id", "estilo_ejemplos": "id", "instrucciones_persona": "usuario_id", "editor_tokens": "id"}
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id", "estilo_ejemplos": "id", "instrucciones_persona": "usuario_id", "editor_tokens": "id", "clips_peticiones": "id"}
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}
 

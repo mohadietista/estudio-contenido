@@ -62,7 +62,7 @@ class Falso:
                   "espacios": [{"id": "E1", "nombre": "Moha"}], "perfiles": [{"id": "U-MOHA", "nombre": "Moha"}, {"id": "U-AYMAN", "nombre": "Ayman"}],
                   "canales": [{"id": "C-IG", "espacio_id": "E1", "nombre": "@mohadietista", "plataforma": "instagram", "cuenta": "", "activo": True, "orden": 2}],
                   "editor_latido": [], "editor_estado": [{"espacio_id": "E1", "que": "esperando", "detalle": "", "pedidos": []}], "ediciones": [], "versiones": [], "correcciones": [],
-                  "piezas": [], "mensajes": []}
+                  "piezas": [], "mensajes": [], "clips_peticiones": []}
 
     def nuevo_id(self):
         self.ids += 1

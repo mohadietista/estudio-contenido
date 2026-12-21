@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.14.1';
+export const VERSION = '0.14.2';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -164,6 +164,7 @@ async function arrancar() {
       else if (tabla === 'canales') pendiente.canales = true;
       else if (tabla === 'editor_estado' || tabla === 'ediciones') { if (v === 'editor' || v === 'pieza') pendiente.pintar = true; }
       else if (tabla === 'mensajes' || tabla === 'versiones') { if (v === 'pieza' || v === 'claude') pendiente.pintar = true; }
+      else if (tabla === 'clips_peticiones') { if (v === 'pieza') pendiente.pintar = true; }   // 0.14.2: las propuestas de clips, al llegar
       else pendiente.todo = true;   // miembros, o sin tabla
       clearTimeout(t); t = setTimeout(aplicar, 150);
     });
@@ -490,6 +491,7 @@ async function guardarPaquete(a, el) {
 }
 async function vistaPieza(id) {
   const p = await datos.pieza(id); S.pieza = p;
+  const petClips = p.formato === 'largo' ? await datos.peticionClips(id).catch(() => null) : null; S.petClips = petClips;
   const miniUrls = await datos.urlsMiniaturas((p.miniaturas || []).map(m => m.ruta)).catch(() => ({}));
   Object.assign(S.miniUrls = S.miniUrls || {}, miniUrls);
   if (rol() === 'dueno' && p.creado_por && p.creado_por !== S.yo.id && p.fase === 'idea') { const v = ideasVistas(); if (!v.has(id)) { v.add(id); store.set('ideas-vistas:' + S.esp.id, [...v].slice(-300)); } }
@@ -663,11 +665,11 @@ async function vistaPieza(id) {
   // 0.13.5 · las indicaciones de una pieza que edita una persona a mano, a la vista en Edición (para quien la edita y para el dueño)
   const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || dueno)
     ? `<section class="blk ind-persona"><div class="bhd"><h2>${ico('list')}Indicaciones para ${mia ? 'ti' : esc(nombreEditor(p))}</h2></div>${textoBloque('indicaciones', '', p.indicaciones, dueno, 'Qué cortar, qué poner en pantalla, referencias… (con «Corregir aquí» se añaden con su minuto)')}</section>` : '';
-  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${correcciones}${versiones}${edicion}`;
+  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${bloqueClips(p, dueno, petClips)}${correcciones}${versiones}${edicion}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;
   const conVideo = ancho && bloqueVideo;
   const deColab = p.creado_por && p.creado_por !== S.yo.id && (persona(p.creado_por) || {}).rol === 'colaborador';
-  const meta = `<div class="pmeta">${fasePill(p.fase)}<span class="pm">${esc(formatoNombre(p.formato))}</span>${deColab ? `<span class="pm">${ico('bulb')}Idea de ${esc(persona(p.creado_por).nombre)}</span>` : ''}${canalDe(p.canal_id) ? chipCanal(p.canal_id, true) : ''}${p.fecha ? `<span class="pm">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pm">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pm">${redesHtml(p.redes)}</span>` : ''}</div>`;
+  const meta = `<div class="pmeta">${fasePill(p.fase)}<span class="pm">${esc(formatoNombre(p.formato))}</span>${deColab ? `<span class="pm">${ico('bulb')}Idea de ${esc(persona(p.creado_por).nombre)}</span>` : ''}${canalDe(p.canal_id) ? chipCanal(p.canal_id, true) : ''}${p.fecha ? `<span class="pm">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pm">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pm">${redesHtml(p.redes)}</span>` : ''}${p.pieza_madre ? `<span class="pm sale-de">${ico('film')}Sale de: ${S.piezas.some(x => x.id === p.pieza_madre) ? linkPieza(p.pieza_madre) : 'un vídeo largo'}</span>` : ''}</div>`;
   return `${bandaDemo()}<header class="top ficha-top"><div class="hrow"><button class="iconbtn" data-act="atras" aria-label="Atrás">${ico('back')}</button>
     <div class="htit grow"><span class="pdot fase f-${esc(p.fase)}" aria-hidden="true"></span><h1 class="ptitle" ${editaFicha ? 'contenteditable="true" spellcheck="false" data-titulo title="Toca para cambiar el título"' : ''}>${esc(p.titulo)}</h1>${meta}</div>
     <div class="row">${dueno ? `<button class="iconbtn" data-act="borrar" aria-label="Borrar pieza">${ico('trash')}</button>` : ''}</div></div></header>
@@ -754,6 +756,34 @@ function actualizarCorr() {
   const n = b.filter(c => (c.texto || '').trim()).length;
   bt.hidden = !b.length; if (bot) bot.hidden = !b.length && !$('[data-act="aprobar"]', bot); if (ay) ay.hidden = !b.length;
   const tx = $('.corr-txt', bt); if (tx && bt.dataset.hayEditado === '1') tx.textContent = `Mandar correcciones${n ? ` (${n})` : ''}`;
+}
+// 0.14.2 · «Sacar clips» (Moha: «lo de los clips que salgan los mejores momentos y poder elegir cuál quiero […] y ya se quedan
+// listos»): en el vídeo largo ya editado, el dueño pide los clips; el editor propone los mejores momentos; se marcan y se hacen.
+function bloqueClips(p, dueno, pet) {
+  if (p.formato !== 'largo') return '';
+  const hijos = S.piezas.filter(x => x.pieza_madre === p.id);
+  const hayEd = (p.version_actual || 0) > 0 || !!p.editado_url;
+  if (!hijos.length && !(dueno && hayEd)) return '';
+  const lista = hijos.length ? `<div class="clips-hijos"><label class="f">Clips de este vídeo</label><div class="lista">${hijos.map(x => `<a class="fila" href="#/pieza/${esc(x.id)}"><span class="tt-ico">${ico('shorts')}</span><div class="grow"><div class="t">${esc(x.titulo)}</div><div class="s">${x.clip_de ? `${mmss(x.clip_de.desde)}–${mmss(x.clip_de.hasta)} · ` : ''}${esc((canalDe(x.canal_id) || {}).nombre || '')}</div></div>${pillPieza(x)}</a>`).join('')}</div></div>` : '';
+  let cuerpo = '';
+  const estado = pet && pet.estado;
+  if (dueno && hayEd) {
+    if (estado === 'pedida' || estado === 'trabajando') cuerpo = `<p class="corr-ocupado">${ico('clock')}${estado === 'trabajando' ? 'El editor está buscando los mejores momentos…' : 'Pedido: el editor automático buscará los mejores momentos en cuanto pueda.'}</p>`;
+    else if (estado === 'lista') {
+      const verticales = (S.canales || []).filter(c => c.plataforma !== 'youtube' || /short/i.test(c.nombre || ''));
+      const porDefecto = (verticales.find(c => c.plataforma === 'instagram') || verticales[0] || {}).id;
+      cuerpo = `<p class="help" style="margin-top:0">Marca los que quieres y ponles título: cada uno será un clip en la cola del editor automático. Los que no marques se descartan.</p>
+      <div class="clips-prop">${pet.propuestas.map((x, i) => `<div class="clip-prop"><label class="clip-sel"><input type="checkbox" data-clip-i="${i}" checked aria-label="Hacer este clip"></label>
+        <div class="grow"><input class="inp clip-tit" data-clip-tit="${i}" value="${esc(String(x.titulo || '').replace(/\*/g, ''))}" maxlength="150" aria-label="Título del clip">
+        <div class="small muted">${esc(x.desde_txt)}–${esc(x.hasta_txt)} · ${esc(String(x.duracion || Math.round(x.hasta - x.desde)))} s${x.estilo ? ' · estilo ' + esc(x.estilo) : ''}</div>
+        <div class="small">«${esc(x.gancho)}»</div>${x.porque ? `<div class="small muted">${esc(x.porque)}</div>` : ''}</div>
+        <button class="btn sm" data-act="clip-ver" data-desde="${x.desde}" data-hasta="${x.hasta}">${ico('play')}Ver</button></div>`).join('')}</div>
+      ${verticales.length > 1 ? `<label class="f">Canal de los clips<select class="inp" id="clips-canal">${verticales.map(c => `<option value="${esc(c.id)}"${c.id === porDefecto ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>` : ''}
+      <div class="botonera"><button class="btn primary" data-act="clips-hacer">${ico('film')}<span class="clips-txt">Hacer estos clips (${pet.propuestas.length})</span></button><button class="btn ghost" data-act="clips-descartar" data-id="${esc(pet.id)}">Descartar</button></div>`;
+    } else cuerpo = `${estado === 'error' && pet.error ? `<div class="aviso warn">${ico('info')}<div>${esc(pet.error)}</div></div>` : ''}<p class="help" style="margin-top:0">El editor automático busca los mejores momentos del editado (con el método de siempre para los clips) y te los propone para que elijas.</p>
+      <div class="botonera"><button class="btn" data-act="clips-pedir">${ico('spark')}Sacar clips</button></div>`;
+  }
+  return `<section class="blk sacar"><div class="bhd"><h2>${ico('shorts')}Sacar contenido</h2></div>${cuerpo}${lista}</section>`;
 }
 function bloqueAuto(p, dueno) {
   const puedeMandar = puedeMandarA(p, dueno);
@@ -1585,6 +1615,7 @@ function enlazar(app) {
 
   // Borrador de correcciones: se guarda en este dispositivo hasta mandarlo
   const caja = $('#borrador', app); if (caja) [...caja.children].forEach(enlazarCorr);
+  $$('[data-clip-i]', app).forEach(x => x.addEventListener('change', () => { const t = $('.clips-txt'); if (t) t.textContent = `Hacer estos clips (${$$('[data-clip-i]').filter(y => y.checked).length})`; }));
   const ch = $('#chtx', app);
   if (ch) {
     ch.addEventListener('input', () => store.set(ch.dataset.k || ('chat:' + S.pieza.id), ch.value));
@@ -1656,6 +1687,22 @@ async function onClick(b) {
   switch (a) {
     case 'estilo-play': return;   // lo hace app.onclick (necesita el evento para no abrir la tarjeta)
     case 'atras': return history.length > 1 ? history.back() : go('#/');
+    case 'clips-pedir': return accion(b, () => datos.pedirClips(id), 'Pedido: el editor buscará los mejores momentos');
+    case 'clips-descartar': if (!(await preguntar('¿Descartar estas propuestas?', 'Descartar'))) return; return accion(b, () => datos.descartarClips(b.dataset.id), 'Propuestas descartadas');
+    case 'clips-hacer': {
+      const pet = S.petClips; if (!pet) return;
+      const idx = $$('[data-clip-i]').filter(x => x.checked).map(x => +x.dataset.clipI);
+      if (!idx.length) { toast('Marca al menos un clip', 1); return; }
+      const tits = idx.map(i => ($(`[data-clip-tit="${i}"]`) || {}).value || '');
+      return accion(b, () => datos.elegirClips(pet.id, idx, tits, ($('#clips-canal') || {}).value || null), `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
+    }
+    case 'clip-ver': {   // el tramo, en el vídeo de la ficha: salta al principio y para al final
+      const v = $('#vv') || $('#vp'); const d = +b.dataset.desde, h = +b.dataset.hasta;
+      if (!v) { toast(`Con la vista de Drive no se puede saltar: ve al ${mmss(d)}`, 1); return; }
+      v.currentTime = d; const parar = () => { if (v.currentTime >= h) { v.pause(); v.removeEventListener('timeupdate', parar); } };
+      v.addEventListener('timeupdate', parar); v.play().catch(() => {}); v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     case 'tit-add': case 'tit-quitar': case 'mini-quitar': case 'mini-enlace': return guardarPaquete(a, b);
     case 'entrar-como': await datos.entrarComo(b.dataset.id); location.hash = '#/'; return arrancar();
     case 'enviar-enlace': { const c = $('#correo').value.trim(); if (!c) return; b.disabled = true;

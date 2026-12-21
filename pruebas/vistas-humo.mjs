@@ -929,6 +929,31 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="blk paquete"/.test(h) && !/data-act="tit-add"/.test(h) && !/mini-subir/.test(h) && /class="elegido">Masa muscular sin perder velocidad/.test(h), 'un editor lo ve, sin poder cambiarlo');
   await entra('u-moha');
 }
+// ---------- 0.14.2 · «Sacar clips» de un vídeo largo: pedir, elegir de las propuestas, clips del vídeo y «Sale de»
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id;
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Vídeo largo con clips', fase: 'grabado', formato: 'largo' });
+  let h = await ver('#/pieza/' + L.id);
+  ok(!/data-act="clips-pedir"/.test(h), 'sin editar, no se sacan clips');
+  await datos.subirEditado(L.id, 'https://ejemplo.test/largo.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {});
+  await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok(/class="blk sacar"/.test(h) && /data-act="clips-pedir"/.test(h), 'editado: «Sacar contenido» con «Sacar clips»');
+  await datos.pedirClips(L.id); await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok((h.match(/data-clip-i="\d"/g) || []).length === 3 && (h.match(/data-act="clip-ver"/g) || []).length === 3 && /Hacer estos clips \(3\)/.test(h) && /data-act="clips-descartar"/.test(h),
+    'las propuestas: marcadas, con su título, su tramo, «Ver» y «Hacer estos clips (N)»');
+  const pet = await datos.peticionClips(L.id);
+  await datos.elegirClips(pet.id, [0, 2], ['Mi título', '']);
+  await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  const hijos = S.piezas.filter(x => x.pieza_madre === L.id);
+  ok(hijos.length === 2 && hijos.every(x => x.formato === 'clip' && x.editar === 'pedido' && x.fase === 'editando') && hijos.some(x => x.titulo === 'Mi título') && /Clips de este vídeo/.test(h) && !/data-clip-i/.test(h),
+    'elegir hace un clip por cada marcada, en la cola; en el vídeo, «Clips de este vídeo» (y las propuestas, fuera)');
+  h = await ver('#/pieza/' + hijos[0].id);
+  ok(/class="pm sale-de">[^]*?Sale de: <a[^>]*href="#\/pieza\/[^"]+"[^>]*>[^<]*Vídeo largo con clips/.test(h), 'en el clip, «Sale de: <vídeo largo>»');
+  await entra('u-ayman'); h = await ver('#/pieza/' + L.id).catch(() => '');
+  ok(!/data-act="clips-pedir"|data-act="clips-hacer"/.test(h), 'un editor no saca ni elige clips');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

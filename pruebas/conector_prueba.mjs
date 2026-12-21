@@ -16,6 +16,7 @@ const pieza = (i, o) => ({ id: P(i), espacio_id: E, canal_id: null, titulo: `Pie
 const BD = {
   espacios: [{ id: E, nombre: 'Moha', instrucciones_ia: 'Lunes, miércoles y viernes: piezas del editor.' }, { id: E2, nombre: 'Ajeno', instrucciones_ia: 'Secreto del otro espacio' }],
   peticiones: [],
+  clips_peticiones: [],
   instrucciones_persona: [{ usuario_id: U.moha, texto: 'Hablo de tú.' }, { usuario_id: U.ayman, texto: 'Edito en Premiere.' }],
   miembros: [{ espacio_id: E, usuario_id: U.moha, rol: 'dueno', permisos: {} }, { espacio_id: E, usuario_id: U.ayman, rol: 'editor', permisos: { ver_todas_las_piezas: false } },
     { espacio_id: E, usuario_id: U.sara, rol: 'colaborador', permisos: {} }, { espacio_id: E2, usuario_id: U.otro, rol: 'dueno', permisos: {} }],
@@ -49,7 +50,7 @@ function supabaseDe(uid) {
   const RLS = {   // lo que deja ver cada tabla (resumen de la RLS de las partes 1-11)
     espacios: f => !!rol(f.id), estilos: f => !!rol(f.espacio_id), instrucciones_persona: f => f.usuario_id === uid, miembros: f => !!rol(f.espacio_id), piezas: veoPieza, canales: f => !!rol(f.espacio_id),
     versiones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), correcciones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)),
-    mensajes: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), editor_estado: f => permiso(f.espacio_id, 'ver_todas_las_piezas'),
+    mensajes: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), clips_peticiones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), editor_estado: f => permiso(f.espacio_id, 'ver_todas_las_piezas'),
     metricas_piezas: f => rol(f.espacio_id) === 'dueno' || (rol(f.espacio_id) === 'editor' && permiso(f.espacio_id, 'ver_todas_las_piezas')),
   };
   const desde = tabla => {
@@ -107,6 +108,8 @@ function supabaseDe(uid) {
     if (nombre === 'mover_pieza') { if (!pz || !permiso(pz.espacio_id, 'editar_calendario')) return NO; if (a.p_cambiar_fecha) pz.fecha = a.p_fecha; if (a.p_cambiar_hora) pz.hora = a.p_hora; return { data: null, error: null }; }
     if (nombre === 'asignar') { if (!esDueno) return NO; Object.assign(pz, { asignado_a: a.p_usuario, asignado_claude: a.p_claude }); return { data: null, error: null }; }
     if (nombre === 'mandar_a_editar') { if (!esDueno) return NO; Object.assign(pz, { editar: 'pedido', asignado_claude: true, asignado_a: null, estilo: a.p_estilo || pz.estilo }); return { data: null, error: null }; }
+    if (nombre === 'pedir_clips') { if (!esDueno) return NO; if (pz.formato !== 'largo') return { data: null, error: { message: 'Los clips se sacan de un vídeo largo.' } }; const r = { id: 'CP' + BD.clips_peticiones.length, pieza_id: pz.id, estado: 'pedida', propuestas: [], creado: '2026-12-21T1' + BD.clips_peticiones.length }; BD.clips_peticiones.push(r); return { data: r, error: null }; }
+    if (nombre === 'elegir_clips') { const r = BD.clips_peticiones.find(x => x.id === a.p_peticion); const pm = BD.piezas.find(x => x.id === r.pieza_id); if (rol(pm.espacio_id) !== 'dueno') return NO; const ids = a.p_elegidas.map((i, k) => { const n = pieza(200 + BD.piezas.length, { titulo: (a.p_titulos || [])[k] || r.propuestas[i].titulo, formato: 'clip', pieza_madre: pm.id, editar: 'pedido' }); BD.piezas.push(n); return n.id; }); r.estado = 'hecha'; return { data: { clips: ids }, error: null }; }
     if (nombre === 'mover_en_cola') { if (!pz || !(esDueno || permiso(pz.espacio_id, 'asignar_piezas') || permiso(pz.espacio_id, 'editar_calendario'))) return NO; if (!['pedido', 'corregir'].includes(pz.editar)) return { data: null, error: { message: 'Esa pieza no está en la cola de edición.' } }; pz.orden_edicion = a.p_a === 'primera' ? 0 : (pz.orden_edicion || 5) + (a.p_a === 'antes' ? -1 : 1); return { data: { posicion: a.p_a === 'primera' ? 1 : 2, total: 3 }, error: null }; }
     if (nombre === 'cancelar_edicion') { if (!esDueno) return NO; pz.editar = null; return { data: null, error: null }; }
     if (nombre === 'subir_editado') { if (!edita) return NO; pz.version_actual = (pz.version_actual || 0) + 1; BD.versiones.push({ pieza_id: pz.id, n: pz.version_actual, url: a.p_url, nota: a.p_nota }); pz.fase = 'editando'; return { data: null, error: null }; }
@@ -134,7 +137,7 @@ const como = async (quien, herr, args) => { const sb = supabaseDe(U[quien]); con
 console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
-const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'titulos_y_miniaturas', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
+const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'sacar_clips', 'elegir_clips', 'titulos_y_miniaturas', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
 ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.2) (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
@@ -253,6 +256,14 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 { const pz = BD.piezas.find(p => p.id === P(3)); ok(!w.error && pz.titulos.length === 2 && pz.titulos[1].elegido && pz.miniaturas[0].nota.startsWith('Antes'), 'titulos_y_miniaturas: los títulos (con el elegido) y las ideas de miniatura'); }
 ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(3), titulos: ['a', 'b', 'c', 'd'] })); ok(w.error && /Como mucho 5/.test(w.texto), 'titulos_y_miniaturas: como mucho 5 (si no, «sustituir»)');
 ({ r: w } = await como('moha', 'pieza', { pieza_id: P(3) })); ok(/Títulos:\n1\. Cómo ganar masa\n2\. Masa sin perder velocidad \(elegido\)/.test(w.texto) && /Miniaturas:/.test(w.texto), 'pieza: con sus títulos y miniaturas');
+({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(!w.error && /Pedido/.test(w.texto) && BD.clips_peticiones.length === 1, 'sacar_clips: pide los mejores momentos');
+({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(!w.error && /ya está buscando/.test(w.texto) && BD.clips_peticiones.length === 1, 'sacar_clips: si ya están buscándolos, no pide otra');
+({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(1) })); ok(w.error && /vídeo largo/.test(w.texto), 'sacar_clips: solo de un vídeo largo');
+Object.assign(BD.clips_peticiones[0], { estado: 'lista', propuestas: [{ desde: 61, hasta: 95, desde_txt: '1:01', hasta_txt: '1:35', duracion: 34, gancho: 'Nadie te dice esto', porque: 'Se entiende solo', estilo: 'natural', titulo: 'La creatina no engorda' }, { desde: 300, hasta: 330, desde_txt: '5:00', hasta_txt: '5:30', duracion: 30, gancho: 'x', porque: 'y', estilo: '', titulo: 'Otro' }] });
+({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(/1\. 1:01–1:35 \(34 s\) · «La creatina no engorda»/.test(w.texto) && /2\. 5:00/.test(w.texto), 'sacar_clips: con propuestas, las enseña numeradas');
+({ r: w } = await como('moha', 'elegir_clips', { pieza_id: P(2), elegidos: [3] })); ok(w.error && /del 1 al 2/.test(w.texto), 'elegir_clips: solo números que existen');
+({ r: w } = await como('ayman', 'elegir_clips', { pieza_id: P(2), elegidos: [1] })); ok(w.error, 'elegir_clips: solo el dueño');
+({ r: w } = await como('moha', 'elegir_clips', { pieza_id: P(2), elegidos: [1], titulos: ['La creatina NO engorda'] })); ok(!w.error && BD.piezas.some(x => x.pieza_madre === P(2) && x.titulo === 'La creatina NO engorda' && x.formato === 'clip'), 'elegir_clips: un clip unido al vídeo, en la cola');
 ({ r: w } = await como('moha', 'quitar_de_la_cola', { pieza_id: P(1) })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === null, 'quitar_de_la_cola');
 ({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'http://inseguro.test/v.mp4' })); ok(w.error && /https/.test(w.texto), 'subir_editado: solo enlaces https');
 ({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'https://drive.google.com/file/d/v2', nota: 'v2' })); ok(!w.error && /versión 1 subida/.test(w.texto) && BD.versiones.some(v => v.url === 'https://drive.google.com/file/d/v2'), 'subir_editado: quien edita la pieza');

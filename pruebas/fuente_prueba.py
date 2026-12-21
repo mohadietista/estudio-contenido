@@ -56,7 +56,7 @@ class Falso:
                              pz(3, titulo="Corte de peso: errores", fase="publicado", fecha="2026-12-10", publicado_url="https://www.instagram.com/reel/ABC/"),
                              pz(4, titulo="De otro espacio", espacio_id="E2"),
                              pz(5, titulo="En la papelera", borrado="2026-12-20T00:00:00Z")],
-                  "correcciones": []}
+                  "correcciones": [], "clips_peticiones": []}
         self.escrituras = []
 
     def _f(self, filas, q):

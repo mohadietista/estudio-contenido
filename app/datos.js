@@ -87,7 +87,7 @@ export function teToca(piezas, rol, yo) {
 }
 
 // Tablas que se escuchan en tiempo real (todas llevan espacio_id desde la parte 10: filtro por espacio en el servidor)
-const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones'];
+const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones', 'clips_peticiones'];   // 0.14.2: las propuestas de clips llegan solas
 // Al salir no queda nada de esta persona en el navegador (borradores, correo, espacio, filtros…), salvo el tema (L5)
 export function borrarLocal(guardar = []) {
   try {
@@ -545,6 +545,33 @@ function motorDemo() {
       MINI_DEMO[ruta] = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(archivo) : 'data:,';
       return ruta;
     },
+    async peticionClips(piezaId) { return (db.clips_peticiones || []).filter(x => x.pieza_id === piezaId).sort((x, y) => y.creado.localeCompare(x.creado))[0] || null; },
+    async pedirClips(piezaId) {
+      const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño saca clips');
+      if (p.formato !== 'largo') throw new Error('Los clips se sacan de un vídeo largo.');
+      if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no está editado: los clips se sacan del editado.');
+      db.clips_peticiones = db.clips_peticiones || [];
+      const viva = db.clips_peticiones.find(x => x.pieza_id === piezaId && ['pedida', 'trabajando', 'lista'].includes(x.estado)); if (viva) return viva;
+      const m = (d, h, gancho, porque, estilo, titulo) => ({ desde: d, hasta: h, desde_txt: `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`, hasta_txt: `${Math.floor(h / 60)}:${String(h % 60).padStart(2, '0')}`, duracion: h - d, gancho, porque, estilo, titulo });
+      const r = { id: uid(), espacio_id: p.espacio_id, pieza_id: piezaId, estado: 'lista', error: '', creado: ahora(), actualizado: ahora(),   // en la prueba, al momento (inventadas)
+        propuestas: [m(3, 27, 'Esto nadie te lo cuenta', 'Abre con algo que choca y cierra la idea', 'natural', 'Lo que *nadie* te cuenta'), m(12, 40, 'El error más común', 'Un mensaje que se entiende solo', 'lista', 'El *error* más común'), m(20, 48, 'Hazlo así', 'Consejo práctico, de un tirón', '', 'Hazlo *así*')] };
+      db.clips_peticiones.push(r); guardar(); return r;
+    },
+    async elegirClips(peticionId, indices, titulos, canalId) {
+      const r = (db.clips_peticiones || []).find(x => x.id === peticionId); exigir(r, 'No existe esa petición de clips.');
+      const p = pieza(r.pieza_id); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño elige los clips');
+      if (r.estado !== 'lista') throw new Error('Esa petición no tiene propuestas por elegir.');
+      if (!(indices || []).length) throw new Error('Marca al menos un clip.');
+      const c = canalId || (db.canales.find(x => x.espacio_id === p.espacio_id && x.plataforma === 'instagram' && x.activo !== false) || {}).id || p.canal_id;
+      const nuevas = indices.map((i, k) => { const pr = r.propuestas[i]; if (!pr) throw new Error(`No hay la propuesta ${i + 1}.`);
+        const n = { id: uid(), espacio_id: p.espacio_id, canal_id: c, titulo: ((titulos || [])[k] || pr.titulo || 'Clip de ' + p.titulo).slice(0, 200), formato: 'clip', fase: 'editando', redes: ['instagram', 'shorts'],
+          idea: pr.porque || '', indicaciones: `Clip del vídeo largo «${p.titulo}», del ${pr.desde_txt} al ${pr.hasta_txt}. Gancho: ${pr.gancho}.`, estilo: pr.estilo || '', creado_por: yo(), pieza_madre: p.id,
+          clip_de: { desde: pr.desde, hasta: pr.hasta, gancho: pr.gancho }, asignado_claude: true, asignado_a: null, editor_auto_de: editorPorDefecto(p.espacio_id), editar: 'pedido', editar_pedido: ahora(),
+          fecha: null, hora: null, version_actual: 0, correcciones_abiertas: 0, creado: ahora(), actualizado: ahora(), titulos: [], miniaturas: [] };
+        db.piezas.push(n); return n.id; });
+      r.estado = 'hecha'; r.actualizado = ahora(); guardar(); return { clips: nuevas };
+    },
+    async descartarClips(peticionId) { const r = (db.clips_peticiones || []).find(x => x.id === peticionId); exigir(r && rolEn(r.espacio_id) === 'dueno', 'solo el dueño descarta los clips'); r.estado = 'hecha'; guardar(); },
     async urlsMiniaturas(rutas) { const o = {}; (rutas || []).forEach(r => { if (MINI_DEMO[r]) o[r] = MINI_DEMO[r]; }); return o; },
     async borrarMiniatura(ruta) { delete MINI_DEMO[ruta]; },
     // Canales: los ven todos los miembros (también los archivados, para enseñar las piezas viejas); solo el dueño los cambia
@@ -906,6 +933,11 @@ function motorSupabase(cfg) {
       const o = {}; (data || []).forEach(x => { if (x.signedUrl) o[x.path] = x.signedUrl; }); return o;
     },
     async borrarMiniatura(ruta) { if (ruta) await sb.storage.from('miniaturas').remove([ruta]); },
+    // 0.14.2 · «Sacar clips» (parte 21)
+    async peticionClips(piezaId) { const { data, error } = await sb.from('clips_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return error ? null : (data || [])[0] || null; },
+    async pedirClips(piezaId) { return ok(await sb.rpc('pedir_clips', { p_pieza: piezaId })); },
+    async elegirClips(peticionId, indices, titulos, canalId) { return ok(await sb.rpc('elegir_clips', { p_peticion: peticionId, p_elegidas: indices, p_titulos: titulos, p_canal: canalId || null })); },
+    async descartarClips(peticionId) { ok(await sb.rpc('descartar_clips', { p_peticion: peticionId })); },
     async previaUrl(ruta) {
       if (!ruta) return null; const c = firmadas.get(ruta); if (c && c.hasta > Date.now()) return c.url;
       const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, 3600)); const url = d && d.signedUrl;

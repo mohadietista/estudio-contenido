@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.14.1';
+export const VERSION_CONECTOR = '0.14.2';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -315,6 +315,35 @@ const HERRAMIENTAS_ESCRIBIR = [
       return hecho(`«${p.titulo}» fuera de la cola`);
     },
   },
+  {   // 0.14.2 (parte 21) · Moha: «lo de los clips que salgan los mejores momentos y poder elegir cuál quiero»
+    nombre: 'sacar_clips', titulo: 'Sacar clips de un vídeo largo',
+    descripcion: 'Pide al editor automático los mejores momentos de un vídeo largo ya editado para sacar clips. Si ya los ha propuesto, los enseña numerados (minuto, duración, gancho, por qué y título) para elegir con «elegir_clips». Solo el dueño.',
+    parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,formato');
+      if (p.formato !== 'largo') mal('Los clips se sacan de un vídeo largo.');
+      const ult = (await q(sb.from('clips_peticiones').select('id, estado, propuestas, error').eq('pieza_id', p.id).order('creado', { ascending: false }).limit(1)) || [])[0];
+      if (ult && ult.estado === 'lista') return { texto: `Propuestas de clips de «${p.titulo}» (elige con «elegir_clips»):\n` + ult.propuestas.map((x, i) => `${i + 1}. ${x.desde_txt}–${x.hasta_txt} (${x.duracion || Math.round(x.hasta - x.desde)} s) · «${x.titulo}» · gancho: «${x.gancho}» · ${x.porque}${x.estilo ? ' · estilo ' + x.estilo : ''}`).join('\n'), datos: ult };
+      if (ult && ['pedida', 'trabajando'].includes(ult.estado)) return { texto: `El editor automático ya está buscando los mejores momentos de «${p.titulo}»: vuelve a mirar en un rato.`, datos: ult };
+      const r = await q(sb.rpc('pedir_clips', { p_pieza: p.id }));
+      return hecho(`Pedido: el editor automático buscará los mejores momentos de «${p.titulo}» y los propondrá.`, r);
+    },
+  },
+  {
+    nombre: 'elegir_clips', titulo: 'Elegir los clips',
+    descripcion: 'De las propuestas de «sacar_clips», hace los elegidos (por su número, 1, 2…): cada uno es un clip unido al vídeo largo, directo a la cola del editor automático; las demás se descartan. Títulos opcionales en el mismo orden. Solo el dueño.',
+    parametros: { pieza_id: { tipo: 'uuid' }, elegidos: { tipo: 'enteros', min: 1, max: 8, n: 8 }, titulos: { tipo: 'textos', n: 8, max: 150, opcional: true }, canal_id: { tipo: 'uuid', opcional: true } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,formato');
+      const ult = (await q(sb.from('clips_peticiones').select('id, estado, propuestas').eq('pieza_id', p.id).order('creado', { ascending: false }).limit(1)) || [])[0];
+      if (!ult || ult.estado !== 'lista') mal('No hay propuestas por elegir: pide antes «sacar_clips».');
+      const el = (Array.isArray(a.elegidos) ? a.elegidos : []).map(Number).filter(n => Number.isInteger(n));
+      if (!el.length || el.some(n => n < 1 || n > ult.propuestas.length)) mal(`Elige números del 1 al ${ult.propuestas.length}.`);
+      const r = await q(sb.rpc('elegir_clips', { p_peticion: ult.id, p_elegidas: el.map(n => n - 1), p_titulos: Array.isArray(a.titulos) ? a.titulos : null, p_canal: a.canal_id || null }));
+      return hecho(`${el.length} ${el.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático («${p.titulo}»).`, r);
+    },
+  },
   {   // 0.14.1 (parte 20) · Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos»
     nombre: 'titulos_y_miniaturas', titulo: 'Títulos y miniaturas de un vídeo',
     descripcion: 'Pone las opciones de título (hasta 5) y las ideas de miniatura (hasta 4, solo texto: qué se ve, el texto de 3 palabras…; las imágenes se suben desde la app) de una pieza, y cuál es la elegida (1, 2…). «modo»: «añadir» (por defecto, detrás de las que ya hay) o «sustituir». Solo quien puede cambiar la ficha (el dueño).',
@@ -574,7 +603,7 @@ Nunca
 Herramientas
 - Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
-- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura); «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
+- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura) y, de un vídeo largo ya editado, «sacar_clips» y «elegir_clips»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
 - Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».

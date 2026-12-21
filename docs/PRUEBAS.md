@@ -86,13 +86,13 @@ python3 pruebas/trabajador_prueba.py
 
 Lo básico del trabajador del Mac: sin clave se para y avisa sin tocar nada; el latido solo va a los espacios del dueño; estado del editor y actividad; pasos y fin de una edición; la vista previa nueva sustituye a la anterior (solo una por pieza); limpieza de previas de más de 7 días; la papelera se purga a los 30 días (con su previa) y las previas huérfanas se borran.
 
-### `pruebas/bruto_prueba.py` · 13 comprobaciones
+### `pruebas/clips_prueba.py` · 6 comprobaciones
 
 ```sh
-python3 pruebas/bruto_prueba.py
+python3 pruebas/clips_prueba.py
 ```
 
-El bruto no se pierde: ninguna línea del trabajador deja `bruto_ruta` vacío ni borra una carpeta de trabajo; y una pieza ya editada que llega sin bruto lo encuentra (su carpeta de ConteniOS, la de la Panel clonada, «3 · Brutos ya usados» o su editado) o queda con dudas. Sin red ni Drive de verdad.
+«Sacar clips» en el trabajador: una petición se vuelve propuestas (Claude y la transcripción, de mentira, con el paso 11 de `editar-video-youtube`), sin el editado en el ordenador da un error claro, y un clip elegido se corta de su vídeo largo con ffmpeg de verdad y entra en la cola.
 
 ### `pruebas/trabajador_edicion_prueba.py` · 27 comprobaciones
 

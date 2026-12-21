@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.14.2 · 21-12-2026 · Sacar clips de un vídeo largo
+
+Moha: «lo de los clips que salgan los mejores momentos y poder elegir cuál quiero me parece bien y así ya una vez elegidos me quedo con los que quiero y ya se quedan listos».
+
+- **En un vídeo largo ya editado**, bloque **«Sacar contenido» → «Sacar clips»** (el dueño). El editor automático de su ordenador transcribe el editado y busca los mejores momentos con el método del **paso 11 de la skill `editar-video-youtube`** (la única fuente: el trabajador la lee, no la copia): de 3 a 6 propuestas con su tramo, duración, gancho, por qué funciona, estilo vertical y título.
+- **Elegir**: cada propuesta con **«Ver»** (salta a ese tramo en el vídeo de la ficha y para al final), su casilla y su título editable; **«Hacer estos clips (N)»** crea una pieza «clip» por cada marcada, unida al vídeo largo (`pieza_madre`), con su tramo, en el canal vertical que elijas (Instagram por defecto), sin fecha y directa a la cola del editor automático. Las no marcadas se descartan; «Descartar» las quita todas.
+- **El editor** corta el tramo del editado como «bruto» del clip y lo edita como un reel (vertical 9:16, subtítulos y el estilo del canal); acaba «Para revisar» con su vista previa y «Corregir aquí»; aprobado, «Listo».
+- **En el vídeo largo**, «Clips de este vídeo» con la fase de cada uno; **en cada clip**, «Sale de: <vídeo largo>».
+- **SQL parte 21** (`parte21_sacar_clips.sql`): `clips_peticiones` (con su RLS: la ve quien ve la pieza; la cambia el trabajador), `piezas.clip_de`, `pedir_clips`, `elegir_clips` y `descartar_clips` (solo el dueño). Entra en la copia de seguridad.
+- **Conector 0.14.2**: `sacar_clips` (pide o enseña las propuestas numeradas) y `elegir_clips` (por número, con títulos opcionales).
+- **Pruebas**: `pruebas_rls.sql` 272 (7 nuevas), `vistas-humo` 334 (6 nuevas), `conector_prueba` 135 (7 nuevas), `clips_prueba.py` nueva (6: la petición se vuelve propuestas con el paso 11, y el clip elegido se corta del editado con ffmpeg de verdad).
+
 ## 0.14.1 · 21-12-2026 · Título y miniatura de los vídeos de YouTube
 
 Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos».

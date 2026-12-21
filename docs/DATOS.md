@@ -125,6 +125,7 @@ La tabla central: cada pieza de contenido (reel, vídeo largo, carrusel o clip).
 | editar_pedido | fecha y hora | Cuándo se mandó a editar (o a corregir). | 8 |
 | titulos | lista (json) | Hasta 5 opciones de título `{texto, elegido}`; una elegida (el «título final»). | 20 |
 | miniaturas | lista (json) | Hasta 4 ideas de miniatura `{id, nota, ruta (cubo «miniaturas») o url (Drive), elegida}`. | 20 |
+| clip_de | json | Si es un clip sacado de un vídeo largo: su tramo `{desde, hasta, gancho}` (el vídeo largo, en `pieza_madre`). | 21 |
 | orden_edicion | número | Puesto en la cola que se elige (flechas, «Adelantar» / «Atrasar», `mover_en_cola`); vacío = por fecha. Lo cambian el dueño, quien asigna piezas o quien edita el calendario. | 8, 19 |
 | bruto_ruta | texto | Carpeta de trabajo en el ordenador del trabajador. La pone solo el trabajador. | 8 |
 | editor_dudas | texto (máx. 8000) | Dudas o fallo del editor automático, para el dueño. La pone solo el trabajador. | 8 |
@@ -581,3 +582,8 @@ Los límites de la parte 10 y de la parte 11 se añadieron como «no validados»
 - `editor_estado.latido` sigue existiendo aunque el latido ya va en `editor_latido`; por el SQL no se puede saber si el trabajador sigue rellenándolo.
 - `soy_miembro_de` quedó sin uso en el cubo tras la parte 10, pero sigue existiendo.
 - La parte 10 retira a todos el permiso por defecto de ejecutar funciones nuevas; si una función futura no se da expresamente a las cuentas de la app (como hace la parte 11 con `puede_ver_metricas`), puede que la app no pueda llamarla. Depende de la configuración por defecto de Supabase.
+
+
+## clips_peticiones (parte 21)
+
+Una petición «Sacar clips» de un vídeo largo: `estado` (pedida, trabajando, lista, hecha, error), `propuestas` (de 3 a 6: `desde`, `hasta`, `desde_txt`, `hasta_txt`, `duracion`, `gancho`, `porque`, `estilo`, `titulo`), `error`. La ve quien ve la pieza; la piden y eligen las funciones `pedir_clips` y `elegir_clips` (el dueño); la cambia el trabajador.

@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 20 (15b y 17b incluidas).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 21 (15b y 17b incluidas).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -669,6 +669,35 @@ insert into resultado values ('20: un editor (con «ver todas») ve la miniatura
   and pg_temp.falla(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'miniaturas', (select v from ids where k='esp')::text || '/' || (select v from ids where k='t20')::text || '/e.jpg')));
 select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
 insert into resultado values ('20: alguien de otro espacio no ve las miniaturas', (select count(*) = 0 from storage.objects where bucket_id = 'miniaturas'));
+reset role; select set_config('request.jwt.claims', '', true);
+
+-- Parte 21 · sacar clips de un vídeo largo: pedir, proponer (el trabajador), elegir
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'c21', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Vídeo largo para clips","fase":"grabado","formato":"largo"}')).id;
+insert into ids select 'c21_reel', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Reel","fase":"grabado","formato":"reel"}')).id;
+insert into resultado values ('21: sin editar no se sacan clips; y de un reel, tampoco', pg_temp.falla(format('select pedir_clips(%L)', (select v from ids where k='c21')))
+  and pg_temp.falla(format('select pedir_clips(%L)', (select v from ids where k='c21_reel'))));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set version_actual = 1, editado_url = 'https://drive.google.com/file/d/largo/view', fase = 'para_revisar' where id = (select v from ids where k='c21');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'p21', (pedir_clips((select v from ids where k='c21'))).id;
+insert into resultado values ('21: el dueño pide clips de su vídeo largo editado (una sola petición viva)', (select v from ids where k='p21') = (pedir_clips((select v from ids where k='c21'))).id
+  and (select count(*) = 1 from clips_peticiones where pieza_id = (select v from ids where k='c21')));
+insert into resultado values ('21: sin propuestas todavía no se elige', pg_temp.falla(format('select elegir_clips(%L, %L)', (select v from ids where k='p21'), '{0}')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('21: un editor ve la petición pero no pide ni elige clips', (select count(*) = 1 from clips_peticiones where id = (select v from ids where k='p21'))
+  and pg_temp.falla(format('select pedir_clips(%L)', (select v from ids where k='c21'))) and pg_temp.filas(format('update clips_peticiones set estado = %L', 'hecha')) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('21: alguien de otro espacio no ve la petición', (select count(*) = 0 from clips_peticiones));
+reset role; select set_config('request.jwt.claims', '', true);
+update clips_peticiones set estado = 'lista', propuestas = '[{"desde":61,"hasta":95,"desde_txt":"1:01","hasta_txt":"1:35","gancho":"Nadie te dice esto","porque":"Se entiende solo","estilo":"natural","titulo":"La creatina no engorda"},{"desde":300,"hasta":340,"desde_txt":"5:00","hasta_txt":"5:40","gancho":"Error típico","porque":"Choca","estilo":"lista","titulo":"El error de la carga"},{"desde":500,"hasta":530,"desde_txt":"8:20","hasta_txt":"8:50","gancho":"x","porque":"y","estilo":"","titulo":"Tercero"}]' where id = (select v from ids where k='p21');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select elegir_clips((select v from ids where k='p21'), '{0,1}', array['La creatina NO engorda', '']);
+insert into resultado values ('21: elegir crea un clip por cada propuesta marcada, unido al vídeo largo, con su tramo y en la cola', (select count(*) = 2 from piezas where pieza_madre = (select v from ids where k='c21') and formato = 'clip' and fase = 'editando' and editar = 'pedido' and asignado_claude)
+  and exists (select 1 from piezas where pieza_madre = (select v from ids where k='c21') and titulo = 'La creatina NO engorda' and (clip_de ->> 'desde')::numeric = 61)
+  and exists (select 1 from piezas where pieza_madre = (select v from ids where k='c21') and titulo = 'El error de la carga' and estilo = 'lista'));
+insert into resultado values ('21: la petición queda hecha (las no marcadas se descartan) y se puede pedir otra', (select estado = 'hecha' from clips_peticiones where id = (select v from ids where k='p21'))
+  and (pedir_clips((select v from ids where k='c21'))).id <> (select v from ids where k='p21'));
 reset role; select set_config('request.jwt.claims', '', true);
 
 -- Parte 17 · editor automático instalable: un código de un solo uso, un token por ordenador que solo vale para lo encargado

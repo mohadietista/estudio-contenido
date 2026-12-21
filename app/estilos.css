@@ -1112,3 +1112,12 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .paquete .mini-add{flex-wrap:wrap}
 .nc.con-mini{padding-top:0;overflow:hidden}
 .nc .nc-mini{display:block;width:calc(100% + 24px);margin:0 -12px 8px;aspect-ratio:16/9;object-fit:cover}
+
+/* 0.14.2 · «Sacar contenido»: propuestas de clips y clips del vídeo */
+.sacar .clips-prop{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}
+.sacar .clip-prop{display:flex;align-items:flex-start;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.sacar .clip-sel input{width:20px;height:20px;accent-color:var(--btn);margin-top:8px}
+.sacar .clip-tit{margin-bottom:4px;font-weight:600}
+.sacar .clip-prop .btn{flex:none;margin-top:2px}
+.sacar .clips-hijos{margin-top:12px}
+.pmeta .sale-de a{color:inherit}
