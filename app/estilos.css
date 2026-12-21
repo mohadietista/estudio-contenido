@@ -12,10 +12,11 @@
   --safe-b:env(safe-area-inset-bottom); --safe-t:env(safe-area-inset-top); color-scheme:light;
 }
 :root[data-theme=dark]{
-  --bg:#130E1F; --bg-blur:rgba(19,14,31,.84); --card:#1B1529; --card2:#231C34; --colbg:#170F25; --text:#EFEBF7; --muted:#AEA6C2; --faint:#9088A6; --line:#2E2642; --line2:#261F38;
-  --accent:#A895DB; --btn:#C8F031; --btn-h:#D7F55E; --on-accent:#130E1F; --on-btn:#130E1F; --accent-soft:rgba(168,149,219,.14); --ring:rgba(200,240,49,.55); --tab-on:#C8F031; --lateral:#130E1F;
+  /* 0.13.1 · oscuro «Grafito y lima»: fondo neutro casi negro, sin el tono violeta (Moha: «el 2 con el botón lima») */
+  --bg:#111114; --bg-blur:rgba(17,17,20,.86); --card:#1A1A1F; --card2:#222228; --colbg:#15151A; --text:#EDEDF2; --muted:#A3A3AE; --faint:#8A8A96; --line:#2A2A31; --line2:#232329;
+  --accent:#B7A8E6; --btn:#C8F031; --btn-h:#D7F55E; --on-accent:#130E1F; --on-btn:#111114; --accent-soft:rgba(183,168,230,.12); --ring:rgba(200,240,49,.55); --tab-on:#C8F031; --lateral:#111114;
   --ok:#5FBF86; --ok-bg:rgba(95,191,134,.12); --danger:#F0776B; --danger-bg:rgba(240,119,107,.10); --warn:#E39A5E; --warn-bg:rgba(227,154,94,.12); --rosa:#E07AA0;
-  --shadow:none; --shadow-lg:0 18px 44px rgba(0,0,0,.55); --lift:0 0 0 1px #3A2F55; --hover:rgba(239,235,247,.05); --sel:#2C2342; --toast:#2A1D45; color-scheme:dark;
+  --shadow:none; --shadow-lg:0 18px 44px rgba(0,0,0,.6); --lift:0 0 0 1px #33333B; --hover:rgba(255,255,255,.04); --sel:#26262D; --toast:#26262D; color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
@@ -314,6 +315,7 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .cch>span{overflow:hidden;text-overflow:ellipsis}
 .cch .ic,.cch svg{width:13px;height:13px;flex:none}
 .cch.arch{opacity:.65}
+:root[data-theme=dark] .cch{color:color-mix(in srgb,var(--cc) 62%,var(--text))}   /* 0.13.1: un poco más claro sobre el grafito (AA con colores oscuros como #7C3AED) */
 .cdot{--cc:var(--muted);display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--cc);flex:none}
 .csw{--cc:var(--muted);display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--cc) 16%,transparent);color:var(--cc);flex:none}
 .csw .ic,.csw svg{width:22px;height:22px}

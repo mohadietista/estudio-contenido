@@ -19,7 +19,7 @@ const ok = (c, m) => { n++; if (!c) { fallos++; console.log('  FALLA', m); } els
 const css = readFileSync(join(RAIZ, 'app', 'estilos.css'), 'utf8');
 const man = JSON.parse(readFileSync(join(RAIZ, 'app', 'manifest.webmanifest'), 'utf8'));
 const index = readFileSync(join(RAIZ, 'app', 'index.html'), 'utf8');
-ok(man.name === 'ConteniOS' && man.short_name === 'ConteniOS' && man.theme_color === '#130E1F', 'el manifiesto se llama ConteniOS, con la noche de fondo');
+ok(man.name === 'ConteniOS' && man.short_name === 'ConteniOS' && man.theme_color === '#111114', 'el manifiesto se llama ConteniOS, con el fondo oscuro grafito (0.13.1)');
 ok(/<title>ConteniOS<\/title>/.test(index) && /apple-mobile-web-app-title" content="ConteniOS"/.test(index) && /favicon-32\.png/.test(index), 'título, nombre en la pantalla de inicio y favicon');
 ok(/fill="#130E1F"/.test(readFileSync(join(RAIZ, 'app', 'icon.svg'), 'utf8')) && /#C8F031/.test(readFileSync(join(RAIZ, 'app', 'icon.svg'), 'utf8')), 'el icono es el de MZ1 (noche, C lavanda y play lima)');
 const lima = [...css.matchAll(/([^{}]+)\{[^}]*background(?:-color)?:\s*#C8F031/gi)].map(m => m[1].trim());

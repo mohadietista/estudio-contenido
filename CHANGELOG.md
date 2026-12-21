@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.13.1 · 21-12-2026 · Tema oscuro «Grafito y lima»
+
+Al ver la app publicada, a Moha no le gustó el oscuro violeta: «ostras que feo el color oscuro no me ha gustado nada». Se le enseñaron cuatro versiones sobre la app real y eligió una: «el 2 con el botón lima».
+
+- El fondo oscuro pasa a ser neutro, casi negro (#111114), con tarjetas #1A1A1F, líneas #2A2A31 y texto #EDEDF2, sin el tono violeta.
+- El botón principal y la pestaña activa siguen en lima #C8F031, con texto casi negro.
+- Los detalles van en lavanda #B7A8E6.
+- El tema claro, el logo y el icono no cambian.
+- El color de la barra del sistema (`theme-color`) y el fondo del manifest también pasan a #111114.
+
 ## 0.13.0 · 21-12-2026 · ConteniOS: nombre y marca propios
 
 La app pasa a llamarse **ConteniOS** (antes «Estudio de contenido»), con el logotipo y los colores que eligió Moha: **MZ1 · Noche y lima**, los de su canal. Detalle en `docs/MARCA.md`.
