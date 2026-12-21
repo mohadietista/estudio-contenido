@@ -762,17 +762,17 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 @media (min-width:1000px){.ajustes-estilos{display:none}}
 .estilos .est-sec{margin-bottom:26px}
 .estilos .est-sec h2 .muted{font-weight:500}
-.est-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.est-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-items:start}
 .est-sec.largo .est-grid{grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
 @media (max-width:520px){.est-grid,.est-sec.largo .est-grid{grid-template-columns:1fr}}
 .est-card{display:flex;flex-direction:column;gap:8px;padding:16px 16px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-decoration:none;transition:border-color .15s,box-shadow .15s}
-.est-card:hover{border-color:var(--accent);box-shadow:0 2px 14px rgba(0,0,0,.06)}
+.est-card:hover{border-color:var(--est-c);box-shadow:0 2px 14px rgba(0,0,0,.06)}
 .est-card:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-.est-card.vertical{border-left:3px solid var(--accent)}
-.est-card.largo{border-top:3px solid var(--accent)}
+.est-card.vertical{border-left:3px solid var(--est-c)}
+.est-card.largo{border-top:3px solid var(--est-c)}
 .est-h{display:flex;align-items:center;gap:10px}
 .est-h b{font-size:16.5px;letter-spacing:-.2px}
-.est-ic{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:var(--accent);flex:none}
+.est-ic{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--est-s);color:var(--est-c);flex:none}
 .est-ic.grande{width:46px;height:46px;border-radius:12px}
 .est-ic svg{width:19px;height:19px}.est-ic.grande svg{width:24px;height:24px}
 .est-d{margin:0;font-size:14px;line-height:1.5;color:var(--text);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
@@ -808,4 +808,19 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .sel-estilo{margin-top:10px}
 .sel-estilo .est-ayuda{margin-top:4px}
 .est-elegido{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:14.5px}
-.est-elegido svg{width:17px;height:17px;color:var(--accent)}
+.est-elegido svg{width:17px;height:17px;color:var(--est-c,var(--accent))}
+
+/* Revisión de la 0.11.0: cada tipo con su color (vertical, el azul de la marca; largo, violeta), y lo que se veía mal en el móvil */
+:root{--est-v:#0077B6;--est-vs:rgba(0,119,182,.09);--est-l:#6D4FC2;--est-ls:rgba(109,79,194,.10)}
+:root[data-theme=dark]{--est-v:#39C6FF;--est-vs:rgba(57,198,255,.12);--est-l:#A98BF0;--est-ls:rgba(169,139,240,.14)}
+.vertical,.est-sec.vertical,.est-card.vertical,.est-det.vertical,.est-pieza{--est-c:var(--est-v);--est-s:var(--est-vs)}
+.largo,.est-sec.largo,.est-card.largo,.est-det.largo{--est-c:var(--est-l);--est-s:var(--est-ls)}
+.est-sec>h2 svg{color:var(--est-c)}
+.est-saltos{display:none;gap:8px;margin:0 0 14px}
+.est-saltos .btn{flex:1;border-color:var(--est-c);color:var(--est-c)}
+.est-saltos .btn svg{width:16px;height:16px}
+@media (max-width:999px){.est-saltos{display:flex}.est-sec{scroll-margin-top:70px}}
+.est-def .btn.ghost{border:1px solid var(--line)}
+.est-def .btn svg{width:15px;height:15px}
+.est-pieza .sel-estilo{margin-top:0}
+.est-pieza .est-elegido .muted{margin-left:2px}

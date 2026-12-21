@@ -10,6 +10,13 @@ Moha: «Sí, empieza con los estilos». La fuente de cada estilo **sigue siendo 
 - **Selector en cada pieza** (ficha, «Mandar a editar» y «Nueva pieza»): solo los estilos de su tipo (reel, clip y Short → verticales; largo → largos; carrusel → ninguno), con la descripción en pequeño, el del canal ya elegido y «Ver estilo». Sustituye a la lista fija; si aún no hay estilos (parte 14 sin pasar o sin sincronizar), sigue la de siempre. En la ficha del canal, el estilo por defecto vertical y largo; el texto libre de antes queda como «Notas de edición del canal».
 - Modo de prueba: siete estilos **inventados** (los de verdad no entran en este repositorio, que es público).
 - Pruebas: `vistas-humo` 199 (23 nuevas), `estilos_prueba.py` 21 (con copias de los archivos reales en una carpeta temporal; si no están, con unos de muestra), `respaldo_prueba.py` 15, `pruebas_rls.sql` con 9 comprobaciones nuevas.
+- **Tras la revisión** (sin SQL nuevo):
+  - **Con qué estilo se edita**: en una pieza, vacío es «el del canal» y el trabajador usa el del canal (`estilo_vertical` para reel, clip y Short; `estilo_largo` para el largo); solo si el canal no tiene, lo deduce. «Que lo decida el editor» se guarda como `auto` (antes se guardaba vacío y volvía a salir el del canal); el trabajador lo deduce.
+  - **El selector va en Edición** (uno solo: «Mandar a editar» usa el mismo) y el nombre del estilo sale en «Lo esencial». En una **publicada** se ve solo si se guardó, sin poder cambiarlo y nunca heredado del canal.
+  - El editor sin «ver todas» (y el colaborador) abre **solo para leer** el estilo de sus piezas (`#/estilo/<clave>`).
+  - Cada tipo con su color (vertical, azul; largo, violeta) y, en el móvil, «Vertical | Largo» arriba para saltar. Los canales con el mismo nombre llevan su plataforma («@mohadietista · Instagram»); en el móvil, los no elegidos con borde. «Nueva pieza» ya no enlaza al estilo (se abría detrás de la ventana). El origen de cada regla, sin la fecha que ya sale arriba. En Ajustes, «Estilos de edición» una sola vez y, entrando desde ahí, con flecha para volver. Las tarjetas sin «Cuándo usarlo» (los verticales no lo tienen) ya no dejan hueco.
+  - `docs/SEGURIDAD.md`: por qué `estilos` la lee cualquier miembro.
+  - Pruebas: `vistas-humo` 215 (16 nuevas), `estilos_prueba.py` 28 (con qué estilo se edita).
 
 ## 0.10.1 · 21-12-2026 · El vídeo en todas las fichas
 

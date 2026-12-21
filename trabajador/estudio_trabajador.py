@@ -782,7 +782,7 @@ def editar_pieza(sb, p, probar=False):
         return "error"
     corrs = sb.consulta("correcciones", f"select=id,minuto,texto&pieza_id=eq.{p['id']}&hecha=is.false&order=minuto.nullsfirst") if corregir else []
     nota = ficha_de_trabajo(p, trabajo, corrs)
-    estilo = p.get("estilo") or R_.estilo_de(R_.limpio(video.name)) or ("el del perfil del canal" if largo else "el que toque (dedúcelo)")
+    estilo = estilo_para_editar(sb, p) or R_.estilo_de(R_.limpio(video.name)) or ("el del perfil del canal" if largo else "el que toque (dedúcelo)")
     base = trabajo.name
     previas = R_.versiones(base)
     ultima = max([R_.version_de(x.name, base) or 0 for x in previas] + [int(p.get("version_actual") or 0)])
@@ -953,7 +953,7 @@ una lista de acciones; el Mac lo comprueba y lo aplica, y Moha verá una línea 
 - {{"tipo": "correccion", "pieza_id": "…", "minuto": "0:12" o null, "texto": "…"}}: solo en piezas «para_revisar»; la pieza \
 vuelve a editarse con ellas si la editó el Mac.
 - {{"tipo": "indicaciones", "pieza_id": "…", "texto": "…", "modo": "añadir" o "sustituir"}}
-- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra (o la clave de otro estilo del Estudio)" o ""}}: la edita el editor automático.
+- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra (o la clave de otro estilo del Estudio)", "auto" (que lo decida el editor) o "" (el del canal)}}: la edita el editor automático.
 - {{"tipo": "aprobar", "pieza_id": "…"}}: solo piezas «para_revisar», y SOLO si Moha te lo pide de forma explícita en su último mensaje («apruébala»). Si no, propónselo en la respuesta y no lo pongas.
 - {{"tipo": "mover", "pieza_id": "…", "fecha": "AAAA-MM-DD" o null, "hora": "HH:MM" o null}}
 - {{"tipo": "ordenar_cola", "orden": ["id", "id", …]}}: el orden de edición (solo piezas que ya están en la cola).
@@ -973,7 +973,7 @@ Escribe tu respuesta para el chat en `{respuesta}`: solo el texto que verá Moha
 pregunta). No repitas la lista de acciones: el Mac añade una línea por cada una que aplique.
 """
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-ESTILOS = ("", "natural", "lista", "clon", "testimonio", "pizarra")
+ESTILOS = ("", "auto", "natural", "lista", "clon", "testimonio", "pizarra")   # "" = el del canal; "auto" = que lo decida el editor
 FORMATOS = ("reel", "largo", "carrusel", "clip")
 CAMPOS_CHAT = ("titulo", "idea", "guion_gancho", "guion_desarrollo", "guion_cta", "formato")
 MAX_ACCIONES = 30
@@ -1964,6 +1964,23 @@ def sincronizar_estilos(sb, forzar=False, probar=False):
     if nuevos or fuera:
         log(res)
     return res
+
+
+def estilo_para_editar(sb, p):
+    """El estilo con el que se edita la pieza (revisión de la 0.11.0). Vacío = el del canal (`estilo_vertical` para reel, clip
+    y Short; `estilo_largo` para el largo); «auto» = que lo decida el editor. Devuelve "" cuando lo tiene que deducir."""
+    estilo = (p.get("estilo") or "").strip()
+    if estilo == "auto":
+        return ""
+    if estilo:
+        return estilo
+    if p.get("formato") == "carrusel" or not p.get("canal_id"):
+        return ""
+    try:
+        c = sb.uno("canales", "estilo_vertical,estilo_largo", id=p["canal_id"])
+    except Exception:   # noqa: BLE001  sin la parte 14 o sin red: lo deduce, como antes
+        c = None
+    return (c or {}).get("estilo_largo" if p.get("formato") == "largo" else "estilo_vertical") or ""
 
 
 def claves_estilos(sb, esp):

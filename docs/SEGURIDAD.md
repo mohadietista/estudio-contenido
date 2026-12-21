@@ -80,6 +80,13 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 - **Tamaños máximos** en textos y datos grandes, para que nada llene la base.
 - **Funciones**: ninguna se puede llamar sin sesión; las internas no se pueden llamar desde la app.
 - **Copias** diarias con huella (sha256) y aviso si una tabla baja a la mitad (`OPERACION.md`).
+- **Estilos de edición (parte 14, decidido en la revisión de la 0.11.0)**: la tabla `estilos` la puede **leer cualquier miembro**
+  del espacio, también el colaborador. Es a propósito: un estilo dice cómo se edita (ritmo, subtítulos, reglas aprendidas), no
+  tiene datos de clientes ni nada sensible, y quien trabaja en una pieza tiene que poder entender con qué estilo se edita. Que el
+  colaborador (y el editor sin «ver todas») no tenga la pestaña «Estilos» es una decisión de la interfaz, no de seguridad: desde
+  sus piezas abre, solo para leer, el estilo que usan. Nadie los escribe desde la app ni desde el conector; solo el editor
+  automático, desde los archivos. El estilo por defecto de un canal lo cambia solo el dueño (`estilo_por_defecto`), y el
+  conector no.
 
 ## 7. Qué hacer si…
 

@@ -208,6 +208,7 @@ async function render(conservarScroll) {
         : v === 'claude' && esDueno() ? await vistaClaude()
         : v === 'metricas' && puedeMetricas() ? await vistaMetricas()
         : v === 'estilos' && puedeEstilos() ? await vistaEstilos(location.hash.split('/')[2])
+        : v === 'estilo' && puedeVerEstilo(decodeURIComponent(location.hash.split('/')[2] || '')) ? vistaEstilo(decodeURIComponent(location.hash.split('/')[2]))
         : vistaInicio();
       html = cuerpo + tabs();
     }
@@ -523,7 +524,7 @@ async function vistaPieza(id) {
     ${tb('guion_desarrollo', carr ? 'Diapositivas' : 'Desarrollo', p.guion_desarrollo, editaFicha, carr ? 'Una línea por diapositiva, en orden' : 'Los puntos, en orden')}
     ${tb('guion_cta', carr ? 'Última diapositiva' : 'Llamada a la acción', p.guion_cta, editaFicha, carr ? 'Qué hacer al terminar (guardar, comentar…)' : 'Cómo cierra')}
     ${puedeMandarA(p, dueno) ? '' : tb('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
-    ${bloqueEstiloPieza(p, dueno)}</section>`;
+</section>`;
 
   const macOn = await macEncendido();
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
@@ -546,6 +547,7 @@ async function vistaPieza(id) {
     ${p.guion_gancho ? fila('flag', 'Gancho', `<p class="rtx una">${esc(p.guion_gancho)}</p>`) : ''}
     ${fila('film', 'Última versión', uv ? `<p class="rtx">v${uv.n}${uv.creado ? ' · ' + esc(fechaHora(uv.creado)) : ''}${uv.nota ? ' · «' + esc(uv.nota) + '»' : ''}</p>` : `<p class="rtx vacio-t">${p.bruto_ruta || p.bruto_url ? 'Con bruto, sin editar todavía' : 'Sin editar todavía'}</p>`)}
     ${abiertas.length ? fila('edit', `Correcciones abiertas · ${abiertas.length}`, `<ul class="rlist">${abiertas.slice(0, 3).map(c => `<li><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>${esc(c.texto)}</li>`).join('')}</ul>${abiertas.length > 3 ? `<p class="rtx small muted">y ${abiertas.length - 3} más</p>` : ''}`) : ''}
+    ${nombreEstiloPieza(p) ? fila('paleta', 'Estilo de edición', `<p class="rtx">${esc(nombreEstiloPieza(p))}</p>`) : ''}
     ${fila('link', 'Redes', redesTxt ? `<div class="rredes">${redesTxt}</div>` : `<p class="rtx vacio-t">Sin redes</p>`)}
     ${p.publicado_url && !esInstagram(p.publicado_url) ? fila('check', 'Publicado', enlace(p.publicado_url, 'Ver la publicación')) : ''}</section>`;   // en Instagram ya está la tarjeta del vídeo
   // El hueco del vídeo cuando todavía no hay: dice en qué está la pieza
@@ -555,7 +557,7 @@ async function vistaPieza(id) {
   const resultados = await bloqueResultados(p);
   const resumen = `${ancho ? '' : videoResumen}<div class="rgrid${ancho && !bloqueVideo && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !bloqueVideo && !carr ? `<div class="rmedia">${hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
-  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${correcciones}${versiones}${edicion}`;
+  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${correcciones}${versiones}${edicion}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;
   const conVideo = ancho && bloqueVideo;
   const deColab = p.creado_por && p.creado_por !== S.yo.id && (persona(p.creado_por) || {}).rol === 'colaborador';
@@ -645,10 +647,10 @@ function bloqueAuto(p, dueno) {
   if (['dudas', 'error', 'espera'].includes(p.editar) && p.editor_dudas) info += `<div class="aviso ${p.editar === 'espera' ? 'info' : 'warn'}">${ico('info')}<div><b>${esc(t)}</b>${esc(p.editor_dudas)}${p.editar === 'dudas' ? '<br>Contesta en las indicaciones y vuelve a mandarla.' : ''}</div></div>`;
   // Las indicaciones van aquí, al lado del botón (Moha, 21-12-2026: «pon las indicaciones al lado del botón»); se guardan al mandar
   const ind = puedeMandar ? `<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
-  const ctl = puedeMandar ? `${ind}${selectorEstilo(p.formato, p.canal_id, p.estilo, { id: 'estilo-ed', etiqueta: 'Estilo con el que se edita' })}<div class="subida">
+  const ctl = puedeMandar ? `${ind}<div class="subida">
       <button class="btn primary" data-act="mandar-editar">${ico('film')}${p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
-    <p class="help">${largo && !estilosDe('largo').length ? 'Estilo: el del perfil del canal. ' : ''}La edita el editor automático (lo edita, lo revisa y lo corrige solo) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
+    <p class="help">${formatoEstilo(p.formato) ? 'Con el estilo que se ve arriba. ' : ''}La edita el editor automático (lo edita, lo revisa y lo corrige solo) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
   if (p.asignado_a && !p.asignado_claude && !p.editar) return `<details class="blk plegable auto"><summary class="bhd"><h2>${ico('spark')}Pasarla al editor automático</h2><span class="grow"></span>${ico('down')}</summary>${info}${ctl}</details>`;
   return `<section class="blk auto"><div class="bhd"><h2>${ico('spark')}Edición automática</h2><span class="grow"></span><span class="est ${c}">${esc(t)}</span></div>${info}${ctl}</section>`;
 }
@@ -890,11 +892,22 @@ async function bloqueResultados(p) {
 
 // ------------------------------------------------------------------ estilos de edición (0.11.0, paso E1)
 // Los estilos son archivos de la bóveda: el editor automático los sube al Estudio cuando cambian. Aquí se ven y se eligen.
+// En una pieza, `estilo` vacío = el del canal; «auto» = que lo decida el editor; si no, la clave del estilo (revisión de la 0.11.0).
 const puedeEstilos = () => esDueno() || (rol() === 'editor' && puede('ver_todas_las_piezas'));
 const formatoEstilo = f => f === 'largo' ? 'largo' : f === 'carrusel' ? null : 'vertical';   // reel, clip y Short → vertical
 const estilosDe = formato => (S.estilos || []).filter(e => e.formato === formato && e.estado !== 'archivado');
 const estiloDe = clave => (S.estilos || []).find(e => e.clave === clave);
 const estiloDefectoDe = (canalId, formato) => { const c = canalDe(canalId); return c ? (formato === 'largo' ? c.estilo_largo : c.estilo_vertical) || '' : ''; };
+// El estilo con el que se edita de verdad una pieza (la clave), o '' si lo decide el editor. Una publicada: solo el que se guardó.
+function estiloEfectivo(p) {
+  const fmt = formatoEstilo(p.formato); if (!fmt) return '';
+  if (p.estilo === 'auto') return '';
+  if (p.estilo) return p.estilo;
+  return p.fase === 'publicado' ? '' : estiloDefectoDe(p.canal_id, fmt);
+}
+// Quien no tiene la pestaña puede abrir (solo leer) el estilo de las piezas que ve
+const puedeVerEstilo = clave => !!clave && (puedeEstilos() || (S.piezas || []).some(p => estiloEfectivo(p) === clave));
+const enlaceEstilo = clave => !estiloDe(clave) ? '' : puedeEstilos() ? `#/estilos/${encodeURIComponent(clave)}` : puedeVerEstilo(clave) ? `#/estilo/${encodeURIComponent(clave)}` : '';
 // Markdown sencillo y seguro: primero se escapa todo, luego títulos, listas, negritas, cursivas y código
 function md(texto) {
   const linea = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:]|$)/g, '$1<i>$2</i>');
@@ -912,19 +925,23 @@ function md(texto) {
   return `<div class="md">${out.join('')}</div>`;
 }
 const fechaCortaEs = f => f ? fecha(f, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+// El origen de una regla, sin la fecha si ya se enseña arriba («IMG_0894, 18-12-2026» → «IMG_0894»)
+const origenSinFecha = (o, f) => f ? String(o || '').replace(/,?\s*\d{1,2}-\d{1,2}-\d{4}/g, '').replace(/^[\s,·-]+|[\s,·-]+$/g, '') : String(o || '');
 function tarjetaEstilo(e) {
   const canales = S.canales.filter(c => (e.formato === 'largo' ? c.estilo_largo : c.estilo_vertical) === e.clave);
   return `<a class="est-card ${e.formato}" href="#/estilos/${esc(e.clave)}"><div class="est-h"><span class="est-ic">${ico(e.formato === 'largo' ? 'pantalla' : 'movil')}</span><b>${esc(e.nombre)}</b>${e.estado === 'borrador' ? '<span class="pill warn">Borrador</span>' : ''}</div>
     <p class="est-d">${esc(e.descripcion)}</p>${e.cuando ? `<p class="est-c"><span>Cuándo:</span> ${esc(e.cuando)}</p>` : ''}
-    <div class="est-pie"><span class="pill">${e.n_reglas} ${e.n_reglas === 1 ? 'regla aprendida' : 'reglas aprendidas'}</span>${canales.map(c => `<span class="pill ok">Por defecto en ${esc(c.nombre)}</span>`).join('')}</div></a>`;
+    <div class="est-pie"><span class="pill">${e.n_reglas} ${e.n_reglas === 1 ? 'regla aprendida' : 'reglas aprendidas'}</span>${canales.map(c => `<span class="pill ok">Por defecto en ${esc(nombreCanal(c))}</span>`).join('')}</div></a>`;
 }
 async function vistaEstilos(clave) {
   if (clave) return vistaEstilo(decodeURIComponent(clave));
+  const desdeAjustes = /[?&]desde=ajustes\b/.test(location.hash);
   const sec = (formato, titulo, sub) => { const xs = estilosDe(formato);
-    return `<section class="sec est-sec ${formato}"><h2>${ico(formato === 'largo' ? 'pantalla' : 'movil')}${titulo}<span class="muted small"> · ${sub}</span></h2>
+    return `<section class="sec est-sec ${formato}" id="est-${formato}"><h2>${ico(formato === 'largo' ? 'pantalla' : 'movil')}${titulo}<span class="muted small"> · ${sub}</span></h2>
       ${xs.length ? `<div class="est-grid">${xs.map(tarjetaEstilo).join('')}</div>` : `<p class="vacio">Todavía no hay estilos ${formato === 'largo' ? 'de vídeo largo' : 'verticales'}.</p>`}</section>`; };
-  return cabecera('Estilos de edición', `${esc(S.esp.nombre)} · cómo se edita cada pieza; se eligen en cada una`) + `<main class="estilos">
+  return cabecera('Estilos de edición', `${esc(S.esp.nombre)} · cómo se edita cada pieza; se eligen en cada una`, '', desdeAjustes) + `<main class="estilos">
     ${(S.estilos || []).length ? '' : `<div class="aviso">${ico('info')}<div><b>Todavía sin estilos</b>Los sube el editor automático desde sus archivos. En cuanto lo haga, saldrán aquí.</div></div>`}
+    <div class="est-saltos" role="group" aria-label="Ir a"><button class="btn sm vertical" data-act="estilos-ir" data-a="vertical">${ico('movil')}Vertical</button><button class="btn sm largo" data-act="estilos-ir" data-a="largo">${ico('pantalla')}Largo</button></div>
     ${sec('vertical', 'Vertical', 'reels, clips y Shorts')}${sec('largo', 'Largo', 'vídeos de YouTube')}
     <p class="help">Cada estilo aprende de las correcciones: cuando una vale para el estilo y no solo para esa pieza, se apunta como regla, con su fecha y la frase de quien corrigió.</p></main>`;
 }
@@ -935,32 +952,49 @@ function vistaEstilo(clave) {
   const plataformas = e.formato === 'largo' ? ['youtube'] : ['instagram', 'youtube', 'tiktok'];
   const canales = S.canales.filter(c => c.activo !== false && plataformas.includes(c.plataforma));
   const defecto = esDueno() && canales.length ? `<div class="est-def"><span class="muted small">Por defecto en:</span>${canales.map(c => { const es = (e.formato === 'largo' ? c.estilo_largo : c.estilo_vertical) === e.clave;
-    return `<button class="btn sm${es ? ' ok' : ' ghost'}" data-act="estilo-defecto" data-canal="${c.id}" data-formato="${e.formato}" data-clave="${es ? '' : esc(e.clave)}" aria-pressed="${es}">${es ? ico('check') : ''}${esc(c.nombre)}</button>`; }).join('')}</div>` : '';
-  return cabecera(e.nombre, `${e.formato === 'largo' ? 'Vídeo largo' : 'Vertical'}${e.estado === 'borrador' ? ' · borrador' : ''}`, '', true) + `<main class="estilos est-det ${e.formato}">
+    return `<button class="btn sm${es ? ' ok' : ' ghost'}" data-act="estilo-defecto" data-canal="${c.id}" data-formato="${e.formato}" data-clave="${es ? '' : esc(e.clave)}" aria-pressed="${es}">${es ? ico('check') : redIco(c.plataforma)}${esc(nombreCanal(c))}</button>`; }).join('')}</div>` : '';
+  return cabecera(e.nombre, `${e.formato === 'largo' ? 'Vídeo largo' : 'Vertical'}${e.estado === 'borrador' ? ' · borrador' : ''}${puedeEstilos() ? '' : ' · solo lectura'}`, '', true) + `<main class="estilos est-det ${e.formato}">
     <section class="blk est-intro"><div class="est-h"><span class="est-ic grande">${ico(e.formato === 'largo' ? 'pantalla' : 'movil')}</span><div><p class="est-d">${esc(e.descripcion)}</p>${e.cuando ? `<p class="est-c"><span>Cuándo usarlo:</span> ${esc(e.cuando)}</p>` : ''}</div></div>${defecto}</section>
     <div class="est-cols"><section class="blk"><div class="bhd"><h2>${ico('film')}Cómo se edita</h2></div>${(e.secciones || {}).montaje ? md(e.secciones.montaje) : '<p class="vacio-t">Sin descripción del montaje.</p>'}</section>
     <section class="blk"><div class="bhd"><h2>${ico('check')}Reglas aprendidas</h2><span class="grow"></span><span class="pill">${reglas.length}</span></div>
-      ${reglas.length ? `<ol class="est-reglas">${reglas.map(r => `<li><div class="er-h">${r.fecha ? `<span class="er-f">${esc(fechaCortaEs(r.fecha))}</span>` : ''}${r.origen ? `<span class="er-o">${esc(r.origen)}</span>` : ''}</div>${md(r.texto)}${r.cita ? `<blockquote class="er-c">«${esc(r.cita)}»</blockquote>` : ''}</li>`).join('')}</ol>`
+      ${reglas.length ? `<ol class="est-reglas">${reglas.map(r => { const o = origenSinFecha(r.origen, r.fecha);
+        return `<li><div class="er-h">${r.fecha ? `<span class="er-f">${esc(fechaCortaEs(r.fecha))}</span>` : ''}${o ? `<span class="er-o">${esc(o)}</span>` : ''}</div>${md(r.texto)}${r.cita ? `<blockquote class="er-c">«${esc(r.cita)}»</blockquote>` : ''}</li>`; }).join('')}</ol>`
         : '<p class="vacio-t">Todavía no ha aprendido ninguna regla: llegan con las correcciones.</p>'}</section></div></main>`;
 }
-// En la ficha: el dueño lo elige; los demás ven cuál es (y lo abren si pueden ver los estilos)
+// El nombre del estilo de la pieza para «Lo esencial» (o '' si no hay que decir nada)
+function nombreEstiloPieza(p) {
+  const fmt = formatoEstilo(p.formato); if (!fmt) return '';
+  if (p.fase === 'publicado') { const e = estiloDe(p.estilo); return e ? e.nombre : ''; }   // publicada: solo el que se guardó
+  if (p.estilo === 'auto') return 'Lo decide el editor';
+  const e = estiloDe(estiloEfectivo(p));
+  return e ? e.nombre + (p.estilo ? '' : ' (el del canal)') : (p.estilo ? p.estilo : 'Lo decide el editor');
+}
+// En Edición: el dueño lo elige (antes de publicar); los demás ven cuál es y lo abren si pueden
 function bloqueEstiloPieza(p, dueno) {
   const fmt = formatoEstilo(p.formato); if (!fmt) return '';
-  if (dueno) return selectorEstilo(p.formato, p.canal_id, p.estilo, { campo: 'estilo' });
-  const e = estiloDe(p.estilo || estiloDefectoDe(p.canal_id, fmt));
-  return e ? `<div class="sel-estilo"><span class="f">Estilo de edición</span><div class="est-elegido">${ico(fmt === 'largo' ? 'pantalla' : 'movil')}<b>${esc(e.nombre)}</b>${puedeEstilos() ? ` <a href="#/estilos/${esc(e.clave)}">Ver estilo</a>` : ''}</div><p class="help est-ayuda">${esc(e.descripcion)}</p></div>` : '';
+  const publicada = p.fase === 'publicado';
+  if (dueno && !publicada) return `<section class="blk est-pieza ${fmt}"><div class="bhd"><h2>${ico('paleta')}Estilo de edición</h2></div>${selectorEstilo(p.formato, p.canal_id, p.estilo, { campo: 'estilo', etiqueta: 'Con qué estilo se edita' })}</section>`;
+  const clave = publicada ? (estiloDe(p.estilo) ? p.estilo : '') : estiloEfectivo(p);
+  const e = estiloDe(clave);
+  if (!e && publicada) return '';   // publicada: solo si se guardó, nunca heredado del canal
+  const href = e ? enlaceEstilo(e.clave) : '';
+  return `<section class="blk est-pieza ${fmt}"><div class="bhd"><h2>${ico('paleta')}Estilo de edición</h2></div><div class="est-elegido">${ico(fmt === 'largo' ? 'pantalla' : 'movil')}<b>${esc(e ? e.nombre : 'Lo decide el editor')}</b>${!publicada && e && !p.estilo ? '<span class="muted small">(el del canal)</span>' : ''}${href ? ` <a href="${href}">Ver estilo</a>` : ''}</div>
+    ${e ? `<p class="help est-ayuda">${esc(e.descripcion)}</p>` : ''}</section>`;
 }
-// El selector de estilo de una pieza (ficha, «Nueva pieza» y «Mandar a editar»): solo los de su tipo, con su descripción
-function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', etiqueta = 'Estilo de edición' } = {}) {
+// El selector de estilo (Edición y «Nueva pieza»): solo los de su tipo. Vacío = el del canal; «auto» = que lo decida el editor.
+function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', etiqueta = 'Estilo de edición', enlace = true } = {}) {
   const fmt = formatoEstilo(formatoPieza); if (!fmt) return '';
   const xs = estilosDe(fmt);
-  const def = estiloDefectoDe(canalId, fmt), elegido = valor || def;
-  const opciones = xs.length ? xs.map(e => [e.clave, e.nombre + (e.clave === def ? ' (el del canal)' : '')]) : (fmt === 'vertical' ? ESTILOS.filter(([k]) => k) : []);
   if (!xs.length && fmt === 'largo') return '';
-  const e = estiloDe(elegido);
+  const opciones = xs.length ? xs.map(e => [e.clave, e.nombre]) : ESTILOS.filter(([k]) => k);
+  const eDef = xs.find(e => e.clave === estiloDefectoDe(canalId, fmt));
+  const base = eDef ? [['', `El del canal (${eDef.nombre})`], ['auto', 'Que lo decida el editor']] : [['', 'Que lo decida el editor']];
+  let v = valor === 'auto' ? (eDef ? 'auto' : '') : valor && opciones.some(([k]) => k === valor) ? valor : '';
+  const e = v === 'auto' ? null : v ? estiloDe(v) : eDef;
+  const href = e && enlace ? enlaceEstilo(e.clave) : '';
   return `<div class="sel-estilo"><label class="f">${esc(etiqueta)}<select class="inp"${id ? ` id="${id}"` : ''}${campo ? ` data-campo="${campo}"` : ''} data-estilos="${fmt}">
-      <option value="">Que lo decida el editor</option>${opciones.map(([k, n]) => `<option value="${esc(k)}" ${k === elegido ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-    <p class="help est-ayuda">${e ? esc(e.descripcion) + (puedeEstilos() ? ` <a href="#/estilos/${esc(e.clave)}">Ver estilo</a>` : '') : 'El editor elige el que mejor encaje con el bruto.'}</p></div>`;
+      ${[...base, ...opciones].map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+    <p class="help est-ayuda">${e ? esc(e.descripcion) + (href ? ` <a href="${href}">Ver estilo</a>` : '') : 'El editor elige el que mejor encaje con el bruto.'}</p></div>`;
 }
 
 // ------------------------------------------------------------------ ajustes
@@ -974,7 +1008,7 @@ async function vistaAjustes() {
   return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main>
     <section class="sec"><h2>${ico('user')}Tu cuenta</h2><div class="lista"><div class="miembro">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div></div></section>
     ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
-    ${puedeEstilos() ? `<section class="sec ajustes-estilos"><h2>${ico('paleta')}Estilos de edición</h2><a class="fila" href="#/estilos"><span class="tt-ico">${ico('paleta')}</span><div class="grow"><div class="t">Estilos de edición</div><div class="s">Cómo se edita cada pieza, vertical y largo, y lo que han aprendido</div></div>${ico('right')}</a></section>` : ''}
+    ${puedeEstilos() ? `<section class="sec ajustes-estilos"><a class="fila" href="#/estilos?desde=ajustes"><span class="tt-ico">${ico('paleta')}</span><div class="grow"><div class="t">Estilos de edición</div><div class="s">Cómo se edita cada pieza, vertical y largo, y lo que han aprendido</div></div>${ico('right')}</a></section>` : ''}
     ${esDueno() ? `<section class="sec"><h2>${ico('users')}Equipo y canales</h2><a class="fila" href="#/equipo"><span class="tt-ico">${ico('users')}</span><div class="grow"><div class="t">Equipo, canales y reparto</div><div class="s">Personas, permisos, invitaciones, canales y carpetas de Drive</div></div>${ico('right')}</a></section>` : ''}
     ${bloqueInvitaciones(inv)}${papelera}
     <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
@@ -1051,7 +1085,7 @@ function abrirNueva() {
   // 0.11.0: el estilo, solo los de su tipo (vertical o largo; el carrusel, ninguno), con el del canal ya elegido
   let estiloTocado = false;
   const pintarEstilo = () => { const caja = $('#n-estilo', el); if (!caja) return; const antes = estiloTocado && $('#estilo-n', el) ? $('#estilo-n', el).value : '';
-    caja.innerHTML = selectorEstilo($('#n-formato', el).value, canalSel(), antes, { id: 'estilo-n' });
+    caja.innerHTML = selectorEstilo($('#n-formato', el).value, canalSel(), antes, { id: 'estilo-n', enlace: false });
     const sel = $('#estilo-n', el); if (sel) sel.addEventListener('change', () => { estiloTocado = true; pintarEstilo(); }); };
   $('#n-formato', el).addEventListener('change', () => { estiloTocado = false; pintarEstilo(); });
   if ($('#n-canal', el)) { $('#n-canal', el).addEventListener('change', () => { redesDelCanal(); if (dueno) proponer(); pintarEstilo(); }); redesDelCanal(); }
@@ -1178,6 +1212,7 @@ async function onClick(b) {
     case 'menu': store.set('menu', b.dataset.m); return render(true);
     case 'filtro': S.filtro = b.dataset.id || ''; store.set('filtro:' + S.esp.id, S.filtro); return render(true);
     case 'm-filtro': store.set(b.dataset.k === 'per' ? 'm-per' : 'm-cta:' + S.esp.id, b.dataset.v); return render(true);
+    case 'estilos-ir': { const x = document.getElementById && document.getElementById('est-' + b.dataset.a); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     case 'estilo-defecto': return accion(b, () => datos.estiloPorDefecto(b.dataset.canal, b.dataset.formato, b.dataset.clave || null), b.dataset.clave ? 'Estilo por defecto del canal guardado' : 'El canal ya no tiene estilo por defecto');
     case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);
     case 'cal-mover': S.cal.ref = S.cal.modo === 'mes' ? (() => { const d = new Date(S.cal.ref + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() + (+b.dataset.n)); return d.toISOString().slice(0, 10); })() : sumarDias(S.cal.ref, 7 * (+b.dataset.n)); return render(true);

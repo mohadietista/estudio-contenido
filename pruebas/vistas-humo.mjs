@@ -470,10 +470,10 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/<img src=x/.test(h) && !/<script>x/.test(h) && /&lt;img/.test(h), 'el markdown escapa el HTML del archivo');
   await entra('u-moha');
   // el selector de cada pieza: solo los de su tipo, con el del canal elegido y «Ver estilo»
-  const reel = p.find(x => x.formato === 'reel' && !x.estilo && S.canales.find(c => c.id === x.canal_id && c.estilo_vertical === 'natural'));
+  const reel = p.find(x => x.formato === 'reel' && !x.estilo && x.fase !== 'publicado' && S.canales.find(c => c.id === x.canal_id && c.estilo_vertical === 'natural'));
   h = await ver('#/pieza/' + reel.id);
   const sel = (h.match(/<select class="inp" data-campo="estilo" data-estilos="vertical">([\s\S]*?)<\/select>/) || [])[1] || '';
-  ok(sel && /value="natural" selected/.test(sel) && /\(el del canal\)/.test(sel) && !/divulgativo/.test(sel), 'en un reel: solo los verticales, con el del canal ya elegido');
+  ok(sel && /<option value="" selected>El del canal \(Natural\)<\/option>/.test(sel) && /value="auto"/.test(sel) && /value="natural"/.test(sel) && !/divulgativo/.test(sel), 'en un reel: solo los verticales, con «El del canal (Natural)» elegido');
   ok(/Ver estilo<\/a>/.test(h) && /class="help est-ayuda"/.test(h), 'con su descripción en pequeño y «Ver estilo»');
   const largo = p.find(x => x.formato === 'largo');
   h = await ver('#/pieza/' + largo.id);
@@ -483,7 +483,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   // guardar el estilo (lo hace el dueño) y mandar a editar con él
   await datos.actualizarPieza(reel.id, { estilo: 'lista' }); await entra('u-moha');
   h = await ver('#/pieza/' + reel.id);
-  ok(/data-campo="estilo"[^>]*>[\s\S]*?value="lista" selected/.test(h), 'el dueño cambia el estilo de la pieza y se queda guardado');
+  ok(/data-campo="estilo"[^>]*>[\s\S]*?<option value="lista" selected/.test(h), 'el dueño cambia el estilo de la pieza y se queda guardado');
   await datos.actualizarPieza(reel.id, { estilo: '' });
   // el estilo por defecto de un canal
   const ig = S.canales.find(c => c.plataforma === 'instagram');
@@ -504,10 +504,66 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const fuenteApp = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
   ok(!/ESTILOS\.map\(/.test(fuenteApp), 'ya no se usa la lista fija de estilos (solo de reserva, si aún no hay ninguno)');
 }
+// ---------- 0.11.0 · revisión: con qué estilo se edita, dónde se elige y quién lo ve
+{
+  const p = await entra('u-moha');
+  const reel = p.find(x => x.formato === 'reel' && !x.estilo && x.fase !== 'publicado' && S.canales.find(c => c.id === x.canal_id && c.estilo_vertical === 'natural'));
+  const panelDe = (h, k) => (h.split(`data-panel="${k}"`)[1] || '').split('data-panel="')[0];
+  let h = await ver('#/pieza/' + reel.id);
+  ok(/data-campo="estilo"/.test(panelDe(h, 'edicion')) && !/data-campo="estilo"/.test(panelDe(h, 'guion')), '7 · el selector está en Edición, no al final del guion');
+  ok(/<span class="rt">Estilo de edición<\/span><p class="rtx">Natural \(el del canal\)<\/p>/.test(h), '7 · y su nombre, en «Lo esencial»');
+  ok((h.match(/data-estilos="vertical"/g) || []).length === 1, 'un solo selector de estilo en la ficha (el de «Mandar a editar» usa el mismo)');
+  // 2 · «Que lo decida el editor» se puede elegir aunque el canal tenga uno
+  await datos.actualizarPieza(reel.id, { estilo: 'auto' }); await entra('u-moha');
+  h = await ver('#/pieza/' + reel.id);
+  ok(/<option value="auto" selected>Que lo decida el editor<\/option>/.test(h) && /<p class="rtx">Lo decide el editor<\/p>/.test(h), '2 · «Que lo decida el editor» se guarda como «auto» y se queda elegido');
+  await datos.actualizarPieza(reel.id, { estilo: '' }); await entra('u-moha');
+  ok(/<option value="" selected>El del canal/.test(await ver('#/pieza/' + reel.id)), '2 · vacío vuelve a ser «el del canal»');
+  // 9 · publicadas: solo lectura y solo si se guardó (nunca el del canal)
+  const pub = p.find(x => x.fase === 'publicado' && ['reel', 'clip'].includes(x.formato));
+  await datos.actualizarPieza(pub.id, { estilo: '' }); await entra('u-moha');
+  h = await ver('#/pieza/' + pub.id);
+  ok(!/data-campo="estilo"/.test(h) && !/class="blk est-pieza/.test(h) && !/<span class="rt">Estilo de edición/.test(h), '9 · publicada sin estilo guardado: no se enseña ninguno (ni el del canal)');
+  await datos.actualizarPieza(pub.id, { estilo: 'lista' }); await entra('u-moha');
+  h = await ver('#/pieza/' + pub.id);
+  ok(!/data-campo="estilo"/.test(h) && /class="blk est-pieza vertical"/.test(h) && /<b>Lista<\/b>/.test(h), '9 · publicada con estilo guardado: se ve, sin poder cambiarlo');
+  await datos.actualizarPieza(pub.id, { estilo: '' });
+  // 3 · el canal, con su plataforma si hay dos con el mismo nombre
+  const dupl = S.canales.filter(c => c.nombre === '@mohadietista').length > 1;
+  h = await ver('#/estilos/natural');
+  ok(!dupl || /@mohadietista · Instagram/.test(h), '3 · «@mohadietista · Instagram»: los canales con el mismo nombre se distinguen');
+  // 5 · «Nueva pieza» no enlaza al estilo (se abría detrás de la ventana)
+  const fApp = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
+  ok(/selectorEstilo\(\$\('#n-formato', el\)\.value, canalSel\(\), antes, \{ id: 'estilo-n', enlace: false \}\)/.test(fApp), '5 · «Nueva pieza», sin «Ver estilo»');
+  // 6 · móvil: «Vertical | Largo» arriba para saltar
+  h = await ver('#/estilos');
+  ok(/class="est-saltos"/.test(h) && /data-act="estilos-ir" data-a="vertical"/.test(h) && /id="est-largo"/.test(h), '6 · «Vertical | Largo» para saltar de uno a otro');
+  // 10 · el origen de la regla sin la fecha repetida; Ajustes una sola vez y con vuelta atrás
+  h = await ver('#/estilos/natural');
+  ok(/<span class="er-f">[^<]+<\/span><span class="er-o">Reel de prueba<\/span>/.test(h) && !/class="er-o">[^<]*\d{2}-\d{2}-\d{4}/.test(h), '10 · el origen de cada regla, sin la fecha que ya sale arriba');
+  h = await ver('#/ajustes');
+  ok((h.match(/Estilos de edición/g) || []).length === 1 && /href="#\/estilos\?desde=ajustes"/.test(h), '10 · en Ajustes, «Estilos de edición» una sola vez');
+  ok(/data-act="atras"/.test(await ver('#/estilos?desde=ajustes')) && !/data-act="atras"/.test(await ver('#/estilos')), '10 · entrando desde Ajustes, con flecha para volver');
+  // 8 · el editor sin «ver todas» abre (solo leer) el estilo de sus piezas, y no los demás
+  const ma = S.miembros.find(x => x.usuario_id === 'u-ayman');
+  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false });
+  await entra('u-ayman');
+  const suya = S.piezas.find(x => ['reel', 'clip', 'largo'].includes(x.formato) && x.fase !== 'publicado');
+  const clave = suya && (suya.estilo && suya.estilo !== 'auto' ? suya.estilo : (S.canales.find(c => c.id === suya.canal_id) || {})[suya.formato === 'largo' ? 'estilo_largo' : 'estilo_vertical']);
+  if (clave) {
+    h = await ver('#/pieza/' + suya.id);
+    ok(new RegExp(`href="#/estilo/${clave}"`).test(h), '8 · en su pieza, «Ver estilo» lleva a la ficha de solo lectura');
+    h = await ver('#/estilo/' + clave);
+    ok(/Cómo se edita/.test(h) && /solo lectura/.test(h) && !/data-act="estilo-defecto"/.test(h), '8 · la abre, solo para leer');
+  } else ok(false, '8 · el editor tiene alguna pieza con estilo en la prueba');
+  const ajena = S.estilos.find(e => e.formato === 'largo' && !S.piezas.some(x => x.formato === 'largo'));
+  ok(!ajena || !/Cómo se edita/.test(await ver('#/estilo/' + ajena.clave)), '8 · un estilo que no usa ninguna de sus piezas no lo abre');
+  await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
-const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'estilos', 'equipo', 'ajustes', 'pieza']);
+const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'estilos', 'estilo', 'equipo', 'ajustes', 'pieza']);
 const ruta = h => h.replace(/^#\/?/, '').split(/[/?]/)[0];
 // 1. Cada href="#/…" pintado y cada go('#/…') del código lleva a una vista que existe; y, para ese rol, no cae en el inicio
 const enCodigo = [...fuente.matchAll(/go\('(#\/[^']*)'/g)].map(m => m[1]);

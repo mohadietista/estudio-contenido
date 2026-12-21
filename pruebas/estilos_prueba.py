@@ -123,6 +123,19 @@ f_piz.unlink()
 T.sincronizar_estilos(sb)
 ok(next(x for x in F.t["estilos"] if x["clave"] == clave_quitada)["estado"] == "archivado", "si un archivo desaparece, su estilo se archiva (no se borra)")
 
+print("Con qué estilo se edita (revisión de la 0.11.0)")
+F.t["canales"] = [{"id": "C1", "estilo_vertical": "natural", "estilo_largo": "divulgativo"}, {"id": "C2", "estilo_vertical": None, "estilo_largo": None}]
+ee = T.estilo_para_editar
+ok(ee(sb, {"estilo": "", "formato": "reel", "canal_id": "C1"}) == "natural" and ee(sb, {"estilo": "", "formato": "clip", "canal_id": "C1"}) == "natural",
+   "sin estilo guardado: el vertical del canal (reel y clip)")
+ok(ee(sb, {"estilo": "", "formato": "largo", "canal_id": "C1"}) == "divulgativo", "y en un largo, el largo del canal")
+ok(ee(sb, {"estilo": "", "formato": "reel", "canal_id": "C2"}) == "" and ee(sb, {"estilo": "", "formato": "reel"}) == "", "si el canal no tiene, lo deduce el editor")
+ok(ee(sb, {"estilo": "auto", "formato": "reel", "canal_id": "C1"}) == "", "«auto» (que lo decida el editor): lo deduce, aunque el canal tenga uno")
+ok(ee(sb, {"estilo": "lista", "formato": "reel", "canal_id": "C1"}) == "lista", "un estilo elegido, tal cual")
+ok("auto" in T.ESTILOS, "el chat acepta «auto» al mandar a editar")
+fuente_ed = (Path(__file__).resolve().parent.parent / "trabajador/estudio_trabajador.py").read_text()
+ok("estilo = estilo_para_editar(sb, p) or R_.estilo_de(" in fuente_ed, "la edición usa ese estilo (y solo si sale vacío, lo deduce del bruto)")
+
 print("Solo lee la bóveda")
 if reales:
     ok({str(f): hashlib.sha1(f.read_bytes()).hexdigest() for c in CARPETAS for f in (REALES / c).glob("*.md")} == huella_reales, "los archivos de estilo reales no se han tocado")
