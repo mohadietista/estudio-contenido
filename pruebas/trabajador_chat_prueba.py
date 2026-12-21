@@ -130,8 +130,8 @@ P = lambda **o: {"id": F.nuevo_id(), "espacio_id": "E1", "canal_id": "C-IG", "ti
                  "orden_edicion": None, "bruto_ruta": None, "bruto_url": None, "version_actual": 0, "asignado_claude": False, "editado_url": None, **o}
 rev = P(titulo="Creatina en la Fight Week", fase="para_revisar", version_actual=1, asignado_claude=True, editar="hecho", editado_url="https://drive.google.com/file/d/x/view")
 gra = P(titulo="Qué cenar tras entrenar", fase="grabado", bruto_ruta=str(tmp))
-c1 = P(titulo="Cola uno", fase="grabado", editar="pedido", bruto_ruta=str(tmp), editar_pedido="2026-12-20T10:00")
-c2 = P(titulo="Cola dos", fase="grabado", editar="pedido", bruto_ruta=str(tmp), editar_pedido="2026-12-20T11:00")
+c1 = P(titulo="Cola uno", fase="grabado", editar="pedido", asignado_claude=True, bruto_ruta=str(tmp), editar_pedido="2026-12-20T10:00")
+c2 = P(titulo="Cola dos", fase="grabado", editar="pedido", asignado_claude=True, bruto_ruta=str(tmp), editar_pedido="2026-12-20T11:00")
 F.t["piezas"] += [rev, gra, c1, c2]
 
 

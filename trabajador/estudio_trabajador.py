@@ -494,7 +494,8 @@ def cola(sb, espacio):
     persona lo coge el suyo."""
     did = dueno_id()
     mio = f"&or=(editor_auto_de.eq.{did},editor_auto_de.is.null)" if did else ""
-    xs = sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)&borrado=is.null{mio}")
+    # y solo lo que de verdad está encargado a un editor automático (si alguien pasó la pieza a una persona, no entra)
+    xs = sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)&asignado_claude=is.true&borrado=is.null{mio}")
     return sorted(xs, key=lambda p: (p.get("orden_edicion") is None, p.get("orden_edicion") or 0, str(p.get("fecha") or "9999"), str(p.get("editar_pedido") or "")))
 
 

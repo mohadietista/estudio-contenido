@@ -450,13 +450,16 @@ function motorDemo() {
     },
     async asignar(id, quien) { // quien: id de usuario (a mano), 'auto:<usuario>' (su editor automático), 'claude' (el de siempre) o null
       const p = pieza(id); exigir(permiso(p.espacio_id, 'asignar_piezas'), 'No puedes elegir quién edita.');
+      if (p.editar === 'editando') throw new Error('Se está editando ahora mismo: espera a que termine para cambiar quién la edita.');
+      // 13b: a una persona o a nadie → fuera de la cola del editor automático (en la misma acción)
+      const sacar = () => { if (['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar)) p.editar = null; };
       if (String(quien || '').startsWith('auto:')) {
         const u = quien.slice(5);
         exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === u), 'Ese editor automático es de alguien que no está en el espacio.');
         exigir(db.editores_auto.some(e => e.usuario_id === u && e.activo), 'Esa persona no tiene editor automático.');
         p.asignado_claude = true; p.asignado_a = null; p.editor_auto_de = u;
       } else if (quien === 'claude') { p.asignado_claude = true; p.asignado_a = null; p.editor_auto_de = null; }
-      else { if (quien) exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === quien && m.rol !== 'colaborador'), 'Solo se asigna a un editor o al dueño.'); p.asignado_a = quien || null; p.asignado_claude = false; }
+      else { if (quien) exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === quien && m.rol !== 'colaborador'), 'Solo se asigna a un editor o al dueño.'); p.asignado_a = quien || null; p.asignado_claude = false; sacar(); }
       tocar(p); guardar();
     },
     // Borrar es mandar a la papelera (0.6.0, H4): 30 días para recuperarla; luego la purga el trabajador

@@ -34,6 +34,7 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
     archivo fijado (`~/.config/mohadietista/estudio-fijado`).
 12. `parte12_conector.sql` (el conector por persona, desde la 0.9.0) y, después, `pruebas_conector.sql`.
 13. `parte13_editores.sql` (quién edita cada pieza y los editores automáticos por persona, desde la 0.10.0).
+    Después, `parte13b_editores.sql` (cambiar quién edita saca la pieza de la cola).
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

@@ -369,6 +369,26 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('editores automáticos: quien no comparte espacio no los ve', (select count(*) from editores_auto where usuario_id <> '00000000-0000-0000-0000-0000000000ff') = 0
   and (select count(*) from editores_auto_del_espacio((select v from ids where k='esp'))) = 0);
 
+-- Parte 13b · cambiar quién edita saca de la cola; mientras se edita, no se cambia
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set asignado_claude = true, asignado_a = null, editar = 'pedido' where id = (select v from ids where k='p_claude');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select asignar_editor((select v from ids where k='p_claude'), 'persona', '00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('13b: pasar a una persona saca la pieza de la cola', (select editar is null and not asignado_claude from piezas where id = (select v from ids where k='p_claude')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set asignado_claude = true, asignado_a = null, editar = 'corregir' where id = (select v from ids where k='p_claude');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select asignar((select v from ids where k='p_claude'), null, false);
+insert into resultado values ('13b: «sin asignar» (también con la acción de antes) la saca de la cola', (select editar is null and not asignado_claude from piezas where id = (select v from ids where k='p_claude')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set asignado_claude = true, asignado_a = null, editar = 'editando' where id = (select v from ids where k='p_claude');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('13b: mientras se edita no se cambia quién edita', pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_claude'), 'persona', '00000000-0000-0000-0000-0000000000d1'))
+  and pg_temp.falla(format('select asignar(%L, null, false)', (select v from ids where k='p_claude')))
+  and (select editar = 'editando' and asignado_claude from piezas where id = (select v from ids where k='p_claude')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set editar = null where id = (select v from ids where k='p_claude');
+
 -- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
 reset role; select set_config('request.jwt.claims', '', true);
 insert into metricas_piezas (espacio_id, clave, red, clase, pieza_id, fecha, titulo, ahora, ventanas)

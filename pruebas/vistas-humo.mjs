@@ -360,6 +360,42 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const fn = fuente053.slice(fuente053.indexOf('function opcionesEditor'), fuente053.indexOf('const valorEditor'));
   ok(!/\bMac\b|ordenador de Moha/.test(fn) && /Mi editor automático/.test(fn) && /El editor automático de/.test(fn), 'los textos no suponen un Mac ni a Moha («Mi editor automático», «El editor automático de <persona>»)');
 }
+// ---------- 0.10.0 · revisión de «quién edita»
+{
+  const p = await entra('u-moha');
+  // 1. pasar a una persona (o a nadie) saca la pieza de la cola; mientras se edita, no se cambia
+  const g = await datos.crearPieza(S.esp.id, { titulo: 'Prueba: en la cola', canal_id: (S.canales[0] || {}).id, formato: 'reel', fase: 'grabado' });
+  await datos.mandarAEditar(g.id, { estilo: 'natural' }); await entra('u-moha');
+  ok(S.piezas.find(x => x.id === g.id).editar === 'pedido', '(preparación) la pieza está en la cola');
+  await datos.asignar(g.id, 'u-moha'); await entra('u-moha');
+  let x = S.piezas.find(y => y.id === g.id);
+  ok(!x.editar && !x.asignado_claude && x.asignado_a === 'u-moha', 'pasar a «la edito yo» la saca de la cola (la misma acción)');
+  let h = await ver('#/pieza/' + g.id);
+  ok(!/En cola del editor automático/.test(h) && !/Corrección en cola/.test(h), '«qué toca» ya no la da por encolada');
+  await datos.mandarAEditar(g.id, {}); await datos.asignar(g.id, null); await entra('u-moha');
+  x = S.piezas.find(y => y.id === g.id);
+  ok(!x.editar && !x.asignado_claude && !x.asignado_a, '«sin asignar» también la saca de la cola');
+  const enEd = (await datos.editorEstado(S.esp.id)).estado;
+  let err = null; try { await datos.asignar(enEd.pieza_id, 'u-moha'); } catch (e) { err = e; }
+  ok(err && /Se está editando ahora mismo/.test(err.message), 'mientras se edita no se cambia quién edita (error claro)');
+  h = await ver('#/pieza/' + enEd.pieza_id);
+  ok(/data-act-change="asignar" aria-label="Quién edita" disabled/.test(h) && /cuando termine, podrás cambiar quién la edita/.test(h), 'y en la ficha el selector está apagado, con su explicación');
+  // 3. «la editas tú»
+  await datos.actualizarPieza(g.id, { fase: 'guion' }); await datos.asignar(g.id, 'u-moha'); await entra('u-moha');
+  h = await ver('#/pieza/' + g.id);
+  ok(/la editas tú/i.test(h) && !/la edita Moha/i.test(h), '«qué toca»: si la editas tú, «la editas tú» (no «la edita Moha»)');
+  // 4. el mismo nombre; 5. «La edito yo» la primera
+  const sel = (h.match(/<select class="inp" data-act-change="asignar"[\s\S]*?<\/select>/) || [''])[0];
+  ok(/<dt>(?:(?!<\/dt>)[\s\S]){0,600}Quién edita<\/dt>/.test(h) && /<label class="f n-quien">Quién edita/.test(fuente053), '«Quién edita» en la ficha y en «Nueva pieza»');
+  ok(/<optgroup label="A mano"><option value="u-moha"[^>]*>La edito yo</.test(sel), '«La edito yo», la primera');
+  // 6. un editor automático que ya no está: «(no disponible)», no «Sin asignar»
+  const op = window.__estudio.opcionesEditor('auto:u-ayman');
+  ok(/<option value="auto:u-ayman" selected disabled>Editor automático de Ayman \(no disponible\)/.test(op) && !/value="" selected/.test(op), 'un editor automático que ya no está sale «(no disponible)»');
+  // 2. «Nueva pieza»: «Quién edita» en su propia fila
+  const css = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
+  ok(/\.n-quien\{display:block;width:100%\}/.test(css) && !/<div class="f2"><label class="f">Fase[\s\S]{0,400}n-asig/.test(fuente053), '«Nueva pieza»: «Quién edita» en su propia fila (no al lado de la fase)');
+  await datos.borrarPieza(g.id);
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

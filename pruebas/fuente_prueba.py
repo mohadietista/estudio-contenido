@@ -184,10 +184,12 @@ ok("estudio crear" in (tmp / "log").read_text() and "estudio papelera" in (tmp /
 print("Cola del editor automático (0.10.0)")
 F.t["piezas"] += [pz(60, titulo="Para mi editor", editar="pedido", asignado_claude=True, editor_auto_de="U1", bruto_ruta="x"),
                   pz(61, titulo="Para el editor de otra persona", editar="pedido", asignado_claude=True, editor_auto_de="U9", bruto_ruta="x"),
-                  pz(62, titulo="De antes, sin dueño del editor", editar="corregir", asignado_claude=True, editor_auto_de=None, bruto_ruta="x")]
+                  pz(62, titulo="De antes, sin dueño del editor", editar="corregir", asignado_claude=True, editor_auto_de=None, bruto_ruta="x"),
+                  pz(63, titulo="Pasada a una persona", editar="pedido", asignado_claude=False, asignado_a="U1", editor_auto_de=None, bruto_ruta="x")]
 cola = [p["titulo"] for p in T.cola(T.Supa("https://x", "k", F), "E1")]
 ok("Para mi editor" in cola and "De antes, sin dueño del editor" in cola and "Para el editor de otra persona" not in cola,
    "el trabajador solo coge lo encargado a su editor (el del dueño fijado) y lo de antes; lo de otra persona, no")
+ok("Pasada a una persona" not in cola, "lo que se pasó a una persona (aunque quedara «pedido») no lo coge el editor automático")
 F.t["piezas"] = [p for p in F.t["piezas"] if not p["id"].startswith("0000006")]
 
 print("Copia a Obsidian")

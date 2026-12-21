@@ -129,7 +129,7 @@ F = Falso()
 sb = T.cliente(F)
 pieza = {"id": "11111111-1111-1111-1111-111111111111", "espacio_id": "E1", "canal_id": "C-IG", "titulo": "Creatina antes de competir", "formato": "reel",
          "fase": "por_grabar", "fecha": "2027-01-05", "idea": "Si tomar creatina la semana de competir", "guion_gancho": "", "guion_desarrollo": "", "guion_cta": "",
-         "indicaciones": "Música suave", "estilo": "lista", "editar": "pedido", "editar_pedido": "2026-12-20T10:00:00", "orden_edicion": None,
+         "indicaciones": "Música suave", "estilo": "lista", "editar": "pedido", "asignado_claude": True, "editar_pedido": "2026-12-20T10:00:00", "orden_edicion": None,
          "bruto_ruta": None, "bruto_url": None, "version_actual": 0, "asignado_claude": True, "editado_url": None}
 F.t["piezas"].append(pieza)
 T.latido(sb, forzar=True)
@@ -180,10 +180,10 @@ ok((tmp / "editados" / "Estudio - Creatina antes de competir v2.mp4").exists() a
    and (tmp / "editados" / "Creatina antes de competir.mp4").exists(), "solo queda la v2 del Estudio; lo de la Panel sigue")
 
 print("Dudas y límite de uso")
-nueva.update(editar="pedido")
+nueva.update(editar="pedido", asignado_claude=True)
 MODO["v"] = "dudas"
 ok(T.trabajo(sb) == "dudas" and nueva["editar"] == "dudas" and "¿Qué estilo?" in nueva["editor_dudas"], "con PREGUNTAS.md: «dudas» y la pregunta en la pieza")
-nueva.update(editar="pedido")
+nueva.update(editar="pedido", asignado_claude=True)
 (Path(nueva["bruto_ruta"]) / "PREGUNTAS.md").unlink()
 MODO["v"] = "limite"
 ok(T.trabajo(sb) == "espera" and nueva["editar"] == "pedido" and (tmp / "limite").exists(), "límite de uso: vuelve a la cola y apunta hasta cuándo")

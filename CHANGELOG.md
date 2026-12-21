@@ -8,6 +8,7 @@ Moha: «a él que elija si edita a mano o se lo encarga a su editor propio de cl
 - **En la ficha y en «Nueva pieza»**: «Quién edita» con «La edito yo», una persona del equipo «a mano», «Mi editor automático» o «El editor automático de <persona>». Si no eres tú, la ficha dice «Editor automático de <persona>». Ningún texto supone un Mac.
 - **El trabajador** solo coge de la cola lo encargado al editor de su dueño (el del archivo fijado) y lo de antes sin dueño; lo de otra persona lo cogerá el suyo. `editores_auto` entra en la copia de seguridad.
 - Pruebas: `vistas-humo` 154 (9 nuevas), `fuente_prueba.py` 40 (la cola por editor).
+- **Tras la revisión** (SQL `parte13b_editores.sql`, después de la 13): pasar una pieza de la cola a una persona («La edito yo» u otra) o a «Sin asignar» la **saca de la cola** en la misma acción (también con la acción `asignar` de siempre, que usan el chat y el conector); **mientras se está editando** no se cambia quién edita (error claro; en la ficha, el selector apagado con su explicación) y la app pide confirmación antes de sacar algo de la cola. El trabajador solo coge lo que tiene `asignado_claude`. «Qué toca» dice «la editas tú» cuando eres tú; «Quién edita» se llama igual en la ficha y en «Nueva pieza» (allí, en su propia fila); «La edito yo» siempre la primera; un editor automático que ya no está sale «Editor automático de X (no disponible)». Pruebas: 4 más en `pruebas_rls.sql`, `fuente_prueba.py` 41, `vistas-humo` 165.
 
 ## 0.9.2 · 21-12-2026 · El conector también escribe
 
