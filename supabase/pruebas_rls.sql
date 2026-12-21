@@ -590,6 +590,8 @@ reset role; select set_config('request.jwt.claims', '', true);
 update piezas set fase = 'para_revisar', editar = 'hecho' where id = (select v from ids where k='r18');
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 select aprobar((select v from ids where k='r18'));
+insert into resultado values ('18: lo aprobado no se corrige ni se manda a editar (solo «Editar»)', pg_temp.falla(format('select corregir(%L, %L)', (select v from ids where k='r18'), '[{"minuto":1,"texto":"x"}]'))
+  and pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='r18'))));
 select volver_a_editar((select v from ids where k='r18'));
 insert into resultado values ('18: «Editar» en una pieza aprobada la vuelve a «Para revisar»', (select fase = 'para_revisar' and editar = 'hecho' from piezas where id = (select v from ids where k='r18')));
 insert into resultado values ('18: «Editar» solo en lo aprobado', pg_temp.falla(format('select volver_a_editar(%L)', (select v from ids where k='r18'))));

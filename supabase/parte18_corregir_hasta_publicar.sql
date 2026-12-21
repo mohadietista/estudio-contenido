@@ -5,8 +5,8 @@
 -- edición tiene que quitarse, pero tiene que volver a tener posibilidad de darle a "editar" y entonces darle indicaciones y
 -- ponerse en modo editando». Y: «si ya están publicados no se puedan editar, pero por lo demás si».
 --   · corregir: también antes de «Para revisar», si ya hay una versión editada (deja la pieza «Editando», como siempre).
---   · mandar_a_editar: en cualquier fase menos «Publicado»; si ya estaba editada (para revisar, listo o programado), vuelve a
---     «Editando».
+--   · mandar_a_editar: en cualquier fase menos las aprobadas y «Publicado»; si ya estaba «Para revisar», vuelve a «Editando».
+--     Lo aprobado («Listo» o «Programado») solo se vuelve a abrir con «Editar» (volver_a_editar).
 --   · volver_a_editar (nueva, el botón «Editar» de una pieza aprobada): de «Listo» o «Programado» a «Para revisar», para
 --     marcar minutos otra vez con «Corregir aquí».
 --   · Nada de esto con una pieza publicada ni mientras el editor automático la está editando.
@@ -16,6 +16,7 @@ declare p piezas := _pieza(p_pieza); c jsonb; n int := 0;
 begin
   if mi_rol(p.espacio_id) is distinct from 'dueno' then perform _sin_permiso('solo el dueño manda correcciones'); end if;
   if p.fase = 'publicado' then raise exception 'Ya está publicada: no se corrige.'; end if;
+  if p.fase in ('listo', 'programado') then raise exception 'Está aprobada: pulsa «Editar» en la app para volver a revisión.'; end if;
   if coalesce(p.editar = 'editando', false) then raise exception 'Se está editando ahora mismo: espera a que termine.'; end if;
   if coalesce(p.version_actual, 0) < 1 and p.editado_url is null then raise exception 'Todavía no hay ninguna versión editada: escribe las indicaciones y mándala a editar.'; end if;
   if fase_orden(p.fase) < fase_orden('grabado') then raise exception 'Todavía no está grabada.'; end if;
@@ -40,6 +41,7 @@ begin
   if not coalesce(mi_rol(p.espacio_id) = 'dueno', false) then perform _sin_permiso('solo el dueño manda a editar'); end if;
   if coalesce(p.editar = 'editando', false) then raise exception 'Ya se está editando.'; end if;
   if p.fase = 'publicado' then raise exception 'Ya está publicada: no se vuelve a editar.'; end if;
+  if p.fase in ('listo', 'programado') then raise exception 'Está aprobada: pulsa «Editar» en la app para volver a revisión.'; end if;
   perform _accion();
   update piezas set editar = case when editar = 'corregir' then 'corregir' else 'pedido' end, editar_pedido = now(), editor_dudas = '', asignado_claude = true, asignado_a = null,
     estilo = coalesce(nullif(trim(p_estilo), ''), estilo), indicaciones = coalesce(p_indicaciones, indicaciones),

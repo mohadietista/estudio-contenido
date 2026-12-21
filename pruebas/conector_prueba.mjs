@@ -252,6 +252,9 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 ({ r: w } = await como('ayman', 'mandar_a_revisar', { pieza_id: P(2) })); ok(!w.error && BD.piezas.find(p => p.id === P(2)).fase === 'para_revisar', 'mandar_a_revisar');
 ({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ minuto: '0:12', texto: 'Sube la música' }, { texto: 'Cambia el final' }] }));
 ok(!w.error && BD.correcciones.filter(c => c.pieza_id === P(2) && !c.hecha).length === 3 && BD.correcciones.some(c => c.minuto === 12), 'corregir: con el minuto (0:12 → 12 s) y sin minuto');
+BD.piezas.find(p => p.id === P(2)).fase = 'listo';
+({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ texto: 'otra' }] })); ok(w.error && /pulsa «Editar»/.test(w.texto), 'corregir: lo aprobado, no (se abre con «Editar» en la app)');
+({ r: w } = await como('moha', 'mandar_a_editar', { pieza_id: P(2) })); ok(w.error && /pulsa «Editar»/.test(w.texto), 'mandar_a_editar: lo aprobado, tampoco');
 BD.piezas.find(p => p.id === P(2)).fase = 'publicado';
 ({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ texto: 'otra' }] })); ok(w.error && /publicada/.test(w.texto), 'corregir: hasta que se publica (publicada, no)');
 BD.piezas.find(p => p.id === P(2)).fase = 'editando';

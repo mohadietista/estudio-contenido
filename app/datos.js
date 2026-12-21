@@ -639,6 +639,7 @@ function motorDemo() {
     async corregir(id, lista) { // lista: [{minuto (segundos o null), texto}]
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño manda correcciones.');
       if (p.fase === 'publicado') throw new Error('Ya está publicada: no se corrige.');   // 0.13.4 (parte 18): hasta que se publica
+      if (['listo', 'programado'].includes(p.fase)) throw new Error('Está aprobada: pulsa «Editar» en la app para volver a revisión.');
       if (p.editar === 'editando') throw new Error('Se está editando ahora mismo: espera a que termine.');
       if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no hay ninguna versión editada: escribe las indicaciones y mándala a editar.');
       if (faseAntes(p.fase, 'grabado')) throw new Error('Todavía no está grabada.');
@@ -674,6 +675,7 @@ function motorDemo() {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño manda a editar.');
       if (p.editar === 'editando') throw new Error('Ya se está editando.');
       if (p.fase === 'publicado') throw new Error('Ya está publicada: no se vuelve a editar.');   // 0.13.4 (parte 18)
+      if (['listo', 'programado'].includes(p.fase)) throw new Error('Está aprobada: pulsa «Editar» en la app para volver a revisión.');
       if (!faseAntes(p.fase, 'para_revisar')) p.fase = 'editando';   // ya editada: vuelve a edición
       Object.assign(p, { editar: p.editar === 'corregir' ? 'corregir' : 'pedido', editar_pedido: ahora(), editor_dudas: '', asignado_claude: true, asignado_a: null });
       if (estilo != null && String(estilo).trim()) p.estilo = String(estilo).trim();

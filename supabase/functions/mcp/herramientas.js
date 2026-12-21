@@ -292,11 +292,13 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
   {
     nombre: 'mandar_a_editar', titulo: 'Mandar al editor automático',
-    descripcion: 'Manda la pieza a la cola del editor automático, con estilo (natural, lista, clon, testimonio, pizarra) e indicaciones. Solo el dueño. Si falta el bruto, espera a que se suba. Hasta que se publica: si ya estaba editada (para revisar, lista o programada), vuelve a «Editando».',
+    descripcion: 'Manda la pieza a la cola del editor automático, con estilo (natural, lista, clon, testimonio, pizarra) e indicaciones. Solo el dueño. Si falta el bruto, espera a que se suba. Si estaba «Para revisar», vuelve a «Editando». No vale con lo aprobado (lista o programada: se vuelve a abrir con «Editar» en la app) ni con lo publicado.',
     parametros: { pieza_id: { tipo: 'uuid' }, estilo: { tipo: 'enum', valores: ESTILOS, opcional: true }, indicaciones: { tipo: 'texto', opcional: true, max: 8000 } },
     anotaciones: ESCRIBE,
     async ejecutar(sb, a) {
       const p = await piezaVisible(sb, a.pieza_id);
+      if (['listo', 'programado'].includes(p.fase)) mal('Está aprobada: para volver a revisión, pulsa «Editar» en la app.');
+      if (p.fase === 'publicado') mal('Ya está publicada: no se vuelve a editar.');
       await q(sb.rpc('mandar_a_editar', { p_pieza: p.id, p_estilo: a.estilo || null, p_indicaciones: a.indicaciones == null ? null : texto(a.indicaciones, 8000) }));
       return hecho(`«${p.titulo}» en la cola del editor automático${a.estilo ? ' (estilo ' + a.estilo + ')' : ''}`);
     },
@@ -334,13 +336,14 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
   {
     nombre: 'corregir', titulo: 'Mandar correcciones',
-    descripcion: 'Manda correcciones sobre la última versión editada, en cualquier fase hasta que se publica (no mientras el editor automático la está editando): una lista de {minuto (1:23 o segundos, opcional), texto}. Solo el dueño. La pieza vuelve a «Editando». Si todavía no hay ninguna versión editada, escribe las indicaciones y usa «mandar_a_editar».',
+    descripcion: 'Manda correcciones sobre la última versión editada, hasta que se aprueba (no lo aprobado ni lo publicado, ni mientras el editor automático la está editando): una lista de {minuto (1:23 o segundos, opcional), texto}. Solo el dueño. La pieza vuelve a «Editando». Si todavía no hay ninguna versión editada, escribe las indicaciones y usa «mandar_a_editar».',
     parametros: { pieza_id: { tipo: 'uuid' }, correcciones: { tipo: 'correcciones' } }, anotaciones: ESCRIBE,
     async ejecutar(sb, a) {
-      const p = await piezaVisible(sb, a.pieza_id);
+      const p = await piezaVisible(sb, a.pieza_id, CAMPOS_PIEZA + ',editado_url');
       if (p.fase === 'publicado') mal('Ya está publicada: no se corrige.');
+      if (['listo', 'programado'].includes(p.fase)) mal('Está aprobada: para volver a revisión, pulsa «Editar» en la app.');
       if (p.editar === 'editando') mal('Se está editando ahora mismo: espera a que termine.');
-      if (!(p.version_actual > 0)) mal('Todavía no hay ninguna versión editada: escribe las indicaciones y usa «mandar_a_editar».');
+      if (!(p.version_actual > 0) && !p.editado_url) mal('Todavía no hay ninguna versión editada: escribe las indicaciones y usa «mandar_a_editar».');
       const lista = (Array.isArray(a.correcciones) ? a.correcciones : []).slice(0, 50).map(c => ({ minuto: minuto(c && c.minuto), texto: String((c && c.texto) || '').trim().slice(0, 4000) }));
       if (!lista.length || lista.some(c => !c.texto)) mal('Cada corrección necesita su texto.');
       await q(sb.rpc('corregir', { p_pieza: p.id, p_lista: lista.map(c => ({ minuto: c.minuto == null ? '' : c.minuto, texto: c.texto })) }));
