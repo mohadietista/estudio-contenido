@@ -888,6 +888,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="blk ind-persona"><div class="bhd"><h2>[^]*?Indicaciones para ti<\/h2>[^]*?\(0:03\) Quita la pausa/.test(h.slice(h.indexOf('data-panel="edicion"'))) && !/class="blk ind-persona"[^]*?data-campo="indicaciones"/.test(h), 'Ayman las ve en Edición, sin poder cambiarlas');
   await entra('u-moha');
   ok(/ico\(!hayEditado && aMano \? 'check' : 'send'\)/.test(fA), '«Guardar indicaciones» con su icono (no el de enviar)');
+}
 // ---------- 0.14.0 · Ajustes en grupos: Avisos · Este espacio · Tu editor automático · Tú, con filas plegadas
 {
   await entra('u-moha');
