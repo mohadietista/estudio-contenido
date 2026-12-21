@@ -129,6 +129,10 @@ class Falso:
             quitar = {id(f) for f in self._filtra(self.t[tabla], q)}
             self.t[tabla] = [f for f in self.t[tabla] if id(f) not in quitar]
             return None
+        if metodo == "POST" and not q.get("on_conflict"):   # insertar (return=representation): con su id
+            fila = {"id": f"N{len(self.t[tabla]) + 1:03d}", "borrado": None, **cuerpo[0]}
+            self.t[tabla].append(fila)
+            return [json.loads(json.dumps(fila))]
         if metodo == "POST":
             claves = q.get("on_conflict", "").split(",")
             for fila in cuerpo:
@@ -141,6 +145,11 @@ class Falso:
         raise AssertionError(metodo + " " + ruta)
 
 
+from datetime import date, datetime as _dt  # noqa: E402
+ultima = max(x["fecha"] for x in METR["piezas"].values())
+T.DIAS_PUBLICADAS = (date.today() - date.fromisoformat(ultima)).days + 30   # «los últimos 30 días» de los datos
+T.MAX_NUEVAS = 1000
+desde_pub = (date.fromisoformat(ultima) - __import__("datetime").timedelta(days=30)).isoformat()
 sb_f = Falso()
 sb = T.Supa("https://prueba.supabase.co", "x", sb_f)
 print(f"Datos: {'copias de los JSON reales de la Panel' if reales else 'muestra'} · {len(METR['piezas'])} publicaciones medidas")
@@ -172,6 +181,16 @@ ok(pz["P3"]["fase"] == "publicado" and pz["P3"]["publicado_url"] == reel_unico["
 if prog:
     ok(pz["P6"]["fase"] == "programado" and pz["P6"]["publicado_url"] is None and pz["P6"]["hora"] == prog["hora"], "uno programado pasa a «Programado» con su hora (sin enlace: aún no ha salido)")
 ok(pz["P4"] == P[3], "una pieza ya publicada a mano no cambia (la fase nunca va hacia atrás)")
+nuevas = [p for p in sb_f.t["piezas"] if p["id"].startswith("N")]
+mp0 = {f["clave"]: f for f in sb_f.t["metricas_piezas"]}
+ok(nuevas and all(p["fase"] == "publicado" and p["publicado_url"] and p["origen"].startswith("publicada:") and p["fecha"] >= desde_pub and p["creado_por"] == "U1" for p in nuevas),
+   f"lo publicado sin pieza de los últimos 30 días recibe la suya, ya publicada y con su enlace ({len(nuevas)})")
+sueltas_viejas = [f for f in mp0.values() if not f["pieza_id"] and f["fecha"] < desde_pub]
+ok(all(f["pieza_id"] for f in mp0.values() if f["fecha"] >= desde_pub and f["clase"] != "foto") and sueltas_viejas,
+   "todo lo publicado de esos 30 días queda unido a una pieza; lo más antiguo, solo en Métricas")
+pares = [(f, mp0[f["pareja"]]) for f in mp0.values() if f["pieza_id"] and str(f["pieza_id"]).startswith("N") and f.get("pareja") in mp0 and f["red"] == "instagram"]
+ok(pares and all(a["pieza_id"] == b["pieza_id"] for a, b in pares), f"el reel y su Short son una sola pieza ({len(pares)} parejas)")
+ok(len({p["origen"] for p in nuevas}) == len(nuevas), "ninguna publicación con dos piezas")
 ok(pz["P5"] == P[4], "la idea sin nada no cambia")
 validas = [k for k, x in METR["piezas"].items() if x.get("red") in ("youtube", "instagram")]
 mp = {f["clave"]: f for f in sb_f.t["metricas_piezas"]}
@@ -209,7 +228,7 @@ os.utime(panel / "Metricas.json", (time.time() + 5, time.time() + 5))
 pz_antes = copy.deepcopy(sb_f.t["piezas"])
 T.sincronizar_metricas(sb)
 ok(quitada not in {f["clave"] for f in sb_f.t["metricas_piezas"]} and len(sb_f.t["metricas_piezas"]) == len(validas) - 1, "lo que ya no está en Metricas.json se borra")
-ok(sb_f.t["piezas"] == pz_antes, "la segunda vuelta no vuelve a cambiar las piezas (ya están al día)")
+ok(sb_f.t["piezas"] == pz_antes, "la segunda vuelta no vuelve a cambiar las piezas ni crea otras (ya están al día)")
 
 # ---------- 5. Varios espacios sin decir cuál: no sube; con «metricas=», sí
 (tmp / "fijado").write_text("espacios=E1,E2\ndueno_id=U1\n")

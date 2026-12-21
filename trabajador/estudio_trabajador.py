@@ -1531,6 +1531,33 @@ def filas_metricas(esp, metr, piezas, emparejadas, canales):
     return filas
 
 
+DIAS_PUBLICADAS = 30   # lo publicado sin pieza de los últimos N días recibe su pieza (lo antiguo se queda solo en Métricas)
+MAX_NUEVAS = 40
+
+
+def piezas_de_publicadas(filas, hoy=None):
+    """Lo publicado que no se ha podido unir a ninguna pieza (0.8.1, decisión de Moha del 21-12-2026): una pieza nueva por
+    publicación, ya en «Publicado», con su enlace, su fecha y su hora. El reel y su Short (su pareja) son UNA pieza. Solo lo
+    de los últimos DIAS_PUBLICADAS días, y como mucho MAX_NUEVAS por vuelta. Devuelve [(pieza, [claves])]."""
+    hoy = hoy or datetime.now().strftime("%Y-%m-%d")
+    desde = (datetime.strptime(hoy, "%Y-%m-%d") - timedelta(days=DIAS_PUBLICADAS)).strftime("%Y-%m-%d")
+    sueltas = {f["clave"]: f for f in filas if not f.get("pieza_id") and f["fecha"] >= desde and f["clase"] != "foto"}
+    hechas, out = set(), []
+    for k in sorted(sueltas, key=lambda k: (sueltas[k]["fecha"], k)):
+        if k in hechas:
+            continue
+        grupo = [sueltas[k]] + ([sueltas[sueltas[k]["pareja"]]] if sueltas[k].get("pareja") in sueltas else [])
+        hechas.update(f["clave"] for f in grupo)
+        main = next((f for f in grupo if f["red"] == "instagram"), grupo[0])
+        clases = {f["clase"] for f in grupo}
+        formato = "largo" if "largo" in clases else "carrusel" if "carrusel" in clases else "clip" if ("clip_ig" in clases or (main.get("extra") or {}).get("pareja_clip")) else "reel"
+        redes = sorted({"instagram" if f["red"] == "instagram" else ("youtube" if f["clase"] == "largo" else "shorts") for f in grupo})
+        titulo = (main.get("titulo") or "").strip()[:200] or f"{'Vídeo' if formato == 'largo' else formato.capitalize()} del {main['fecha']}"
+        out.append(({"canal_id": main.get("canal_id"), "titulo": titulo, "formato": formato, "fase": "publicado", "fecha": main["fecha"], "hora": main.get("hora"),
+                     "redes": redes, "publicado_url": main.get("url"), "origen": "publicada:" + main["clave"]}, [f["clave"] for f in grupo]))
+    return out[:MAX_NUEVAS]
+
+
 def cuenta_de(esp, est, metr):
     """El resumen de la cuenta, sin las rutas de la bóveda (notas de la semana y del mes, controles)."""
     est = dict(est or {})
@@ -1576,12 +1603,23 @@ def sincronizar_metricas(sb, forzar=False, probar=False):
             n_cambios += 1
     if probar:
         filas = filas_metricas(esp, metr, piezas, emp, canales) if metr else []
+        nuevas = piezas_de_publicadas(filas)
         return (f"PRUEBA (no se ha escrito nada): {len(filas)} publicaciones medidas, {sum(1 for f in filas if f['pieza_id'])} unidas a una pieza; "
-                f"{n_cambios} piezas cambiarían" + (":\n" + "\n".join(plan) if plan else "."))
+                f"{n_cambios} piezas cambiarían" + (":\n" + "\n".join(plan) if plan else ".")
+                + (f"\n{len(nuevas)} piezas nuevas para lo publicado sin pieza:\n" + "\n".join(f"  «{p['titulo']}» ({p['formato']}, {p['fecha']})" for p, _ in nuevas) if nuevas else ""))
     # 2. Las métricas de cada pieza publicada (y fuera lo que ya no está en Metricas.json)
-    n_filas = 0
+    n_filas = n_nuevas = 0
     if metr:
         filas = filas_metricas(esp, metr, piezas, emp, canales)
+        # 2b. Lo publicado sin pieza (últimos 30 días): su pieza, ya publicada (0.8.1)
+        for nueva, claves_ in piezas_de_publicadas(filas):
+            fila = sb.insertar("piezas", {"espacio_id": esp, "creado_por": dueno_id(), **nueva})
+            pid = (fila or {}).get("id")
+            if pid:
+                n_nuevas += 1
+                for f in filas:
+                    if f["clave"] in claves_:
+                        f["pieza_id"] = pid
         for i in range(0, len(filas), LOTE):
             sb._t("POST", "/rest/v1/metricas_piezas?on_conflict=espacio_id,clave", filas[i:i + LOTE],
                   {"Prefer": "resolution=merge-duplicates,return=minimal"})
@@ -1600,7 +1638,7 @@ def sincronizar_metricas(sb, forzar=False, probar=False):
         log_una_vez("metricas:limpiar", f"métricas: limpiar: {e}", 86400)
     CACHE.mkdir(parents=True, exist_ok=True)
     marca.write_text(firma)
-    res = f"métricas: {n_filas} publicaciones medidas, {len(emp)} unidas a su pieza, {n_cambios} piezas al día"
+    res = f"métricas: {n_filas} publicaciones medidas, {len(emp)} unidas a su pieza, {n_cambios} piezas al día, {n_nuevas} piezas nuevas de lo publicado"
     log(res)
     return res
 
