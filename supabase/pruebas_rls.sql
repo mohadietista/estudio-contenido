@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 10.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 11.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -335,6 +335,35 @@ insert into auth.users (id, email, aud, role, instance_id) values
 insert into mensajes (pieza_id, autor_id, texto) values ((select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000b1', 'Mensaje que tiene que quedarse');
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000b1';
 insert into resultado values ('borrar un usuario no borra sus mensajes (quedan sin autor)', (select count(*) from mensajes where texto = 'Mensaje que tiene que quedarse' and autor_id is null) = 1);
+
+-- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
+reset role; select set_config('request.jwt.claims', '', true);
+insert into metricas_piezas (espacio_id, clave, red, clase, pieza_id, fecha, titulo, ahora, ventanas)
+  values ((select v from ids where k='esp'), 'abcdefghijk', 'youtube', 'short', (select v from ids where k='p_claude'), '2026-12-10', 'Short de prueba',
+          '{"vistas": 1000}', '{"7": {"vistas": 900}}');
+insert into metricas_cuenta (espacio_id, estadisticas) values ((select v from ids where k='esp'), '{"youtube": {"suscriptores": 187}}');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('métricas: el dueño las ve', (select count(*) from metricas_piezas) = 1 and (select count(*) from metricas_cuenta) = 1);
+insert into resultado values ('métricas: el dueño no las escribe desde la app', pg_temp.falla(format('insert into metricas_piezas (espacio_id, clave, red, clase, fecha) values (%L, %L, %L, %L, %L)', (select v from ids where k='esp'), 'x', 'youtube', 'short', '2026-12-01'))
+  and pg_temp.filas('update metricas_piezas set titulo = ''x''') = 0 and pg_temp.filas('delete from metricas_cuenta') = 0);
+select cambiar_permisos((select id from miembros where usuario_id = '00000000-0000-0000-0000-0000000000e1'), '{"ver_todas_las_piezas": true}');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('métricas: el editor con «ver todas» las ve', (select count(*) from metricas_piezas) = 1 and (select count(*) from metricas_cuenta) = 1);
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select cambiar_permisos((select id from miembros where usuario_id = '00000000-0000-0000-0000-0000000000e1'), '{"ver_todas_las_piezas": false}');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('métricas: el editor sin «ver todas» no las ve', (select count(*) from metricas_piezas) = 0 and (select count(*) from metricas_cuenta) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('métricas: el colaborador no las ve', (select count(*) from metricas_piezas) = 0 and (select count(*) from metricas_cuenta) = 0);
+insert into resultado values ('métricas: nadie de la app limpia ni escribe', pg_temp.falla('select metricas_limpiar()')
+  and pg_temp.falla(format('insert into metricas_cuenta (espacio_id) values (%L)', (select v from ids where k='esp'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('métricas: quien no es del espacio no las ve', (select count(*) from metricas_piezas) = 0);
+reset role; select set_config('request.jwt.claims', '', true);
+delete from piezas where id = (select v from ids where k='p_claude');
+insert into resultado values ('métricas: al borrar la pieza, la métrica se queda (sin pieza)', (select count(*) from metricas_piezas where clave = 'abcdefghijk' and pieza_id is null) = 1);
+insert into resultado values ('métricas: anon sin permisos en las tablas nuevas', not has_table_privilege('anon', 'public.metricas_piezas', 'select')
+  and not has_table_privilege('anon', 'public.metricas_cuenta', 'select') and not has_function_privilege('anon', 'public.puede_ver_metricas(uuid)', 'execute'));
 
 reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
