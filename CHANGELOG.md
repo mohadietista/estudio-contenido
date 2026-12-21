@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.5.1 · 21-12-2026 · Diseño: calendario, fichas y barra lateral
+
+Moha: «El calendario semanal se ve mal. Las fichas de los videos se ven raras tambien, no ocupan todo el espacio. El menu de la barra lateral me gustaria que pudiera econderse […] que no sea como ahi mucha información de golpe y ya está sino que esté más organizado y más bonito». Decisiones del apartado «0.5.1 · Diseño» de `Fase 2 - Encargo.md` y de la revisión en el navegador de la sesión principal.
+
+- **Ficha**: el título de la pieza va en la cabecera (antes ponía «Reel»), con una línea de datos (fase, formato, canal, fecha y hora, quién edita, redes); fuera la franja de portada. Debajo, una sola línea **«qué toca ahora»** con su botón (revisar y aprobar, mandar a editar, escribir el guion, «La edita Ayman» con su siguiente paso…; lo del editor del Mac solo si es de Claude o de nadie). Pestañas **Resumen, Guion, Edición y Chat** (se recuerda la última de cada pieza; en el móvil caben las cuatro, con icono y texto pequeño).
+- **Resumen de verdad**: «Lo esencial» en lectura (idea, gancho en una línea, última versión, correcciones abiertas, redes con iconos, publicado) y los campos editables en **«Editar datos»**, plegado. En el ordenador, a dos columnas con el vídeo o, si aún no hay, un hueco con el estado («Sin grabar», «Bruto recogido», «Editándose en el Mac…»).
+- **Vídeo a tamaño razonable**: en el ordenador va en su propia columna (vertical y estrecha en los reels, ancha en los largos) con «Corregir aquí» debajo; en el móvil, dentro de Edición. «Bruto y editado a mano», plegado para el dueño. Lo vacío no se enseña.
+- **Calendario de la semana**: tarjeta compacta (punto de fase y el icono de la red; título en 3 líneas como mucho; el avatar de quién edita, con el nombre al pasar por encima, y la hora); nada se sale; día vacío discreto («Sin piezas»); hoy marcado. Siete columnas solo cuando caben (o con el menú plegado); si no, una lista por días. Leyenda plegada.
+- **Barra lateral** del ordenador: se pliega a iconos o se oculta del todo (se recuerda en el navegador); en el móvil sigue la barra de abajo.
+- Arreglos: iconos de Canal y Redes (no existía el que se usaba), y la lista de canales sin la plataforma repetida.
+- Pruebas: `vistas-humo.mjs` 61/61 (con las de esta versión), `recorrido-demo.mjs` 86/86.
+
 ## 0.5.0 · 21-12-2026 · Fase 2c: el chat con Claude
 
 Moha: «Si bórralas y [empieza] por la siguiente fase» (tras probar de punta a punta la edición, «Mandar a editar» y «Corregir»). Decisiones del apartado 2c de `Fase 2 - Encargo.md`.

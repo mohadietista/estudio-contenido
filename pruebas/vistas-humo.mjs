@@ -55,6 +55,15 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
     html = await ver('#/claude');
     ok(/data-act="reintentar-claude"/.test(html) && /No he podido responder/.test(html), 'chat general: el error se ve, con «Reintentar»');
   }
+  if (u === 'u-moha') {
+    const cal = await ver('#/calendario');
+    ok(!/class="eq"/.test(cal) && /class="eav" title="Edita /.test(cal), 'semana: en la tarjeta solo el avatar, con el nombre en el title');
+    const deAyman = p.find(x => x.asignado_a === 'u-ayman' && x.fase === 'editando');
+    const h = await ver('#/pieza/' + deAyman.id);
+    ok(/La edita Ayman/.test(h) && !/Lista para editar/.test(h), '«Qué toca»: una pieza de Ayman dice «La edita Ayman», no lo del Mac');
+    ok(/Lo esencial/.test(h) && /class="blk plegable datos"/.test(h) && /Editar datos/.test(h), 'Resumen: lo esencial y «Editar datos» plegado');
+    ok(!/Instagram · Instagram/.test(h), 'la lista de canales no repite la plataforma');
+  }
   if (u === 'u-ayman') {
     const g = p.find(x => x.fase === 'guion');
     ok(!/data-act="mandar-editar"/.test(await ver('#/pieza/' + g.id)), 'Ayman: sin «Mandar a editar»');
