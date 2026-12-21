@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.13.4';
+export const VERSION = '0.13.5';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -23,6 +23,7 @@ const formatoNombre = id => (FORMATOS.find(f => f.id === id) || {}).nombre || id
 const rol = () => S.esp && S.esp.rol;
 const esDueno = () => rol() === 'dueno';
 const puede = k => esDueno() || !!S.perm[k]; // permisos por miembro (Equipo)
+const puedeOrdenarCola = () => puede('asignar_piezas') || puede('editar_calendario');   // 0.13.5 (parte 19)
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 const COLORES = ['#2F75C8', '#268157', '#C44471', '#B55D27', '#8761C7', '#307E79', '#8D721B'];   // 0.13.0: más oscuros, para que la inicial en blanco pase AA (4,5:1)
 const colorDe = id => { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES[h % COLORES.length]; };
@@ -688,11 +689,17 @@ function bloqueAuto(p, dueno) {
   if (!p.editar && !puedeMandar) return '';
   const [t, c] = EDITAR_TXT[p.editar] || ['Sin pedir', ''];
   const enCola = ['pedido', 'corregir'].includes(p.editar);
-  const pos = enCola && p.bruto_ruta ? ordenCola(S.piezas).filter(x => x.bruto_ruta).findIndex(x => x.id === p.id) + 1 : 0;
+  const grupo = enCola ? ordenCola(S.piezas).filter(x => !!x.bruto_ruta === !!p.bruto_ruta) : [];   // con bruto, o esperándolo
+  const pos = grupo.findIndex(x => x.id === p.id) + 1;
+  const moverAqui = enCola && grupo.length > 1 && puedeOrdenarCola() ? `<div class="botonera mover-cola">
+      <button class="btn sm" data-act="cola-mover" data-id="${esc(p.id)}" data-a="antes"${pos > 1 ? '' : ' disabled'}>${ico('back')}Adelantar</button>
+      <button class="btn sm" data-act="cola-mover" data-id="${esc(p.id)}" data-a="despues"${pos < grupo.length ? '' : ' disabled'}>Atrasar${ico('right')}</button>
+      ${pos > 1 ? `<button class="btn sm ghost" data-act="cola-mover" data-id="${esc(p.id)}" data-a="primera">${ico('flag')}Que sea la siguiente</button>` : ''}</div>` : '';
   const largo = p.formato === 'largo';
   let info = '';
-  if (enCola && !p.bruto_ruta) info = `<p class="help">Falta el bruto: súbelo a la carpeta «1 · Brutos ESTUDIO» de Drive (mejor con el título de la pieza en el nombre del archivo). El editor automático lo recoge, lo une a esta pieza y la edita.</p>`;
-  else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola. El editor automático hace las ediciones de una en una.</p>`;
+  if (enCola && !p.bruto_ruta) info = (grupo.length > 1 ? `<p class="help">Es la <b>${pos}.ª</b> de las que esperan el bruto.</p>` : '') + `<p class="help">Falta el bruto: súbelo a la carpeta «1 · Brutos ESTUDIO» de Drive (mejor con el título de la pieza en el nombre del archivo). El editor automático lo recoge, lo une a esta pieza y la edita.</p>`;
+  else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola${grupo.length > 1 ? ` (de ${grupo.length})` : ''}. El editor automático hace las ediciones de una en una.</p>`;
+  info += moverAqui;
   if (['dudas', 'error', 'espera'].includes(p.editar) && p.editor_dudas) info += `<div class="aviso ${p.editar === 'espera' ? 'info' : 'warn'}">${ico('info')}<div><b>${esc(t)}</b>${esc(p.editor_dudas)}${p.editar === 'dudas' ? '<br>Contesta en las indicaciones y vuelve a mandarla.' : ''}</div></div>`;
   // Las indicaciones van aquí, al lado del botón (Moha, 21-12-2026: «pon las indicaciones al lado del botón»); se guardan al mandar
   const ind = puedeMandar ? `<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
@@ -720,7 +727,7 @@ async function vistaEditor() {
   const pedidas = ordenCola(S.piezas).filter(x => !(E.que === 'editando' && x.id === E.pieza_id));
   const P = pedidas.filter(x => x.bruto_ruta).map(x => ({ pieza_id: x.id, titulo: x.titulo, tipo: x.editar === 'corregir' ? 'corrección' : 'edición' }));
   const sinBruto = pedidas.filter(x => !x.bruto_ruta); const C = E.en_cola || [], Dr = E.en_drive || [];
-  const mueve = puede('editar_calendario') && P.length > 1;
+  const mueve = puedeOrdenarCola() && P.length > 1, mueveS = puedeOrdenarCola() && sinBruto.length > 1;
   const hoyN = ediciones.filter(e => e.terminado && e.resultado === 'hecho' && new Date(e.actualizado).toDateString() === new Date().toDateString()).length;
   let h = `<div class="estrip"><span class="echip ${k}"><span class="dot ${k}"></span>${k === 'mudo' ? 'Ordenador sin señal' : 'Ordenador encendido'}<em>${k === 'mudo' ? esc(E.latido ? 'desde las ' + horaTxt(E.latido) : '') : 'comprobado ' + esc(haceTxt(E.latido))}</em></span>
     <span class="echip"><b>${P.length}</b> por editar</span>${sinBruto.length ? `<span class="echip"><b>${sinBruto.length}</b> esperando el bruto</span>` : ''}<span class="echip"><b>${C.length + Dr.filter(x => x.motivo !== 'subiendo').length}</b> por recoger</span>${Dr.some(x => x.motivo === 'subiendo') ? `<span class="echip"><b>${Dr.filter(x => x.motivo === 'subiendo').length}</b> subiéndose a Drive</span>` : ''}<span class="echip"><b>${hoyN}</b> hecha${hoyN === 1 ? '' : 's'} hoy</span></div>`;
@@ -738,9 +745,12 @@ async function vistaEditor() {
     h += `<section class="ahora activo"><span class="ah-ic">${ico(E.que === 'recogiendo' ? 'download' : 'search')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>${esc(QUE_TXT[E.que])}${E.desde ? ' · desde las ' + esc(horaTxt(E.desde)) : ''}</div>
       <h2>${esc(String(E.detalle || '').replace(/:.*$/, '').replace(/ \(\d+ %\)$/, '') || QUE_TXT[E.que])}</h2>${isNaN(pc) ? '' : `<div class="pbar"><i style="width:${pc}%"></i></div>`}</div></section>`;
   } else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length ? 'Empieza en un momento.' : 'Cuando pidas una edición en ConteniOS, la verás aquí.')}</p></div></section>`;
+  const flechas = (pid, i, n) => (n > 1 && puedeOrdenarCola() ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="antes" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="despues" aria-label="Bajar en la cola"${i < n - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : '');
   const cola = (P.length && (sinBruto.length || C.length || Dr.length) ? `<div class="qgrp">Por editar<span>con el bruto, en este orden</span></div>` : '') + P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
-      ${mueve ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-i="${i}" data-d="-1" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-i="${i}" data-d="1" aria-label="Bajar en la cola"${i < P.length - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : ''}</div>`).join('')
-    + (sinBruto.length ? `<div class="qgrp">Esperando el bruto<span>súbelo a «1 · Brutos ESTUDIO» en Drive</span></div>` + sinBruto.map(x => `<a class="qrow" href="#/pieza/${esc(x.id)}"><span class="qn">${ico('upload')}</span><span class="grow"><span class="qt">${esc(x.titulo)}</span><span class="qs">Edición pedida · falta el vídeo</span></span>${ico('right')}</a>`).join('') : '')
+      ${mueve ? `${flechas(x.pieza_id, i, P.length)}` : ''}</div>`).join('')
+    + (sinBruto.length ? `<div class="qgrp">Esperando el bruto<span>súbelo a «1 · Brutos ESTUDIO» en Drive</span></div>` + sinBruto.map((x, i) => mueveS
+        ? `<div class="qrow"><span class="qn">${ico('upload')}</span><a class="grow qlink" href="#/pieza/${esc(x.id)}"><span class="qt">${esc(x.titulo)}</span><span class="qs">Edición pedida · falta el vídeo</span></a>${flechas(x.id, i, sinBruto.length)}</div>`
+        : `<a class="qrow" href="#/pieza/${esc(x.id)}"><span class="qn">${ico('upload')}</span><span class="grow"><span class="qt">${esc(x.titulo)}</span><span class="qs">Edición pedida · falta el vídeo</span></span>${ico('right')}</a>`).join('') : '')
     + (C.length || Dr.some(x => x.motivo !== 'subiendo') ? `<div class="qgrp">Por recoger<span>ya en Drive: el editor automático los recoge</span></div>` : '')
     + C.map(x => `<div class="qrow"><span class="qn">${ico('search')}</span><span class="grow"><span class="qt">${esc(x.nombre || x)}</span><span class="qs">Recogido · falta saber de qué pieza es</span></span></div>`).join('')
     + Dr.filter(x => x.motivo !== 'subiendo').map(x => `<div class="qrow"><span class="qn">${ico('download')}</span><span class="grow"><span class="qt">${esc(x.nombre)}</span><span class="qs">En Drive, para recoger${x.tipo === 'largo' ? ' · YouTube' : ''}</span></span></div>`).join('')
@@ -750,7 +760,7 @@ async function vistaEditor() {
   const evIco = t => /editad|corregid/i.test(t) ? ['check', 'ok'] : /dudas|falló|no terminó|problema/i.test(t) ? ['info', 'warn'] : /recogido/i.test(t) ? ['download', 'acc'] : ['clock', ''];
   const act = H.map(x0 => { const x = x0.pieza_id && !conTit(x0.pieza_id) ? { ...x0, texto: String(x0.texto).replace(/«[^»]*»/g, '«una pieza»') } : x0; const [ic, c] = evIco(x.texto); return `<li><span class="tl-ic ${c}">${ico(ic)}</span><span class="grow">${x.pieza_id && S.piezas.some(p => p.id === x.pieza_id) ? `<a href="#/pieza/${esc(x.pieza_id)}">${esc(x.texto)}</a>` : esc(x.texto)}</span><span class="tl-h">${esc(horaTxt(x.hora))}</span></li>`; }).join('');
   const abierta = store.get('actAbierta', false);
-  h += `<div class="egrid"><section class="ecard"><div class="ech"><h3>En cola</h3><span class="cnt">${P.length + sinBruto.length + C.length + Dr.length}</span></div>${cola || '<p class="vacio">Nada en cola.</p>'}${mueve ? '<p class="help">Ordénala con las flechas: el editor automático sigue tu orden al empezar la siguiente edición (la que está en marcha no se para). Lo que no ordenes va por fecha de salida.</p>' : ''}</section>
+  h += `<div class="egrid"><section class="ecard"><div class="ech"><h3>En cola</h3><span class="cnt">${P.length + sinBruto.length + C.length + Dr.length}</span></div>${cola || '<p class="vacio">Nada en cola.</p>'}${mueve || mueveS ? '<p class="help">Ordénala con las flechas: el editor automático sigue tu orden al empezar la siguiente edición (la que está en marcha no se para). Lo que no ordenes va por fecha de salida.</p>' : ''}</section>
     <details class="ecard eact" ${abierta ? 'open' : ''}><summary class="ech"><h3>Actividad</h3><span class="cnt">${H.length}</span><span class="grow eult">${H.length && !abierta ? esc(horaTxt(H[0].hora) + ' · ' + H[0].texto) : ''}</span>${ico('down')}</summary>${act ? `<ol class="tl">${act}</ol>` : '<p class="vacio">Aún nada.</p>'}</details></div>`;
   if (ediciones.length) h += `<section class="ecard"><div class="ech"><h3>Ediciones de estos días</h3><span class="cnt">${ediciones.length}</span></div><div class="edg">${ediciones.map(x => { const pz = S.piezas.find(q => q.id === x.pieza_id);
     const [t, c] = pz && !faseAntes(pz.fase, 'para_revisar') ? [faseNombre(pz.fase), pz.fase === 'para_revisar' ? 'acc' : 'ok'] : estadoEd(x);
@@ -1538,11 +1548,11 @@ async function onClick(b) {
     case 'crear-espacio': return accion(b, async () => { await datos.crearEspacio($('#nuevo-esp').value); await arrancar(); }, 'Espacio creado');
     case 'nueva': return abrirNueva();
     case 'tema': store.set('tema', b.dataset.t); const d = b.dataset.t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : b.dataset.t; document.documentElement.dataset.theme = d; return render(true);
-    case 'cola-mover': {
-      const xs = ordenCola(S.piezas).filter(x => x.bruto_ruta && x.editar !== 'editando'); const i = +b.dataset.i, j = i + (+b.dataset.d);
-      const ed = (S.piezas.find(x => x.editar === 'editando') || {}).id; const ids = xs.filter(x => x.id !== ed).map(x => x.id);
-      if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]];
-      return accion(null, () => datos.ordenarCola(S.esp.id, ids), 'Orden guardado: se sigue en la próxima edición');
+    case 'cola-mover': {   // 0.13.5: pieza a pieza (parte 19); se queda donde estaba
+      b.disabled = true;
+      try { const r = await datos.moverEnCola(b.dataset.id, b.dataset.a); toast(r && r.posicion ? `Ahora es la ${r.posicion}.ª de ${r.total}: se sigue en la próxima edición` : 'Orden guardado'); await recargar(); render(true); }
+      catch (e) { toast(e instanceof SinPermiso ? 'Sin permiso: ' + e.message : e.message || String(e), 1); b.disabled = false; }
+      return;
     }
     case 'mandar-editar': if (S.pieza && !faseAntes(S.pieza.fase, 'para_revisar') && !(await preguntar('Vuelve a edición. ¿Seguir?', 'Mandar a editar'))) return;
       return accion(b, () => datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null, indicaciones: $('#ind-ed') ? $('#ind-ed').value : null }), 'Mandada a editar: entra en la cola');

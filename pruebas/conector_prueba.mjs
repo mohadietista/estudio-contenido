@@ -107,6 +107,7 @@ function supabaseDe(uid) {
     if (nombre === 'mover_pieza') { if (!pz || !permiso(pz.espacio_id, 'editar_calendario')) return NO; if (a.p_cambiar_fecha) pz.fecha = a.p_fecha; if (a.p_cambiar_hora) pz.hora = a.p_hora; return { data: null, error: null }; }
     if (nombre === 'asignar') { if (!esDueno) return NO; Object.assign(pz, { asignado_a: a.p_usuario, asignado_claude: a.p_claude }); return { data: null, error: null }; }
     if (nombre === 'mandar_a_editar') { if (!esDueno) return NO; Object.assign(pz, { editar: 'pedido', asignado_claude: true, asignado_a: null, estilo: a.p_estilo || pz.estilo }); return { data: null, error: null }; }
+    if (nombre === 'mover_en_cola') { if (!pz || !(esDueno || permiso(pz.espacio_id, 'asignar_piezas') || permiso(pz.espacio_id, 'editar_calendario'))) return NO; if (!['pedido', 'corregir'].includes(pz.editar)) return { data: null, error: { message: 'Esa pieza no está en la cola de edición.' } }; pz.orden_edicion = a.p_a === 'primera' ? 0 : (pz.orden_edicion || 5) + (a.p_a === 'antes' ? -1 : 1); return { data: { posicion: a.p_a === 'primera' ? 1 : 2, total: 3 }, error: null }; }
     if (nombre === 'cancelar_edicion') { if (!esDueno) return NO; pz.editar = null; return { data: null, error: null }; }
     if (nombre === 'subir_editado') { if (!edita) return NO; pz.version_actual = (pz.version_actual || 0) + 1; BD.versiones.push({ pieza_id: pz.id, n: pz.version_actual, url: a.p_url, nota: a.p_nota }); pz.fase = 'editando'; return { data: null, error: null }; }
     if (nombre === 'listo_para_revisar') { if (!edita) return NO; pz.fase = 'para_revisar'; return { data: null, error: null }; }
@@ -133,7 +134,7 @@ const como = async (quien, herr, args) => { const sb = supabaseDe(U[quien]); con
 console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
-const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
+const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
 ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.2) (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
@@ -246,6 +247,8 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 ({ r: w } = await como('moha', 'asignar', { pieza_id: idN, persona_id: U.ayman, editor_automatico: true })); ok(w.error && /no las dos/.test(w.texto), 'asignar: o persona o editor automático');
 ({ r: w } = await como('ayman', 'asignar', { pieza_id: P(2), editor_automatico: true })); ok(w.error, 'asignar: el editor no asigna');
 ({ r: w } = await como('moha', 'mandar_a_editar', { pieza_id: P(1), estilo: 'natural', indicaciones: 'Subtítulos grandes' })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === 'pedido', 'mandar_a_editar (dueño)');
+({ r: w } = await como('moha', 'mover_en_cola', { pieza_id: P(1), a: 'primera' })); ok(!w.error && /1\.ª de 3/.test(w.texto) && BD.piezas.find(p => p.id === P(1)).orden_edicion === 0, 'mover_en_cola: que sea la siguiente');
+({ r: w } = await como('moha', 'mover_en_cola', { pieza_id: P(1), a: 'arriba' })); ok(w.error, 'mover_en_cola: solo antes, despues o primera');
 ({ r: w } = await como('moha', 'quitar_de_la_cola', { pieza_id: P(1) })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === null, 'quitar_de_la_cola');
 ({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'http://inseguro.test/v.mp4' })); ok(w.error && /https/.test(w.texto), 'subir_editado: solo enlaces https');
 ({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'https://drive.google.com/file/d/v2', nota: 'v2' })); ok(!w.error && /versión 1 subida/.test(w.texto) && BD.versiones.some(v => v.url === 'https://drive.google.com/file/d/v2'), 'subir_editado: quien edita la pieza');

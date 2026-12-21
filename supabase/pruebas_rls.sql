@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 16 (15b incluida) y la 18.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 16 (15b incluida) y las 18 y 19.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -609,6 +609,45 @@ insert into resultado values ('18: publicada, nada: ni corregir, ni mandar a edi
   and pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='r18'))) and pg_temp.falla(format('select volver_a_editar(%L)', (select v from ids where k='r18'))));
 reset role; select set_config('request.jwt.claims', '', true);
 insert into resultado values ('18: el conector no vuelve a abrir una pieza aprobada', (select prosrc like '%volver_a_editar)$%' from pg_proc where proname = 'conector_filtro'));
+-- Parte 19 · el orden de la cola: adelantar, atrasar o la siguiente, entre las de su grupo (con bruto o esperándolo)
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'c18_a', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Cola A","fase":"grabado","fecha":"2030-01-01"}')).id;
+insert into ids select 'c18_b', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Cola B","fase":"grabado","fecha":"2030-01-02"}')).id;
+insert into ids select 'c18_c', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Cola C","fase":"grabado","fecha":"2030-01-03"}')).id;
+insert into ids select 'c18_s', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Cola sin bruto","fase":"grabado","fecha":"2030-01-01"}')).id;
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set bruto_ruta = '/trabajo/' || titulo where id in ((select v from ids where k='c18_a'), (select v from ids where k='c18_b'), (select v from ids where k='c18_c'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select mandar_a_editar(v) from ids where k in ('c18_a', 'c18_b', 'c18_c', 'c18_s');
+reset role; select set_config('request.jwt.claims', '', true);
+insert into resultado values ('cola 19: sin orden elegido, va por fecha', (select array_position(_cola_ordenada((select v from ids where k='esp')), (select v from ids where k='c18_a'))
+  < array_position(_cola_ordenada((select v from ids where k='esp')), (select v from ids where k='c18_c'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('cola 19: adelantar la C la pone la 2.ª de las que tienen bruto', (mover_en_cola((select v from ids where k='c18_c'), 'antes') ->> 'posicion')::int = 2);
+select mover_en_cola((select v from ids where k='c18_c'), 'primera');
+insert into resultado values ('cola 19: «la siguiente» la pone la 1.ª, y las otras siguen en su orden', (select array_agg(titulo order by orden_edicion) from piezas
+  where id in ((select v from ids where k='c18_a'), (select v from ids where k='c18_b'), (select v from ids where k='c18_c'))) = array['Cola C', 'Cola A', 'Cola B']);
+insert into resultado values ('cola 19: la que espera el bruto se mueve entre las suyas (no se cuela entre las que tienen bruto)', (mover_en_cola((select v from ids where k='c18_s'), 'antes') ->> 'total')::int = 1);
+select mover_en_cola((select v from ids where k='c18_c'), 'despues');
+insert into resultado values ('cola 19: atrasar', (select array_agg(titulo order by orden_edicion) from piezas
+  where id in ((select v from ids where k='c18_a'), (select v from ids where k='c18_b'), (select v from ids where k='c18_c'))) = array['Cola A', 'Cola C', 'Cola B']);
+insert into resultado values ('cola 19: lo que no está en la cola no se mueve', pg_temp.falla(format('select mover_en_cola(%L, %L)', (select v from ids where k='p_idea'), 'antes'))
+  and pg_temp.falla(format('select mover_en_cola(%L, %L)', (select v from ids where k='c18_a'), 'arriba')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set editar = 'editando' where id = (select v from ids where k='c18_b');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('cola 19: la que se está editando no se mueve', pg_temp.falla(format('select mover_en_cola(%L, %L)', (select v from ids where k='c18_b'), 'primera')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('cola 19: un colaborador no mueve la cola', pg_temp.falla(format('select mover_en_cola(%L, %L)', (select v from ids where k='c18_a'), 'despues')));
+reset role; select set_config('request.jwt.claims', '', true);
+update miembros set permisos = permisos || '{"editar_calendario": false, "asignar_piezas": true}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('cola 19: quien puede asignar piezas, sí (aunque no edite el calendario)', (mover_en_cola((select v from ids where k='c18_c'), 'primera') ->> 'posicion')::int = 1);
+reset role; select set_config('request.jwt.claims', '', true);
+update miembros set permisos = permisos || '{"editar_calendario": false, "asignar_piezas": false}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('cola 19: sin asignar ni calendario, no', pg_temp.falla(format('select mover_en_cola(%L, %L)', (select v from ids where k='c18_a'), 'primera')));
+reset role; select set_config('request.jwt.claims', '', true);
 
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
 do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',

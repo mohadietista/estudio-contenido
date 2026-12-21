@@ -182,6 +182,22 @@ ok((await d.pieza(pm.id)).orden_edicion === 1 && ordenCola(await d.piezas(E))[0]
 E = await como('u-sara');
 await prohibido(() => d.ordenarCola(E, [pm.id]), 'Sara no ordena la cola (no puedes)');
 await prohibido(() => d.mandarAEditar(idea.id), 'Sara no manda a editar');
+await prohibido(() => d.moverEnCola(pm.id, 'primera'), 'Sara tampoco adelanta piezas en la cola (no puedes)');
+E = await como('u-moha');
+{ // 0.13.5 · adelantar, atrasar y «que sea la siguiente», entre las de su grupo (parte 19)
+  const p2 = await d.crearPieza(E, { canal_id: IG, titulo: 'Segunda en la cola', fase: 'por_grabar', fecha: sumarDias(lunes, 1) });
+  await d.mandarAEditar(p2.id);
+  const grupo = async () => ordenCola(await d.piezas(E)).filter(x => !x.bruto_ruta).map(x => x.id);
+  const g0 = await grupo();
+  const r = await d.moverEnCola(p2.id, 'primera');
+  ok((await grupo())[0] === p2.id && r.posicion === 1 && r.total === g0.length, '«que sea la siguiente» la pone la 1.ª de su grupo');
+  await d.moverEnCola(p2.id, 'despues');
+  ok((await grupo())[1] === p2.id, 'atrasar la baja una');
+  await d.moverEnCola(p2.id, 'antes');
+  ok((await grupo())[0] === p2.id, 'adelantar la sube una');
+  await prohibido(async () => { try { await d.moverEnCola(idea.id, 'antes'); } catch (e) { if (/no está en la cola/.test(e.message)) throw Object.assign(new Error('no puedes: ' + e.message), {}); throw e; } }, 'lo que no está en la cola no se mueve');
+  await d.cancelarEdicion(p2.id);
+}
 E = await como('u-moha');
 await d.cancelarEdicion(pm.id);
 ok((await d.pieza(pm.id)).editar === null, 'el dueño la quita de la cola');

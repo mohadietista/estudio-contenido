@@ -688,8 +688,20 @@ function motorDemo() {
       if (!['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar)) throw new Error('No hay ninguna edición en cola.');
       p.editar = null; tocar(p); guardar();
     },
+    async moverEnCola(id, a) {   // como mover_en_cola (parte 19): entre las de su grupo (con bruto o esperándolo)
+      const p = pieza(id); exigir(permiso(p.espacio_id, 'asignar_piezas') || permiso(p.espacio_id, 'editar_calendario'), 'no puedes ordenar la cola');
+      if (p.editar === 'editando') throw new Error('Se está editando ahora mismo: ya no está en la cola.');
+      if (!['pedido', 'corregir'].includes(p.editar)) throw new Error('Esa pieza no está en la cola de edición.');
+      if (!['antes', 'despues', 'primera'].includes(a)) throw new Error('Dónde: antes, despues o primera.');
+      const todo = ordenCola(db.piezas.filter(x => x.espacio_id === p.espacio_id && !x.borrado)), mio = x => !!x.bruto_ruta === !!p.bruto_ruta;
+      const g = todo.filter(mio); const i = g.indexOf(p);
+      if (a === 'primera') { g.splice(i, 1); g.unshift(p); } else { const j = a === 'antes' ? Math.max(i - 1, 0) : Math.min(i + 1, g.length - 1); [g[i], g[j]] = [g[j], g[i]]; }
+      let k = 0; const nuevo = todo.map(x => (mio(x) ? g[k++] : x));
+      db.piezas.forEach(x => { if (x.espacio_id === p.espacio_id && (x.orden_edicion != null || nuevo.includes(x))) x.orden_edicion = nuevo.includes(x) ? nuevo.indexOf(x) + 1 : null; });
+      guardar(); return { posicion: g.indexOf(p) + 1, total: g.length };
+    },
     async ordenarCola(esp, ids) {
-      exigir(permiso(esp, 'editar_calendario'), 'No puedes ordenar la cola.');
+      exigir(permiso(esp, 'asignar_piezas') || permiso(esp, 'editar_calendario'), 'No puedes ordenar la cola.');
       db.piezas.forEach(p => { if (p.espacio_id === esp && (p.orden_edicion != null || ids.includes(p.id))) p.orden_edicion = ids.includes(p.id) ? ids.indexOf(p.id) + 1 : null; });
       guardar();
     },
@@ -909,6 +921,7 @@ function motorSupabase(cfg) {
     async mandarAEditar(id, { estilo, indicaciones } = {}) { ok(await sb.rpc('mandar_a_editar', { p_pieza: id, p_estilo: estilo || null, p_indicaciones: indicaciones == null ? null : indicaciones })); },
     async cancelarEdicion(id) { ok(await sb.rpc('cancelar_edicion', { p_pieza: id })); },
     async ordenarCola(esp, ids) { ok(await sb.rpc('ordenar_cola', { p_espacio: esp, p_orden: ids })); },
+    async moverEnCola(id, a) { return ok(await sb.rpc('mover_en_cola', { p_pieza: id, p_a: a })); },   // parte 19
     async enviarMensaje(id, texto, { aClaude = false } = {}) {
       texto = String(texto || '').trim(); if (!texto) return;
       ok(await sb.from('mensajes').insert({ pieza_id: id, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));

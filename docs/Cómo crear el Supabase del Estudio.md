@@ -43,6 +43,8 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
     duplicar, desde la 0.12.0). Sin pasos aparte: cada petición la hace el editor automático del ordenador.
 18. `parte18_corregir_hasta_publicar.sql` («Corregir aquí» hasta que se publica y «Editar» en lo aprobado, desde la
     0.13.4). No depende de la 17.
+19. `parte19_orden_cola.sql` (elegir el orden de la cola de edición: adelantar, atrasar o que sea la siguiente, desde la
+    0.13.5). No depende de la 17: se puede pasar antes o después.
 15b. `parte15b_estilos_ejemplos.sql` (la ficha corta y los vídeos de ejemplo de cada estilo, con su cubo privado, desde la
     0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla` (lee la maqueta de
     `~/Proyectos/Apps/_material-estudio/estilos-diseno`; se le puede dar otra carpeta).

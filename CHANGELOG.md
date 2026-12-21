@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.13.5 · 21-12-2026 · Elegir el orden de la cola de edición
+
+Moha: «poder subir y bajar los vídeos en cola de edición para que se editen antes o después». El orden ya se podía tocar con las flechas de la pestaña Editor (parte 8); ahora, pieza a pieza y desde más sitios.
+
+- **SQL parte 19** (`parte19_orden_cola.sql`): `mover_en_cola(pieza, a)` con `antes` (adelantarla una), `despues` (atrasarla una) o `primera` (que sea la siguiente). Se mueve entre las de su grupo: las que ya tienen el bruto o las que lo esperan. La que se está editando ya no está en la cola y no se mueve. Puede el dueño, quien puede asignar piezas o quien puede editar el calendario (`ordenar_cola` pasa a tener el mismo permiso). El orden es el mismo en todas partes: el elegido y, después, por fecha de salida y por cuándo se pidió.
+- **En la ficha**: «Es la 3.ª de la cola (de 5)» con **«Adelantar», «Atrasar» y «Que sea la siguiente»**; en las que esperan el bruto, «Es la 2.ª de las que esperan el bruto».
+- **En Editor → En cola**: las flechas mueven esa pieza (sin saltar arriba, con «Ahora es la 2.ª de 4») y también salen en «Esperando el bruto».
+- **Conector 0.13.5**: herramienta `mover_en_cola` (adelantar, atrasar o que sea la siguiente).
+- **Pruebas**: `pruebas_rls.sql` 209 (10 nuevas), `recorrido-demo` 106, `vistas-humo` 291, `conector_prueba` 123.
 ## 0.13.4 · 21-12-2026 · «Corregir aquí» debajo del vídeo, hasta que se aprueba
 
 Moha: «prefiero que salga debajo del vídeo, pero ya una vez editado y yo le haya dado el visto bueno o haya aprobado la edición tiene que quitarse, pero tiene que volver a tener posibilidad de darle a "editar" y entonces darle indicaciones y ponerse en modo editando. Antes salía así y yo le daba a "Corregir aquí" y se abría una cajita para ponerle comentarios y se marcaba el minuto solo». Y: «un botón más bonito eso sí, no hace falta que sea tan grande y que no esté pegado justo a la parte alta del cuadro del vídeo».

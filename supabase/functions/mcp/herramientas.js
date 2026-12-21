@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.13.4';
+export const VERSION_CONECTOR = '0.13.5';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -313,6 +313,18 @@ const HERRAMIENTAS_ESCRIBIR = [
       return hecho(`«${p.titulo}» fuera de la cola`);
     },
   },
+  {   // 0.13.5 (parte 19) · Moha: «poder subir y bajar los vídeos en cola de edición para que se editen antes o después»
+    nombre: 'mover_en_cola', titulo: 'Adelantar o atrasar en la cola del editor',
+    descripcion: 'Cambia el orden de la cola del editor automático: «antes» (la adelanta una), «despues» (la atrasa una) o «primera» (que sea la siguiente). Se mueve entre las que ya tienen el bruto o entre las que lo esperan; la que se está editando no se mueve. El dueño o quien puede asignar piezas o editar el calendario.',
+    parametros: { pieza_id: { tipo: 'uuid' }, a: { tipo: 'enum', valores: ['antes', 'despues', 'primera'] } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
+      if (!['antes', 'despues', 'primera'].includes(a.a)) mal('Dónde: «antes», «despues» o «primera».');
+      const r = await q(sb.rpc('mover_en_cola', { p_pieza: p.id, p_a: a.a }));
+      return hecho(`«${p.titulo}»: ahora es la ${r && r.posicion}.ª de ${r && r.total} en la cola`);
+    },
+  },
   {
     nombre: 'subir_editado', titulo: 'Subir una versión editada',
     descripcion: 'Apunta el enlace (https, p. ej. de Drive) de una versión nueva del editado, con una nota opcional. El dueño o quien edita la pieza. Después, «mandar_a_revisar».',
@@ -539,7 +551,7 @@ Nunca
 Herramientas
 - Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
-- Editar: «mandar_a_editar» (a la cola del editor automático) y «quitar_de_la_cola»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
+- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
 - Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».

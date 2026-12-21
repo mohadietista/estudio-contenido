@@ -810,6 +810,24 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/btn-corr/.test(h), 'quien no es el dueño no ve «Corregir aquí»');
   await entra('u-moha');
 }
+// ---------- 0.13.5 · elegir el orden de la cola: «Adelantar / Atrasar / Que sea la siguiente» en la ficha y flechas en Editor
+{
+  let p = await entra('u-moha');
+  const canal = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
+  const libres = [await datos.crearPieza(S.esp.id, { canal_id: canal, titulo: 'Cola 1', fase: 'grabado', formato: 'reel' }), await datos.crearPieza(S.esp.id, { canal_id: canal, titulo: 'Cola 2', fase: 'grabado', formato: 'reel' })];
+  for (const x of libres) await datos.mandarAEditar(x.id);
+  p = await entra('u-moha');
+  let h = await ver('#/pieza/' + libres[1].id);
+  ok(/class="botonera mover-cola"/.test(h) && /data-act="cola-mover" data-id="[^"]+" data-a="antes"/.test(h) && /Que sea la siguiente/.test(h) && /de las que esperan el bruto/.test(h),
+    'en la ficha: su puesto en la cola, con «Adelantar», «Atrasar» y «Que sea la siguiente»');
+  h = await ver('#/editor');
+  ok(/Esperando el bruto[^]*?data-act="cola-mover" data-id="[^"]+" data-a="despues"/.test(h), 'en Editor, las que esperan el bruto también se ordenan con flechas');
+  await entra('u-sara');
+  h = await ver('#/pieza/' + libres[1].id).catch(() => '');
+  ok(!/mover-cola/.test(h), 'una colaboradora no ve los botones de mover');
+  await entra('u-moha');
+  for (const x of libres) await datos.cancelarEdicion(x.id);
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
