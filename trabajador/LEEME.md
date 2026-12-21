@@ -65,7 +65,7 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
 
 ## Copias de seguridad (0.6.0)
 
-- `vuelta` lanza `respaldo` una vez al día, aparte y con su cerrojo. Baja todas las tablas del Estudio y las cuentas (id y
+- `vuelta` lanza `respaldo` una vez al día, aparte y con su cerrojo. Baja todas las tablas del Estudio (también las métricas, desde la 0.7.0) y las cuentas (id y
   correo) a `~/Library/Application Support/estudio-respaldos/AAAA-MM-DD/` (`<tabla>.json.gz` con permisos 600 y un
   `manifiesto.json` con filas, sha256, VERSION y la huella del SQL). Se quedan 14 diarias, 8 semanales y 12 mensuales.
 - Copia también las 30 últimas a Drive, en **«Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido»** (si existe
@@ -80,6 +80,21 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
   Postgres local.
 - Papelera: lo borrado en la app se queda 30 días (Ajustes → Papelera, solo el dueño); después la limpieza de cada hora lo
   borra del todo (con sus previas). Cada cambio de una pieza queda en `piezas_historial`.
+
+## Métricas y lo publicado (fase 2d, 0.7.0)
+
+- `vuelta` mira cada minuto los tres JSON que ya escribe la Panel en la bóveda (`07 Sistema/Panel/Publicaciones.json`,
+  `Metricas.json` y `Estadisticas.json`; los generan la rutina de la nube y la tarea `controles-semanales` de los domingos).
+  Si no han cambiado (tamaño y fecha), no hace nada. Si han cambiado:
+  1. une lo programado y publicado a su pieza del Estudio, como la Panel: la ficha de origen (lo que la Panel ya emparejó),
+     el enlace, el título y, al final, la fecha (solo si ese día hay una única publicación de su clase). Fase solo hacia
+     delante; enlace, fecha y hora solo si estaban vacíos;
+  2. sube las métricas de cada publicación a `metricas_piezas` (en lotes de 100) y borra las que ya no están;
+  3. sube el resumen de la cuenta a `metricas_cuenta`, sin las rutas de la bóveda.
+- **Solo lee** esos JSON: no los escribe, no llama a YouTube ni a Metricool y no gasta créditos de vidIQ.
+- El espacio: el de `metricas=<id>` en el archivo fijado; si no está y el Mac trabaja para un solo espacio, ese.
+- A mano: `python3 estudio_trabajador.py metricas` (o `--forzar` para subirlo aunque no haya cambiado).
+- Prueba sin red: `python3 pruebas/metricas_prueba.py` (usa copias de los JSON reales en una carpeta temporal).
 
 ## Antes de instalarlo
 

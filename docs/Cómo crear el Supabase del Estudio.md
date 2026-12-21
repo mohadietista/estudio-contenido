@@ -29,6 +29,9 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
       `insert into altas_permitidas (email, puede_crear_espacio) values ('<correo del dueño>', true) on conflict do nothing;`
     - en **Authentication → Sign In / Providers → Email**, la caducidad del código (*Email OTP Expiration*) a **600** segundos,
       y comprobar que el correo sale por el SMTP propio (*Authentication → Emails → SMTP Settings*).
+11. `parte11_metricas.sql` (métricas y lo publicado, desde la 0.7.0). Sin pasos aparte: las tablas las llena el trabajador
+    del Mac con lo que ya genera la Panel. Si el Mac trabaja para más de un espacio, añadir `metricas=<id del espacio>` al
+    archivo fijado (`~/.config/mohadietista/estudio-fijado`).
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

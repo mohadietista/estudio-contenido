@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.7.0 · 21-12-2026 · Métricas y lo publicado (fase 2d)
+
+Moha: «añadir la parte de las métricas claro». Lo que ya calculan la rutina de la nube (`Publicaciones.json`) y la tarea de los domingos (`Metricas.json`, `Estadisticas.json`) llega al Estudio. Nada nuevo llama a YouTube ni a Metricool, y no se gastan créditos de vidIQ: el trabajador solo LEE esos JSON.
+
+- **Lo publicado, a su pieza**: el trabajador une cada pieza con lo que ya está programado o publicado, como la Panel: primero la ficha de la que vino (`origen`, con lo que la Panel ya emparejó), después el enlace o el título, y la fecha solo al final (y solo si ese día hay una única publicación de su clase). La fase solo va hacia delante (Programado, Publicado); el enlace, la fecha y la hora se rellenan solo si estaban vacíos. Ninguna publicación se une a dos piezas.
+- **Pestaña Métricas** (el dueño y el editor con «Ver todas las piezas»): la cuenta (todo, o YouTube por canal, o Instagram), esta semana o este mes frente al periodo anterior (vistas, seguidores nuevos, horas vistas, piezas publicadas) y cada pieza en una tarjeta con sus vistas a 7 y a 28 días frente a **su mediana** (la del formato, a 7 días, la misma regla que la Panel y los controles de los domingos: verde desde ×1,15, rojo hasta ×0,85) y lo que guarda la gente **por cada 1.000 vistas** (guardados y compartidos en Instagram; suscriptores en YouTube), también frente a su mediana. Sin tablas: tarjetas que caben en el móvil. Si falta un dato, «Todavía sin datos» y cuándo llegará; nunca un cero inventado. Si lo de la semana aún no tiene sus 7 días, debajo sale lo último ya medido. Y los controles de este domingo.
+- **«Resultados» en la ficha**: una pieza programada o publicada enseña sus cifras (el reel y su Short, si los dos están medidos) o «Todavía sin datos».
+- **Supabase** (`supabase/parte11_metricas.sql`): `metricas_piezas` (una fila por publicación, unida a su pieza si se sabe) y `metricas_cuenta` (el resumen de la cuenta, sin las rutas de la bóveda). Las escribe solo el trabajador (clave secreta); las ven el dueño y el editor con «ver todas»; el colaborador, no. Tamaños máximos y retención (lo que deja de estar en `Metricas.json` se borra; nada de más de 3 años). Sin tiempo real: cambian una vez por semana. 8 comprobaciones nuevas en `pruebas_rls.sql`.
+- **Trabajador**: `vuelta` mira los tres JSON cada minuto y solo sube algo si cambian (tamaño y fecha); `estudio_trabajador.py metricas [--forzar]` lo hace a mano. Si el Mac trabaja para varios espacios, hay que decir cuál con `metricas=<espacio>` en el archivo fijado (con uno solo, ese). Las dos tablas nuevas entran en la copia de seguridad.
+- **Modo de prueba**: métricas inventadas con una semilla fija (nada de las cuentas de verdad: el repositorio es público).
+- Pruebas: `pruebas/metricas_prueba.py` (31, con copias de los JSON reales de la Panel en una carpeta temporal; los originales no se tocan ni entran en el repositorio), 19 nuevas en `vistas-humo` y 7 en `recorrido-demo`. Las demás pruebas del trabajador miran una carpeta vacía en vez de la Panel de verdad.
+
 ## 0.6.0 · 21-12-2026 · Seguridad y datos que se pueden recuperar
 
 Moha: «que no sea hackeable que no tenga riesgo a caerse.. incluso en caso de falla que los datos se puedan recuperar bien». Sale de la auditoría de seguridad del 21-12 (hallazgos C1 a L10; la nota está en la bóveda, no en este repositorio, que es público). H2 (dominio propio) queda para cuando Moha decida el DNS.

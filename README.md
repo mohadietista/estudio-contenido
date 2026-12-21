@@ -41,6 +41,7 @@ Prueba automática del motor demo: `node pruebas/recorrido-demo.mjs`.
 | Crear, cambiar y archivar canales (y su reparto) | **Solo el dueño** | No | No |
 | Equipo, roles, permisos, reparto, carpetas | Sí | No | No |
 | Papelera (recuperar lo borrado, 30 días) | **Solo el dueño** | No | No |
+| Métricas (la cuenta y los resultados de cada pieza) | Sí | Con `ver_todas_las_piezas` | No |
 
 Los interruptores son por persona (Equipo); el rol pone los valores por defecto. El motor demo (`app/datos.js`) y el SQL (`supabase/parte2_permisos.sql`, `parte3_acciones.sql`) aplican las mismas reglas.
 
