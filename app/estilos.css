@@ -752,3 +752,6 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .ig-card .ig-ic svg{width:28px;height:28px}
 .fvideo-res{margin-bottom:12px}
 .fvideo-res .fv.vert video,.fvideo-res .fv.vert iframe{max-height:56vh}
+/* 0.10.1 · revisión: el largo usa todo el ancho de su columna; el vertical de Drive en proporción 9:16 */
+.fv.hor iframe{max-width:none}
+.fvideo-res .fv.vert iframe{width:auto;height:56vh;max-width:100%;aspect-ratio:9/16}

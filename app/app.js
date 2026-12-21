@@ -372,7 +372,7 @@ const esInstagram = u => /^https:\/\/(www\.)?instagram\.com\/(reel|reels|p)\//i.
 function videoPublicado(url, vert) {
   const id = ytId(url);
   if (id) return `<iframe class="yt" src="https://www.youtube-nocookie.com/embed/${esc(id)}" title="Vídeo publicado en YouTube" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe>`;
-  if (esInstagram(url)) return `<div class="ig-card"><span class="ig-ic">${redIco('instagram')}</span><b>Publicado en Instagram</b><span class="muted">Instagram no deja verlo aquí sin cargar su código.</span><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Instagram</a></div>`;
+  if (esInstagram(url)) return `<div class="ig-card"><span class="ig-ic">${redIco('instagram')}</span><span class="muted">Instagram no deja reproducirlo aquí.</span><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Instagram</a></div>`;
   return '';
 }
 // Qué vídeo enseña la ficha, por orden: la vista previa del editor → la última versión editada → lo publicado → el bruto (Drive)
@@ -545,7 +545,7 @@ async function vistaPieza(id) {
     ${fila('film', 'Última versión', uv ? `<p class="rtx">v${uv.n}${uv.creado ? ' · ' + esc(fechaHora(uv.creado)) : ''}${uv.nota ? ' · «' + esc(uv.nota) + '»' : ''}</p>` : `<p class="rtx vacio-t">${p.bruto_ruta || p.bruto_url ? 'Con bruto, sin editar todavía' : 'Sin editar todavía'}</p>`)}
     ${abiertas.length ? fila('edit', `Correcciones abiertas · ${abiertas.length}`, `<ul class="rlist">${abiertas.slice(0, 3).map(c => `<li><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>${esc(c.texto)}</li>`).join('')}</ul>${abiertas.length > 3 ? `<p class="rtx small muted">y ${abiertas.length - 3} más</p>` : ''}`) : ''}
     ${fila('link', 'Redes', redesTxt ? `<div class="rredes">${redesTxt}</div>` : `<p class="rtx vacio-t">Sin redes</p>`)}
-    ${p.publicado_url ? fila('check', 'Publicado', enlace(p.publicado_url, 'Ver la publicación')) : ''}</section>`;
+    ${p.publicado_url && !esInstagram(p.publicado_url) ? fila('check', 'Publicado', enlace(p.publicado_url, 'Ver la publicación')) : ''}</section>`;   // en Instagram ya está la tarjeta del vídeo
   // El hueco del vídeo cuando todavía no hay: dice en qué está la pieza
   const huecoEstado = p.editar === 'editando' ? ['film', 'Editándose…', ultimoPaso] : ['pedido', 'corregir'].includes(p.editar) ? ['clock', 'En cola del editor automático', p.bruto_ruta ? '' : 'Falta el bruto']
     : p.bruto_ruta || p.bruto_url ? ['download', 'Bruto recogido', p.asignado_a ? (p.asignado_a === S.yo.id ? 'Lo editas tú' : `Lo edita ${nombreEditor(p)}`) : 'Sin editar todavía'] : faseAntes(p.fase, 'grabado') ? ['film', 'Sin grabar', faseNombre(p.fase)] : ['film', faseNombre(p.fase), ''];
