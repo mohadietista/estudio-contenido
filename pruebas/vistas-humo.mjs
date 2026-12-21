@@ -283,7 +283,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/<table/.test(h), 'Métricas: sin tablas (en el móvil, tarjetas)');
   ok(/tu mediana/.test(h) && /por cada 1\.000 vistas/.test(h), 'cada pieza frente a su mediana y lo que guarda la gente por cada 1.000 vistas');
   ok(/Todavía sin datos/.test(h), 'lo que aún no tiene sus 7 días dice «Todavía sin datos» (nada inventado)');
-  ok(/Últimos 7 días/.test(h) && /Este mes/.test(h) && /<select class="inp mcta" data-act-change="m-cta"/.test(h) && /<option value="todo" selected>Todas las cuentas/.test(h) && /Instagram · @mohadietista/.test(h) && /YouTube · @mohadietista/.test(h), 'filtros: últimos 7 días o el mes, y la cuenta en un selector (YouTube por canal, Instagram)');
+  ok(/Últimos 7 días/.test(h) && /Este mes/.test(h) && /<select class="inp mcta" data-act-change="m-cta"/.test(h) && /<option value="todo" selected>Todas/.test(h) && /Instagram · @mohadietista/.test(h) && /YouTube · @mohadietista/.test(h), 'filtros: últimos 7 días o el mes, y la cuenta en un selector (YouTube por canal, Instagram)');
   localStorage.setItem('estudio-m-per', '"mes"'); h = await ver('#/metricas');
   ok(/Lo publicado este mes/.test(h), 'el mes, con lo publicado este mes');
   const ig = (h.match(/<option value="([^"]*\|instagram)"/) || [])[1];
@@ -302,7 +302,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/Math\.abs\(dif\) < 5 \? 'flat'/.test(fuente053) && kd(3, 'flat') && kd(-4, 'flat') && kd(6, 'up') && kd(-5, 'down'), 'regla del gris: −4 % y +3 % en gris; +6 % verde; −5 % rojo');
   ok(/class="mp-st">Publicado como «/.test(h) && /class="mp-t"><a href="#\/pieza\/[^"]+">Qué como el día antes de competir<\/a>/.test(await ver('#/metricas')), 'la tarjeta lleva el título de la pieza y, si la publicación se llama distinto, debajo en pequeño');
   const cssM = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
-  ok(/<nav class="tabbar t7"/.test(h) && /\.tabbar\.t7 \.tb\{font-size:10\.5px/.test(cssM) && !/@media \(max-width:999px\)\{\.tb\{font-size:10\.5px/.test(cssM) && /max-width:360px\)\{\.tabbar\.t7 \.tb\{font-size:9\.5px/.test(cssM), 'barra de 7 pestañas (Moha): letra de 10,5 px, y más pequeña a 360 px');
+  ok(/<nav class="tabbar t7"/.test(h) && /\.tabbar\.t7 \.tb\{font-size:10px/.test(cssM) && !/@media \(max-width:999px\)\{\.tb\{font-size:10\.5px/.test(cssM) && /max-width:360px\)\{\.tabbar\.t7 \.tb\{font-size:9px/.test(cssM), 'barra de 7 pestañas (Moha): letra de 10 px, y más pequeña a 360 px');
   // la ficha publicada: «Resultados»
   const pub = p.find(x => x.fase === 'publicado');
   h = await ver('#/pieza/' + pub.id);

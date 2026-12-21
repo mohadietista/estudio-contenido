@@ -697,10 +697,10 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 /* 0.7.0 · Métricas */
 @media (max-width:999px){
   .tabbar.t7{padding-left:0;padding-right:0}
-  .tabbar.t7 .tb{font-size:10.5px;min-width:0;letter-spacing:-.1px}
+  .tabbar.t7 .tb{font-size:10px;min-width:0;letter-spacing:-.25px}
   .tb .tbt{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
-@media (max-width:360px){.tabbar.t7 .tb{font-size:9.5px}}
+@media (max-width:360px){.tabbar.t7 .tb{font-size:9px}}
 .metr .mfil{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
 .metr .mfil .vsw{flex-wrap:wrap}
 .mleyenda{margin:0 0 6px}
