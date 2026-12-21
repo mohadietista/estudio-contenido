@@ -369,7 +369,9 @@ Lo que el dueño pide hacer con los estilos desde «Estilos». Lo hace el editor
 | `resultado` | json | Lo que ha salido; en `mejorar`, `antes`, `propuesta`, `resumen` y `decision` |
 | `error` | texto | Por qué no se ha podido, en palabras de la app |
 
-La ve y la pide el dueño (con `pedir_estilo(espacio, acción, clave, datos)`); desde la parte 22, también un **editor con `crear_estilos`**, solo «crear» y «mejorar», y solo ve **las suyas** (`creado_por`). Por el conector, solo «crear» y «mejorar». Nadie la escribe a mano: la escribe el editor automático.
+La ve y la pide el dueño (con `pedir_estilo(espacio, acción, clave, datos)`); desde la parte 22, también un **editor con `crear_estilos`**, solo «crear» y «mejorar», y solo ve **las suyas** (`creado_por`). Por el conector, solo «crear» y «mejorar». Nadie la escribe a mano: la escribe el editor automático. No se pide otra «mejorar» de un estilo mientras haya una propuesta sin decidir. Los vídeos de referencia pueden ser enlaces de YouTube, Instagram, TikTok o Google Drive compartido; la carpeta (`datos.carpeta`), solo el dueño.
+
+**Borradores (parte 22)**: la RLS de `estilos` deja ver un estilo en `borrador` solo al dueño y al editor que lo pidió (la petición «crear» hecha que lo dejó ahí), si tiene `crear_estilos`. `editores_auto_del_espacio` devuelve también `instalado` (si ese editor tiene un ordenador vinculado): la app nombra la carpeta de brutos que toca («Estudio/1 · Brutos» en uno instalado, «1 · Brutos ESTUDIO» en el de siempre).
 
 **En `canales` (parte 14):** `estilo_vertical` y `estilo_largo`, el estilo por defecto de cada canal. Solo el dueño, con `estilo_por_defecto(canal, formato, clave)`; la clave vacía lo quita.
 

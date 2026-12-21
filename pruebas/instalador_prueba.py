@@ -64,6 +64,17 @@ todo = cmd + pst + man + (INST / "preparar.py").read_text(encoding="utf-8")
 ok(not any(x in todo for x in ("sb_secret", "service_role", "eyJhbGci", "/Users/", "mohadietista@", "estudio-clave-secreta")), "sin secretos, claves ni rutas privadas")
 ok(not __import__("re").search(r"\bMac\b", pst) and "osascript" not in cmd, "Windows no habla de Mac; Mac, sin osascript")
 
+ok("«Conseguir código de instalación»" in cmd and "«Conseguir código de instalación»" in pst and "Instalar en este ordenador" not in cmd + pst, "los instaladores nombran el botón de la app tal cual («Conseguir código de instalación»)")
+guia = (RAIZ / "docs/guia/instalar-editor.html").read_text(encoding="utf-8")
+ok("Estudio/1 · Brutos" in guia and "Estudio/1 · Brutos" in cmd and "EDITOR DE VIDEOS" not in guia + cmd + pst and "Tu editor automático</b>" not in guia,
+   "la guía y los instaladores, la misma carpeta (Estudio/1 · Brutos) y el mismo sitio de Ajustes")
+try:
+    import fitz  # noqa: PLC0415
+    d = fitz.open(RAIZ / "docs/Instalar-el-editor-automatico.pdf")
+    ok(all(len(pg.get_text().strip()) > 200 for pg in d), f"el PDF de la guía, sin páginas en blanco ({d.page_count} páginas)")
+except ImportError:
+    print("  (sin PyMuPDF: no miro las páginas del PDF)")
+
 print("Instalador de Mac, de verdad (sin herramientas de fuera)")
 tmp = Path(tempfile.mkdtemp(prefix="contenios-instalador-"))
 web = tmp / "web"
@@ -98,7 +109,7 @@ ok("[5/7] Programa del editor" in s and "Hecho: Editor automático 0.15.0" in s,
 ok(sorted(p.name for p in (base / "programa/estudio_editor").glob("*.py")) == py and all(
     (base / "programa/estudio_editor" / f).read_bytes() == (RAIZ / "editor/estudio_editor" / f).read_bytes() for f in py), "… entero y tal cual")
 ok("Drive: " + str(casa / "Library/CloudStorage/GoogleDrive-prueba@ejemplo.test/Mi unidad") in s, "encuentra la carpeta de Google Drive")
-ok("Ajustes → «Mi editor automático» → «Instalar en este ordenador»" in s, "explica dónde sacar el código")
+ok("Ajustes → «Mi editor automático» → «Conseguir código de instalación»" in s, "explica dónde sacar el código")
 ok(s.count("Eso no parece un código") == 3 and "No se ha podido vincular con ConteniOS" in s and r.returncode == 1, "lo que no es un código, no lo manda; a la tercera, lo dice claro y para")
 ok("Qué hacer: Pide un código nuevo" in s and cmd.count('read -r -p "  Pulsa Intro para cerrar. "') >= 3, "… con qué hacer, y la ventana no se cierra sola")
 ok(not (casa / "Library/LaunchAgents").exists() and not (casa / "Applications").exists(), "sin vincular, no deja nada puesto en el arranque")

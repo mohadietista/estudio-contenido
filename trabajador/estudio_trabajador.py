@@ -2332,7 +2332,7 @@ TABLA_ESTILOS = Path(os.environ.get("ESTUDIO_TABLA_ESTILOS", PKM / "07 Sistema/Y
 DRIVE_REFERENCIAS = Path(os.environ.get("ESTUDIO_DRIVE_REFERENCIAS", DRIVE / "Estilos · referencias"))
 YTDLP = Path(os.environ.get("ESTUDIO_YTDLP", HOME / "Proyectos/Herramientas/yt-analisis/.venv/bin/python3"))
 CARPETA_DE = dict(CARPETAS_ESTILOS)
-URL_REFERENCIA = re.compile(r"^https://([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)/\S*$")
+URL_REFERENCIA = re.compile(r"^https://([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|drive\.google\.com)/\S*$")   # 0.16.0: también Drive compartido (yt-dlp lo baja)
 EXT_VIDEO = (".mp4", ".mov", ".m4v", ".webm", ".mkv")
 NO_MONTAJE = r"##\s+(Reglas de gusto|Qué NO se copia|Lo que quedó superado)"
 
@@ -2515,12 +2515,12 @@ def preparar_referencias(datos, td, h, pasar):
     videos = []
     for url in (datos.get("videos") or [])[:5]:
         if not isinstance(url, str) or not URL_REFERENCIA.match(url):
-            raise ValueError("Hay un enlace que no es de YouTube, Instagram ni TikTok.")
+            raise ValueError("Hay un enlace que no es de YouTube, Instagram, TikTok ni Google Drive.")
         pasar(f"Bajando el vídeo de referencia {len(videos) + 1}")
         try:
             videos.append((url, h["bajar"](url, td / "videos" / f"ref{len(videos) + 1}")))
         except Exception as e:   # noqa: BLE001
-            raise RuntimeError(f"No he podido bajar {url}: si es de Instagram, súbelo a la carpeta de Drive «Estilos · referencias». ({e})") from None
+            raise RuntimeError(f"No he podido bajar {url}: si es de Instagram, súbelo a Drive y pon el enlace compartido (con «Cualquier persona con el enlace»). ({e})") from None
     carpeta = (datos.get("carpeta") or "").strip()
     if carpeta:
         if "/" in carpeta or "\\" in carpeta or carpeta.startswith("."):

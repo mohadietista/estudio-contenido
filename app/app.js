@@ -34,6 +34,14 @@ const avClaude = (extra = '', titulo = 'Editor automático') => `<span class="av
 // 0.10.0: el editor automático es de una persona (hoy, el de Moha). Si no es el tuyo, se dice de quién.
 const deQuienAuto = p => p.editor_auto_de && S.yo && p.editor_auto_de !== S.yo.id ? ((persona(p.editor_auto_de) || {}).nombre || '') : '';
 const nombreAuto = p => { const d = deQuienAuto(p); return 'Editor automático' + (d ? ' de ' + d : ''); };
+// 0.16.0 · la carpeta de brutos del editor que va a editar la pieza: «1 · Brutos ESTUDIO» en el de siempre (el ordenador del
+// dueño, con su clave) y «Estudio/1 · Brutos» en uno instalado (la crea el instalador). Si no se sabe, una frase genérica.
+function dondeBruto(p) {
+  const de = p && p.asignado_claude ? p.editor_auto_de : null, e = de && (S.editoresAuto || []).find(x => x.usuario_id === de);
+  if (!e || typeof e.instalado !== 'boolean') return 'la carpeta de brutos de su editor automático';
+  const drive = de === (S.yo || {}).id ? 'tu Drive' : `el Drive de ${(persona(de) || {}).nombre || e.persona || 'quien lo tiene'}`;
+  return `${e.instalado ? '«Estudio/1 · Brutos»' : '«1 · Brutos ESTUDIO»'} de ${drive}`;
+}
 function quienEdita(p, corto) {
   if (p.asignado_claude) return `<span class="quien">${avClaude('', esc(nombreAuto(p)))}<span>${esc(nombreAuto(p))}</span></span>`;
   if (p.asignado_a) { const m = persona(p.asignado_a); return `<span class="quien">${avatar(p.asignado_a)}<span>${esc(m ? m.nombre : 'Sin acceso')}</span></span>`; }
@@ -200,7 +208,7 @@ setInterval(async () => { if (vistaActual() !== 'estilos' || !(S.peticiones || [
 
 // ------------------------------------------------------------------ marco: pestañas por rol
 function tabs() {
-  const n = teTocaYo(S.piezas).length;
+  const n = teTocaYo(S.piezas).length + (esDueno() ? estilosPorRevisar().n : 0);
   const T = esDueno() ? [['inicio', '#/', 'Te toca', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ['metricas', '#/metricas', 'Métricas', 'chart'], ['estilos', '#/estilos', 'Estilos', 'paleta', 'ancho'], ['claude', '#/claude', 'Claude', 'spark'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ...(puede('ver_todas_las_piezas') ? [['tablero', '#/tablero', 'Tablero', 'board']] : []), ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ...(puede('ver_todas_las_piezas') ? [['metricas', '#/metricas', 'Métricas', 'chart'], ['estilos', '#/estilos', 'Estilos', 'paleta', 'ancho']] : []), ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
@@ -537,7 +545,7 @@ async function vistaPieza(id) {
   if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#btn-corr'), ''];
   else if (dueno && ['dudas', 'error'].includes(p.editar)) toca = ['info', p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó', p.editor_dudas || '', bTab('edicion', 'Ver y volver a mandar'), 'warn'];
   else if (p.editar === 'editando') toca = ['film', 'Editándose', ultimoPaso, bTab('edicion', 'Ver los pasos', false, '', true), 'acc'];
-  else if (['pedido', 'corregir'].includes(p.editar)) toca = ['clock', p.editar === 'corregir' ? 'Corrección en cola del editor automático' : 'En cola del editor automático', p.bruto_ruta ? 'Empieza en cuanto le toque.' : cortaSolo(p) ? cortaSolo(p) + '.' : 'Falta el bruto: súbelo a «1 · Brutos ESTUDIO» en Drive.', bTab('edicion', 'Ver', false), ''];
+  else if (['pedido', 'corregir'].includes(p.editar)) toca = ['clock', p.editar === 'corregir' ? 'Corrección en cola del editor automático' : 'En cola del editor automático', p.bruto_ruta ? 'Empieza en cuanto le toque.' : cortaSolo(p) ? cortaSolo(p) + '.' : 'Falta el bruto: súbelo a ' + dondeBruto(p) + '.', bTab('edicion', 'Ver', false), ''];
   else if (r === 'editor' && mia && p.fase === 'editando' && abiertas.length) toca = ['edit', `Te toca corregir: ${abiertas.length} ${abiertas.length === 1 ? 'corrección' : 'correcciones'}`, 'Márcalas como hechas, sube la versión nueva y pulsa «Subir y mandar a revisar».', bTab('edicion', 'Corregir', true, '#corrs'), ''];
   else if (r === 'editor' && mia && ['grabado', 'editando'].includes(p.fase)) toca = ['film', 'Te toca editar', p.bruto_url ? 'Descarga el bruto, edítalo y pulsa «Subir y mandar a revisar».' : 'Falta el bruto: avisa por el chat de la pieza.', bTab('edicion', 'Editar', true, '', true), ''];
   else if (r === 'editor' && mia && p.fase === 'para_revisar') toca = ['clock', 'En revisión', 'Moha lo está revisando: aquí te llegarán las correcciones o la aprobación.', '', ''];
@@ -822,7 +830,7 @@ function bloqueAuto(p, dueno) {
   const largo = p.formato === 'largo';
   let info = '';
   if (enCola && !p.bruto_ruta && p.clip_de) info = `<p class="help">${esc(cortaSolo(p))}: el editor automático lo saca del editado y lo edita en vertical.</p>`;
-  else if (enCola && !p.bruto_ruta) info = (grupo.length > 1 ? `<p class="help">Es la <b>${pos}.ª</b> de las que esperan el bruto.</p>` : '') + `<p class="help">Falta el bruto: súbelo a la carpeta «1 · Brutos ESTUDIO» de Drive (mejor con el título de la pieza en el nombre del archivo). El editor automático lo recoge, lo une a esta pieza y la edita.</p>`;
+  else if (enCola && !p.bruto_ruta) info = (grupo.length > 1 ? `<p class="help">Es la <b>${pos}.ª</b> de las que esperan el bruto.</p>` : '') + `<p class="help">Falta el bruto: súbelo a ${esc(dondeBruto(p))} (mejor con el título de la pieza en el nombre del archivo). El editor automático lo recoge, lo une a esta pieza y la edita.</p>`;
   else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola${grupo.length > 1 ? ` (de ${grupo.length})` : ''}. El editor automático hace las ediciones de una en una.</p>`;
   info += moverAqui;
   if (['dudas', 'error', 'espera'].includes(p.editar) && p.editor_dudas) info += `<div class="aviso ${p.editar === 'espera' ? 'info' : 'warn'}">${ico('info')}<div><b>${esc(t)}</b>${esc(p.editor_dudas)}${p.editar === 'dudas' ? '<br>Contesta en las indicaciones y vuelve a mandarla.' : ''}</div></div>`;
@@ -873,7 +881,7 @@ async function vistaEditor() {
   const flechas = (pid, i, n) => (n > 1 && puedeOrdenarCola() ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="antes" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="despues" aria-label="Bajar en la cola"${i < n - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : '');
   const cola = (P.length && (sinBruto.length || C.length || Dr.length) ? `<div class="qgrp">Por editar<span>con el bruto, en este orden</span></div>` : '') + P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
       ${mueve ? `${flechas(x.pieza_id, i, P.length)}` : ''}</div>`).join('')
-    + (sinBruto.length ? `<div class="qgrp">Esperando el bruto<span>súbelo a «1 · Brutos ESTUDIO» en Drive</span></div>` + sinBruto.map((x, i) => mueveS
+    + (sinBruto.length ? `<div class="qgrp">Esperando el bruto<span>${esc((d => d.size === 1 ? 'súbelo a ' + [...d][0] : 'súbelo a la carpeta de brutos de su editor automático')(new Set(sinBruto.map(x => dondeBruto(S.piezas.find(y => y.id === (x.id || x.pieza_id)) || x)))))}</span></div>` + sinBruto.map((x, i) => mueveS
         ? `<div class="qrow"><span class="qn">${ico('upload')}</span><a class="grow qlink" href="#/pieza/${esc(x.id)}"><span class="qt">${esc(x.titulo)}</span><span class="qs">${esc(cortaSolo(x) || 'Edición pedida · falta el vídeo')}</span></a>${flechas(x.id, i, sinBruto.length)}</div>`
         : `<a class="qrow" href="#/pieza/${esc(x.id)}"><span class="qn">${ico('upload')}</span><span class="grow"><span class="qt">${esc(x.titulo)}</span><span class="qs">${esc(cortaSolo(x) || 'Edición pedida · falta el vídeo')}</span></span>${ico('right')}</a>`).join('') : '')
     + (C.length || Dr.some(x => x.motivo !== 'subiendo') ? `<div class="qgrp">Por recoger<span>ya en Drive: el editor automático los recoge</span></div>` : '')
@@ -1094,7 +1102,7 @@ function avisoEstilos(enEstilos) {
   const quien = [...new Set((S.peticiones || []).filter(x => x.creado_por && x.creado_por !== S.yo.id && ['crear', 'mejorar'].includes(x.accion)).map(x => (persona(x.creado_por) || {}).nombre).filter(Boolean))];
   const txt = `${partes} ${n === 1 ? 'espera' : 'esperan'} tu visto bueno${quien.length ? ` (${quien.length === 1 ? 'lo ha pedido' : 'lo han pedido'} ${esc(quien.join(' y '))})` : ''}.`;
   return enEstilos ? `<div class="aviso info est-revisar">${ico('paleta')}<div><b>Por revisar</b>${txt} Ábrelos para aprobarlos, aceptarlos o descartarlos.</div></div>`
-    : `<a class="aviso info est-revisar" href="#/estilos">${ico('paleta')}<div><b>Estilos por revisar</b>${txt}</div></a>`;
+    : `<a class="aviso info est-revisar" href="#/estilos">${ico('paleta')}<div class="grow"><b>Estilos por revisar</b>${txt}</div>${ico('right')}</a>`;
 }
 const formatoEstilo = f => f === 'largo' ? 'largo' : f === 'carrusel' ? null : 'vertical';   // reel, clip y Short → vertical
 const estilosDe = formato => (S.estilos || []).filter(e => e.formato === formato && e.estado === 'activo');   // 0.12.0: ni borradores ni archivados
@@ -1268,20 +1276,21 @@ function desplegables(e) {
 }
 function accionesEstilo(e) {
   if (!esDueno()) return puedeCrearEstilos() && e.estado === 'activo'
-    ? `<div class="acciones"><button class="btn" data-act="estilo-mejorar" data-clave="${esc(e.clave)}"${abiertaDe(e.clave) ? ' disabled' : ''}>${ico('upload')}<span>Mejorar<span class="lg"> con vídeos</span></span></button></div>` : '';
+    ? `<div class="acciones"><button class="btn" data-act="estilo-mejorar" data-clave="${esc(e.clave)}"${abiertaDe(e.clave) || propuestaAbierta(e.clave) ? ' disabled' : ''}>${ico('upload')}<span>Mejorar<span class="lg"> con vídeos</span></span></button>${propuestaAbierta(e.clave) ? '<span class="small muted est-espera">Hay una propuesta por decidir</span>' : ''}</div>` : '';
   const c = `data-clave="${esc(e.clave)}"${abiertaDe(e.clave) ? ' disabled' : ''}`;
   if (e.estado === 'archivado') return `<div class="acciones"><button class="btn primary" data-act="estilo-recuperar" ${c}>${ico('undo')}Recuperar</button></div>`;
   const resto = `<button class="btn ghost sm" data-act="estilo-renombrar" ${c}>${ico('edit')}Cambiar nombre</button><button class="btn ghost sm" data-act="estilo-editar" ${c}>${ico('list')}Editar</button>
     <button class="btn ghost sm" data-act="estilo-duplicar" ${c}>${ico('copy')}Duplicar</button><button class="btn ghost sm danger" data-act="estilo-archivar" ${c}>${ico('archive')}Archivar</button>`;
   return `<div class="acciones">${e.estado === 'borrador' ? `<button class="btn primary" data-act="estilo-aprobar" ${c}>${ico('check')}Aprobar</button>`
       : `<button class="btn primary" data-act="estilo-usar" data-clave="${esc(e.clave)}">${ico('target')}Usar en canal</button>`}
-    <button class="btn" data-act="estilo-mejorar" ${c}>${ico('upload')}<span>Mejorar<span class="lg"> con vídeos</span></span></button>
+    <button class="btn" data-act="estilo-mejorar" ${c}${propuestaAbierta(e.clave) && !abiertaDe(e.clave) ? ' disabled title="Hay una propuesta por decidir"' : ''}>${ico('upload')}<span>Mejorar<span class="lg"> con vídeos</span></span></button>${propuestaAbierta(e.clave) ? '<span class="small muted est-espera">Hay una propuesta por decidir</span>' : ''}
     <span class="acc-sec">${resto}</span>
     <span class="mas-menu"><button class="iconbtn" data-act="estilo-menu" aria-label="Más acciones" aria-expanded="false">${ico('more')}</button><div class="menu">${resto}</div></span></div>`;
 }
 function vistaEstilo(clave) {
   const e = estiloDe(clave);
-  if (!e) return cabecera('Estilo', '', '', true) + `<main><p class="vacio">No existe ese estilo.</p></main>`;
+  if (!e) { setTimeout(() => { if (/^#\/estilos\/./.test(location.hash)) location.hash = '#/estilos'; toast('Ese estilo no está disponible'); }, 0);
+    return cabecera('Estilo', '', '', true) + `<main><p class="vacio">Ese estilo no está disponible. Vuelves a la galería…</p></main>`; }
   const fl = e.formato === 'largo' ? 'largo' : 'vertical', def = canalesPorDefecto(e);
   const pets = esDueno() ? peticionesDe(e.clave).slice(0, 8) : [];
   return cabecera('Estilos', puedeEstilos() ? '' : 'Solo lectura', '', true) + `<main class="estilos est-det ${fl}">
@@ -1291,22 +1300,22 @@ function vistaEstilo(clave) {
         ${rasgosDe(e).length ? `<div class="chips">${rasgosDe(e).map(r => `<span class="chip">${esc(r)}</span>`).join('')}</div>` : ''}
         ${cuandoDe(e) ? `<div class="cuando"><b>Cuándo usarlo</b><p>${esc(cuandoDe(e))}</p></div>` : ''}${afinadoHtml(e, true)}${accionesEstilo(e)}</div>
       ${fl === 'largo' ? `<div class="izq">${mediaEstilo(e, ejemplosDe(e.clave)[0])}</div>` : ''}
-      ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>${esDueno() ? 'Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.' : 'Todavía no se puede elegir en las piezas: lo aprueba el dueño.'}</div></div>` : ''}
+      ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>${esDueno() ? 'Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.' : 'Todavía no se puede elegir en las piezas: lo aprueba el dueño.'}${(pr0 => pr0 ? lineaPedido(pr0) : '')((S.peticiones || []).find(x => x.accion === 'crear' && x.estado === 'hecha' && (x.resultado || {}).clave === e.clave))}</div></div>` : ''}
       ${e.estado === 'archivado' ? `<div class="aviso">${ico('archive')}<div><b>Archivado</b>No sale en los selectores. Recupéralo para volver a usarlo.</div></div>` : ''}
       ${bloquePeticiones(pets, 'Cambios', false)}${bloquePropuesta(e)}${desplegables(e)}</div></div></main>`;
 }
 // «Crear estilo» y «Mejorar con vídeos»: como en el diseño (tipo, nombre, de 1 a 5 vídeos y nota)
-const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\/\S*$/i;
+const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|drive\.google\.com)\/\S*$/i;
 function camposReferencias() {
   return `<div class="campo"><label>Vídeos de referencia <span class="muted">· de 1 a 5</span></label><div class="refs" id="ge-refs">${filaRef()}</div>
     <button class="btn sm ghost" data-ref-mas type="button" style="margin-top:8px;color:var(--accent)">${ico('plus')}Añadir otro</button>
-    <p class="help">Enlaces de YouTube, Instagram o TikTok. Si uno no se puede bajar (pasa con Instagram), sube los vídeos a una carpeta de Drive dentro de «EDITOR DE VIDEOS/Estilos · referencias» y escribe aquí su nombre.</p></div>
+    <p class="help">${esDueno() ? 'Enlaces de YouTube, Instagram, TikTok o Google Drive (compartido con «Cualquier persona con el enlace»). También puedes escribir el nombre de una carpeta de tu carpeta de referencias de Drive.' : 'Enlaces de YouTube, Instagram, TikTok o Google Drive. Si uno no se puede bajar (pasa con Instagram), súbelo a tu Drive, compártelo con «Cualquier persona con el enlace» y pega aquí el enlace.'}</p></div>
     <div class="campo"><label for="ge-nota">Nota <span class="muted">· opcional</span></label><textarea class="inp" id="ge-nota" rows="3" maxlength="2000" placeholder="Qué te gusta de estos vídeos: los subtítulos, el ritmo, la música…"></textarea></div>`;
 }
-const filaRef = () => `<div class="ref"><span class="pre">${ico('link')}</span><input class="inp" data-ref maxlength="500" placeholder="Enlace o carpeta de Drive"></div>`;
+const filaRef = () => `<div class="ref"><span class="pre">${ico('link')}</span><input class="inp" data-ref maxlength="500" placeholder="${esDueno() ? 'Enlace o carpeta de Drive' : 'Enlace del vídeo'}"></div>`;
 function leerReferencias(el) {
   const vs = $$('[data-ref]', el).map(x => x.value.trim()).filter(Boolean), videos = [], carpetas = [];
-  for (const v of vs) { if (/^https?:\/\//i.test(v)) { if (!URL_REF.test(v)) throw new Error(/drive\.google/i.test(v) ? 'Para Drive, escribe el nombre de la carpeta de «Estilos · referencias», no su enlace.' : 'Ese enlace no es de YouTube, Instagram ni TikTok.'); videos.push(v); } else carpetas.push(v); }
+  for (const v of vs) { if (/^https?:\/\//i.test(v)) { if (!URL_REF.test(v)) throw new Error('Ese enlace no es de YouTube, Instagram, TikTok ni Google Drive.'); videos.push(v); } else if (!esDueno()) throw new Error('Pega el enlace del vídeo (de YouTube, Instagram, TikTok o Google Drive).'); else carpetas.push(v); }
   if (carpetas.length > 1) throw new Error('Una sola carpeta de Drive por estilo.');
   if (!videos.length && !carpetas.length) throw new Error('Pon al menos un vídeo.');
   return { videos, carpeta: carpetas[0] || undefined, nota: ($('#ge-nota', el).value || '').trim() || undefined };
@@ -1324,7 +1333,7 @@ function modalVideos(titulo, ayuda, cuerpoExtra, okTxt, leer, accionPet, clave) 
   $('#ge-ok', el).onclick = async ev => {
     let d; try { d = leer(el); } catch (er) { toast(er.message, 1); return; }
     ev.target.disabled = true;
-    try { await datos.pedirEstilo(S.esp.id, accionPet, clave || null, d); h.cerrar(); toast('Pedido: lo hace el editor automático de tu ordenador'); await recargarEstilos(); render(true); }
+    try { await datos.pedirEstilo(S.esp.id, accionPet, clave || null, d); h.cerrar(); toast(pedidoTxt()); await recargarEstilos(); render(true); }
     catch (er) { toast(er.message, 1); ev.target.disabled = false; }
   };
   return h;
@@ -1341,6 +1350,18 @@ function abrirCrearEstilo() {
 // ------------------------------------------------------------------ gestionar estilos (0.12.0, paso E-G)
 // Cada acción es una petición que hace el editor automático del ordenador sobre el archivo del estilo (la única fuente).
 const ABIERTA = x => ['pendiente', 'en_marcha'].includes(x.estado);
+// Quién prepara lo que se pide: el editor automático del dueño del espacio
+const quienPrepara = () => { const d = (S.miembros || []).find(m => m.rol === 'dueno' && m.usuario_id); return esDueno() || !d ? 'Lo prepara el editor automático de tu ordenador' : `Lo prepara el editor automático de ${d.nombre}`; };
+const pedidoTxt = () => quienPrepara() + '; tarda unos minutos';
+// Una propuesta de mejora sin decidir en ese estilo (mientras la haya, no se pide otra)
+const propuestaAbierta = clave => peticionesDe(clave).find(x => x.accion === 'mejorar' && x.estado === 'hecha' && (x.resultado || {}).propuesta && !x.resultado.decision);
+// «Lo pidió Ayman · 2 vídeos · nota: …», encima de Aprobar o Aceptar
+function lineaPedido(pr) {
+  if (!pr) return '';
+  const d = pr.datos || {}, n = (d.videos || []).length + (d.carpeta ? 1 : 0), quien = pr.creado_por && persona(pr.creado_por);
+  const trozos = [quien ? 'Lo pidió ' + (pr.creado_por === (S.yo || {}).id ? 'tú' : quien.nombre) : '', n ? `${n} ${d.carpeta && !(d.videos || []).length ? 'carpeta' : n === 1 ? 'vídeo' : 'vídeos'}` : '', d.nota ? 'nota: ' + String(d.nota).slice(0, 160) : ''].filter(Boolean);
+  return trozos.length ? `<p class="pedido-por small muted">${esc(trozos.join(' · '))}</p>` : '';
+}
 const peticionesDe = clave => (S.peticiones || []).filter(x => x.clave === clave);
 const abiertaDe = clave => peticionesDe(clave).find(ABIERTA);
 const NOMBRE_ACCION = { crear: 'Crear estilo', mejorar: 'Mejorar con vídeos', renombrar: 'Cambiar nombre', editar: 'Editar el texto', archivar: 'Archivar',
@@ -1355,8 +1376,9 @@ function filaPeticion(x, conEstilo = true) {
   const ver = x.accion === 'crear' && x.estado === 'hecha' && (x.resultado || {}).clave && estiloDe(x.resultado.clave) ? `<a href="#/estilos/${esc(x.resultado.clave)}">Ver el borrador</a>`
     : conEstilo && e && x.clave ? `<a href="#/estilos/${esc(x.clave)}">Ver estilo</a>` : '';
   return `<li class="pet ${x.estado}"><span class="pet-ic">${ico(x.estado === 'hecha' ? 'check' : x.estado === 'error' ? 'info' : 'clock')}</span><div class="grow">
-    <div class="pet-t"><b>${esc(NOMBRE_ACCION[x.accion] || x.accion)}</b> ${esc(quien)} <span class="pill ${cl}">${et}</span>${x.creado_por && S.yo && x.creado_por !== S.yo.id && persona(x.creado_por) ? ` <span class="faint small">· lo pidió ${esc(persona(x.creado_por).nombre)}</span>` : ''}</div>
-    <div class="pet-s">${x.estado === 'error' ? esc(x.error || 'No se ha podido hacer.') : x.accion === 'mejorar' && (x.resultado || {}).decision ? (x.resultado.decision === 'aceptada' ? 'Propuesta aceptada' : 'Propuesta descartada') : ultimo ? esc(ultimo.texto) : x.estado === 'pendiente' ? 'Esperando al editor automático del ordenador' : ''}${x.creado ? ` · <span class="faint">${esc(horaCorta(x.creado))}</span>` : ''}</div>
+    <div class="pet-t"><b>${esc(NOMBRE_ACCION[x.accion] || x.accion)}</b> ${esc(quien)} <span class="pill ${cl}">${et}</span></div>
+    ${x.creado_por && S.yo && x.creado_por !== S.yo.id && persona(x.creado_por) ? `<div class="pet-quien">Lo pidió ${esc(persona(x.creado_por).nombre)}</div>` : ''}
+    <div class="pet-s">${x.estado === 'error' ? esc(x.error || 'No se ha podido hacer.') : x.accion === 'mejorar' && (x.resultado || {}).decision ? (x.resultado.decision === 'aceptada' ? 'Propuesta aceptada' : 'Propuesta descartada') : !esDueno() && x.accion === 'mejorar' && x.estado === 'hecha' && (x.resultado || {}).propuesta ? 'Propuesta lista: la revisa el dueño' : !esDueno() && x.accion === 'crear' && x.estado === 'hecha' ? 'Borrador listo: lo revisa el dueño' : ultimo ? esc(ultimo.texto) : x.estado === 'pendiente' ? 'Esperando al editor automático del ordenador' : ''}${x.creado ? ` · <span class="faint">${esc(horaCorta(x.creado))}</span>` : ''}</div>
     ${x.estado === 'en_marcha' && (x.pasos || []).length > 1 ? `<ol class="pet-pasos">${x.pasos.map(p => `<li>${esc(p.texto)}</li>`).join('')}</ol>` : ''}</div>${ver}</li>`;
 }
 function bloquePeticiones(xs, titulo = 'En marcha y recientes', conEstilo = true) {
@@ -1368,7 +1390,7 @@ function bloquePeticiones(xs, titulo = 'En marcha y recientes', conEstilo = true
   return `<section class="blk est-pets"><div class="bhd"><h2>${ico('clock')}${titulo}</h2></div>
     ${abiertas.length || recientes.length ? `<ul class="pets">${[...abiertas, ...recientes].map(fila).join('')}</ul>` : ''}
     ${resto.length ? `<details class="pets-antes"><summary>${resto.length === 1 ? 'Ver 1 anterior' : `Ver ${resto.length} anteriores`}</summary><ul class="pets">${resto.map(fila).join('')}</ul></details>` : ''}
-    ${abiertas.length ? '<p class="help">Lo hace el editor automático de tu ordenador: cambia el archivo del estilo y ConteniOS se actualiza solo. Crear o mejorar con vídeos tarda unos minutos.</p>' : ''}</section>`;
+    ${abiertas.length ? `<p class="help">${esc(quienPrepara())}; crear o mejorar con vídeos tarda unos minutos y ConteniOS se actualiza solo.</p>` : ''}</section>`;
 }
 // Qué cambia: diferencias por líneas (las iguales, recogidas)
 function diffLineas(a, b) {
@@ -1396,10 +1418,10 @@ function bloquePropuesta(e) {
   if (!pr || !puedeCrearEstilos()) return '';
   const r = pr.resultado, ocupado = !!abiertaDe(e.clave);
   if (!esDueno()) return `<section class="blk est-prop"><div class="bhd"><h2>${ico('spark')}Propuesta de mejora</h2><span class="grow"></span><span class="faint small">${esc(horaCorta(pr.creado))}</span></div>
-    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}<p class="help">La acepta o la descarta el dueño.</p></section>`;
+    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}${lineaPedido(pr)}<p class="help">La acepta o la descarta el dueño.</p></section>`;
   return `<section class="blk est-prop"><div class="bhd"><h2>${ico('spark')}Propuesta de mejora</h2><span class="grow"></span><span class="faint small">${esc(horaCorta(pr.creado))}</span></div>
     ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}
-    <div class="botonera"><button class="btn primary" data-act="estilo-aceptar" data-clave="${esc(e.clave)}" data-peticion="${pr.id}" ${ocupado ? 'disabled' : ''}>${ico('check')}Aceptar</button>
+    ${lineaPedido(pr)}<div class="botonera"><button class="btn primary" data-act="estilo-aceptar" data-clave="${esc(e.clave)}" data-peticion="${pr.id}" ${ocupado ? 'disabled' : ''}>${ico('check')}Aceptar</button>
       <button class="btn ghost" data-act="estilo-descartar" data-clave="${esc(e.clave)}" data-peticion="${pr.id}" ${ocupado ? 'disabled' : ''}>Descartar</button></div>
     <p class="help">Al aceptar se guarda una copia del estilo de antes.</p></section>`;
 }
@@ -1409,7 +1431,7 @@ function hojaEstilo(titulo, ayuda, cuerpo, okTxt, leer, accionPet, clave) {
   $('#ge-no', h.el).onclick = h.cerrar;
   $('#ge-ok', h.el).onclick = async ev => {
     ev.target.disabled = true;
-    try { await datos.pedirEstilo(S.esp.id, accionPet, clave || null, leer(h.el)); h.cerrar(); toast('Pedido: lo hace el editor automático de tu ordenador'); await recargarEstilos(); render(true); }
+    try { await datos.pedirEstilo(S.esp.id, accionPet, clave || null, leer(h.el)); h.cerrar(); toast(pedidoTxt()); await recargarEstilos(); render(true); }
     catch (er) { toast(er.message, 1); ev.target.disabled = false; }
   };
   return h;
@@ -1423,7 +1445,7 @@ async function recargarEstilos() {
 async function accionEstilo(b, act) {
   const clave = b.dataset.clave, e = estiloDe(clave);
   if (!e) return;
-  if (act === 'estilo-mejorar') return modalVideos(`Mejorar «${e.nombre}»`, 'Sale una propuesta de cambios sobre el estilo: verás qué cambia y la aceptas o la descartas.', '', 'Analizar vídeos', leerReferencias, 'mejorar', clave);
+  if (act === 'estilo-mejorar') return modalVideos(`Mejorar «${e.nombre}»`, esDueno() ? 'Sale una propuesta de cambios sobre el estilo: verás qué cambia y la aceptas o la descartas.' : `Sale una propuesta de cambios sobre el estilo; el dueño ve qué cambia y la acepta o la descarta. ${pedidoTxt()}.`, '', 'Analizar vídeos', leerReferencias, 'mejorar', clave);
   if (act === 'estilo-renombrar') return hojaEstilo('Cambiar nombre', 'Cambia el nombre que se ve. Las piezas que lo usan siguen igual.', `<label class="f">Nombre<input class="inp" id="ge-nombre" maxlength="60" value="${esc(e.nombre)}"></label>`,
     'Cambiar', el => ({ nombre: $('#ge-nombre', el).value.trim() }), 'renombrar', clave);
   if (act === 'estilo-duplicar') return hojaEstilo('Duplicar', 'Una copia con otro nombre, para hacer una variante.', `<label class="f">Nombre de la copia<input class="inp" id="ge-nombre" maxlength="60" value="${esc(e.nombre + ' (variante)')}"></label>`,
@@ -1441,7 +1463,7 @@ async function accionEstilo(b, act) {
   const [acc, pregunta, okTxt] = simples[act] || [];
   if (!acc) return;
   if (pregunta && !(await preguntar(pregunta, okTxt, acc === 'archivar'))) return;
-  return accion(b, () => datos.pedirEstilo(S.esp.id, acc, clave, ['aceptar', 'descartar'].includes(acc) ? { peticion: b.dataset.peticion } : {}), 'Pedido: lo hace el editor automático de tu ordenador');
+  return accion(b, () => datos.pedirEstilo(S.esp.id, acc, clave, ['aceptar', 'descartar'].includes(acc) ? { peticion: b.dataset.peticion } : {}), pedidoTxt());
 }
 // El nombre del estilo de la pieza para «Lo esencial» (o '' si no hay que decir nada)
 function nombreEstiloPieza(p) {
@@ -1511,9 +1533,9 @@ async function vistaAjustes() {
   const nOrd = activos.length + (deSiempre ? 1 : 0);
   const resumenEd = nOrd ? `${nOrd} ${nOrd === 1 ? 'ordenador' : 'ordenadores'} · última señal ${hace(senal)}` : 'Sin instalar';
   const miEditor = rol() === 'colaborador' ? '' : plegada('mi-editor', 'film', 'Mi editor automático', resumenEd, `
-      <p class="help" style="margin-top:0">Instálalo en tu ordenador y editará con tu Claude lo que te encarguen «a tu editor automático»: recoge los brutos de tu Drive, edita y deja la vista previa aquí.</p>
-      ${deSiempre || ordenadores.length ? `<div class="lista ordenadores">${deSiempre ? `<div class="miembro ordenador de-siempre"><span class="tt-ico">${ico('pantalla')}</span><div class="grow"><b>Editor de siempre</b>
-        <div class="small muted">El que ya tenías, con tu clave · última señal ${esc(hace(deSiempre.latido))}</div></div></div>` : ''}${vivos.map(filaOrdenador).join('')}</div>
+      <p class="help" style="margin-top:0">Instálalo en tu ordenador y editará con tu Claude lo que te encarguen «a tu editor automático»: recoge los brutos de «Estudio/1 · Brutos» de tu Drive (la crea el instalador), edita y deja la vista previa aquí.</p>
+      ${deSiempre || ordenadores.length ? `<div class="lista ordenadores">${deSiempre ? `<div class="miembro ordenador de-siempre"><span class="tt-ico">${ico('pantalla')}</span><div class="grow"><b>Tu ordenador principal</b>
+        <div class="small muted">${deSiempre.latido && Date.now() - Date.parse(deSiempre.latido) < 15 * 60e3 ? 'Funcionando' : 'Sin señal ahora'} · última señal ${esc(hace(deSiempre.latido))}</div></div></div>` : ''}${vivos.map(filaOrdenador).join('')}</div>
         ${viejos.length ? `<details class="plegable quitados"><summary>${ico('archive')}Quitados hace tiempo (${viejos.length})<span class="grow"></span>${ico('down')}</summary><div class="lista ordenadores">${viejos.map(filaOrdenador).join('')}</div></details>` : ''}`
         : '<div class="lista"><p class="vacio">Todavía no lo tienes instalado en ningún ordenador.</p></div>'}
       <div class="descargas-editor"><span class="small muted">1 · Descarga el instalador y ábrelo con doble clic (la guía explica los avisos de seguridad)</span>
@@ -1537,14 +1559,16 @@ async function vistaAjustes() {
   const colab = rol() === 'colaborador';
   const filaLink = (cls, icono, t, sub, href) => `<a class="fila ag-fila ${cls}" href="${href}"><span class="tt-ico">${ico(icono)}</span><div class="grow"><div class="t">${esc(t)}</div><div class="s">${esc(sub)}</div></div>${ico('right')}</a>`;
   const filasEsp = [esDueno() ? 'equipo' : '', puedeEstilos() ? 'estilos' : '', ia ? 'ia' : '', papelera ? 'papelera' : ''].filter(Boolean);
-  const espacio = colab || (!filasEsp.length && S.espacios.length < 2) ? '' : `<section class="sec ag ag-espacio"><h2 class="ag-tit">${ico('board')}Este espacio</h2>
+  // en el ordenador, «Estilos de edición» va en el menú lateral (se esconde aquí salvo que haya algo por revisar): si era la única fila, el grupo tampoco
+  const soloMovil = S.espacios.length < 2 && filasEsp.length && filasEsp.every(f => f === 'estilos') && !(esDueno() && estilosPorRevisar().n);
+  const espacio = colab || (!filasEsp.length && S.espacios.length < 2) ? '' : `<section class="sec ag ag-espacio${soloMovil ? ' solo-movil' : ''}"><h2 class="ag-tit">${ico('board')}Este espacio</h2>
       ${S.espacios.length > 1 ? `<select class="inp ag-sel" data-act-change="espacio" aria-label="Espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select>` : ''}
       ${filasEsp.length ? '' : '<!--sin filas-->'}<div class="lista ag-lista"${filasEsp.length ? '' : ' hidden'}>
         ${esDueno() ? filaLink('equipo', 'users', 'Equipo y canales', 'Personas, permisos, invitaciones, canales y carpetas de Drive', '#/equipo') : ''}
-        ${puedeEstilos() ? filaLink('ajustes-estilos', 'paleta', 'Estilos de edición', esDueno() && estilosPorRevisar().n ? `${estilosPorRevisar().n} por revisar · cómo se edita cada pieza y lo que han aprendido` : 'Cómo se edita cada pieza, vertical y largo, y lo que han aprendido', '#/estilos?desde=ajustes') : ''}
+        ${puedeEstilos() ? filaLink('ajustes-estilos' + (esDueno() && estilosPorRevisar().n ? ' con-aviso' : ''), 'paleta', 'Estilos de edición', esDueno() && estilosPorRevisar().n ? `${estilosPorRevisar().n} por revisar · cómo se edita cada pieza y lo que han aprendido` : 'Cómo se edita cada pieza, vertical y largo, y lo que han aprendido', '#/estilos?desde=ajustes') : ''}
         ${ia}${papelera}
       </div></section>`;
-  const editorG = miEditor ? `<section class="sec ag ag-editor"><h2 class="ag-tit">${ico('film')}Tu editor automático</h2><div class="lista ag-lista">${miEditor}</div></section>` : '';
+  const editorG = miEditor ? `<section class="sec ag ag-editor"><div class="lista ag-lista">${miEditor}</div></section>` : '';   // 0.16.0: un solo título, el de la fila («Mi editor automático»)
   const tu = `<section class="sec ag ag-tu"><h2 class="ag-tit">${ico('user')}Tú</h2>
       <div class="lista ag-lista">
         <div class="miembro ag-cuenta">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div>

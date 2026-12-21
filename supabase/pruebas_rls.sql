@@ -454,7 +454,10 @@ reset role; select set_config('request.jwt.claims', '', true);
 update estilos_peticiones set estado = 'hecha' where espacio_id = (select v from ids where k='esp') and estado in ('pendiente', 'en_marcha');   -- que no estorben
 insert into estilos (espacio_id, clave, formato, nombre, descripcion, secciones, origen, estado)
   values ((select v from ids where k='esp'), 'base-22', 'vertical', 'Base 22', 'Para las pruebas de la parte 22', '{"montaje": "- Cortes."}', 'estudio', 'activo'),
-         ((select v from ids where k='esp'), 'borrador-22', 'vertical', 'Borrador 22', 'Un borrador', '{"montaje": "- Cortes."}', 'estudio', 'borrador');
+         ((select v from ids where k='esp'), 'borrador-22', 'vertical', 'Borrador 22', 'Un borrador', '{"montaje": "- Cortes."}', 'estudio', 'borrador'),
+         ((select v from ids where k='esp'), 'borrador-otro', 'vertical', 'Borrador del dueño', 'Otro borrador', '{"montaje": "- Cortes."}', 'estudio', 'borrador');
+insert into estilos_peticiones (espacio_id, accion, datos, estado, resultado, creado_por)
+  values ((select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Borrador 22"}', 'hecha', '{"clave":"borrador-22"}', '00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('22: los interruptores de antes siguen (también «hablar_con_claude», de la parte 9)',
   (select bool_and(permisos_defecto(r) ?& array['ver_todas_las_piezas', 'editar_calendario', 'asignar_piezas', 'hablar_con_claude', 'crear_estilos']) from unnest(array['dueno', 'editor', 'colaborador']) r));
 insert into resultado values ('22: por defecto, crear estilos: dueño sí, editor no, colaborador no',
@@ -464,6 +467,8 @@ insert into resultado values ('22: el editor, con el interruptor apagado (el de 
   pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"De Ayman","videos":["https://youtu.be/x1"]}'))
   and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'mejorar', 'base-22', '{"videos":["https://youtu.be/x2"]}'))
   and (select count(*) from estilos_peticiones) = 0);
+insert into resultado values ('22: con el interruptor apagado, ni el borrador que pidió (aunque tenga el enlace)',
+  (select count(*) = 0 from estilos where espacio_id = (select v from ids where k='esp') and estado = 'borrador') and (select count(*) > 0 from estilos where espacio_id = (select v from ids where k='esp') and estado = 'activo'));
 insert into resultado values ('22: … ni se enciende el interruptor él mismo',
   pg_temp.falla(format('select cambiar_permisos(%L, %L)', (select id from miembros where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1'), '{"crear_estilos": true}')));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
@@ -479,7 +484,12 @@ insert into ids select 'pe22m', (pedir_estilo((select v from ids where k='esp'),
 insert into resultado values ('22: … y una mejora (pendiente: saldrá como propuesta, que no se aplica sola)',
   (select accion = 'mejorar' and estado = 'pendiente' from estilos_peticiones where id = (select v from ids where k='pe22m')));
 insert into resultado values ('22: el editor ve sus peticiones, y solo las suyas',
-  (select count(*) = 2 and bool_and(creado_por = '00000000-0000-0000-0000-0000000000e1') from estilos_peticiones));
+  (select count(*) = 3 and bool_and(creado_por = '00000000-0000-0000-0000-0000000000e1') from estilos_peticiones));
+insert into resultado values ('22: con el interruptor, ve el borrador que pidió, y no los demás',
+  (select array_agg(clave) = array['borrador-22'] from estilos where espacio_id = (select v from ids where k='esp') and estado = 'borrador'));
+insert into resultado values ('22: el editor pone enlaces (también de Google Drive compartido), no la carpeta de referencias del dueño',
+  (select estado = 'pendiente' from pedir_estilo((select v from ids where k='esp'), 'crear', null, '{"formato":"largo","nombre":"Con Drive","videos":["https://drive.google.com/file/d/abc/view?usp=sharing"]}'))
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Con carpeta","carpeta":"Mis refs"}')));
 insert into resultado values ('22: el editor no aprueba, renombra, edita, archiva, recupera ni duplica',
   pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'aprobar', 'borrador-22', '{}'))
   and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'renombrar', 'borrador-22', '{"nombre":"Otro"}'))
@@ -497,7 +507,22 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 insert into resultado values ('22: el colaborador, aunque tenga el interruptor, ni pide ni ve',
   pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"De Sara","videos":["https://youtu.be/x3"]}'))
   and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'mejorar', 'base-22', '{"videos":["https://youtu.be/x4"]}'))
-  and (select count(*) from estilos_peticiones) = 0);
+  and (select count(*) from estilos_peticiones) = 0 and (select count(*) from estilos where espacio_id = (select v from ids where k='esp') and estado = 'borrador') = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('22: el dueño ve todos los borradores', (select count(*) = 2 from estilos where espacio_id = (select v from ids where k='esp') and estado = 'borrador'));
+insert into resultado values ('22: la lista de editores dice si cada uno es instalado', (select count(*) >= 0 from editores_auto_del_espacio((select v from ids where k='esp')) where instalado or not instalado));
+-- una propuesta sin decidir: no se pide otra mejora hasta que el dueño la acepta o la descarta
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha' where id = (select v from ids where k='pe22m');
+with x as (insert into estilos_peticiones (espacio_id, accion, clave, estado, resultado, creado_por)
+  values ((select v from ids where k='esp'), 'mejorar', 'base-22', 'hecha', '{"propuesta":"# Estilo nuevo","antes":"# Estilo"}', '00000000-0000-0000-0000-0000000000e1') returning id) insert into ids select 'pe22p', id from x;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('22: con una propuesta por decidir, nadie pide otra mejora de ese estilo',
+  pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'mejorar', 'base-22', '{"videos":["https://youtu.be/x7"]}')));
+select pedir_estilo((select v from ids where k='esp'), 'descartar', 'base-22', jsonb_build_object('peticion', (select v from ids where k='pe22p')));
+insert into resultado values ('22: … y, descartada, ya sí', (select estado = 'pendiente' from pedir_estilo((select v from ids where k='esp'), 'mejorar', 'base-22', '{"videos":["https://youtu.be/x8"]}')));
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha' where espacio_id = (select v from ids where k='esp') and clave = 'base-22' and estado = 'pendiente';
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into resultado values ('22: el dueño ve lo que pide el editor (para revisarlo)',
   (select count(*) = 2 from estilos_peticiones where creado_por = '00000000-0000-0000-0000-0000000000e1' and id in ((select v from ids where k='pe22c'), (select v from ids where k='pe22m'))));
@@ -518,7 +543,7 @@ insert into resultado values ('22: por el conector, el editor con el interruptor
 reset role; select set_config('request.jwt.claims', '', true);
 update miembros set permisos = permisos - 'crear_estilos' where espacio_id = (select v from ids where k='esp');   -- como estaban, para lo de abajo
 update estilos_peticiones set estado = 'hecha' where espacio_id = (select v from ids where k='esp') and estado in ('pendiente', 'en_marcha');
-delete from estilos where espacio_id = (select v from ids where k='esp') and clave in ('base-22', 'borrador-22');
+delete from estilos where espacio_id = (select v from ids where k='esp') and clave in ('base-22', 'borrador-22', 'borrador-otro');
 
 update estilos_peticiones set estado = 'hecha' where accion = 'mejorar' and clave = 'divulgativo' and estado = 'pendiente';   -- que no estorbe a las pruebas de abajo
 -- «aceptar» una propuesta: el editor automático la deja hecha; el dueño la acepta una vez

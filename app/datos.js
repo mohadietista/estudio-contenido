@@ -34,7 +34,7 @@ export const ROLES = { dueno: 'Dueño', editor: 'Editor', colaborador: 'Colabora
 // cada interruptor en Equipo. Para añadir uno: ponerlo aquí, en PERMISOS_DEFECTO y en supabase/parte2_permisos.sql (tiene_permiso).
 // El dueño los tiene todos siempre. Aprobar y pedir correcciones es SOLO del dueño (no hay interruptor).
 export const PERMISOS = [
-  { id: 'ver_todas_las_piezas', nombre: 'Ver todas las piezas y las métricas', ayuda: 'Sin él, solo abre las piezas asignadas a él o creadas por él (el calendario lo ve entero, en lectura) y no ve la pestaña Métricas.' },
+  { id: 'ver_todas_las_piezas', nombre: 'Ver todas las piezas y las métricas', ayuda: 'Si está apagado, solo abre las piezas que tiene asignadas o que ha creado (el calendario lo ve entero, en lectura) y no ve la pestaña Métricas.' },
   { id: 'editar_calendario', nombre: 'Editar el calendario', ayuda: 'Cambiar fecha y hora de cualquier pieza, moverlas de día.' },
   { id: 'asignar_piezas', nombre: 'Asignar piezas', ayuda: 'Decidir quién edita cada pieza.' },
   // 0.16.0 (parte 22) · Moha: «al menos déjame elegir los permisos que darle». Solo para editores.
@@ -246,7 +246,7 @@ function estilosDemo(esp) {
 }
 
 // 0.12.0 · las mismas comprobaciones que `pedir_estilo` (parte 15)
-const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\/\S*$/;
+const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|drive\.google\.com)\/\S*$/;   // 0.16.0: también Drive compartido
 const ACCIONES_ESTILO = ['crear', 'mejorar', 'renombrar', 'editar', 'archivar', 'recuperar', 'duplicar', 'aprobar', 'aceptar', 'descartar'];
 function videosOk(d) {
   const v = d.videos || [];
@@ -287,7 +287,7 @@ function motorDemo() {
     if (accion === 'crear') {
       if (!['vertical', 'largo'].includes(d.formato)) throw new Error('Elige el tipo: vertical o largo.');
       if (n.length < 2 || n.length > 60) throw new Error('Ponle un nombre (de 2 a 60 letras).');
-      if (!videosOk(d)) throw new Error('Pon de 1 a 5 enlaces de YouTube, Instagram o TikTok, o la carpeta de Drive.');
+      if (!videosOk(d)) throw new Error('Pon de 1 a 5 enlaces de YouTube, Instagram, TikTok o Google Drive (compartido), o la carpeta de Drive.');
       if (db.estilos_peticiones.filter(x => x.espacio_id === esp && x.accion === 'crear' && ['pendiente', 'en_marcha'].includes(x.estado)).length >= 3) throw new Error('Ya hay 3 estilos creándose: espera a que acabe alguno.');
       return { formato: d.formato, nombre: n, videos: d.videos || [], ...(d.carpeta ? { carpeta: d.carpeta } : {}), ...(d.nota ? { nota: d.nota } : {}) };
     }
@@ -296,7 +296,9 @@ function motorDemo() {
     if (['mejorar', 'renombrar', 'editar', 'archivar', 'duplicar'].includes(accion) && e.estado === 'archivado') throw new Error('Ese estilo está archivado: recupéralo antes.');
     if (accion === 'recuperar' && e.estado !== 'archivado') throw new Error('Ese estilo no está archivado.');
     if (accion === 'aprobar' && e.estado !== 'borrador') throw new Error('Ese estilo no es un borrador.');
-    if (accion === 'mejorar' && !videosOk(d)) throw new Error('Pon de 1 a 5 enlaces de YouTube, Instagram o TikTok, o la carpeta de Drive.');
+    if (accion === 'mejorar' && !videosOk(d)) throw new Error('Pon de 1 a 5 enlaces de YouTube, Instagram, TikTok o Google Drive (compartido), o la carpeta de Drive.');
+    if (accion === 'mejorar' && db.estilos_peticiones.some(x => x.espacio_id === esp && x.clave === clave && x.accion === 'mejorar' && x.estado === 'hecha' && (x.resultado || {}).propuesta && !x.resultado.decision))
+      throw new Error('Hay una propuesta por decidir en este estilo: el dueño la acepta o la descarta antes de pedir otra.');
     if (['renombrar', 'duplicar'].includes(accion) && (n.length < 2 || n.length > 60)) throw new Error('Ponle un nombre (de 2 a 60 letras).');
     if (accion === 'editar' && (!String(d.descripcion || '').trim() || !String(d.montaje || '').trim() || d.descripcion.length > 2000 || d.montaje.length > 30000)) throw new Error('La descripción y «Cómo se edita» no pueden quedar vacíos.');
     if (['aceptar', 'descartar'].includes(accion)) {
@@ -496,7 +498,12 @@ function motorDemo() {
     async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
     // Editor del Mac (fase 2a): lo leen los miembros del espacio; lo escribe solo el trabajador del Mac (aquí, la semilla).
     // En el modo de prueba el Mac está siempre «encendido» (el latido es ahora).
-    async estilos(esp) { if (!rolEn(esp)) return []; return JSON.parse(JSON.stringify(db.estilos.filter(e => e.espacio_id === esp))); },
+    async estilos(esp) {
+      const r = rolEn(esp); if (!r) return [];
+      const loPedi = clave => { const c = db.estilos_peticiones.filter(x => x.espacio_id === esp && x.accion === 'crear' && x.estado === 'hecha' && (x.resultado || {}).clave === clave).pop(); return !!c && c.creado_por === yo(); };
+      const veo = e => e.estado !== 'borrador' || r === 'dueno' || (r === 'editor' && permiso(esp, 'crear_estilos') && loPedi(e.clave));   // como la RLS de la parte 22
+      return JSON.parse(JSON.stringify(db.estilos.filter(e => e.espacio_id === esp && veo(e))));
+    },
     // 0.12.0 · gestionar estilos: cada acción es una petición; aquí (modo de prueba) se «hace» sola al rato, sin ordenador
     // 0.16.0 (parte 22): el editor con «crear_estilos» ve las suyas; el dueño, todas
     async peticionesEstilos(esp) {
@@ -509,6 +516,7 @@ function motorDemo() {
       const r = rolEn(esp);
       exigir(r === 'dueno' || (r === 'editor' && permiso(esp, 'crear_estilos')), 'Solo el dueño, o un editor con el permiso «Crear y mejorar estilos», gestiona los estilos.');
       exigir(r === 'dueno' || ['crear', 'mejorar'].includes(accion), 'Un editor solo pide estilos nuevos o mejoras; lo demás lo hace el dueño.');
+      if (r !== 'dueno' && datos && datos.carpeta) throw new Error('Pon enlaces de YouTube, Instagram, TikTok o de Google Drive compartidos (la carpeta de referencias es del dueño).');
       const d = validarPeticionEstilo(esp, accion, clave, datos || {});
       const pr = { id: uid(), espacio_id: esp, accion, clave: accion === 'crear' ? null : clave, datos: d, estado: 'pendiente', pasos: [], resultado: {}, error: '', creado: new Date().toISOString(), creado_por: yo(), _t: Date.now() };
       const est = db.estilos.find(x => x.espacio_id === esp && x.clave === clave);
@@ -530,7 +538,8 @@ function motorDemo() {
     async editoresAuto(esp) {   // los editores automáticos que se pueden elegir en un espacio
       if (!rolEn(esp)) return [];
       return db.editores_auto.filter(e => (e.activo || (db.editor_tokens || []).some(t => t.usuario_id === e.usuario_id)) && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === e.usuario_id && m.rol !== 'colaborador'))
-        .map(e => ({ usuario_id: e.usuario_id, nombre: e.nombre, activo: !!e.activo, persona: (db.miembros.find(m => m.espacio_id === esp && m.usuario_id === e.usuario_id) || {}).nombre }));
+        .map(e => ({ usuario_id: e.usuario_id, nombre: e.nombre, activo: !!e.activo, persona: (db.miembros.find(m => m.espacio_id === esp && m.usuario_id === e.usuario_id) || {}).nombre,
+          instalado: (db.editor_tokens || []).some(t => t.usuario_id === e.usuario_id && !t.revocado) }));
     },
     async editorEstado(esp) {
       exigir(rolEn(esp), 'No eres de este espacio.');

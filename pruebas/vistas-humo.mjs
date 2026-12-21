@@ -335,7 +335,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 // ---------- 0.10.0 · quién edita cada pieza
 {
   const p = await entra('u-moha');
-  ok(JSON.stringify(S.editoresAuto) === JSON.stringify([{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true, persona: 'Moha' }, { usuario_id: 'u-ayman', nombre: 'Editor automático', activo: true, persona: 'Ayman' }]),
+  ok(JSON.stringify(S.editoresAuto) === JSON.stringify([{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true, persona: 'Moha', instalado: false }, { usuario_id: 'u-ayman', nombre: 'Editor automático', activo: true, persona: 'Ayman', instalado: true }]),
     'los editores automáticos del espacio (el de Moha y el de Ayman, que lo tiene en su portátil)');
   const deClaude = p.find(x => x.asignado_claude);
   let h = await ver('#/pieza/' + deClaude.id);
@@ -464,7 +464,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="est-nombre">Natural</.test(h) && /<section class="desp" data-desp="montaje">/.test(h) && /<h5>Subtítulos<\/h5>/.test(h) && /<h5>Cierre<\/h5>/.test(h), 'la ficha del estilo: «Cómo se edita» en bloques (Plano, Subtítulos…), en un desplegable cerrado');
   ok(/data-desp="reglas"/.test(h) && /<ol class="reglas-tl">/.test(h) && /<q>se ven demasiado pequeños<\/q>/.test(h), 'y «Reglas aprendidas», en línea de tiempo con su fecha y la frase de Moha');
   ok(/data-act="estilo-defecto"/.test(h), 'el dueño elige ahí de qué canal es el estilo por defecto');
-  ok(/No existe ese estilo/.test(await ver('#/estilos/inventado')), 'un estilo que no existe no rompe nada');
+  ok(/Ese estilo no está disponible/.test(await ver('#/estilos/inventado')), 'un estilo que no existe (o un borrador ajeno) no rompe nada: vuelve a la galería');
   // el markdown no deja pasar HTML
   S.estilos = S.estilos.map(e => e.clave === 'pizarra' ? { ...e, secciones: { montaje: '<img src=x onerror=alert(1)> **ok**', reglas: [{ texto: '<script>x</script>', fecha: null, origen: '', cita: null }] } } : e);
   h = await ver('#/estilos/pizarra');
@@ -620,7 +620,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/ya está decidida/.test(fallo), 'no se acepta dos veces');
   // lo que no vale
   fallo = ''; try { await pedir('crear', null, { formato: 'vertical', nombre: 'Malo', videos: ['https://ejemplo.com/x.mp4'] }); } catch (e) { fallo = e.message; }
-  ok(/YouTube, Instagram o TikTok/.test(fallo), 'solo enlaces de YouTube, Instagram o TikTok (o la carpeta de Drive)');
+  ok(/YouTube, Instagram, TikTok o Google Drive/.test(fallo), 'solo enlaces de YouTube, Instagram, TikTok o Google Drive (o la carpeta de Drive)');
   fallo = ''; try { await pedir('crear', null, { formato: 'vertical', nombre: 'Malo', carpeta: '../fuera' }); } catch (e) { fallo = e.message; }
   ok(!!fallo, 'una carpeta de Drive con «..» no vale');
   await entra('u-ayman');
@@ -703,7 +703,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/<h1>Natural<\/h1>/.test(await ver('#/estilos/natural')) && /<h1>Estilos<\/h1>/.test(await ver('#/estilos/natural')) && (await ver('#/estilos/natural')).split('Cuaderno de dietista').length >= 1, 'en la ficha, arriba solo «‹ Estilos»; el nombre, una vez');
   h = await ver('#/estilos/natural');
   ok(!/Ver estilo<\/a>/.test(h), 'dentro de la ficha no hay «Ver estilo»');
-  ok(/placeholder="Enlace o carpeta de Drive"/.test(_rf(new URL('../app/app.js', import.meta.url), 'utf8')), 'el campo del enlace, con un texto corto');
+  ok(/'Enlace o carpeta de Drive' : 'Enlace del vídeo'/.test(_rf(new URL('../app/app.js', import.meta.url), 'utf8')), 'el campo del enlace, con un texto corto');
   // 9 · archivar dice qué canales pierden el estilo por defecto y recuperarlo se lo devuelve
   const ig = S.canales.find(c => c.plataforma === 'instagram');
   await datos.estiloPorDefecto(ig.id, 'vertical', 'lista'); await entra('u-moha');
@@ -860,7 +860,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   let sinOrd = ''; try { await datos.asignar(S.piezas.find(x => !x.asignado_claude && x.editar !== 'editando' && x.fase !== 'publicado').id, 'auto:u-ayman'); } catch (e) { sinOrd = e.message; }
   ok(/ningún ordenador/.test(sinOrd), '… ni se le encarga nada');
   h = await ver('#/ajustes');
-  ok(/Editor de siempre/.test(h) && /El que ya tenías, con tu clave · última señal/.test(h) && !/Todavía no lo tienes instalado/.test(h), 'Moha ve su «Editor de siempre» con su última señal');
+  ok(/Tu ordenador principal/.test(h) && /(Funcionando|Sin señal ahora) · última señal/.test(h) && !/Todavía no lo tienes instalado/.test(h) && !/con tu clave/.test(h), 'Moha ve «Tu ordenador principal», si funciona y su última señal');
   await entra('u-ayman');
   await entra('u-moha');
   ok(!/Portátil de Ayman/.test(await ver('#/ajustes')), 'los ordenadores de otro no se ven');
@@ -894,8 +894,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha');
   let h = await ver('#/ajustes');
   const pos = t => h.indexOf(t);
-  ok(pos('Este espacio</h2>') > 0 && pos('Este espacio</h2>') < pos('Tu editor automático</h2>') && pos('Tu editor automático</h2>') < pos('>Tú</h2>') && /class="help ag-pie">ConteniOS \d/.test(h),
-    'Ajustes del dueño, en este orden: Este espacio, Tu editor automático y Tú; abajo, la versión');
+  ok(pos('Este espacio</h2>') > 0 && pos('Este espacio</h2>') < pos('ag-editor') && pos('ag-editor') < pos('>Tú</h2>') && /class="help ag-pie">ConteniOS \d/.test(h)
+    && !/Tu editor automático<\/h2>/.test(h) && (h.match(/Mi editor automático/g) || []).length >= 1, 'Ajustes del dueño, en este orden: Este espacio, el editor automático (un solo título) y Tú; abajo, la versión');
   ok(/ag-plegada ia-instr"><summary class="fila">[^]*?<div class="s">(Sin instrucciones|[^<]+)<\/div>/.test(h) && !/ag-plegada ia-instr" open/.test(h), 'las instrucciones para la IA, plegadas, con su primera línea o «Sin instrucciones»');
   ok(/ag-plegada papelera"><summary[^]*?<div class="s">(Vacía|\d+ piezas?)<\/div>/.test(h), 'la papelera, plegada, con «N piezas»');
   ok(/ag-plegada mi-editor"><summary[^]*?<div class="s">(\d+ ordenador(es)? · última señal [^<]+|Sin instalar)<\/div>/.test(h), 'el editor automático, plegado: «N ordenadores · última señal…» o «Sin instalar»');
@@ -1039,7 +1039,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha'); h = await ver('#/');
   ok(/class="aviso info est-revisar" href="#\/estilos"/.test(h) && /Estilos por revisar/.test(h) && /lo ha pedido Ayman|lo han pedido/.test(h), 'el dueño, en «Te toca»: estilos por revisar, y quién lo pidió');
   h = await ver('#/estilos');
-  ok(/class="aviso info est-revisar"/.test(h) && /lo pidió Ayman/.test(h), 'en Estilos, el aviso y «lo pidió Ayman» en cada petición');
+  ok(/class="aviso info est-revisar"/.test(h) && /<div class="pet-quien">Lo pidió Ayman<\/div>/.test(h), 'en Estilos, el aviso y «Lo pidió Ayman» en su línea (sin «·» suelto) en cada petición');
   ok(/\d+ por revisar/.test(await ver('#/ajustes')), 'y en Ajustes, la fila de Estilos dice cuántos hay por revisar');
   h = await ver('#/estilos/' + nuevo.clave);
   ok(/data-act="estilo-aprobar"/.test(h), 'el dueño lo aprueba desde la ficha');
@@ -1052,6 +1052,49 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha'); await datos.cambiarPermisos(esp, mA.id, { crear_estilos: false }); await datos.cambiarPermisos(esp, mS.id, { crear_estilos: false });
   await entra('u-ayman'); ok(!/data-act="estilo-crear"/.test(await ver('#/estilos')) && !(await datos.peticionesEstilos(esp)).length, 'apagado otra vez: ni «Crear estilo» ni sus peticiones');
   await entra('u-moha');
+}
+// ---------- 0.16.0 (revisión) · propuesta por decidir, avisos que cuentan, carpetas, textos y borradores ajenos
+{
+  const fs = await import('node:fs'), fuente = fs.readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
+  await entra('u-moha'); const esp = S.esp.id, mA = S.miembros.find(m => m.usuario_id === 'u-ayman');
+  await datos.cambiarPermisos(esp, mA.id, { crear_estilos: true });
+  // la propuesta de «lista» que pidió Ayman sigue sin decidir: nadie pide otra
+  await entra('u-moha');
+  ok(!!(S.peticiones || []).find(x => x.accion === 'mejorar' && x.clave === 'lista' && x.estado === 'hecha' && (x.resultado || {}).propuesta && !x.resultado.decision), '(hay una propuesta de mejora sin decidir en «lista», de Ayman)');
+  let h = await ver('#/estilos/lista');
+  ok(/data-act="estilo-mejorar"[^>]*disabled/.test(h) && /Hay una propuesta por decidir/.test(h), 'con una propuesta por decidir, «Mejorar» desactivado y lo dice');
+  ok(/<p class="pedido-por small muted">Lo pidió Ayman · 1 vídeo<\/p><div class="botonera"><button class="btn primary" data-act="estilo-aceptar"/.test(h), 'encima de «Aceptar»: «Lo pidió Ayman · 1 vídeo»');
+  let fallo = ''; try { await datos.pedirEstilo(esp, 'mejorar', 'lista', { videos: ['https://youtu.be/otra'] }); } catch (e) { fallo = e.message; }
+  ok(/propuesta por decidir/.test(fallo), '… y los datos no dejan pedir otra');
+  // Te toca: los estilos por revisar cuentan en el número del menú y llevan flecha
+  h = await ver('#/');
+  const badge = +((h.match(/<span class="badge" aria-label="(\d+) cosas te tocan">/) || [])[1] || 0);
+  ok(badge >= 1 && /class="aviso info est-revisar" href="#\/estilos">[^]*?<\/div><svg class="ui"/.test(h), 'en Te toca, «Estilos por revisar» con flecha, y cuenta en el número del menú (' + badge + ')');
+  // Ajustes en el ordenador: la fila de Estilos se ve si hay algo por revisar
+  ok(/class="fila ag-fila ajustes-estilos con-aviso"/.test(await ver('#/ajustes')), 'Ajustes: con algo por revisar, la fila de Estilos también en el ordenador');
+  // a quien no es dueño
+  await entra('u-ayman');
+  await datos.pedirEstilo(esp, 'crear', null, { formato: 'largo', nombre: 'Borrador de Ayman', videos: ['https://drive.google.com/file/d/abc/view'] });
+  await entra('u-ayman'); h = await ver('#/estilos');
+  ok(/Lo prepara el editor automático de Moha; crear o mejorar con vídeos tarda unos minutos/.test(h) && !/cambia el archivo del estilo/.test(h), 'al editor: «Lo prepara el editor automático de Moha», sin «cambia el archivo del estilo»');
+  ok(/Propuesta lista: la revisa el dueño/.test(h), '… y su propuesta: «Propuesta lista: la revisa el dueño»');
+  fallo = ''; try { await datos.pedirEstilo(esp, 'crear', null, { formato: 'vertical', nombre: 'Con carpeta', carpeta: 'Mis refs' }); } catch (e) { fallo = e.message; }
+  ok(/carpeta de referencias es del dueño/.test(fallo), 'el editor no usa la carpeta de referencias del dueño: solo enlaces (también de Drive)');
+  ok(/Sale una propuesta de cambios sobre el estilo; el dueño ve qué cambia y la acepta o la descarta/.test(fuente) && !/EDITOR DE VIDEOS/.test(fuente), 'la ventana de mejorar, para quien no es dueño; y nada de «EDITOR DE VIDEOS» en la app');
+  ok(/ag-espacio solo-movil/.test(await ver('#/ajustes')) || !/ag-espacio/.test(await ver('#/ajustes')), 'Ajustes del editor: si su única fila de «Este espacio» es Estilos, el grupo no se pinta en el ordenador');
+  // un borrador que pidió él, y luego le apagan el interruptor: ni lo ve ni lo abre
+  datos.hacerPeticionesDemo(); await entra('u-ayman');
+  const suyo = S.estilos.find(e => e.nombre === 'Borrador de Ayman');
+  h = suyo ? await ver('#/estilos/' + suyo.clave) : '';
+  ok(suyo && suyo.estado === 'borrador' && /<p class="pedido-por small muted">Lo pidió tú · 1 vídeo<\/p>/.test(h), 'con el interruptor, ve el borrador que pidió, con «Lo pidió…»');
+  await entra('u-moha'); await datos.cambiarPermisos(esp, mA.id, { crear_estilos: false });
+  await entra('u-ayman');
+  ok(!S.estilos.some(e => e.estado === 'borrador'), 'apagado: no ve ningún borrador');
+  ok(/Ese estilo no está disponible/.test(await ver('#/estilos/' + suyo.clave)), '… y con el enlace, vuelve a la galería');
+  // las carpetas: la del editor que la edita
+  ok(!/súbelo a «1 · Brutos ESTUDIO» en Drive/.test(fuente) && /'«Estudio\/1 · Brutos»' : '«1 · Brutos ESTUDIO»'/.test(fuente), 'la carpeta de brutos, la del editor que la edita (instalado o el de siempre)');
+  await entra('u-moha'); await datos.pedirEstilo(esp, 'descartar', 'lista', { peticion: (S.peticiones || []).find(x => x.accion === 'mejorar' && x.clave === 'lista' && x.estado === 'hecha' && !(x.resultado || {}).decision).id });
+  datos.hacerPeticionesDemo(); await entra('u-moha');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';

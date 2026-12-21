@@ -189,7 +189,7 @@ function Instalar {
   }
   Bien "Drive: $DRIVE"
   Write-Host ''
-  Dice 'Ahora, en ConteniOS: Ajustes → «Mi editor automático» → «Instalar en este ordenador».'
+  Dice 'Ahora, en ConteniOS: Ajustes → «Mi editor automático» → «Conseguir código de instalación».'
   Dice 'Te enseña un código como ABCDE-FGHIJ (vale 10 minutos y una sola vez).'
   for ($intento = 1; $intento -le 3; $intento++) {
     $cod = ((Read-Host '        Escribe el código y pulsa Intro') -replace '\s', '').ToUpper()
@@ -202,7 +202,7 @@ function Instalar {
       Write-Host '  Sube los brutos a la carpeta «Estudio\1 · Brutos» de tu Drive. Ya puedes cerrar esta ventana.'
       return
     }
-    Dice 'Ese código no ha valido. Pide otro en la app («Instalar en este ordenador») y vuelve a escribirlo.'
+    Dice 'Ese código no ha valido. Pide otro en la app («Pedir otro») y vuelve a escribirlo.'
   }
   Fallo 'No se ha podido vincular con ConteniOS.' 'Pide un código nuevo en la app y vuelve a abrir este archivo (lo demás ya está instalado).'
 }

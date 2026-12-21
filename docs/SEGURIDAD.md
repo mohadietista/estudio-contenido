@@ -50,6 +50,11 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
   o como **propuesta** (mejorar): no se puede elegir en las piezas ni cambia el estilo hasta que el dueño lo aprueba o la acepta.
   Ve solo sus peticiones. Lo comprueba `pedir_estilo` (security definer) y la RLS de `estilos_peticiones`.
 - **Un colaborador**, nunca (aunque tuviera el interruptor).
+- **Los borradores** los ven solo el dueño y el editor que los pidió, mientras tenga el interruptor (RLS de `estilos`, con
+  `_lo_pedi_yo`); a los demás, ni con el enlace (la app los devuelve a la galería).
+- **Mientras haya una propuesta de mejora sin decidir**, nadie pide otra de ese estilo (`pedir_estilo`).
+- **Referencias**: el editor solo pone enlaces (YouTube, Instagram, TikTok o Google Drive compartido); la carpeta de
+  referencias es del Drive del dueño y no la puede usar.
 - El dueño se entera: aviso «Estilos por revisar» en Te toca, en Estilos y en Ajustes, con quién lo pidió.
 - Pruebas: `pruebas_rls.sql` («22: …», los tres roles con el interruptor encendido y apagado, y por el conector).
 

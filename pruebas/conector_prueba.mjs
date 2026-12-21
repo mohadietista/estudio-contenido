@@ -395,6 +395,8 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   ok(!r.error && BD.peticiones.length === n0 + 1 && /borrador/.test(r.texto), '0.16.0: con «Crear y mejorar estilos», el editor sí pide un estilo nuevo (queda como borrador)');
   r = await llamar(supabaseDe(U.ayman), 'mejorar_estilo', { espacio_id: E, clave: 'natural', videos: 'https://youtu.be/y' }, { uid: U.ayman });
   ok(!r.error && BD.peticiones.length === n0 + 2 && /propuesta/.test(r.texto), '… y una mejora (queda como propuesta)');
+  r = await llamar(supabaseDe(U.ayman), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'largo', nombre: 'Desde Drive', videos: 'https://drive.google.com/file/d/abc/view?usp=sharing' }, { uid: U.ayman });
+  ok(!r.error && BD.peticiones.length === n0 + 3, '0.16.0: también un enlace de Google Drive compartido');
   delete mA.permisos.crear_estilos;
   ok(HERRAMIENTAS.filter(h => ['pedir_estilo_nuevo', 'mejorar_estilo'].includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false && !h.anotaciones.destructiveHint), 'las dos piden permiso (escriben) y no son destructivas');
 }

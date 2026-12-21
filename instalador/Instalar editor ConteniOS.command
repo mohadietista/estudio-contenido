@@ -161,7 +161,7 @@ while [ -z "$DRIVE" ]; do
   fi
 done
 bien "Drive: $DRIVE"
-printf '\n        Ahora, en ConteniOS: Ajustes → «Mi editor automático» → «Instalar en este ordenador».\n'
+printf '\n        Ahora, en ConteniOS: Ajustes → «Mi editor automático» → «Conseguir código de instalación».\n'
 printf '        Te enseña un código como ABCDE-FGHIJ (vale 10 minutos y una sola vez).\n'
 for intento in 1 2 3; do
   read -r -p "        Escribe el código y pulsa Intro: " COD <"$TTY"
@@ -174,6 +174,6 @@ for intento in 1 2 3; do
     printf '  Sube los brutos a la carpeta «Estudio/1 · Brutos» de tu Drive. Ya puedes cerrar esta ventana.\n\n'
     read -r -p "  Pulsa Intro para cerrar. " _ <"$TTY"; exit 0
   fi
-  dice "Ese código no ha valido. Pide otro en la app («Instalar en este ordenador») y vuelve a escribirlo."
+  dice "Ese código no ha valido. Pide otro en la app («Pedir otro») y vuelve a escribirlo."
 done
 fallo "No se ha podido vincular con ConteniOS." "Pide un código nuevo en la app y vuelve a abrir este archivo (lo demás ya está instalado)."

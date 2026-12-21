@@ -41,6 +41,13 @@ const VISTAS = { inicio: '#/', tablero: '#/tablero', calendario: '#/calendario',
   pieza: '#/pieza/' + enEd.pieza_id, pieza2: '#/pieza/' + p[0].id };
 const html = {};
 for (const [k, h] of Object.entries(VISTAS)) { location.hash = h; await pintar(); await espera(); html[k] = app.innerHTML; }
+// 0.16.0 (revisión): las pantallas de los estilos, también con una propuesta de mejora abierta, para mirar a 375 que nada se sale
+await datos.pedirEstilo(S.esp.id, 'mejorar', 'natural', { videos: ['https://youtu.be/abc'] }); datos.hacerPeticionesDemo();
+S.estilos = await datos.estilos(S.esp.id); S.peticiones = await datos.peticionesEstilos(S.esp.id);
+const largo = (S.estilos.find(e => e.formato === 'largo' && e.estado === 'activo') || {}).clave;
+const ESTILOS_375 = { galeria: '#/estilos', 'estilo con propuesta': '#/estilos/natural', ...(largo ? { 'estilo largo': '#/estilos/' + largo } : {}), equipo: '#/equipo', ajustes: '#/ajustes' };
+const html375 = {};
+for (const [k, h] of Object.entries(ESTILOS_375)) { location.hash = h; await pintar(); await espera(); html375[k] = app.innerHTML; }
 
 // 2. El CSS de `main` y el de esta rama, en la misma carpeta (con las fuentes de la app), y una página por pantalla
 const dir = mkdtempSync(join(tmpdir(), 'estudio-css-'));
@@ -98,6 +105,26 @@ for (const ancho of [1440, 390]) {
     }
     ok(!dif.length, `${k} a ${ancho} px: igual que en ${BASE} (${a.length} elementos)${dif.length ? ' · ' + dif.length + ' cambios: ' + dif.slice(0, 4).join(' | ') : ''}`);
   }
+}
+// 4. A 375 px (el móvil más estrecho), nada más ancho que la pantalla: la página no se corta por la derecha. Chrome sin
+// ventana no baja de 500 px de ancho, así que la pantalla va en un iframe de 375 (srcdoc: mismo origen, se puede medir dentro).
+const conIframe = cuerpo => {
+  const dentro = `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="rama.css"><style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head><body class="listo"><div id="app">${cuerpo}</div></body></html>`;
+  const attr = dentro.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><iframe id="f" style="width:375px;height:900px;border:0" srcdoc="${attr}"></iframe><pre id="r"></pre>
+<script>document.getElementById('f').addEventListener('load', () => { const d = document.getElementById('f').contentDocument, v = d.defaultView;
+  Promise.all([...d.fonts].map(f => f.load().catch(() => {}))).then(() => d.fonts.ready).then(() => setTimeout(() => {
+    const w = v.innerWidth, anchos = [...d.querySelectorAll('#app *')].filter(e => e.getBoundingClientRect().right > w + 1 && v.getComputedStyle(e).position !== 'fixed');
+    document.getElementById('r').textContent = JSON.stringify([[d.documentElement.scrollWidth, w, anchos.slice(0, 4).map(e => e.tagName.toLowerCase() + '.' + String(e.className).trim().split(/\s+/).join('.'))]]);
+  }, 80)); });<\/script></body></html>`;
+};
+for (const [k, cuerpo] of Object.entries(html375)) {
+  const f = join(dir, `${k.replace(/\s+/g, '-')}-375.html`);
+  writeFileSync(f, conIframe(cuerpo));
+  let r = await chrome(f, 800); if (!r) r = await chrome(f, 800);
+  if (!r) { ok(false, `${k} a 375 px: Chrome no ha devuelto la medida`); continue; }
+  const [[sw, w, anchos]] = r;
+  ok(w === 375 && sw <= w && !anchos.length, `${k} a 375 px: nada se sale por la derecha (la página mide ${sw} de ${w})${anchos.length ? ' · más anchos: ' + anchos.join(', ') : ''}`);
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));

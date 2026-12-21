@@ -546,14 +546,14 @@ HERRAMIENTAS.push({
 // 0.12.2 · pedir un estilo nuevo o una mejora con vídeos: crean la PETICIÓN (como en la app) y no aplican nada. La hace el
 // editor automático del ordenador del dueño; el estilo nuevo queda como borrador y la mejora como propuesta, y las dos se
 // aprueban, se aceptan o se descartan en la app. Mismos permisos que `pedir_estilo` (solo el dueño).
-const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\/\S*$/i;
+const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|drive\.google\.com)\/\S*$/i;   // 0.16.0: también Drive compartido
 function referencias(a) {
   const videos = String(a.videos || '').split(/\s+/).map(x => x.trim()).filter(Boolean);
   if (videos.length > 5) mal('Como mucho 5 vídeos.');
   const malo = videos.find(v => !URL_REF.test(v));
-  if (malo) mal(`«${malo.slice(0, 80)}» no es un enlace de YouTube, Instagram o TikTok.${/drive\.google/i.test(malo) ? ' Para Drive, di el nombre de la carpeta de «Estilos · referencias».' : ''}`);
+  if (malo) mal(`«${malo.slice(0, 80)}» no es un enlace de YouTube, Instagram, TikTok o Google Drive.`);
   const carpeta = String(a.carpeta || '').trim();
-  if (carpeta && (/[\/\\]/.test(carpeta) || carpeta.startsWith('.'))) mal('La carpeta de Drive es solo su nombre, dentro de «EDITOR DE VIDEOS/Estilos · referencias».');
+  if (carpeta && (/[\/\\]/.test(carpeta) || carpeta.startsWith('.'))) mal('La carpeta de Drive es solo su nombre, dentro de la carpeta de referencias del dueño.');
   if (!videos.length && !carpeta) mal('Faltan los vídeos: de 1 a 5 enlaces o la carpeta de Drive.');
   return { videos, ...(carpeta ? { carpeta } : {}), ...(a.nota ? { nota: String(a.nota).slice(0, 2000) } : {}) };
 }
