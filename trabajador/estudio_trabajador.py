@@ -150,7 +150,14 @@ class Supa:
                     crudo = gzip.decompress(crudo)
                 txt = crudo.decode() or "null"
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"{metodo} {ruta.split('?')[0]}: {e.code} {e.read().decode()[:300]}") from None
+            cuerpo_err = e.read()
+            if e.headers.get("Content-Encoding") == "gzip":   # los errores también llegan comprimidos (21-12-2026)
+                import gzip   # noqa: PLC0415
+                try:
+                    cuerpo_err = gzip.decompress(cuerpo_err)
+                except OSError:
+                    pass
+            raise RuntimeError(f"{metodo} {ruta.split('?')[0]}: {e.code} {cuerpo_err.decode(errors='replace')[:300]}") from None
         try:
             return json.loads(txt)
         except ValueError:
@@ -1443,7 +1450,16 @@ def respaldo(sb, hoy=None):
             shutil.rmtree(dir_)
         man = {"fecha": fecha, "hecho": ahora(), "version": (REPO / "VERSION").read_text().strip() if (REPO / "VERSION").exists() else "",
                "sql": _hash_sql(), "tablas": {}}
-        datos = {t: bajar_tabla(sb, t) for t in TABLAS_RESPALDO}
+        datos, faltan = {}, []
+        for t in TABLAS_RESPALDO:
+            try:
+                datos[t] = bajar_tabla(sb, t)
+            except RuntimeError as e:   # una tabla que aún no existe (p. ej. antes de ejecutar su parte del SQL) no para la copia
+                if "PGRST205" not in str(e):
+                    raise
+                faltan.append(t)
+        if faltan:
+            man["faltan"] = faltan
         try:
             datos["auth_users"] = bajar_usuarios(sb)
         except Exception as e:   # noqa: BLE001  sin las cuentas, la copia sigue (y se avisa)
