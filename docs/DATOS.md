@@ -316,6 +316,22 @@ Los **estilos de edición** de cada espacio. La fuente es el archivo de estilo d
 
 La ven los miembros del espacio. Nadie la escribe desde la app ni desde el conector. Lo de E2 (vídeos de ejemplo y «afinado» de cada estilo) irá en tablas aparte colgadas de `estilos.id`.
 
+### estilo_ejemplos (parte 15b)
+
+Los **vídeos de ejemplo** de cada estilo: 1-3 clips de 5 s, sin sonido, en el cubo **privado** `estilos-ejemplos` (ruta `<espacio>/<estilo>/<huella>.mp4` y su `.jpg`).
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `estilo_clave` | texto | El estilo |
+| `video`, `poster` | texto | Rutas en el cubo |
+| `titulo`, `detalle` | texto | El título de la pieza de la que sale (nunca el nombre del archivo) y la fecha |
+| `pieza_id` | id | La pieza (vacío en los de la semilla del diseño) |
+| `bytes`, `orden` | número | Tamaño (para el tope de 25 MB) y orden |
+
+Los ven los miembros del espacio (la app pide enlaces firmados de 1 h); los escribe y los borra solo el editor automático.
+
+**En `estilos` (parte 15b):** `ficha` (json): la ficha corta para el Estudio, con `linea`, `cuando` y `rasgos`. La pone el editor automático (al crear un estilo, o con `estilos-semilla`); la sincronización de los archivos no la toca.
+
 ### estilos_peticiones (parte 15)
 
 Lo que el dueño pide hacer con los estilos desde «Estilos». Lo hace el editor automático sobre el archivo del estilo.

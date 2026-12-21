@@ -125,6 +125,14 @@ python3 pruebas/estilos_prueba.py
 
 Los **estilos de edición**: leer cada archivo (nombre, descripción, cuándo, montaje y reglas con fecha y frase), subirlos solo si cambian y archivar los que faltan. Usa copias de los archivos reales en una carpeta temporal (o unos de muestra si no están) y comprueba que los originales no se tocan y que ningún texto de estilo entra en el repositorio.
 
+### `pruebas/estilos_ejemplos_prueba.py` · 20 comprobaciones
+
+```sh
+python3 pruebas/estilos_ejemplos_prueba.py
+```
+
+Los **vídeos de ejemplo**: 1-3 clips por estilo de sus piezas editadas más recientes, la semilla del diseño (fichas y clips, sin pisar nada), el título de la pieza y nunca el del archivo, el tope de tamaño y que la vuelta lo lanza aparte (y también las peticiones de estilos). Sin red, sin ffmpeg y sin node.
+
 ### `pruebas/estilos_gestion_prueba.py` · 54 comprobaciones
 
 ```sh
@@ -224,7 +232,7 @@ Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera sa
   node pruebas/recorrido-demo.mjs && node pruebas/vistas-humo.mjs && node pruebas/app_seguridad.mjs && node pruebas/app_seguridad.mjs --marco \
   && python3 pruebas/trabajador_prueba.py && python3 pruebas/trabajador_edicion_prueba.py && python3 pruebas/trabajador_chat_prueba.py \
   && python3 pruebas/fuente_prueba.py && python3 pruebas/metricas_prueba.py && python3 pruebas/respaldo_prueba.py && python3 pruebas/salida_prueba.py \
-  && python3 pruebas/estilos_prueba.py && python3 pruebas/estilos_gestion_prueba.py
+  && python3 pruebas/estilos_prueba.py && python3 pruebas/estilos_gestion_prueba.py && python3 pruebas/estilos_ejemplos_prueba.py
   ```
 - [ ] Si ha cambiado algo de `supabase/`: ejecutada la parte nueva y `supabase/pruebas_rls.sql` sin ninguna `FALLA` (y con comprobaciones nuevas para lo nuevo).
 - [ ] Si han cambiado los límites del Claude del chat: `python3 pruebas/chat_limites_real.py` (gasta una llamada).
