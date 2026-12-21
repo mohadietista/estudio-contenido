@@ -247,5 +247,26 @@ console.log('Seguridad de la app (0.6.0)');
   window.ESTUDIO_CONFIG = {};
 }
 
+console.log('Métricas y lo publicado (0.7.0)');
+{ const dm = (await import('../app/datos.js')).crearDatos(); await dm.entrarComo('u-moha'); const Em = (await dm.espacios())[0].id;
+  const M = await dm.metricas(Em);
+  ok(M.cuenta && (M.cuenta.estadisticas.diaria || []).length > 60 && M.piezas.length > 20, `el dueño ve las métricas de prueba (${M.piezas.length} publicaciones y la cuenta por día)`);
+  const pub = (await dm.piezas(Em)).find(p => p.fase === 'publicado');
+  ok(M.piezas.filter(x => x.pieza_id === pub.id).length === 2, 'la pieza publicada de la demo tiene su reel y su Short medidos');
+  ok(M.piezas.every(x => x.fecha && ['youtube', 'instagram'].includes(x.red) && x.ventanas), 'cada publicación con su red, su fecha y sus ventanas');
+  ok(!M.piezas.some(x => /mohadietista\.com|DgDdK|wvzy4/.test(JSON.stringify(x))), 'en la demo, todo inventado (nada de las cuentas de verdad)');
+  await dm.entrarComo('u-ayman');
+  ok((await dm.metricas(Em)).piezas.length > 0, 'Ayman con «ver todas» las ve');
+  await dm.entrarComo('u-moha'); const ma = (await dm.miembros(Em)).find(m => m.usuario_id === 'u-ayman');
+  await dm.cambiarPermisos(Em, ma.id, { ver_todas_las_piezas: false }); await dm.entrarComo('u-ayman');
+  const Ma = await dm.metricas(Em);
+  ok(!Ma.cuenta && !Ma.piezas.length, 'Ayman sin «ver todas», no (como la RLS de la parte 11)');
+  await dm.entrarComo('u-moha'); await dm.cambiarPermisos(Em, ma.id, { ver_todas_las_piezas: true });
+  await dm.entrarComo('u-sara');
+  const Ms = await dm.metricas(Em);
+  ok(!Ms.cuenta && !Ms.piezas.length, 'Sara (colaboradora), no');
+  await dm.entrarComo('u-moha');
+}
+
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);

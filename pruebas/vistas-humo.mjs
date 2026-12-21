@@ -27,7 +27,7 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
   Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '' });
   const enEd = (await datos.editorEstado(S.esp.id)).estado;
-  for (const h of ['#/', '#/tablero', '#/calendario', '#/editor', '#/claude', '#/equipo', '#/ajustes', '#/pieza/' + p[0].id, ...(u !== 'u-sara' ? ['#/pieza/' + enEd.pieza_id] : [])]) {
+  for (const h of ['#/', '#/tablero', '#/calendario', '#/editor', '#/claude', '#/metricas', '#/equipo', '#/ajustes', '#/pieza/' + p[0].id, ...(u !== 'u-sara' ? ['#/pieza/' + enEd.pieza_id] : [])]) {
     const html = await ver(h);
     ok(!errores.length && html.length > 200 && !/No se puede abrir/.test(html), `${u} ${h} (${html.length} car.)${errores.length ? ' ' + errores[0] : ''}`);
     const barra = html.split('class="tabbar"')[1] || '';
@@ -273,10 +273,56 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-ayman');
   ok(ids(tt).size > 0 && !repe.length, `Mis piezas: ninguna pieza a la vez en «Te toca» y en «Asignadas a ti» (${ids(tt).size} en Te toca)`);
 }
+// ---------- 0.7.0 · Métricas
+{
+  const p = await entra('u-moha'); S.metr = null;
+  let h = await ver('#/metricas');
+  const barra = h.split('class="tabbar"')[1] || '';
+  ok(/href="#\/metricas"/.test(barra) && /<h1>Métricas<\/h1>/.test(h), 'Moha: pestaña Métricas');
+  ok(/class="kpis"/.test(h) && /Seguidores nuevos/.test(h) && /Horas vistas/.test(h) && /class="mp/.test(h), 'Métricas: la cuenta (cifras) y cada pieza en tarjetas');
+  ok(!/<table/.test(h), 'Métricas: sin tablas (en el móvil, tarjetas)');
+  ok(/tu mediana/.test(h) && /por cada 1\.000 vistas/.test(h), 'cada pieza frente a su mediana y lo que guarda la gente por cada 1.000 vistas');
+  ok(/Todavía sin datos/.test(h), 'lo que aún no tiene sus 7 días dice «Todavía sin datos» (nada inventado)');
+  ok(/Esta semana/.test(h) && /Este mes/.test(h) && /data-v="todo"/.test(h) && /Instagram · @mohadietista/.test(h) && /YouTube · @mohadietista/.test(h), 'filtros: semana o mes, y la cuenta (YouTube por canal, Instagram)');
+  localStorage.setItem('estudio-m-per', '"mes"'); h = await ver('#/metricas');
+  ok(/Lo publicado este mes/.test(h), 'el mes, con lo publicado este mes');
+  const ig = (h.match(/data-v="([^"]*\|instagram)"/) || [])[1];
+  localStorage.setItem('estudio-m-cta:' + S.esp.id, JSON.stringify(ig)); h = await ver('#/metricas');
+  const lista = (h.split('Lo publicado este mes')[1] || '').split('</section>')[0];
+  ok(ig && /class="mp/.test(lista) && !/youtube/i.test((lista.match(/class="mp-c">[^<]*/g) || []).join('')) && !/Horas vistas/.test(h), 'con solo Instagram: solo sus piezas y sin horas vistas');
+  localStorage.removeItem('estudio-m-cta:' + S.esp.id); localStorage.removeItem('estudio-m-per');
+  // la ficha publicada: «Resultados»
+  const pub = p.find(x => x.fase === 'publicado');
+  h = await ver('#/pieza/' + pub.id);
+  ok(/class="blk resultados"/.test(h) && /A 7 días/.test(h) && /href="#\/metricas"/.test(h), 'ficha publicada: bloque «Resultados» con sus cifras');
+  const idea = p.find(x => x.fase === 'idea');
+  ok(!/class="blk resultados"/.test(await ver('#/pieza/' + idea.id)), 'una idea no tiene «Resultados»');
+  // sin datos todavía
+  const orig = datos.metricas; datos.metricas = async () => ({ cuenta: null, piezas: [] }); S.metr = null;
+  h = await ver('#/metricas');
+  ok(/Todavía sin datos/.test(h) && !/class="kpis"/.test(h), 'sin datos: lo dice, sin cifras a cero');
+  ok(/Todavía sin datos\. Las cifras llegan/.test(await ver('#/pieza/' + pub.id)), 'ficha publicada sin cifras: «Todavía sin datos»');
+  datos.metricas = orig; S.metr = null;
+  // Ayman: con «ver todas», la ve; sin, ni pestaña ni bloque
+  await entra('u-ayman'); S.metr = null;
+  h = await ver('#/metricas');
+  ok(/<h1>Métricas<\/h1>/.test(h), 'Ayman con «ver todas»: pestaña Métricas');
+  await entra('u-moha'); const ma = S.miembros.find(x => x.usuario_id === 'u-ayman');
+  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false });
+  await entra('u-ayman'); S.metr = null;
+  h = await ver('#/metricas');
+  ok(!/<h1>Métricas<\/h1>/.test(h) && !/href="#\/metricas"/.test(h.split('class="tabbar"')[1] || ''), 'Ayman sin «ver todas»: sin pestaña (y #/metricas lleva al inicio)');
+  const suya = S.piezas.find(x => x.asignado_a === 'u-ayman' && x.fase === 'publicado');
+  if (suya) ok(!/class="blk resultados"/.test(await ver('#/pieza/' + suya.id)), 'Ayman sin «ver todas»: sin «Resultados» en su ficha');
+  await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
+  await entra('u-sara'); S.metr = null;
+  ok(!/<h1>Métricas<\/h1>/.test(await ver('#/metricas')), 'Sara: sin Métricas');
+  S.metr = null;
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
-const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'equipo', 'ajustes', 'pieza']);
+const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'equipo', 'ajustes', 'pieza']);
 const ruta = h => h.replace(/^#\/?/, '').split(/[/?]/)[0];
 // 1. Cada href="#/…" pintado y cada go('#/…') del código lleva a una vista que existe; y, para ese rol, no cae en el inicio
 const enCodigo = [...fuente.matchAll(/go\('(#\/[^']*)'/g)].map(m => m[1]);

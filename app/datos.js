@@ -177,6 +177,48 @@ function semillaDemo() {
 
 // En el modo de prueba no hay Mac: Claude «contesta» solo para poder probar el chat (pendiente → pensando → respuesta).
 // Si la pregunta lleva la palabra «falla», sale el error (para probar «Reintentar»); al reintentar, contesta.
+// Métricas de prueba (fase 2d): inventadas con una semilla fija; la forma es la de Metricas.json y Estadisticas.json
+function metricasDemo(esp, piezas, canales) {
+  let s = 7; const az = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const hoy = hoyIso(), canal = pl => (canales.find(c => c.espacio_id === esp && c.plataforma === pl) || {}).id || null;
+  const diaria = []; let subs = 150, seg = 1900;
+  for (let i = 119; i >= 0; i--) {
+    const f = sumarDias(hoy, -i), yt = i >= 3, ig = i >= 1;   // YouTube va unos días por detrás
+    const g = Math.round(az() * 3), nIg = Math.round(az() * 5) - 1; subs += g; seg += nIg;
+    const shorts = Math.round(900 + az() * 700 + (119 - i) * 4), largos = Math.round(8 + az() * 25);
+    diaria.push({ fecha: f, yt: yt ? { largos, shorts, vistas: largos + shorts, horas: Math.round(10 * (2 + az() * 3)) / 10, subs: g, ganados: g, perdidos: 0, suscriptores: subs } : null,
+      ig: ig ? { vistas: Math.round(2200 + az() * 2600), alcance: Math.round(900 + az() * 1200), netos: nIg, seguidores: seg } : { vistas: null } });
+  }
+  const filas = [], edad = f => Math.round((Date.parse(hoy + 'T12:00') - Date.parse(f + 'T12:00')) / 864e5);
+  const ventanas = (f, base, ig) => { const v = {}; for (const n of [7, 28]) if (edad(f) >= n) v[n] = ig
+      ? { vistas: Math.round(base * (n === 7 ? .8 : 1)), alcance: Math.round(base * .6), guardados: Math.round(base * (.002 + az() * .01)), compartidos: Math.round(base * az() * .006), pct_mas_3s: Math.round(40 + az() * 25), tiempo_medio_seg: Math.round(60 + az() * 80) / 10, dias_reales: n }
+      : { vistas: Math.round(base * (n === 7 ? .85 : 1)), porcentaje_visto: Math.round(10 * (30 + az() * 25)) / 10, subs: Math.round(az() * 4), horas: Math.round(10 * base / 160) / 10, dias_reales: n };
+    return v; };
+  const TIT = ['Lo que como antes de entrenar', 'El error del corte de peso', 'Tres desayunos para competir', 'Hidratos el día del pesaje', 'Ni dieta ni barra libre',
+    'Creatina en 30 segundos', 'Qué beber en un torneo', 'Cómo recuperar tras el pesaje', 'La merienda del luchador', 'Proteína: cuánta de verdad', 'Dormir mejor la semana del torneo', 'Cafeína antes de competir'];
+  const pub = piezas.find(p => p.espacio_id === esp && p.fase === 'publicado');
+  for (let i = 0; i < 24; i++) {
+    const f = i === 0 && pub ? pub.fecha : sumarDias(hoy, -(2 + i * 2 + Math.round(az()))); const t = TIT[i % TIT.length] + (i >= TIT.length ? ' (2)' : '');
+    const code = 'DEMO' + String(i).padStart(4, '0'), sid = 'demoShort' + String(i).padStart(2, '0');
+    const bi = Math.round(400 + az() * 2400), by = Math.round(300 + az() * 1100);
+    const pid = i === 0 && pub ? pub.id : null;
+    filas.push({ espacio_id: esp, clave: 'ig:' + code, red: 'instagram', clase: i % 4 === 3 ? 'clip_ig' : 'reel', canal_id: canal('instagram'), pieza_id: pid, fecha: f, hora: '20:00', titulo: t,
+      url: `https://www.instagram.com/reel/${code}/`, pareja: sid, seg: null, ahora: { vistas: bi, alcance: Math.round(bi * .6), guardados: Math.round(bi * .006), compartidos: Math.round(bi * .002) },
+      ventanas: ventanas(f, bi, true), extra: {} });
+    filas.push({ espacio_id: esp, clave: sid, red: 'youtube', clase: 'short', canal_id: canal('youtube'), pieza_id: pid, fecha: f, hora: '20:05', titulo: t,
+      url: `https://www.youtube.com/shorts/${sid}`, pareja: 'ig:' + code, seg: 30 + Math.round(az() * 40), ahora: { vistas: by, likes: Math.round(by * .01) }, ventanas: ventanas(f, by, false), extra: {} });
+    if (i % 3 === 1) { const lid = 'demoLargo' + String(i).padStart(2, '0'), bl = Math.round(40 + az() * 120);
+      filas.push({ espacio_id: esp, clave: lid, red: 'youtube', clase: 'largo', canal_id: canal('youtube'), pieza_id: null, fecha: sumarDias(f, -1), hora: '20:00', titulo: 'Vídeo largo: ' + t.toLowerCase(),
+        url: `https://youtu.be/${lid}`, pareja: null, seg: 600 + Math.round(az() * 600), ahora: { vistas: bl, comentarios: Math.round(az() * 4) }, ventanas: ventanas(sumarDias(f, -1), bl, false),
+        extra: { alcance: { impresiones: bl * 14, ctr: Math.round(10 * (2 + az() * 4)) / 10 } } }); }
+  }
+  const sem = diaria.slice(-7), suma = (xs, r, k) => xs.reduce((a, x) => a + ((x[r] || {})[k] || 0), 0);
+  const cuenta = { espacio_id: esp, generado: new Date(Date.parse(hoy + 'T09:16:00')).toISOString(), youtube_hasta: sumarDias(hoy, -3), actualizado: ahora(), cuenta_ig: {},
+    estadisticas: { diaria, desde: { youtube: diaria[0].fecha, instagram: diaria[0].fecha }, youtube: { suscriptores: subs, semana: { vistas: suma(sem, 'yt', 'vistas') } },
+      instagram: { semana: { vistas: suma(sem, 'ig', 'vistas'), seguidores: seg } } } };
+  return { metricas_piezas: filas, metricas_cuenta: [cuenta] };
+}
+
 const ESPERA_CLAUDE = { pensar: 500, contestar: 1200 };
 export const esperaClaudeDemo = ESPERA_CLAUDE;
 
@@ -186,6 +228,7 @@ function motorDemo() {
   if (!db.canales) db.canales = []; // datos de una versión anterior
   db.mensajes.forEach(m => { if (!m.espacio_id) m.espacio_id = (db.piezas.find(p => p.id === m.pieza_id) || {}).espacio_id; }); // 0.5.0: chat general
   if (!db.editor_estado) { const e = editorDemo((db.espacios[0] || {}).id, db.piezas.filter(p => p.espacio_id === (db.espacios[0] || {}).id)); if (db.piezas.length >= 6) Object.assign(db, e); else Object.assign(db, { editor_estado: [], ediciones: [] }); }
+  if (!db.metricas_piezas) Object.assign(db, metricasDemo((db.espacios[0] || {}).id, db.piezas, db.canales));   // 0.7.0
   const oyentes = new Set();
   const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
   if (!leer()) guardar();
@@ -256,7 +299,7 @@ function motorDemo() {
     async invitacionesPendientes() { return []; },   // en el modo de prueba no hay invitaciones de verdad
     async aceptarInvitacion() { throw new Error('En el modo de prueba no hay invitaciones.'); },
     async rechazarInvitacion() { throw new Error('En el modo de prueba no hay invitaciones.'); },
-    reiniciarDemo() { db = semillaDemo(); guardar(); },
+    reiniciarDemo() { db = semillaDemo(); Object.assign(db, metricasDemo((db.espacios[0] || {}).id, db.piezas, db.canales)); guardar(); },
     escuchar(_esp, f) { oyentes.add(f); return () => oyentes.delete(f); },
 
     async espacios() {
@@ -305,6 +348,12 @@ function motorDemo() {
       const e = db.editor_estado.find(x => x.espacio_id === esp);
       const limite = new Date(Date.now() - 7 * 864e5).toISOString();
       return { estado: e ? { ...e, latido: ahora() } : null, ediciones: db.ediciones.filter(x => x.espacio_id === esp && x.actualizado >= limite).sort((a, b) => b.actualizado.localeCompare(a.actualizado)).map(x => ({ ...x })) };
+    },
+    // Métricas (fase 2d): el dueño y el editor con «ver todas»; a los demás, nada (como la RLS de la parte 11)
+    async metricas(esp) {
+      exigir(rolEn(esp), 'No eres de este espacio.');
+      if (!(rolEn(esp) === 'dueno' || (rolEn(esp) === 'editor' && permiso(esp, 'ver_todas_las_piezas')))) return { cuenta: null, piezas: [] };
+      return { cuenta: JSON.parse(JSON.stringify(db.metricas_cuenta.find(x => x.espacio_id === esp) || null)), piezas: JSON.parse(JSON.stringify(db.metricas_piezas.filter(x => x.espacio_id === esp))) };
     },
     async edicion(piezaId) { const p = pieza(piezaId); exigir(rolEn(p.espacio_id), 'No eres de este espacio.'); const e = db.ediciones.find(x => x.pieza_id === piezaId); return e ? { ...e } : null; },
     async previaUrl(ruta) { return ruta && /^demo\//.test(ruta) ? ruta : null; },
@@ -595,6 +644,13 @@ function motorSupabase(cfg) {
       ].map(q => q.then(ok)));
       // el latido va en su tabla (0.6.0); si aún no hay, el de antes en editor_estado
       return { estado: estado ? { ...estado, latido: (lat && lat.latido) || estado.latido || null } : null, ediciones: ediciones || [] };
+    },
+    async metricas(esp) {
+      const [cuenta, piezas] = await Promise.all([
+        sb.from('metricas_cuenta').select('*').eq('espacio_id', esp).maybeSingle(),
+        sb.from('metricas_piezas').select('*').eq('espacio_id', esp).order('fecha', { ascending: false }).limit(2000),
+      ].map(q => q.then(ok)));
+      return { cuenta: cuenta || null, piezas: piezas || [] };
     },
     async edicion(piezaId) { return ok(await sb.from('ediciones').select('*').eq('pieza_id', piezaId).maybeSingle()); },
     // Vista previa del cubo privado «previas»: enlace firmado de 1 h (solo lo consigue quien es miembro del espacio)
