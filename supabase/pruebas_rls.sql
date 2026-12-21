@@ -443,7 +443,12 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 insert into resultado values ('gestión de estilos: el colaborador tampoco', (select count(*) from estilos_peticiones) = 0
   and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'divulgativo', '{}')));
 select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000d1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
-insert into resultado values ('gestión de estilos: un conector no pide cambios', pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'divulgativo', '{}')));
+insert into resultado values ('gestión de estilos: un conector no pide cambios (archivar, aprobar…)', pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'archivar', 'divulgativo', '{}'))
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'renombrar', 'divulgativo', '{"nombre":"Otro"}')));
+insert into resultado values ('gestión de estilos: un conector sí pide un estilo nuevo o una mejora (quedan pendientes)',
+  (select estado = 'pendiente' from pedir_estilo((select v from ids where k='esp'), 'mejorar', 'divulgativo', '{"videos":["https://youtu.be/abc"]}')));
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha' where accion = 'mejorar' and clave = 'divulgativo' and estado = 'pendiente';   -- que no estorbe a las pruebas de abajo
 -- «aceptar» una propuesta: el editor automático la deja hecha; el dueño la acepta una vez
 reset role; select set_config('request.jwt.claims', '', true);
 with x as (insert into estilos_peticiones (espacio_id, accion, clave, estado, resultado) values ((select v from ids where k='esp'), 'mejorar', 'divulgativo', 'hecha', '{"propuesta": "x"}') returning id)

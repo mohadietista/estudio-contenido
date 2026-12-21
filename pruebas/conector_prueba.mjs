@@ -15,6 +15,7 @@ const pieza = (i, o) => ({ id: P(i), espacio_id: E, canal_id: null, titulo: `Pie
   idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', orden_edicion: null, bruto_ruta: null, ...o });
 const BD = {
   espacios: [{ id: E, nombre: 'Moha', instrucciones_ia: 'Lunes, miércoles y viernes: piezas del editor.' }, { id: E2, nombre: 'Ajeno', instrucciones_ia: 'Secreto del otro espacio' }],
+  peticiones: [],
   instrucciones_persona: [{ usuario_id: U.moha, texto: 'Hablo de tú.' }, { usuario_id: U.ayman, texto: 'Edito en Premiere.' }],
   miembros: [{ espacio_id: E, usuario_id: U.moha, rol: 'dueno', permisos: {} }, { espacio_id: E, usuario_id: U.ayman, rol: 'editor', permisos: { ver_todas_las_piezas: false } },
     { espacio_id: E, usuario_id: U.sara, rol: 'colaborador', permisos: {} }, { espacio_id: E2, usuario_id: U.otro, rol: 'dueno', permisos: {} }],
@@ -112,6 +113,12 @@ function supabaseDe(uid) {
     if (nombre === 'corregir') { if (!esDueno || pz.fase !== 'para_revisar') return NO; for (const c of a.p_lista) BD.correcciones.push({ id: `55555555-5555-5555-5555-${String(900 + BD.correcciones.length).padStart(12, '0')}`, pieza_id: pz.id, version: pz.version_actual, minuto: c.minuto === '' ? null : c.minuto, texto: c.texto, hecha: false }); pz.fase = 'editando'; return { data: null, error: null }; }
     if (nombre === 'marcar_correccion') { const c = BD.correcciones.find(x => x.id === a.p_correccion); const p2 = c && BD.piezas.find(p => p.id === c.pieza_id); if (!p2 || !(rol(p2.espacio_id) === 'dueno' || p2.asignado_a === uid)) return NO; c.hecha = a.p_hecha; return { data: null, error: null }; }
     if (nombre === 'a_la_papelera') { if (!esDueno) return NO; pz.borrado = 'ahora'; return { data: null, error: null }; }
+    if (nombre === 'pedir_estilo') {   // parte 15: solo el dueño; el conector, solo crear o mejorar (peticiones)
+      if (rol(a.p_espacio) !== 'dueno') return NO;
+      if (!['crear', 'mejorar'].includes(a.p_accion)) return { data: null, error: { message: 'El conector no puede cambiar eso: hazlo desde la app del Estudio', code: '42501' } };
+      const pr = { id: '66666666-6666-6666-6666-' + String(BD.peticiones.length + 1).padStart(12, '0'), espacio_id: a.p_espacio, accion: a.p_accion, clave: a.p_clave, datos: a.p_datos, estado: 'pendiente' };
+      BD.peticiones.push(pr); return { data: pr, error: null };
+    }
     if (nombre === 'calendario') {
       if (!rol(a.p_espacio)) return { data: null, error: { message: 'Sin permiso', code: '42501' } };
       return { data: BD.piezas.filter(p => p.espacio_id === a.p_espacio && !p.borrado && p.fecha && p.fecha >= a.p_desde && p.fecha <= a.p_hasta)
@@ -127,7 +134,7 @@ console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
 const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
-ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo']), `las 10 de leer y las 14 de escribir (con instrucciones y estilos, 0.12.1) (${nombres.length})`);
+ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.1) (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
    && HERRAMIENTAS.filter(h => h.anotaciones.destructiveHint).length === 1, 'las de escribir, marcadas para pedir permiso; solo «a_la_papelera» como destructiva');
@@ -333,6 +340,27 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   ok(r.error && /Solo el dueño/.test(r.texto) && pz(P(2)).estilo === 'divulgativo', 'solo el dueño elige el estilo');
   const h = HERRAMIENTAS.find(x => x.nombre === 'poner_estilo');
   ok(h.anotaciones.readOnlyHint === false && !h.anotaciones.destructiveHint, '«poner_estilo» pide permiso (escribe) y no es destructiva');
+}
+
+// ---------- 0.12.1 · pedir un estilo nuevo o una mejora: solo la petición, nunca se aplica nada
+{
+  let r = await llamar(supabaseDe(U.moha), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'vertical', nombre: 'Ritmo rápido', videos: 'https://www.youtube.com/shorts/AbC123  https://www.tiktok.com/@x/video/1', nota: 'el ritmo' }, { uid: U.moha });
+  const p1 = BD.peticiones.at(-1);
+  ok(!r.error && p1.accion === 'crear' && p1.estado === 'pendiente' && p1.datos.videos.length === 2 && p1.datos.nombre === 'Ritmo rápido' && /borrador/.test(r.texto), '«pedir_estilo_nuevo»: crea la petición (pendiente) y dice que queda como borrador');
+  r = await llamar(supabaseDe(U.moha), 'mejorar_estilo', { espacio_id: E, clave: 'natural', carpeta: 'Ritmo rápido' }, { uid: U.moha });
+  ok(!r.error && BD.peticiones.at(-1).accion === 'mejorar' && BD.peticiones.at(-1).datos.carpeta === 'Ritmo rápido' && /se acepta o se descarta/.test(r.texto), '«mejorar_estilo»: crea la petición con la carpeta de Drive; la propuesta se acepta o se descarta en la app');
+  const antes = BD.estilos.map(x => JSON.stringify(x)).join();
+  ok(BD.estilos.map(x => JSON.stringify(x)).join() === antes && BD.peticiones.every(x => x.estado === 'pendiente'), 'ninguna de las dos aplica nada');
+  r = await llamar(supabaseDe(U.moha), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'vertical', nombre: 'Malo', videos: 'https://ejemplo.com/x.mp4' }, { uid: U.moha });
+  ok(r.error && /no es un enlace de YouTube/.test(r.texto), 'solo enlaces de YouTube, Instagram o TikTok');
+  r = await llamar(supabaseDe(U.moha), 'mejorar_estilo', { espacio_id: E, clave: 'natural', carpeta: '../fuera' }, { uid: U.moha });
+  ok(r.error, 'la carpeta de Drive es solo un nombre (sin «/» ni «..»)');
+  r = await llamar(supabaseDe(U.moha), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'largo', nombre: 'Sin vídeos' }, { uid: U.moha });
+  ok(r.error && /Faltan los vídeos/.test(r.texto), 'sin vídeos, no');
+  const n0 = BD.peticiones.length;
+  r = await llamar(supabaseDe(U.ayman), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'vertical', nombre: 'De Ayman', videos: 'https://youtu.be/x' }, { uid: U.ayman });
+  ok(r.error && /Solo el dueño/.test(r.texto) && BD.peticiones.length === n0, 'el editor no puede pedirlas');
+  ok(HERRAMIENTAS.filter(h => ['pedir_estilo_nuevo', 'mejorar_estilo'].includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false && !h.anotaciones.destructiveHint), 'las dos piden permiso (escriben) y no son destructivas');
 }
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));

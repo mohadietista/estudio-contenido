@@ -118,7 +118,7 @@ Fuera de la primera versión (se valoran después, con Moha): `aprobar` (hoy sol
 
 - **Instrucciones generales**: las da el servidor al conectarse (`instructions`), las mismas para todos (`INSTRUCCIONES` en `herramientas.js`). No llevan nada de ninguna persona.
 - **Las de cada espacio y persona** son datos (parte 16) y se leen con `instrucciones_del_espacio`, que las generales piden llamar al empezar. Si chocan con las generales, mandan las generales.
-- **Estilos**: `estilos`, `estilo` y `poner_estilo` (las reglas de la app). Pedir un estilo nuevo o mejorarlo con vídeos (`pedir_estilo_nuevo`, `mejorar_estilo`) llegará cuando la gestión de estilos (0.12.0) esté en `main`: solo crearán la petición.
+- **Estilos**: `estilos`, `estilo` y `poner_estilo` (las reglas de la app). Y `pedir_estilo_nuevo` y `mejorar_estilo`, que **solo crean la petición** (la misma `pedir_estilo` de la app, solo el dueño): el editor automático deja un borrador o una propuesta, y se aprueba, se acepta o se descarta en la app. Es lo único de los estilos que el conector puede pedir; cambiar nombre, editar, archivar, aprobar o aceptar, no.
 
 ## 6. Lo que nunca hace
 

@@ -467,6 +467,50 @@ HERRAMIENTAS.push({
   },
 });
 
+// 0.12.1 · pedir un estilo nuevo o una mejora con vídeos: crean la PETICIÓN (como en la app) y no aplican nada. La hace el
+// editor automático del ordenador del dueño; el estilo nuevo queda como borrador y la mejora como propuesta, y las dos se
+// aprueban, se aceptan o se descartan en la app. Mismos permisos que `pedir_estilo` (solo el dueño).
+const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)\/\S*$/i;
+function referencias(a) {
+  const videos = String(a.videos || '').split(/\s+/).map(x => x.trim()).filter(Boolean);
+  if (videos.length > 5) mal('Como mucho 5 vídeos.');
+  const malo = videos.find(v => !URL_REF.test(v));
+  if (malo) mal(`«${malo.slice(0, 80)}» no es un enlace de YouTube, Instagram o TikTok.${/drive\.google/i.test(malo) ? ' Para Drive, di el nombre de la carpeta de «Estilos · referencias».' : ''}`);
+  const carpeta = String(a.carpeta || '').trim();
+  if (carpeta && (/[\/\\]/.test(carpeta) || carpeta.startsWith('.'))) mal('La carpeta de Drive es solo su nombre, dentro de «EDITOR DE VIDEOS/Estilos · referencias».');
+  if (!videos.length && !carpeta) mal('Faltan los vídeos: de 1 a 5 enlaces o la carpeta de Drive.');
+  return { videos, ...(carpeta ? { carpeta } : {}), ...(a.nota ? { nota: String(a.nota).slice(0, 2000) } : {}) };
+}
+HERRAMIENTAS.push({
+  nombre: 'pedir_estilo_nuevo', titulo: 'Pedir un estilo nuevo',
+  descripcion: 'Pide crear un estilo de edición a partir de 1 a 5 vídeos de referencia (enlaces de YouTube, Instagram o TikTok separados por espacios, o el nombre de una carpeta de Drive de «Estilos · referencias») y una nota de qué tomar de cada uno. Solo crea la petición: el editor automático del ordenador lo analiza y lo deja como BORRADOR, que se aprueba en la app. Solo el dueño.',
+  parametros: { espacio_id: { tipo: 'uuid' }, formato: { tipo: 'enum', valores: ['vertical', 'largo'] }, nombre: { tipo: 'texto', max: 60 },
+    videos: { tipo: 'texto', opcional: true, max: 2600 }, carpeta: { tipo: 'texto', opcional: true, max: 80 }, nota: { tipo: 'texto', opcional: true, max: 2000 } },
+  anotaciones: ESCRIBE,
+  async ejecutar(sb, a) {
+    const e = await espacioMio(sb, a.espacio_id);
+    if (e.rol !== 'dueno') mal('Solo el dueño pide estilos nuevos.');
+    const nombre = String(a.nombre || '').trim();
+    if (nombre.length < 2) mal('Ponle un nombre (de 2 a 60 letras).');
+    const pr = await q(sb.rpc('pedir_estilo', { p_espacio: e.id, p_accion: 'crear', p_clave: null, p_datos: { formato: a.formato, nombre, ...referencias(a) } }));
+    return hecho(`pedido el estilo «${nombre}» (${a.formato}). Lo analiza el editor automático del ordenador en unos minutos y queda como borrador: se revisa y se aprueba en la app, en «Estilos».`, { peticion_id: pr && pr.id, estado: pr && pr.estado });
+  },
+});
+HERRAMIENTAS.push({
+  nombre: 'mejorar_estilo', titulo: 'Pedir una mejora de un estilo con vídeos',
+  descripcion: 'Pide mejorar un estilo con 1 a 5 vídeos nuevos (como «pedir_estilo_nuevo») y una nota de qué tomar. Solo crea la petición: el editor automático deja una PROPUESTA de cambios, que se acepta o se descarta en la app (nunca se aplica sola). Solo el dueño.',
+  parametros: { espacio_id: { tipo: 'uuid' }, clave: { tipo: 'texto', max: 40 }, videos: { tipo: 'texto', opcional: true, max: 2600 }, carpeta: { tipo: 'texto', opcional: true, max: 80 }, nota: { tipo: 'texto', opcional: true, max: 2000 } },
+  anotaciones: ESCRIBE,
+  async ejecutar(sb, a) {
+    const e = await espacioMio(sb, a.espacio_id);
+    if (e.rol !== 'dueno') mal('Solo el dueño pide mejoras de un estilo.');
+    const clave = String(a.clave || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(clave)) mal('Esa clave de estilo no vale (mira «estilos»).');
+    const pr = await q(sb.rpc('pedir_estilo', { p_espacio: e.id, p_accion: 'mejorar', p_clave: clave, p_datos: referencias(a) }));
+    return hecho(`pedida la mejora de «${clave}». En unos minutos sale la propuesta de cambios en la app («Estilos» → el estilo): allí se acepta o se descarta.`, { peticion_id: pr && pr.id, estado: pr && pr.estado });
+  },
+});
+
 // Las instrucciones GENERALES del conector: las mismas para todas las personas y todos los espacios (lo propio de cada uno
 // va en `instrucciones_del_espacio`). Las da el servidor MCP al conectarse (`instructions`). Nada de nombres ni datos de nadie.
 export const INSTRUCCIONES = `Estás conectado al Estudio de contenido con la cuenta de la persona que habla contigo. El Estudio organiza los vídeos, reels, clips y carruseles de uno o varios canales: cada uno es una «pieza» que pasa por estas fases: idea → guion → por grabar → grabado → editando → para revisar → listo → programado → publicado. Cada espacio tiene un dueño y, si quiere, editores y colaboradores.
@@ -491,7 +535,7 @@ Herramientas
 - Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
 - Editar: «mandar_a_editar» (a la cola del editor automático) y «quitar_de_la_cola»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
-- Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio.
+- Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».
 

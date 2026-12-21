@@ -10,8 +10,9 @@ Moha: «se tiene que poder hacer es hablar directamente contigo por aquí como h
   - `instrucciones_persona` («Sobre mí para la IA», en Ajustes → Tu cuenta): solo las lee y las escribe esa persona (`guardar_sobre_mi`).
   - El conector las da con la herramienta **`instrucciones_del_espacio`** y nunca las cambia (ni la parte 16 le deja).
 - **Estilos en el conector**: `estilos` (los activos del espacio por tipo, con descripción, cuándo, reglas y canal por defecto), `estilo` (uno entero: cómo se edita y sus reglas) y `poner_estilo` (con las reglas de la app: «canal» = vacío, el del canal; «auto» = que lo decida el editor; o un estilo activo de su tipo; solo el dueño; ni carruseles ni publicadas).
+- **Pedir estilos desde el conector**: `pedir_estilo_nuevo` (tipo, nombre, de 1 a 5 enlaces o la carpeta de Drive, y nota) y `mejorar_estilo` (un estilo y sus vídeos nuevos). Solo crean la petición, como en la app: el editor automático del ordenador deja el estilo nuevo como **borrador** y la mejora como **propuesta**, que se aprueban, se aceptan o se descartan en la app. Para eso, `pedir_estilo` (**parte 15, hay que volver a pasarla**: es repetible) deja que el conector pida `crear` y `mejorar`; lo demás (cambiar nombre, editar, archivar, aprobar, aceptar…) sigue siendo solo de la app.
 - `instrucciones_persona` entra en la copia de seguridad.
-- Pruebas: `conector_prueba.mjs` 113 (instrucciones, `instrucciones_del_espacio` por rol, estilos), `conector_mcp_prueba.ts` 12 (`initialize` da las instrucciones; 24 herramientas), `vistas-humo` 221 (6 nuevas: Ajustes), `pruebas_rls.sql` con 9 comprobaciones nuevas.
+- Pruebas: `conector_prueba.mjs` 121 (instrucciones, `instrucciones_del_espacio` por rol, estilos y pedirlos), `conector_mcp_prueba.ts` 12 (`initialize` da las instrucciones; 26 herramientas), `estilos_css_prueba.mjs` 18 (también con lo nuevo de Ajustes), `vistas-humo` 221 (6 nuevas: Ajustes), `pruebas_rls.sql` con 9 comprobaciones nuevas.
 
 ## 0.12.1 · 21-12-2026 · Los vídeos de ejemplo no se reproducen solos
 

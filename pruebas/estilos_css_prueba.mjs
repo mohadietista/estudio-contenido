@@ -49,7 +49,7 @@ try { base = execFileSync('git', ['-C', RAIZ, 'show', `${BASE}:app/estilos.css`]
 catch (e) { console.log(`No encuentro app/estilos.css en «${BASE}»: esta prueba se salta.`); process.exit(0); }
 writeFileSync(join(dir, 'base.css'), base);
 writeFileSync(join(dir, 'rama.css'), readFileSync(join(RAIZ, 'app', 'estilos.css'), 'utf8'));
-const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo';   // lo de los estilos sí cambia
+const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo, .ia-instr, .ia-yo';   // lo nuevo (estilos e instrucciones para la IA) sí cambia
 const PROPS = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'text-transform', 'list-style-type', 'color', 'background-color', 'background-image',
   'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'margin-top', 'margin-left', 'padding-top', 'padding-left', 'border-top-width', 'border-left-width', 'border-left-color',
   'border-radius', 'width', 'height', 'gap', 'align-items', 'justify-content', 'overflow', 'white-space', 'opacity', 'box-shadow', 'transform', 'aspect-ratio', 'visibility'];
@@ -61,8 +61,9 @@ for (const el of document.querySelectorAll('#app *')) {
   let x = el, salta = false; while (x) { if (fuera.has(x)) { salta = true; break; } x = x.parentElement; }
   if (salta) continue;
   const cs = getComputedStyle(el), b = getComputedStyle(el, '::before'), a = getComputedStyle(el, '::after');
+  const contiene = !!el.querySelector(${JSON.stringify(NO_COMPARAR)});   // lo que lleva dentro algo nuevo puede crecer: su alto no cuenta
   r.push([el.tagName.toLowerCase() + (el.className && el.className.baseVal === undefined ? '.' + String(el.className).trim().split(/\\s+/).join('.') : ''),
-    ${JSON.stringify(PROPS)}.map(k => cs.getPropertyValue(k)).join('|'), b.content + '|' + b.display + '|' + b.position + '|' + b.width, a.content + '|' + a.display + '|' + a.position + '|' + a.width]);
+    ${JSON.stringify(PROPS)}.map(k => contiene && k === 'height' ? '-' : cs.getPropertyValue(k)).join('|'), b.content + '|' + b.display + '|' + b.position + '|' + b.width, a.content + '|' + a.display + '|' + a.position + '|' + a.width]);
 }
 document.getElementById('r').textContent = JSON.stringify(r);
 }, 50));
@@ -77,7 +78,9 @@ for (const ancho of [1440, 390]) {
   const trabajos = Object.entries(html).map(async ([k, cuerpo]) => {
     const fb = join(dir, `${k}-${ancho}-base.html`), fr = join(dir, `${k}-${ancho}-rama.html`);
     writeFileSync(fb, pagina('base.css', cuerpo)); writeFileSync(fr, pagina('rama.css', cuerpo));
-    const [a, b] = await Promise.all([chrome(fb, ancho), chrome(fr, ancho)]);
+    let [a, b] = await Promise.all([chrome(fb, ancho), chrome(fr, ancho)]);
+    if (!a) a = await chrome(fb, ancho);   // Chrome a veces no contesta a la primera con muchas a la vez
+    if (!b) b = await chrome(fr, ancho);
     return [k, a, b];
   });
   for (const [k, a, b] of await Promise.all(trabajos)) {
