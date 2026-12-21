@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.12.1 · 21-12-2026 · Los vídeos de ejemplo no se reproducen solos
+
+Moha: «de la galería que hemos creado de estilos no me gusta que se reproduzcan solos los videos, mejor cuando le de yo a play».
+
+- En la galería y en la ficha de un estilo, el vídeo de ejemplo se queda quieto, con su póster o su primer fotograma, y un botón de play en el centro. Al tocarlo se reproduce en bucle y sin sonido, y el botón pasa a pausa en la esquina. Si arrancas otro vídeo, el que iba se para.
+- El botón está dentro de la tarjeta, pero tocarlo no abre la ficha. Tocar el resto de la tarjeta sí la abre.
+- Al volver a pintar la página, el vídeo sigue donde estaba y no cambia de estado.
+
 ## 0.12.0 · 21-12-2026 · Gestionar los estilos desde el Estudio (paso E-G)
 
 Moha: «habría que tener un apartado de "Crear estilo" donde se le pasa uno o varios vídeos de referencia para que haga el análisis y se cree un nuevo estilo de edición. Además que se pueda modificar los nombres o eliminar los estilos actuales o mejorarlos o modificarlos con nuevos vídeos».

@@ -657,7 +657,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
     { url: 'https://wewmxwjcamoeidnjggwn.supabase.co/b.mp4', poster: '', titulo: '', detalle: '18 dic' }] };
   S.ejemplosHora = Date.now(); S.ejemplosEsp = S.esp.id;
   let h = await ver('#/estilos');
-  ok(/<video src="https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co[^"]*" poster="[^"]+" autoplay muted loop playsinline/.test(h), 'la tarjeta con su vídeo de ejemplo en bucle, sin sonido y con póster');
+  ok(/<video src="https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co[^"]*" poster="[^"]+" muted loop playsinline/.test(h) && !/<video[^>]*autoplay/.test(h) && /data-act="estilo-play"/.test(h), 'la tarjeta con su vídeo de ejemplo (sin sonido, con póster) que no se reproduce solo: botón de play (0.12.1)');
   ok(/class="sello">[^]*?La mejor receta de roscón</.test(h), 'el sello dice de qué pieza sale');
   ok(/class="gcard vertical" href="#\/estilos\/natural">[^]*?class="ln clamp2">A cámara, con una edición que casi no se nota\.</.test(h) && /class="cu clamp2">Cuándo: Rankings/.test(h), 'en la tarjeta, una línea y «Cuándo», sin textos largos');
   ok(/data-act="estilo-crear"[^>]*>[^]*?Crear estilo/.test(h) && /class="gnuevo"/.test(h), '«Crear estilo» arriba a la derecha y como tarjeta en Largo');
@@ -698,7 +698,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 {
   await entra('u-moha'); S.ejemplosHora = 0;
   let h = await ver('#/estilos');
-  ok(/<video src="demo\/muestra-vertical\.mp4" poster="demo\/muestra-vertical\.jpg" autoplay muted loop playsinline/.test(h) && /<video src="demo\/muestra-largo\.mp4"/.test(h), 'el modo de prueba trae clips inventados en 3 estilos (para poder revisarlo)');
+  ok(/<video src="demo\/muestra-vertical\.mp4" poster="demo\/muestra-vertical\.jpg" muted loop playsinline/.test(h) && /<video src="demo\/muestra-largo\.mp4"/.test(h), 'el modo de prueba trae clips inventados en 3 estilos (para poder revisarlo)');
   ok(!/<h1>Natural<\/h1>/.test(await ver('#/estilos/natural')) && /<h1>Estilos<\/h1>/.test(await ver('#/estilos/natural')) && (await ver('#/estilos/natural')).split('Cuaderno de dietista').length >= 1, 'en la ficha, arriba solo «‹ Estilos»; el nombre, una vez');
   h = await ver('#/estilos/natural');
   ok(!/Ver estilo<\/a>/.test(h), 'dentro de la ficha no hay «Ver estilo»');

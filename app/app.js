@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.12.0';
+export const VERSION = '0.12.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -228,9 +228,9 @@ async function render(conservarScroll) {
     document.body.classList.toggle('sin-tabs', sinTabs);
     const menu = store.get('menu', 'abierta'); document.body.classList.toggle('menu-iconos', menu === 'iconos'); document.body.classList.toggle('menu-oculta', menu === 'oculta');
     // 0.12.0: los vídeos de ejemplo siguen por donde iban al volver a pintar (no empiezan de cero con cada cambio)
-    const tiempos = {}; for (const v of (app.querySelectorAll ? app.querySelectorAll('video[autoplay]') : [])) tiempos[v.getAttribute('src')] = v.currentTime;
+    const tiempos = {}, sonando = {}; for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video') : [])) { tiempos[v.getAttribute('src')] = v.currentTime; sonando[v.getAttribute('src')] = !v.paused; }
     app.innerHTML = html; enlazar(app);
-    for (const v of (app.querySelectorAll ? app.querySelectorAll('video[autoplay]') : [])) { const t = tiempos[v.getAttribute('src')]; if (t) try { v.currentTime = t; } catch (e) { /* aún sin cargar */ } }
+    for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video') : [])) { const t = tiempos[v.getAttribute('src')]; if (t) try { v.currentTime = t; } catch (e) { /* aún sin cargar */ } if (sonando[v.getAttribute('src')]) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); v.parentNode.classList.add('sonando'); } }
     if (location.hash.startsWith('#/claude') && /class="msg/.test(html)) scrollTo(0, document.body.scrollHeight || 1e6); else if (conservarScroll) scrollTo(0, y); else scrollTo(0, 0);
     if (!document.body.classList.contains || !document.body.classList.contains('listo')) (globalThis.requestAnimationFrame || setTimeout)(() => document.body.classList.toggle('listo', true));
   } catch (e) {
@@ -965,7 +965,8 @@ const canalesPorDefecto = e => S.canales.filter(c => c.activo !== false && (e.fo
 function mediaEstilo(e, x, { sello = true, cls = '' } = {}) {
   const fl = e.formato === 'largo' ? 'l' : 'v';
   if (!x) return `<div class="media ${fl} no-ej ${cls}"><div class="no-ej-in"><span class="g-ic">${ico(e.formato === 'largo' ? 'pantalla' : 'movil')}</span>Sin ejemplo todavía</div></div>`;
-  return `<div class="media ${fl} ${cls}"><video src="${esc(x.url)}"${x.poster ? ` poster="${esc(x.poster)}"` : ''} autoplay muted loop playsinline preload="metadata" aria-label="Ejemplo de ${esc(e.nombre)}"></video>${sello && x.titulo ? `<span class="sello">${ico('play')}${esc(x.titulo)}</span>` : ''}</div>`;
+  // 0.12.1: no se reproduce solo (Moha: «mejor cuando le dé yo a play»); el botón lo arranca y lo para
+  return `<div class="media ${fl} ${cls}"><video src="${esc(x.url)}${x.poster ? '' : '#t=0.1'}"${x.poster ? ` poster="${esc(x.poster)}"` : ''} muted loop playsinline preload="metadata" aria-label="Ejemplo de ${esc(e.nombre)}"></video><button type="button" class="play-ej" data-act="estilo-play" aria-label="Reproducir el ejemplo de ${esc(e.nombre)}"><span class="tri"></span><span class="pau"><i></i><i></i></span></button>${sello && x.titulo ? `<span class="sello">${esc(x.titulo)}</span>` : ''}</div>`;
 }
 function tarjetaEstilo(e) {
   const def = canalesPorDefecto(e);
@@ -1426,7 +1427,14 @@ function enlazar(app) {
   enlazarArrastre(app);
   const dd = $('details.datos', app); if (dd && S.pieza) dd.addEventListener('toggle', () => store.set('datos:' + S.pieza.id, dd.open));
   const ea = $('details.eact', app); if (ea) ea.addEventListener('toggle', () => { store.set('actAbierta', ea.open); const u = $('.eult', ea); if (u) u.style.display = ea.open ? 'none' : ''; });
-  app.onclick = e => { const b = e.target.closest('[data-act]'); if (b && app.contains(b) && b.tagName !== 'INPUT') onClick(b, e); };
+  app.onclick = e => { const b = e.target.closest('[data-act]');
+    if (b && b.dataset.act === 'estilo-play') {   // dentro de la tarjeta (un enlace): no abrir la ficha
+      e.preventDefault(); e.stopPropagation(); const v = b.parentNode.querySelector('video'); if (!v) return;
+      if (v.paused) { for (const o of app.querySelectorAll('.media video')) if (o !== v && !o.paused) { o.pause(); o.parentNode.classList.remove('sonando'); }
+        const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); b.parentNode.classList.add('sonando'); b.setAttribute('aria-label', 'Parar el ejemplo'); }
+      else { v.pause(); b.parentNode.classList.remove('sonando'); b.setAttribute('aria-label', 'Reproducir el ejemplo'); }
+      return; }
+    if (b && app.contains(b) && b.tagName !== 'INPUT') onClick(b, e); };
   $$('input[data-act]', app).forEach(c => c.addEventListener('change', () => onClick(c)));
 }
 // Mover una pieza de día y hora (calendario): hoja con fecha y hora
@@ -1465,6 +1473,7 @@ async function onChange(s) {
 async function onClick(b) {
   const a = b.dataset.act, id = S.pieza && S.pieza.id;
   switch (a) {
+    case 'estilo-play': return;   // lo hace app.onclick (necesita el evento para no abrir la tarjeta)
     case 'atras': return history.length > 1 ? history.back() : go('#/');
     case 'entrar-como': await datos.entrarComo(b.dataset.id); location.hash = '#/'; return arrancar();
     case 'enviar-enlace': { const c = $('#correo').value.trim(); if (!c) return; b.disabled = true;
