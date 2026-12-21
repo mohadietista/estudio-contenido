@@ -1,4 +1,4 @@
-// Función «editor» (editor automático instalable, fase A, 0.13.0): la única puerta del programa que cada persona instala en
+// Función «editor» (editor automático instalable, fase A, 0.14.0): la única puerta del programa que cada persona instala en
 // su ordenador. JS sencillo (sin TypeScript) para probarlo sin red con Node: pruebas/editor_funcion_prueba.mjs.
 //
 // Cómo habla el editor con ella: POST con JSON { accion, ... } y su token de editor en «Authorization: Bearer ested_…».
@@ -7,7 +7,7 @@
 // parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
 // La función no guarda ni enseña el token en ningún registro.
 
-export const VERSION_EDITOR_FUNCION = '0.13.0';
+export const VERSION_EDITOR_FUNCION = '0.14.0';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^ested_[0-9a-f]{64}$/;
 const SISTEMAS = ['mac', 'windows', 'linux'];
@@ -88,6 +88,6 @@ export async function manejar(req, sb) {
     return respuesta(200, { ok: true, datos: data ?? null });
   } catch (e) {
     if (e instanceof Mal) return respuesta(e.estado, { error: e.message });
-    return respuesta(500, { error: 'Algo ha fallado en el Estudio.' });
+    return respuesta(500, { error: 'Algo ha fallado en ConteniOS.' });
   }
 }

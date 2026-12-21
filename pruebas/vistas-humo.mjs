@@ -829,6 +829,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha');
   for (const x of libres) await datos.cancelarEdicion(x.id);
 // ---------- 0.13.0 · Ajustes → «Mi editor automático»: instalarlo con un código, los ordenadores y quitarlos
+// ---------- 0.14.0 · Ajustes → «Mi editor automático»: instalarlo con un código, los ordenadores y quitarlos
 {
   await entra('u-ayman');
   let h = await ver('#/ajustes');

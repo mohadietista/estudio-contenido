@@ -1064,7 +1064,7 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .ia-yo>summary svg{width:16px;height:16px}
 .ia-yo[open]>summary>svg:last-child{transform:rotate(180deg)}
 
-/* 0.13.0 · Ajustes → «Mi editor automático» */
+/* 0.14.0 · Ajustes → «Mi editor automático» */
 .mi-editor .ordenadores{margin-top:6px}
 .mi-editor .quitados{margin-top:8px}
 .mi-editor .fila-codigo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

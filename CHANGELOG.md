@@ -1,6 +1,6 @@
 # Cambios
 
-## 0.13.0 · 21-12-2026 · Editor automático instalable, fase A: la identidad y lo que puede hacer
+## 0.14.0 · 21-12-2026 · Editor automático instalable, fase A: la identidad y lo que puede hacer
 
 Moha, sobre Amal: «Mejor su editor propio». Cada persona tendrá su editor automático en su ordenador (Mac o Windows), con su Claude. Esta fase pone la base y la seguridad; el programa (fase B) y el instalador (fase C) vienen después. El editor de Moha (el trabajador de siempre) no cambia.
 

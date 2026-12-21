@@ -265,13 +265,13 @@ function motorDemo() {
   const completarEstilos = () => {   // 0.11.0
     if (!db.estilos) db.estilos = estilosDemo((db.espacios[0] || {}).id);
     if (!db.estilos_peticiones) db.estilos_peticiones = [];   // 0.12.0
-    if (!db.editor_tokens) db.editor_tokens = [{ id: uid(), usuario_id: 'u-ayman', nombre: 'Portátil de Ayman', sistema: 'windows', creado: new Date(Date.now() - 3 * 864e5).toISOString(), ultimo_uso: new Date(Date.now() - 4 * 60e3).toISOString(), revocado: null }];   // 0.13.0
+    if (!db.editor_tokens) db.editor_tokens = [{ id: uid(), usuario_id: 'u-ayman', nombre: 'Portátil de Ayman', sistema: 'windows', creado: new Date(Date.now() - 3 * 864e5).toISOString(), ultimo_uso: new Date(Date.now() - 4 * 60e3).toISOString(), revocado: null }];   // 0.14.0
     if (!db._estiloPublicada) { const pub = (db.piezas || []).find(p => p.fase === 'publicado' && ['reel', 'clip'].includes(p.formato)); if (pub && !pub.estilo) pub.estilo = 'lista'; db._estiloPublicada = true; }   // para ver el estilo de una publicada, de solo lectura
     (db.canales || []).forEach(c => { if (c.plataforma === 'instagram' && c.estilo_vertical === undefined) c.estilo_vertical = 'natural'; if (c.plataforma === 'youtube' && c.nombre === '@mohadietista' && c.estilo_largo === undefined) c.estilo_largo = 'divulgativo'; });
   };
   completarEstilos();
   if (!db.editores_auto) db.editores_auto = [{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true, de_siempre: true }];
-  db.editores_auto.forEach(e => { if (e.usuario_id === 'u-moha' && e.de_siempre === undefined) e.de_siempre = true; });   // 0.13.0
+  db.editores_auto.forEach(e => { if (e.usuario_id === 'u-moha' && e.de_siempre === undefined) e.de_siempre = true; });   // 0.14.0
   if ((db.editor_tokens || []).some(t => t.usuario_id === 'u-ayman' && !t.revocado) && !db.editores_auto.some(e => e.usuario_id === 'u-ayman'))
     db.editores_auto.push({ usuario_id: 'u-ayman', nombre: 'Editor automático', activo: true, de_siempre: false });
   const puedeTenerEditor = u => db.miembros.some(m => m.usuario_id === u && ['dueno', 'editor'].includes(m.rol));
@@ -426,7 +426,7 @@ function motorDemo() {
       db.espacios.find(e => e.id === esp).instrucciones_ia = String(texto || '').trim(); guardar();
     },
     async sobreMi() { return ((db.instrucciones_persona || {})[yo()] || ''); },
-    // 0.13.0 · «Mi editor automático» (parte 17): el código de alta, mis ordenadores y quitarlos. En la prueba, inventados.
+    // 0.14.0 · «Mi editor automático» (parte 17): el código de alta, mis ordenadores y quitarlos. En la prueba, inventados.
     async editorCodigo() {
       exigir(puedeTenerEditor(yo()), 'Sin permiso: el editor automático es del dueño o de un editor del espacio.');
       const vivos = (db.editor_codigos || []).filter(c => c.usuario_id === yo() && Date.parse(c.caduca) > Date.now());

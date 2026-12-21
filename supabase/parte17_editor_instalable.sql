@@ -1,4 +1,4 @@
--- Estudio de contenido · parte 17 · Editor automático instalable, fase A: la identidad y lo que puede hacer (0.13.0)
+-- ConteniOS · parte 17 · Editor automático instalable, fase A: la identidad y lo que puede hacer (0.14.0)
 -- Pegar en Supabase → SQL Editor → Run DESPUÉS de las partes 1 a 16. Es repetible. Luego, pruebas_rls.sql.
 -- Diseño: docs/EDITOR-INSTALABLE.md (allí se llama «parte 14»; la 14 ya era la de los estilos).
 --
@@ -45,7 +45,7 @@ alter table editor_codigos enable row level security;   -- sin políticas: nadie
 revoke all on editor_codigos from anon, authenticated;
 grant all on editor_codigos to service_role;
 
--- Los canjes con un código que no vale (revisión de la 0.13.0): de dónde (huella de la IP) y cuándo. Con 5 fallos en 15 minutos
+-- Los canjes con un código que no vale (revisión de la 0.14.0): de dónde (huella de la IP) y cuándo. Con 5 fallos en 15 minutos
 -- desde un mismo sitio, o 200 entre todos, no se canjea nada hasta que pasen. Se guardan un día.
 create table if not exists editor_canjes_fallidos (
   id      bigint generated always as identity primary key,
@@ -91,7 +91,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare abc text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea := uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()); c text := ''; i int; v_caduca timestamptz := now() + interval '10 minutes';
 begin
   if auth.uid() is null then raise exception 'Entra con tu cuenta.'; end if;
-  if coalesce(es_conector(), false) then raise exception 'El conector no puede cambiar eso: hazlo desde la app del Estudio' using errcode = '42501'; end if;
+  if coalesce(es_conector(), false) then raise exception 'El conector no puede cambiar eso: hazlo desde la app de ConteniOS' using errcode = '42501'; end if;
   if not _puede_tener_editor(auth.uid()) then perform _sin_permiso('el editor automático es del dueño o de un editor del espacio'); end if;
   perform pg_advisory_xact_lock(hashtext('editor_codigo_nuevo'), hashtext(auth.uid()::text));   -- dos peticiones a la vez no saltan el límite de 3
   delete from editor_codigos where usuario_id = auth.uid() and (caduca < now() or usado is not null);
@@ -106,7 +106,7 @@ create or replace function editor_quitar(p_id uuid) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if auth.uid() is null then raise exception 'Entra con tu cuenta.'; end if;
-  if coalesce(es_conector(), false) then raise exception 'El conector no puede cambiar eso: hazlo desde la app del Estudio' using errcode = '42501'; end if;
+  if coalesce(es_conector(), false) then raise exception 'El conector no puede cambiar eso: hazlo desde la app de ConteniOS' using errcode = '42501'; end if;
   update editor_tokens set revocado = coalesce(revocado, now()) where id = p_id and usuario_id = auth.uid();
   if not found then raise exception 'Ese ordenador no es tuyo.'; end if;
   -- sin ningún ordenador, su editor ya no se puede elegir («sin ordenador»); lo encargado se queda donde está
@@ -324,7 +324,7 @@ begin
   return jsonb_build_object('anterior', case when anterior is distinct from p_ruta then anterior end);   -- la función `editor` la borra del cubo
 end $$;
 
--- ================================================================== 4b. elegir editor (de la parte 13, con la revisión de la 0.13.0)
+-- ================================================================== 4b. elegir editor (de la parte 13, con la revisión de la 0.14.0)
 -- La de la parte 13b, y además: un colaborador no tiene editor automático; y uno sin ordenador no se puede elegir.
 create or replace function asignar_editor(p_pieza uuid, p_tipo text, p_usuario uuid default null) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$

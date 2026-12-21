@@ -1,4 +1,4 @@
-// Prueba de la función «editor» (editor automático instalable, fase A, 0.13.0) sin red:
+// Prueba de la función «editor» (editor automático instalable, fase A, 0.14.0) sin red:
 //  · lo que no necesita base (método, JSON, token que falta o no vale, acción desconocida, datos que no valen);
 //  · y, si hay PGlite (ver pruebas/_pglite.mjs), un recorrido entero con las funciones DE VERDAD de la parte 17: alta con el
 //    código, latido, cola, recoger, empezar, pasos, vista previa (con la subida firmada), terminar, lo que no es suyo y quitar

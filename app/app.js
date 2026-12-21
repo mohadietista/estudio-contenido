@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.13.5';
+export const VERSION = '0.14.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -179,7 +179,7 @@ window.addEventListener('hashchange', () => render());
 // En el móvil, la cabecera de la ficha se encoge al bajar (título y punto de la fase)
 window.addEventListener('scroll', () => document.body.classList.toggle('bajado', scrollY > 90), { passive: true });
 matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (vistaActual() === 'pieza' && !tecleando()) render(true); });
-// 0.13.0 · la cuenta atrás del código de instalación; al caducar, desaparece
+// 0.14.0 · la cuenta atrás del código de instalación; al caducar, desaparece
 const cuentaAtras = iso => { const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 setInterval(() => {
   const c = document.querySelector('[data-cuenta]'); if (!c) return;
@@ -1360,7 +1360,7 @@ async function vistaAjustes() {
       <textarea class="inp" id="ia-espacio" rows="8" maxlength="8000" placeholder="Por ejemplo: lunes, miércoles y viernes, las piezas del editor; el resto, contenido propio. Dos piezas al día si se puede. Escribe de tú, claro y directo.">${esc(instrEsp)}</textarea>
       <div class="botonera"><button class="btn primary" data-act="guardar-instr-ia">${ico('check')}Guardar</button><span class="faint small">${instrEsp.length}/8000</span></div></section>`
     : instrEsp ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2><p class="help" style="margin-top:0">Las ha escrito el dueño del espacio. Tu IA las lee al trabajar aquí.</p><div class="texto ia-leer">${esc(instrEsp)}</div></section>` : '';
-  // 0.13.0 · «Mi editor automático»: instalarlo en un ordenador (código de un solo uso, 10 minutos), los ordenadores y quitarlos
+  // 0.14.0 · «Mi editor automático»: instalarlo en un ordenador (código de un solo uso, 10 minutos), los ordenadores y quitarlos
   const ordenadores = rol() === 'colaborador' ? [] : await datos.misOrdenadores().catch(() => []);
   const deSiempre = rol() === 'colaborador' ? null : await datos.miEditorDeSiempre().catch(() => null);
   const cod = S.codigoEditor && Date.parse(S.codigoEditor.caduca) > Date.now() ? S.codigoEditor : null;

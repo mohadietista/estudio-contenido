@@ -1,6 +1,6 @@
 # Editor automático instalable (fase 3, paso 3) · diseño
 
-> **Estado (0.13.0): fase A hecha** (parte 17, función `editor`, «Mi editor automático» en Ajustes); fases B (el programa) y C
+> **Estado (0.14.0): fase A hecha** (parte 17, función `editor`, «Mi editor automático» en Ajustes); fases B (el programa) y C
 > (el instalador), por hacer. Al hacerla cambió una cosa del diseño (§2): el token se comprueba en cada función de la parte 17,
 > en vez de cambiarse por un JWT de la persona. Diseño original: rama `instalable-diseno`. Encargo en la bóveda: «Fase 3 - Encargo», sección «Mac y
 > Windows». Moha: «no es solo MAC también para Windows habría que quitar esos avisos de Mac».
@@ -9,7 +9,7 @@
 
 Un programa que **cada persona instala en su ordenador** (Mac o Windows) para tener **su propio editor automático**: recoge
 los brutos que sube a su Drive, edita las piezas que le encargan **a su editor** (`piezas.editor_auto_de` = esa persona,
-parte 13) con **su propio Claude** (su suscripción), sube las vistas previas y cuenta en el Estudio qué está haciendo. Es lo
+parte 13) con **su propio Claude** (su suscripción), sube las vistas previas y cuenta en ConteniOS qué está haciendo. Es lo
 mismo que hoy hace el trabajador del ordenador de Moha, pero por persona, sin la clave maestra y en los dos sistemas.
 
 El de Moha sigue funcionando como hoy (con la clave del trabajador) hasta que se pase al instalable, sin prisa.
@@ -23,7 +23,7 @@ El de Moha sigue funcionando como hoy (con la clave del trabajador) hasta que se
 | Al haber pedido con bruto | Edita con Claude Code (restringido, como hoy), deja los pasos y la vista previa, y la pieza pasa a «Para revisar» |
 | 1 h | Limpia sus vistas previas viejas |
 
-No hace: copias de seguridad del Estudio, métricas, el chat con Claude de la app ni nada de otros editores (eso sigue en el
+No hace: copias de seguridad de ConteniOS, métricas, el chat con Claude de la app ni nada de otros editores (eso sigue en el
 del dueño del espacio o en Supabase).
 
 ## 2. La identidad: un token de editor, nunca la clave maestra
@@ -37,13 +37,13 @@ vistas previas, `bruto_ruta`, `editar`). El instalable no la tendrá nunca. En s
    biblioteca `keyring`), nunca en un archivo de texto. En la base solo su **huella** (como el token personal del conector,
    `CONECTOR.md` §10b), con nombre del ordenador, sistema (`mac`/`windows`), creado, último uso y revocado.
 3. **Cada petición** del editor va a la función `editor` con ese token, que lo pasa a las funciones de la parte 17; cada una
-   comprueba la huella y que la pieza está encargada a su editor. **Hecho así (0.13.0) en vez de con un JWT corto de la
+   comprueba la huella y que la pieza está encargada a su editor. **Hecho así (0.14.0) en vez de con un JWT corto de la
    persona**: fabricarlo exigiría guardar en la función el secreto del proyecto (vale para cualquier rol) y un JWT de la
    persona dejaría hacer todo lo que ella puede en la app; así el token solo sirve para editar, y se quita al momento.
 4. **Revocar**: en Ajustes, «Quitar este ordenador»; deja de valer al momento. Al quitar a alguien de un espacio, su editor
    deja de ver ese espacio (la RLS ya no le deja).
 
-### Parte 17 (SQL, hecha en la 0.13.0; en el diseño era la 14): lo que un editor puede hacer y nada más
+### Parte 17 (SQL, hecha en la 0.14.0; en el diseño era la 14): lo que un editor puede hacer y nada más
 
 Funciones `security definer` que comprueban que el token es de editor (`client_id` empieza por `editor:`) y que la pieza
 está encargada **a su editor** (`asignado_claude and editor_auto_de = auth.uid()`):
@@ -108,7 +108,7 @@ El trabajador actual (`trabajador/estudio_trabajador.py`) es para el ordenador d
 - El token de editor solo vale para las funciones de editor, solo para lo encargado a su editor, y se revoca desde la app.
 - Claude se lanza como hoy: modo restringido, sin terminal ni web, carpeta de trabajo propia, lectura limitada.
 - El programa solo escribe en su carpeta de trabajo y en sus carpetas de Drive.
-- El uso de Claude es de la suscripción de cada persona; las vistas previas ocupan cuota del proyecto del Estudio (una por
+- El uso de Claude es de la suscripción de cada persona; las vistas previas ocupan cuota del proyecto de ConteniOS (una por
   pieza, se borran a los 7 días: ver `OPERACION.md` §8).
 
 ## 8. Pruebas
