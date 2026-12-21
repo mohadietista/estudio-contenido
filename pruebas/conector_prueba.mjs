@@ -161,8 +161,10 @@ ok(!todas.some(([t, x]) => t === 'rpc' && PROHIBIDAS.includes(x)), 'ninguna llam
 ok(todas.filter(([t, x]) => t === 'rpc' && x === 'conector_apuntar').length === 7, 'cada llamada queda apuntada (conector_apuntar)');
 const carpeta = new URL('../supabase/functions/mcp/', import.meta.url);
 const codigo = readdirSync(carpeta).map(f => readFileSync(new URL(f, carpeta), 'utf8')).join('\n');
-ok(!/service_role|SERVICE_ROLE|SECRET_KEY|sb_secret|SUPABASE_SECRET/i.test(codigo), 'la función nunca nombra la clave maestra');
-ok(/withSupabase\(\{ auth: 'user' \}\)/.test(codigo) && /claims\.client_id/.test(codigo) && /claims\.iss !== EMISOR/.test(codigo), 'actúa como la persona y solo acepta tokens de un conector de este proyecto');
+const sinComentarios = codigo.replace(/\/\/.*$/gm, '');
+ok(!/service_role|SERVICE_ROLE|SECRET_KEY|sb_secret|SUPABASE_SECRET/i.test(codigo) && !/supabaseAdmin/.test(sinComentarios), 'la función nunca nombra la clave maestra ni usa el cliente de administración');
+ok(/withSupabase\(\{ auth: 'user' \}/.test(codigo) && /ctx\.supabase/.test(codigo) && /claims\.client_id/.test(codigo) && /claims\.iss !== EMISOR/.test(codigo), 'actúa como la persona y solo acepta tokens de un conector de este proyecto');
+ok(/from 'npm:@supabase\/server@1\.10\.0'/.test(codigo) && !/@supabase\/middleware/.test(sinComentarios) && /createMcpHandler\([^)]*\)\)?\.fetch\(req\)|\.fetch\(req\)/.test(codigo), 'importa cada cosa de donde de verdad está (versiones fijas) y llama a .fetch del manejador MCP');
 ok(!/\bel Mac\b/.test(codigo), 'el código no dice «el Mac»');
 ok(uuid(P(1).toUpperCase(), 'x') === P(1), 'ids: da igual mayúsculas o minúsculas');
 let err = null; try { fecha('2026-02-29', 'f'); } catch (e) { err = e; }

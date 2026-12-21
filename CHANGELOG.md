@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.9.1 · 21-12-2026 · El conector arranca
+
+La función `mcp` desplegada daba `BOOT_ERROR`: importaba `withOAuthProtectedResource` de `@supabase/middleware`, donde no está. Ahora cada importación está comprobada en los paquetes publicados (no de memoria):
+
+- `withOAuthProtectedResource` y `withSupabase` de `@supabase/server@1.10.0`; `McpServer` y `createMcpHandler` de `@modelcontextprotocol/server@2.6.0` (el manejador se llama con `.fetch(req)`); versiones fijas.
+- `resource` y el servidor de autorización, fijados desde `SUPABASE_URL` (`…/functions/v1/mcp` y `…/auth/v1`), para que coincidan con la URL que se pega en la IA.
+- Los ids se validan como en la base (el `uuid()` de zod 4 es más estricto).
+- Probado con Deno (por `npx deno`): `deno check` sin errores; arrancado en local: sin token, 401 con `WWW-Authenticate` y los metadatos; con un token falso, 401 `INVALID_JWT`; y la capa MCP de verdad (`initialize`, `tools/list`, `tools/call`) con un Supabase de juguete: `pruebas/conector_mcp_prueba.ts` (7). `conector_prueba.mjs`: 47.
+
 ## 0.9.0 · 21-12-2026 · Conector por persona: lectura (fase 3, paso 1) · construido, SIN ACTIVAR
 
 Moha: «ella tiene que tener su propio contenido, su propio claude o chatGPT o donde ella lo quiera conectar». Diseño en `docs/CONECTOR.md`. Nada de esto está encendido: el servidor OAuth y las claves de firma se activan después de la semana de prueba de Moha (guion en `docs/OPERACION.md` §10). La app no cambia para nadie.
