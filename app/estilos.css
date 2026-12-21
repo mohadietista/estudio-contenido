@@ -819,7 +819,7 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .est-saltos{display:none;gap:8px;margin:0 0 14px}
 .est-saltos .btn{flex:1;border-color:var(--est-c);color:var(--est-c)}
 .est-saltos .btn svg{width:16px;height:16px}
-@media (max-width:999px){.est-saltos{display:flex}.est-sec{scroll-margin-top:70px}}
+@media (max-width:999px){.est-saltos{display:flex}.est-sec{scroll-margin-top:150px}}
 .est-def .btn.ghost{border:1px solid var(--line)}
 .est-def .btn svg{width:15px;height:15px}
 .est-pieza .sel-estilo{margin-top:0}
@@ -904,7 +904,7 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .estilos .no-ej-in{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;font-weight:600;text-align:center;padding:12px}
 .estilos .no-ej-in .g-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--card);color:var(--faint)}
 /* afinado */
-.estilos .afinado{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap;min-width:0}
+.estilos .afinado{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap;flex-shrink:0}
 .estilos .afinado .barras{display:inline-flex;gap:2px;align-items:flex-end;height:12px}
 .estilos .afinado .barras i{width:3px;border-radius:1px;background:var(--line)}
 .estilos .afinado .barras i:nth-child(1){height:5px}.estilos .afinado .barras i:nth-child(2){height:8px}.estilos .afinado .barras i:nth-child(3){height:12px}
@@ -1009,7 +1009,7 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 /* el ordenador y el móvil */
 @media (max-width:1100px){.estilos .gsec.vertical .ggrid,.estilos .gsec.borradores .ggrid.v{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){
-  .estilos .gsec{scroll-margin-top:70px}
+  .estilos .gsec{scroll-margin-top:150px}
   .estilos .gsec.vertical .ggrid,.estilos .gsec.borradores .ggrid.v{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .estilos .gsec.largo{margin-left:-16px;margin-right:-16px;padding:20px 16px 24px;border-radius:20px}
   .estilos .gsec.largo .ggrid,.estilos .gsec.borradores .ggrid.l{grid-template-columns:1fr;gap:12px}
