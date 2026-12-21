@@ -130,10 +130,10 @@ textarea.inp{min-height:84px;resize:vertical;line-height:1.45}
 .tt-ico.editar,.tt-ico.mandar{background:var(--accent-soft);color:var(--accent)}
 .tt-ico.asignar,.tt-ico.bruto{background:var(--warn-bg);color:var(--warn)}
 .tt-ico svg.ui{width:18px;height:18px}
-.resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:18px}
-.resumen div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow)}
-.resumen b{display:block;font-size:22px;font-weight:700;letter-spacing:-.4px}
-.resumen span{font-size:12.5px;color:var(--muted);font-weight:600}
+div.resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:18px}
+div.resumen div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:var(--shadow)}
+div.resumen b{display:block;font-size:22px;font-weight:700;letter-spacing:-.4px}
+div.resumen span{font-size:12.5px;color:var(--muted);font-weight:600}
 
 /* ---------- Tablero ---------- */
 .board{display:flex;flex-direction:column;gap:10px}
