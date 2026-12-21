@@ -32,6 +32,8 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 11. `parte11_metricas.sql` (métricas y lo publicado, desde la 0.7.0). Sin pasos aparte: las tablas las llena el trabajador
     del Mac con lo que ya genera la Panel. Si el Mac trabaja para más de un espacio, añadir `metricas=<id del espacio>` al
     archivo fijado (`~/.config/mohadietista/estudio-fijado`).
+12. `parte12_conector.sql` (el conector por persona, desde la 0.9.0) y, después, `pruebas_conector.sql`.
+13. `parte13_editores.sql` (quién edita cada pieza y los editores automáticos por persona, desde la 0.10.0).
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

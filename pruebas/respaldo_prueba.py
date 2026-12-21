@@ -55,7 +55,8 @@ class Falso:
                   "piezas_historial": [{"id": 1, "pieza_id": "P0007", "espacio_id": "E1", "como": "app", "antes": {"titulo": "a"}}],
                   "altas_permitidas": [{"email": "moha@x.test", "puede_crear_espacio": True}],
                   "metricas_piezas": [{"espacio_id": "E1", "clave": "ig:ABC", "red": "instagram", "clase": "reel", "fecha": "2026-12-01", "ahora": {"vistas": 10}, "ventanas": {}, "extra": {}}],
-                  "metricas_cuenta": [{"espacio_id": "E1", "estadisticas": {"youtube": {"suscriptores": 187}}, "cuenta_ig": {}}]}
+                  "metricas_cuenta": [{"espacio_id": "E1", "estadisticas": {"youtube": {"suscriptores": 187}}, "cuenta_ig": {}}],
+                  "editores_auto": [{"usuario_id": "U1", "nombre": "Editor automático", "activo": True}]}
         self.usuarios = [{"id": "U1", "email": "moha@x.test", "created_at": "2026-12-01T00:00:00Z", "app_metadata": {"secreto": "no se copia"}}]
         self.paginas = {}
 

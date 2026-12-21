@@ -89,7 +89,7 @@ const fuente053 = _rf(new URL('../app/app.js', import.meta.url), 'utf8') + _rf(n
 // ---------- 0.5.3
 const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
-  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '' }); return p; };
+  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', editoresAuto: await datos.editoresAuto(S.esp.id) }); return p; };
 {
   // Ayman SIN «ver todas las piezas»: la pestaña Editor no enseña ni enlaza lo que no es suyo
   await entra('u-moha');
@@ -331,6 +331,34 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   h = await ver('#/metricas');
   ok(!/<h1>Métricas<\/h1>/.test(h) && /<nav class="tabbar"/.test(h) && !/tabbar t7/.test(h), 'Sara: sin Métricas, y su barra de 4 con la letra normal');
   S.metr = null;
+}
+// ---------- 0.10.0 · quién edita cada pieza
+{
+  const p = await entra('u-moha');
+  ok(JSON.stringify(S.editoresAuto) === JSON.stringify([{ usuario_id: 'u-moha', nombre: 'Editor automático', persona: 'Moha' }]), 'los editores automáticos del espacio (hoy, el de Moha)');
+  const deClaude = p.find(x => x.asignado_claude);
+  let h = await ver('#/pieza/' + deClaude.id);
+  const sel = (h.match(/<select class="inp" data-act-change="asignar"[\s\S]*?<\/select>/) || [''])[0];
+  ok(/<optgroup label="A mano">/.test(sel) && />La edito yo</.test(sel) && />Ayman \(a mano\)</.test(sel) && /<optgroup label="Editor automático">/.test(sel)
+     && /<option value="auto:u-moha" selected>Mi editor automático</.test(sel) && !/Sara/.test(sel), '«Quién edita»: la edito yo, una persona a mano o mi editor automático (sin la colaboradora)');
+  ok(deClaude.editor_auto_de === 'u-moha', 'lo que edita el editor automático es del de Moha (por defecto, el del dueño)');
+  const otra = p.find(x => !x.asignado_claude && x.fase !== 'publicado');
+  await datos.asignar(otra.id, 'auto:u-moha'); await entra('u-moha');
+  ok(S.piezas.find(x => x.id === otra.id).asignado_claude && S.piezas.find(x => x.id === otra.id).editor_auto_de === 'u-moha', 'elegir «mi editor automático»');
+  await datos.asignar(otra.id, 'u-moha'); await entra('u-moha');
+  ok(S.piezas.find(x => x.id === otra.id).asignado_a === 'u-moha' && !S.piezas.find(x => x.id === otra.id).asignado_claude && !S.piezas.find(x => x.id === otra.id).editor_auto_de, '«la edito yo»: a mano, sin editor automático');
+  let err = null; try { await datos.asignar(otra.id, 'auto:u-ayman'); } catch (e) { err = e; }
+  ok(err && /no tiene editor automático/.test(err.message), 'no se elige el editor automático de quien no tiene');
+  err = null; try { await datos.asignar(otra.id, 'auto:u-intruso'); } catch (e) { err = e; }
+  ok(err && /no está en el espacio/.test(err.message), 'ni el de alguien de fuera del espacio');
+  await datos.asignar(otra.id, null);
+  // Ayman (con «ver todas») ve de quién es el editor automático; sin poder elegir
+  await entra('u-ayman');
+  h = await ver('#/pieza/' + deClaude.id);
+  ok(/Editor automático de Moha/.test(h) && !/data-act-change="asignar"/.test(h), 'Ayman ve «Editor automático de Moha» y no elige quién edita');
+  await entra('u-moha');
+  const fn = fuente053.slice(fuente053.indexOf('function opcionesEditor'), fuente053.indexOf('const valorEditor'));
+  ok(!/\bMac\b|ordenador de Moha/.test(fn) && /Mi editor automático/.test(fn) && /El editor automático de/.test(fn), 'los textos no suponen un Mac ni a Moha («Mi editor automático», «El editor automático de <persona>»)');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';

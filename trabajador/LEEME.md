@@ -128,6 +128,12 @@ Instalar el atajo (una vez): `ln -s ~/Proyectos/Apps/estudio-contenido/trabajado
   `Instagram`, `Vídeos` y `Shorts`, y en `leer_fichas()` de `fichas_auto.py` y `controles_semanales.py` (ver la propuesta 2e
   en la nota del proyecto): si no, saldría repetida.
 
+## Quién edita (0.10.0)
+
+Cada pieza la edita una persona a mano o el editor automático de alguien (`piezas.editor_auto_de`, parte 13). Este
+trabajador es el editor automático de su dueño (el del archivo fijado): en la cola solo entra lo encargado a él (y lo de antes
+sin dueño). Lo encargado al editor de otra persona lo cogerá el suyo (editor instalable, `docs/EDITOR-INSTALABLE.md`).
+
 ## Antes de instalarlo
 
 1. Supabase con las partes 1 a 10 ejecutadas (`parte7_editor.sql` crea las tablas y el cubo; `parte9_chat_claude.sql`, el chat con Claude).

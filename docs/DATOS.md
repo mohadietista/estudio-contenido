@@ -279,6 +279,22 @@ Una fila por espacio con el resumen de la cuenta.
 | youtube_hasta | fecha | Hasta qué día hay datos de YouTube (van 2-3 días por detrás). |
 | actualizado | fecha y hora | Último cambio. |
 
+### editores_auto (parte 13)
+
+Quién tiene **editor automático** (uno por persona). Hoy, el de Moha; con el editor instalable, cada uno el suyo.
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `usuario_id` | id | La persona dueña del editor (clave) |
+| `nombre` | texto | Cómo se llama («Editor automático») |
+| `activo` | sí/no | Si se puede elegir |
+| `sistema` | texto | Dónde corre: mac, windows o linux (informativo) |
+| `latido` | fecha y hora | Su última señal |
+
+Lo ven la propia persona y quien comparte un espacio con ella. Nadie lo escribe desde la app.
+
+**En `piezas` (parte 13):** `editor_auto_de`, de quién es el editor automático que edita la pieza (si `asignado_claude`). Lo mantiene un disparador: si no se dice, el del dueño del espacio. Se elige con `asignar_editor(pieza, 'nadie'|'persona'|'auto', persona)` (con «asignar piezas»); `editores_auto_del_espacio(espacio)` da los que se pueden elegir.
+
 ## 3. Roles y permisos
 
 Hay tres roles por espacio:

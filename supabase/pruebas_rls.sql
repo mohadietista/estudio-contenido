@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 11.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 13.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -336,6 +336,38 @@ insert into auth.users (id, email, aud, role, instance_id) values
 insert into mensajes (pieza_id, autor_id, texto) values ((select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000b1', 'Mensaje que tiene que quedarse');
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000b1';
 insert into resultado values ('borrar un usuario no borra sus mensajes (quedan sin autor)', (select count(*) from mensajes where texto = 'Mensaje que tiene que quedarse' and autor_id is null) = 1);
+
+-- Parte 13 · quién edita: una persona a mano o el editor automático de alguien
+reset role; select set_config('request.jwt.claims', '', true);
+insert into editores_auto (usuario_id, nombre) values ('00000000-0000-0000-0000-0000000000d1', 'Editor del dueño') on conflict (usuario_id) do update set activo = true;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select asignar_editor((select v from ids where k='p_claude'), 'auto', null);
+insert into resultado values ('quién edita: el dueño elige su editor automático', (select asignado_claude and editor_auto_de = '00000000-0000-0000-0000-0000000000d1'::uuid and asignado_a is null from piezas where id = (select v from ids where k='p_claude')));
+insert into resultado values ('quién edita: no al editor automático de quien no tiene', pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_claude'), 'auto', '00000000-0000-0000-0000-0000000000e1')));
+reset role; select set_config('request.jwt.claims', '', true);
+insert into editores_auto (usuario_id, nombre) values ('00000000-0000-0000-0000-0000000000e1', 'Editor del editor') on conflict (usuario_id) do update set activo = true;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select asignar_editor((select v from ids where k='p_claude'), 'auto', '00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('quién edita: el editor automático de otra persona del espacio', (select editor_auto_de = '00000000-0000-0000-0000-0000000000e1'::uuid from piezas where id = (select v from ids where k='p_claude')));
+insert into resultado values ('quién edita: no al editor automático de alguien de fuera del espacio', pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_claude'), 'auto', '00000000-0000-0000-0000-0000000000ff')));
+select asignar_editor((select v from ids where k='p_claude'), 'persona', '00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('quién edita: «la edito yo» (una persona, sin editor automático)', (select asignado_a = '00000000-0000-0000-0000-0000000000d1'::uuid and not asignado_claude and editor_auto_de is null from piezas where id = (select v from ids where k='p_claude')));
+insert into resultado values ('quién edita: no a una colaboradora', pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_claude'), 'persona', '00000000-0000-0000-0000-0000000000c1')));
+select asignar((select v from ids where k='p_claude'), null, true);
+insert into resultado values ('quién edita: lo de antes (asignar a Claude) va al editor del dueño', (select editor_auto_de = '00000000-0000-0000-0000-0000000000d1'::uuid from piezas where id = (select v from ids where k='p_claude')));
+select asignar_editor((select v from ids where k='p_claude'), 'nadie', null);
+insert into resultado values ('quién edita: nadie', (select asignado_a is null and not asignado_claude and editor_auto_de is null from piezas where id = (select v from ids where k='p_claude')));
+select asignar_editor((select v from ids where k='p_claude'), 'auto', null);
+insert into resultado values ('quién edita: el dueño no lo cambia por la tabla sin pasar por la acción… salvo él (sí puede)', pg_temp.filas(format('update piezas set editor_auto_de = %L where id = %L', '00000000-0000-0000-0000-0000000000e1', (select v from ids where k='p_claude'))) = 1);
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('quién edita: el editor (sin «asignar piezas») no elige', pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_claude'), 'auto', null)));
+insert into resultado values ('quién edita: el editor no cambia de quién es el editor por la tabla', pg_temp.filas(format('update piezas set editor_auto_de = %L where id = %L', '00000000-0000-0000-0000-0000000000d1', (select v from ids where k='p_claude'))) = 0);
+insert into resultado values ('editores automáticos: los del espacio, con su persona', (select count(*) from editores_auto_del_espacio((select v from ids where k='esp'))) = 2
+  and (select count(*) from editores_auto) = 2);
+insert into resultado values ('editores automáticos: nadie se registra a mano', pg_temp.falla('insert into editores_auto (usuario_id) values (''00000000-0000-0000-0000-0000000000e1'') on conflict do nothing') or pg_temp.filas('update editores_auto set activo = false') = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('editores automáticos: quien no comparte espacio no los ve', (select count(*) from editores_auto where usuario_id <> '00000000-0000-0000-0000-0000000000ff') = 0
+  and (select count(*) from editores_auto_del_espacio((select v from ids where k='esp'))) = 0);
 
 -- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
 reset role; select set_config('request.jwt.claims', '', true);

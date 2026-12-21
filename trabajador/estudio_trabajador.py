@@ -485,12 +485,16 @@ def editor_de_siempre():
     return R
 
 
-COLS = "id,espacio_id,canal_id,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url"
+COLS = "id,espacio_id,canal_id,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url,editor_auto_de"
 
 
 def cola(sb, espacio):
-    """Pedidos del Estudio por orden: el que pone el dueño con las flechas, luego por fecha de salida y por orden de pedido."""
-    xs = sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)&borrado=is.null")
+    """Pedidos del Estudio por orden: el que pone el dueño con las flechas, luego por fecha de salida y por orden de pedido.
+    Desde la 0.10.0 (parte 13), solo lo encargado al editor automático de ESTE ordenador (el del dueño fijado): el de otra
+    persona lo coge el suyo."""
+    did = dueno_id()
+    mio = f"&or=(editor_auto_de.eq.{did},editor_auto_de.is.null)" if did else ""
+    xs = sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)&borrado=is.null{mio}")
     return sorted(xs, key=lambda p: (p.get("orden_edicion") is None, p.get("orden_edicion") or 0, str(p.get("fecha") or "9999"), str(p.get("editar_pedido") or "")))
 
 
@@ -1808,7 +1812,7 @@ DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / 
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
     "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
-    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id"}
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id"}
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}
 

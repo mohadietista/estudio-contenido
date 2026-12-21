@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.10.0 · 21-12-2026 · Quién edita cada pieza (fase 3, paso 1)
+
+Moha: «a él que elija si edita a mano o se lo encarga a su editor propio de claude». Cada pieza la edita una persona a mano o el editor automático DE ALGUIEN. Hoy solo hay uno (el de Moha), pero el modelo admite uno por persona (paso 3: el editor instalable, también en Windows). **Primero el SQL (parte 13), luego unir el código:** el trabajador filtra por la columna nueva.
+
+- **SQL parte 13** (`parte13_editores.sql`): tabla `editores_auto` (quién tiene editor automático; lo ven quien lo tiene y quien comparte espacio con esa persona; nadie lo escribe desde la app) con el de Moha ya dado de alta; `piezas.editor_auto_de` (de quién es el editor que edita la pieza); `asignar_editor(pieza, nadie|persona|auto, persona)`; `editores_auto_del_espacio(espacio)`; un disparador que mantiene `editor_auto_de` en todos los caminos de siempre (asignar, mandar a editar, reparto, crear: si no se dice, el editor del dueño). 16 comprobaciones nuevas en `pruebas_rls.sql`.
+- **En la ficha y en «Nueva pieza»**: «Quién edita» con «La edito yo», una persona del equipo «a mano», «Mi editor automático» o «El editor automático de <persona>». Si no eres tú, la ficha dice «Editor automático de <persona>». Ningún texto supone un Mac.
+- **El trabajador** solo coge de la cola lo encargado al editor de su dueño (el del archivo fijado) y lo de antes sin dueño; lo de otra persona lo cogerá el suyo. `editores_auto` entra en la copia de seguridad.
+- Pruebas: `vistas-humo` 154 (9 nuevas), `fuente_prueba.py` 40 (la cola por editor).
+
 ## 0.9.2 · 21-12-2026 · El conector también escribe
 
 Las herramientas de escribir del diseño (`docs/CONECTOR.md` §5.2), con la identidad de quien conecta: cada una usa la misma función (RPC) o la misma tabla que la app, así que la base comprueba el rol, el permiso y el guardián, y el filtro de la parte 12 corta lo que un conector nunca hace. Solo cambian `index.ts` y `herramientas.js`.

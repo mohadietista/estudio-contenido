@@ -230,7 +230,12 @@ function motorDemo() {
   if (!db.editor_estado) { const e = editorDemo((db.espacios[0] || {}).id, db.piezas.filter(p => p.espacio_id === (db.espacios[0] || {}).id)); if (db.piezas.length >= 6) Object.assign(db, e); else Object.assign(db, { editor_estado: [], ediciones: [] }); }
   if (!db.metricas_piezas) Object.assign(db, metricasDemo((db.espacios[0] || {}).id, db.piezas, db.canales));   // 0.7.0
   const oyentes = new Set();
-  const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
+  // 0.10.0: quién tiene editor automático (uno por persona) y de quién es el que edita cada pieza (como la parte 13)
+  if (!db.editores_auto) db.editores_auto = [{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true }];
+  const editorPorDefecto = esp => (db.miembros.filter(m => m.espacio_id === esp && m.rol === 'dueno' && db.editores_auto.some(e => e.usuario_id === m.usuario_id && e.activo))[0] || {}).usuario_id || null;
+  const normalizarEditores = () => db.piezas.forEach(p => { if (!p.asignado_claude) p.editor_auto_de = null; else if (!p.editor_auto_de) p.editor_auto_de = editorPorDefecto(p.espacio_id); });
+  const guardar = () => { normalizarEditores(); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
+  normalizarEditores();
   if (!leer()) guardar();
   // Otra pestaña (por ejemplo, Ayman en una y Moha en otra) cambia los datos: se recargan y se avisa a la vista
   window.addEventListener('storage', e => { if (e.key === CLAVE) { db = leer() || db; oyentes.forEach(f => f()); } });
@@ -343,6 +348,11 @@ function motorDemo() {
     async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
     // Editor del Mac (fase 2a): lo leen los miembros del espacio; lo escribe solo el trabajador del Mac (aquí, la semilla).
     // En el modo de prueba el Mac está siempre «encendido» (el latido es ahora).
+    async editoresAuto(esp) {   // los editores automáticos que se pueden elegir en un espacio
+      if (!rolEn(esp)) return [];
+      return db.editores_auto.filter(e => e.activo && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === e.usuario_id))
+        .map(e => ({ usuario_id: e.usuario_id, nombre: e.nombre, persona: (db.miembros.find(m => m.espacio_id === esp && m.usuario_id === e.usuario_id) || {}).nombre }));
+    },
     async editorEstado(esp) {
       exigir(rolEn(esp), 'No eres de este espacio.');
       const e = db.editor_estado.find(x => x.espacio_id === esp);
@@ -438,9 +448,14 @@ function motorDemo() {
       const p = pieza(id); exigir(permiso(p.espacio_id, 'editar_calendario'), 'No puedes cambiar el calendario.');
       if (fecha !== undefined) p.fecha = fecha || null; if (hora !== undefined) p.hora = hora || null; tocar(p); guardar();
     },
-    async asignar(id, quien) { // quien: id de usuario, 'claude' o null
-      const p = pieza(id); exigir(permiso(p.espacio_id, 'asignar_piezas'), 'No puedes asignar piezas.');
-      if (quien === 'claude') { p.asignado_claude = true; p.asignado_a = null; }
+    async asignar(id, quien) { // quien: id de usuario (a mano), 'auto:<usuario>' (su editor automático), 'claude' (el de siempre) o null
+      const p = pieza(id); exigir(permiso(p.espacio_id, 'asignar_piezas'), 'No puedes elegir quién edita.');
+      if (String(quien || '').startsWith('auto:')) {
+        const u = quien.slice(5);
+        exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === u), 'Ese editor automático es de alguien que no está en el espacio.');
+        exigir(db.editores_auto.some(e => e.usuario_id === u && e.activo), 'Esa persona no tiene editor automático.');
+        p.asignado_claude = true; p.asignado_a = null; p.editor_auto_de = u;
+      } else if (quien === 'claude') { p.asignado_claude = true; p.asignado_a = null; p.editor_auto_de = null; }
       else { if (quien) exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === quien && m.rol !== 'colaborador'), 'Solo se asigna a un editor o al dueño.'); p.asignado_a = quien || null; p.asignado_claude = false; }
       tocar(p); guardar();
     },
@@ -689,7 +704,14 @@ function motorSupabase(cfg) {
       const filas = ok(await sb.from('piezas').update(c).eq('id', id).select());
       if (!filas.length) throw new SinPermiso('No puedes cambiar esta ficha.'); return filas[0];
     },
-    async asignar(id, quien) { ok(await sb.rpc('asignar', { p_pieza: id, p_usuario: quien === 'claude' ? null : quien, p_claude: quien === 'claude' })); },
+    async asignar(id, quien) {
+      if (String(quien || '').startsWith('auto:')) return ok(await sb.rpc('asignar_editor', { p_pieza: id, p_tipo: 'auto', p_usuario: quien.slice(5) }));
+      ok(await sb.rpc('asignar', { p_pieza: id, p_usuario: quien === 'claude' ? null : quien, p_claude: quien === 'claude' }));
+    },
+    async editoresAuto(esp) {   // parte 13; si aún no está, ninguno (la app sigue con «Editor automático»)
+      const { data, error } = await sb.rpc('editores_auto_del_espacio', { p_espacio: esp });
+      return error ? [] : (data || []);
+    },
     async borrarPieza(id) { ok(await sb.rpc('a_la_papelera', { p_pieza: id })); },
     async subirBruto(id, url) { ok(await sb.rpc('subir_bruto', { p_pieza: id, p_url: limpiarUrl(url) })); },
     async subirEditado(id, url, nota) { url = limpiarUrl(url); if (!url) throw new Error('Pega el enlace del editado.'); ok(await sb.rpc('subir_editado', { p_pieza: id, p_url: url, p_nota: nota || '' })); },

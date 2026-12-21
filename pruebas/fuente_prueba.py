@@ -72,6 +72,15 @@ class Falso:
                 filas = [f for f in filas if f.get(k) is True]
             if v == "not.is.null":
                 filas = [f for f in filas if f.get(k) is not None]
+            if k == "or" and v.startswith("("):   # or=(col.eq.X,col.is.null)
+                conds = v[1:-1].split(",")
+                def vale(f, conds=conds):
+                    for c in conds:
+                        col, op, val = c.split(".", 2)
+                        if (op == "eq" and str(f.get(col)) == val) or (op == "is" and val == "null" and f.get(col) is None):
+                            return True
+                    return False
+                filas = [f for f in filas if vale(f)]
         return filas
 
     def __call__(self, metodo, ruta, cuerpo=None, cab=None):
@@ -171,6 +180,15 @@ ok(c == 0 and F.t["piezas"][2]["borrado"] and not [e for e in F.escrituras if e[
 fuente = (Path(__file__).resolve().parent.parent / "trabajador/estudio_cli.py").read_text()
 ok("borrar_filas" not in fuente and '"DELETE"' not in fuente, "la orden no tiene cómo borrar de verdad")
 ok("estudio crear" in (tmp / "log").read_text() and "estudio papelera" in (tmp / "log").read_text(), "cada cambio queda en el registro del trabajador (y en el historial de la pieza, por el disparador)")
+
+print("Cola del editor automático (0.10.0)")
+F.t["piezas"] += [pz(60, titulo="Para mi editor", editar="pedido", asignado_claude=True, editor_auto_de="U1", bruto_ruta="x"),
+                  pz(61, titulo="Para el editor de otra persona", editar="pedido", asignado_claude=True, editor_auto_de="U9", bruto_ruta="x"),
+                  pz(62, titulo="De antes, sin dueño del editor", editar="corregir", asignado_claude=True, editor_auto_de=None, bruto_ruta="x")]
+cola = [p["titulo"] for p in T.cola(T.Supa("https://x", "k", F), "E1")]
+ok("Para mi editor" in cola and "De antes, sin dueño del editor" in cola and "Para el editor de otra persona" not in cola,
+   "el trabajador solo coge lo encargado a su editor (el del dueño fijado) y lo de antes; lo de otra persona, no")
+F.t["piezas"] = [p for p in F.t["piezas"] if not p["id"].startswith("0000006")]
 
 print("Copia a Obsidian")
 ok("apagada" in T.copia_obsidian(T.Supa("https://x", "k", F)), "apagada mientras no se encienda en el archivo fijado")

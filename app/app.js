@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.9.2';
+export const VERSION = '0.10.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -30,13 +30,25 @@ const persona = id => S.miembros.find(m => m.usuario_id === id);
 const iniciales = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
 const avatar = (id, extra = '') => { const m = persona(id); return `<span class="av ${extra}" style="--c:${colorDe(id)}" title="${esc(m ? m.nombre : '')}">${esc(iniciales(m ? m.nombre : '?'))}</span>`; };
 const avClaude = (extra = '', titulo = 'Editor automático') => `<span class="av claude ${extra}" title="${titulo}">C</span>`;
+// 0.10.0: el editor automático es de una persona (hoy, el de Moha). Si no es el tuyo, se dice de quién.
+const deQuienAuto = p => p.editor_auto_de && S.yo && p.editor_auto_de !== S.yo.id ? ((persona(p.editor_auto_de) || {}).nombre || '') : '';
+const nombreAuto = p => { const d = deQuienAuto(p); return 'Editor automático' + (d ? ' de ' + d : ''); };
 function quienEdita(p, corto) {
-  if (p.asignado_claude) return `<span class="quien">${avClaude()}<span>Editor automático</span></span>`;
+  if (p.asignado_claude) return `<span class="quien">${avClaude('', esc(nombreAuto(p)))}<span>${esc(nombreAuto(p))}</span></span>`;
   if (p.asignado_a) { const m = persona(p.asignado_a); return `<span class="quien">${avatar(p.asignado_a)}<span>${esc(m ? m.nombre : 'Sin acceso')}</span></span>`; }
   return `<span class="quien"><span class="av" style="--c:var(--line)">–</span><span>Sin asignar</span></span>`;
 }
 const laEdita = (p, ini = 'La edita') => p.asignado_claude || p.asignado_a ? `${ini} ${nombreEditor(p)}` : 'Todavía no la edita nadie';
-const nombreEditor = p => p.asignado_claude ? 'el editor automático' : p.asignado_a ? ((persona(p.asignado_a) || {}).nombre || 'alguien sin acceso') : 'nadie todavía';
+const nombreEditor = p => p.asignado_claude ? 'el editor automático' + (deQuienAuto(p) ? ' de ' + deQuienAuto(p) : '') : p.asignado_a ? ((persona(p.asignado_a) || {}).nombre || 'alguien sin acceso') : 'nadie todavía';
+// «Quién edita»: a mano (yo o una persona del equipo) o el editor automático de alguien. Valores: '' · <usuario> · auto:<usuario>
+function opcionesEditor(valor) {
+  const yo = S.yo && S.yo.id, personas = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
+  const mano = personas.map(m => `<option value="${m.usuario_id}" ${valor === m.usuario_id ? 'selected' : ''}>${m.usuario_id === yo ? 'La edito yo' : esc(m.nombre) + ' (a mano)'}</option>`).join('');
+  const autos = (S.editoresAuto || []).map(e => `<option value="auto:${e.usuario_id}" ${valor === 'auto:' + e.usuario_id ? 'selected' : ''}>${e.usuario_id === yo ? 'Mi editor automático' : 'El editor automático de ' + esc(e.persona || 'otra persona')}</option>`).join('')
+    || `<option value="claude" ${String(valor).startsWith('auto:') || valor === 'claude' ? 'selected' : ''}>Editor automático</option>`;
+  return `<option value="">Sin asignar</option><optgroup label="A mano">${mano}</optgroup><optgroup label="Editor automático">${autos}</optgroup>`;
+}
+const valorEditor = p => p.asignado_claude ? ((S.editoresAuto || []).length ? 'auto:' + (p.editor_auto_de || (S.editoresAuto[0] || {}).usuario_id) : 'claude') : (p.asignado_a || '');
 const fasePill = f => `<span class="fase f-${esc(f)}">${esc(faseNombre(f))}</span>`;
 // La fase de una pieza, y si el editor automático la está editando ya (aunque su fase aún diga otra cosa)
 const pillPieza = p => p.editar === 'editando' && p.fase !== 'editando' ? `<span class="fase f-editando">${esc(faseNombre(p.fase))} · editándose</span>` : fasePill(p.fase);
@@ -95,6 +107,7 @@ async function recargar() {
   if (!S.esp) return;
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
   S.miembros = m; S.piezas = p; S.perm = pe || {}; S.canales = c || [];
+  S.editoresAuto = await datos.editoresAuto(S.esp.id).catch(() => []);
   S.filtro = store.get('filtro:' + S.esp.id, '');
   if (S.filtro && !activos().some(x => x.id === S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
 }
@@ -453,7 +466,7 @@ async function vistaPieza(id) {
     <dt>${ico('film')}Formato</dt><dd>${editaFicha ? sel('formato', FORMATOS.map(f => [f.id, f.nombre]), p.formato) : esc(formatoNombre(p.formato))}</dd>
     <dt>${ico('cal')}Fecha</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
     <dt>${ico('clock')}Hora</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
-    <dt>${ico('user')}Edita</dt><dd>${puede('asignar_piezas') ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Editor automático</option></select>` : quienEdita(p)}</dd>
+    <dt>${ico('user')}Edita</dt><dd>${puede('asignar_piezas') ? `<select class="inp" data-act-change="asignar" aria-label="Quién edita">${opcionesEditor(valorEditor(p))}</select>` : quienEdita(p)}</dd>
     ${p.publicado_url ? `<dt>${ico('link')}Publicado</dt><dd>${enlace(p.publicado_url, 'Ver la publicación')}</dd>` : ''}
     ${p.origen && dueno ? `<dt>${ico('file')}Ficha</dt><dd class="small muted" title="Importada de la ficha «${esc(p.origen.split('/').pop().replace(/\.md$/, ''))}»: si se vuelve a importar, se actualiza desde allí">Importada</dd>` : ''}
     <dt>${ico('link')}Redes</dt><dd>${editaFicha ? `<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" data-red="${x.id}" ${(p.redes || []).includes(x.id) ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : (redesHtml(p.redes) || '—')}</dd>
@@ -895,7 +908,7 @@ function abrirNueva() {
     ${dueno ? `<div class="f2"><label class="f">Fecha<input class="inp" id="n-fecha" type="date"></label><label class="f">Hora<input class="inp" id="n-hora" type="time" value="20:00"></label></div>` : ''}
     <details class="mas"><summary>${ico('down')}Más opciones</summary>
       ${dueno ? `<div class="f2"><label class="f">Fase<select class="inp" id="n-fase">${FASES.slice(0, 5).map(f => `<option value="${f.id}" ${f.id === 'idea' ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
-      <label class="f">Edita<select class="inp" id="n-asig"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}">${esc(m.nombre)}</option>`).join('')}<option value="claude">Editor automático</option></select></label></div>` : ''}
+      <label class="f">Quién edita<select class="inp" id="n-asig">${opcionesEditor('')}</select></label></div>` : ''}
       <label class="f">Redes<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" value="${x.id}" ${['instagram', 'shorts'].includes(x.id) ? 'checked' : ''}>${x.nombre}</label>`).join('')}</div></label>
       ${dueno ? `<label class="f">Idea<textarea class="inp" id="n-idea" placeholder="De qué va y por qué ahora (opcional)"></textarea></label>` : ''}
       ${dueno ? `<label class="f">Indicaciones para quien edita<textarea class="inp" id="n-ind" placeholder="Estilo, música, qué cortar… (opcional)"></textarea></label><label class="f">Bruto (enlace de Drive)<input class="inp" id="n-bruto" type="url" placeholder="Opcional"></label>` : ''}
@@ -906,7 +919,7 @@ function abrirNueva() {
   const proponer = () => {
     const f = $('#n-fecha', el).value; if (tocado || !f) return; const i = (new Date(f + 'T12:00').getDay() + 6) % 7 + 1;
     const rep = repartoDe(canalSel()); const r = rep[i] || rep.defecto || {};
-    $('#n-asig', el).value = r.tipo === 'claude' ? 'claude' : r.tipo === 'persona' && asignables.some(m => m.usuario_id === r.usuario_id) ? r.usuario_id : '';
+    $('#n-asig', el).value = r.tipo === 'claude' ? ((S.editoresAuto || []).length ? 'auto:' + S.editoresAuto[0].usuario_id : 'claude') : r.tipo === 'persona' && asignables.some(m => m.usuario_id === r.usuario_id) ? r.usuario_id : '';
   };
   // Las redes siguen a la plataforma del canal mientras no las toques
   const redesDelCanal = () => { const c = canalDe(canalSel()); if (!c || redesTocadas) return; const rs = { youtube: ['youtube'], instagram: ['instagram'], tiktok: ['tiktok'] }[c.plataforma] || [];
@@ -923,9 +936,12 @@ function abrirNueva() {
     if ($('#n-canal', el)) { if (!canalSel()) { toast('Elige el canal', 1); $('#n-canal', el).focus(); return; } d.canal_id = canalSel(); }
     if (!d.titulo.trim()) { toast('Ponle un título', 1); return; }
     if (dueno) Object.assign(d, { fase: $('#n-fase', el).value, fecha: $('#n-fecha', el).value || null, hora: $('#n-hora', el).value || null, indicaciones: $('#n-ind', el).value, bruto_url: $('#n-bruto', el).value,
-      asignado_a: ['', 'claude'].includes($('#n-asig', el).value) ? null : $('#n-asig', el).value, asignado_claude: $('#n-asig', el).value === 'claude' });
+      asignado_a: ['', 'claude'].includes($('#n-asig', el).value) || $('#n-asig', el).value.startsWith('auto:') ? null : $('#n-asig', el).value,
+      asignado_claude: $('#n-asig', el).value === 'claude' || $('#n-asig', el).value.startsWith('auto:') });
     e.target.disabled = true;
-    try { const p = await datos.crearPieza(S.esp.id, d); h.cerrar(); toast(dueno ? 'Pieza creada' : 'Idea guardada'); await recargar(); go('#/pieza/' + p.id); }
+    try { const p = await datos.crearPieza(S.esp.id, d);
+      if (dueno && $('#n-asig', el).value.startsWith('auto:')) await datos.asignar(p.id, $('#n-asig', el).value);   // el editor automático de esa persona
+      h.cerrar(); toast(dueno ? 'Pieza creada' : 'Idea guardada'); await recargar(); go('#/pieza/' + p.id); }
     catch (er) { toast(er.message, 1); e.target.disabled = false; }
   };
 }
@@ -982,7 +998,8 @@ async function guardarCampo(campo, valor) {
 }
 async function onChange(s) {
   const a = s.dataset.actChange;
-  if (a === 'asignar') return accion(null, () => datos.asignar(S.pieza.id, s.value || null), s.value === 'claude' ? 'Asignada al editor automático' : s.value ? 'Asignada a ' + ((persona(s.value) || {}).nombre || '') : 'Sin asignar');
+  if (a === 'asignar') return accion(null, () => datos.asignar(S.pieza.id, s.value || null), s.value.startsWith('auto:') || s.value === 'claude' ? 'La edita ' + s.selectedOptions[0].textContent.replace(/^Mi /, 'tu ').replace(/^El /, 'el ')
+    : s.value === (S.yo && S.yo.id) ? 'La editas tú' : s.value ? 'La edita ' + ((persona(s.value) || {}).nombre || '') + ' a mano' : 'Sin asignar');
   if (a === 'rol') return accion(null, () => datos.cambiarRol(S.esp.id, s.dataset.id, s.value), 'Rol cambiado');
   if (a === 'espacio') { store.set('espacio', s.value); return arrancar(); }
   if (a === 'm-cta') { store.set('m-cta:' + S.esp.id, s.value); return render(true); }
