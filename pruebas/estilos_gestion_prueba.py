@@ -304,7 +304,8 @@ ok(T._clave_nueva("Testimonio") != "testimonio" and T._clave_nueva("Plantilla") 
 print("Mejorar con vídeos: propuesta, aceptar o descartar")
 SALIDA.clear()
 base_div = archivo(f"{CARPETAS[1]}/divulgativo.md")
-SALIDA.update({"estilo.md": base_div.replace("Corte cada 3 s.", "Corte cada 2 s.").replace("# Estilo de edición: Divulgativo", "# Estilo de edición: Renombrado"),
+import re as _re  # noqa: E402
+SALIDA.update({"estilo.md": _re.sub(r"^# .*$", "# Estilo de edición: Renombrado (otro)", base_div.replace("Corte cada 3 s.", "Corte cada 2 s."), count=1, flags=_re.M),
                "resumen.md": "- Cortes más rápidos.\n"})
 pm = pedir("mejorar", "divulgativo", {"videos": ["https://www.tiktok.com/@x/video/1"], "nota": "el ritmo"})
 hacer()

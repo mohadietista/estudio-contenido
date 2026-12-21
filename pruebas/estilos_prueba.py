@@ -123,6 +123,14 @@ f_piz.unlink()
 T.sincronizar_estilos(sb)
 ok(next(x for x in F.t["estilos"] if x["clave"] == clave_quitada)["estado"] == "archivado", "si un archivo desaparece, su estilo se archiva (no se borra)")
 
+print("Campos seguidos, sin línea en blanco entre ellos")
+t_ = "# Estilo de edición: X\n\n**Qué es:** algo.\n**Cuándo elegirlo:** vídeos que explican.\n**Plantillas propias:** `cortinilla`, `loom`.\n\n## Montaje\n- y\n"
+p_ = T.parsear_estilo(t_, "x.md", "largo")
+ok(p_["cuando"] == "vídeos que explican." and p_["descripcion"] == "algo.", "«Cuándo elegirlo» se para en el siguiente «**Campo:**» (no se traga «Plantillas propias»)")
+if reales:
+    d_ = est["divulgativo"]
+    ok(d_["cuando"] and "Plantillas" not in d_["cuando"] and "cortinilla_bloque" not in d_["cuando"], f"en el archivo real (divulgativo, ahora «{d_['nombre']}»), el «cuándo» sin la lista de plantillas")
+
 print("Con qué estilo se edita (revisión de la 0.11.0)")
 F.t["canales"] = [{"id": "C1", "estilo_vertical": "natural", "estilo_largo": "divulgativo"}, {"id": "C2", "estilo_vertical": None, "estilo_largo": None}]
 ee = T.estilo_para_editar
