@@ -19,6 +19,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py respaldo                    copia de seguridad de hoy (vuelta la lanza una vez al día)
   python3 estudio_trabajador.py respaldo restaurar <fecha>               escribe el SQL para restaurarlo todo (no lo ejecuta)
   python3 estudio_trabajador.py respaldo restaurar <fecha> --pieza <id>  devuelve una pieza con lo suyo, sin pisar lo que haya
+  python3 estudio_trabajador.py metricas [--forzar]       sube lo publicado y las métricas de los JSON de la Panel (vuelta, si cambian)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -434,6 +435,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None):
         n += sum(previas_huerfanas(sb, e) for e in mis_espacios(sb))
         if n:
             log(f"limpieza: {n} previas o piezas de la papelera borradas")
+    if _toca(CACHE / "metricas.mira", 60):   # 2d: los JSON de la Panel se miran cada minuto; se suben solo si cambian
+        try:
+            sincronizar_metricas(sb)
+        except Exception as e:   # noqa: BLE001  las métricas nunca paran la vuelta
+            log_una_vez(f"metricas:{type(e).__name__}:{str(e)[:80]}", f"métricas: {e!r}")
     if _toca(CACHE / "respaldo.marca", 24 * 3600, marcar=False) and not respaldo_en_marcha():
         (lanzar_respaldo or (lambda: _lanzar("respaldo")))()
 
@@ -1343,12 +1349,256 @@ def previas_huerfanas(sb, espacio):
     return len(sobran)
 
 
+# ================================================================== fase 2d: métricas y lo publicado (0.7.0)
+# Los JSON que ya genera la Panel (los escribe la rutina de la nube con estado_publicaciones.py y la tarea de los domingos
+# «controles-semanales»). Aquí SOLO se leen: nada nuevo llama a YouTube ni a Metricool, y no se gastan créditos de vidIQ.
+PANEL_DIR = Path(os.environ.get("ESTUDIO_PANEL_DIR", PKM / "07 Sistema/Panel"))
+METRICAS_JSON = ("Publicaciones.json", "Metricas.json", "Estadisticas.json")
+ORDEN_FASES = ("idea", "guion", "por_grabar", "grabado", "editando", "para_revisar", "listo", "programado", "publicado")
+LOTE = 100
+
+
+def _norm(s):
+    import unicodedata   # noqa: PLC0415
+    s = unicodedata.normalize("NFKD", str(s or "").lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def yt_id(url):
+    m = re.search(r"(?:youtu\.be/|v=|/shorts/)([\w-]{11})", str(url or ""))
+    return m.group(1) if m else None
+
+
+def ig_clave(url):
+    m = re.search(r"instagram\.com/(?:reel|reels|p)/([\w-]+)", str(url or ""))
+    return "ig:" + m.group(1) if m else None
+
+
+def clave_de_url(url):
+    i = yt_id(url)
+    return i or ig_clave(url)
+
+
+def _leer_json(nombre):
+    try:
+        return json.loads((PANEL_DIR / nombre).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def firma_metricas():
+    """Tamaño y fecha de los tres JSON: si no cambian, no se sube nada."""
+    partes = []
+    for n in METRICAS_JSON:
+        try:
+            st = (PANEL_DIR / n).stat()
+            partes.append(f"{n}:{st.st_size}:{int(st.st_mtime)}")
+        except OSError:
+            partes.append(f"{n}:-")
+    return "|".join(partes)
+
+
+def metricas_espacio(sb):
+    """El espacio de las cuentas que miden esos JSON (las de Moha): `metricas=<id>` en el archivo fijado; si no está y
+    el Mac trabaja para un solo espacio, ese. Con varios y sin decir cuál, no se sube nada (y se avisa una vez al día)."""
+    esps = mis_espacios(sb)
+    m = _fijado().get("metricas", "").strip()
+    if m:
+        return m if m in esps else None
+    if len(esps) == 1:
+        return esps[0]
+    if esps:
+        log_una_vez("metricas:espacio", "métricas: el Mac trabaja para varios espacios; pon «metricas=<espacio>» en el archivo fijado", 86400)
+    return None
+
+
+def emparejar_publicadas(piezas, pubs):
+    """Cada pieza del Estudio con lo que ya está programado o publicado, como lo hace la Panel (estado_publicaciones.py):
+    primero lo seguro (la ficha de la que vino, el enlace o el título) y la fecha solo después, y nunca una publicación
+    para dos piezas. Devuelve {pieza_id: dict(estado, fecha, hora, url, claves)}."""
+    pubs = pubs or {}
+    videos = [v for v in ((pubs.get("youtube") or {}).get("videos") or []) if v.get("estado") in ("programado", "publicado")]
+    clips = [c for c in ((pubs.get("metricool") or {}).get("piezas") or []) if c.get("estado") in ("programado", "publicado")]
+    largos = [v for v in videos if v.get("tipo") == "largo"]
+    emp = pubs.get("emparejadas") or {}
+    out, usados = {}, set()
+
+    def real_video(v):
+        return dict(estado=v["estado"], fecha=v.get("fecha"), hora=v.get("hora"), url=v.get("url"), claves=[v["id"]])
+
+    def real_clip(c):
+        redes = c.get("redes") or {}
+        ig, yt = redes.get("instagram") or {}, redes.get("youtube") or {}
+        claves = [k for k in (ig_clave(ig.get("url")), yt_id(yt.get("url"))) if k]
+        return dict(estado=c["estado"], fecha=c.get("fecha"), hora=c.get("hora"), url=ig.get("url") or yt.get("url"), claves=claves)
+
+    vivas = [p for p in piezas if not p.get("borrado")]
+    # 1. Las que vinieron de la bóveda: lo que la Panel ya emparejó a su ficha
+    for p in vivas:
+        r = emp.get(p.get("origen") or "")
+        if r and r.get("estado") in ("programado", "publicado"):
+            claves = [k for k in (r.get("id"), ig_clave(r.get("url_instagram")), yt_id(r.get("url_youtube")), clave_de_url(r.get("url"))) if k]
+            out[p["id"]] = dict(estado=r["estado"], fecha=r.get("fecha"), hora=r.get("hora"), url=r.get("url"), claves=list(dict.fromkeys(claves)))
+            usados.update(claves)
+    libres = [p for p in vivas if p["id"] not in out]
+    # 2. Vídeos largos: por su enlace o su título; después, el único de su día
+    for p in (p for p in libres if p.get("formato") == "largo"):
+        v = None
+        i = yt_id(p.get("publicado_url"))
+        if i:
+            v = next((x for x in largos if x["id"] == i and x["id"] not in usados), None)
+        if not v and _norm(p.get("titulo")):
+            v = next((x for x in largos if _norm(x.get("titulo")) == _norm(p.get("titulo")) and x["id"] not in usados), None)
+        if v:
+            usados.add(v["id"])
+            out[p["id"]] = real_video(v)
+    for p in (p for p in libres if p.get("formato") == "largo" and p["id"] not in out and p.get("fecha") and not yt_id(p.get("publicado_url"))):
+        mismo = [x for x in largos if x.get("fecha") == p["fecha"] and x["id"] not in usados]
+        if len(mismo) == 1:
+            usados.add(mismo[0]["id"])
+            out[p["id"]] = real_video(mismo[0])
+    # 3. Reels y clips (Metricool): por su enlace; después, el único de su clase ese día
+    clase_de = {"reel": "reel", "clip": "clip"}
+    for p in (p for p in libres if p.get("formato") in clase_de and p["id"] not in out):
+        c = None
+        k = clave_de_url(p.get("publicado_url"))
+        if k:
+            c = next((x for x in clips if k in real_clip(x)["claves"] and not set(real_clip(x)["claves"]) & usados), None)
+        if not c and p.get("fecha") and not k:
+            mismo = [x for x in clips if x.get("clase") == clase_de[p["formato"]] and x.get("fecha") == p["fecha"] and not set(real_clip(x)["claves"]) & usados]
+            c = mismo[0] if len(mismo) == 1 else None
+        if c:
+            r = real_clip(c)
+            usados.update(r["claves"])
+            out[p["id"]] = r
+    return out
+
+
+def cambios_de_publicadas(p, real):
+    """Fase solo hacia delante (programado/publicado); enlace, fecha y hora solo si estaban vacíos."""
+    c = {}
+    f, e = p.get("fase") or "idea", real.get("estado")
+    if e in ORDEN_FASES and f in ORDEN_FASES and ORDEN_FASES.index(f) < ORDEN_FASES.index(e):
+        c["fase"] = e
+    if e == "publicado" and not p.get("publicado_url") and real.get("url"):
+        c["publicado_url"] = real["url"]
+    if not p.get("fecha") and real.get("fecha"):
+        c["fecha"] = real["fecha"]
+    if not p.get("hora") and real.get("hora") and re.match(r"^\d{2}:\d{2}$", str(real["hora"])):
+        c["hora"] = real["hora"]
+    return c
+
+
+def filas_metricas(esp, metr, piezas, emparejadas, canales):
+    """Una fila de metricas_piezas por cosa publicada de Metricas.json, unida a su pieza si se sabe (por la ficha de la
+    que vino, por el enlace publicado o por lo emparejado; y, si no, por su pareja: el mismo vídeo en la otra red)."""
+    por_clave = {}
+    for p in piezas:
+        k = clave_de_url(p.get("publicado_url"))
+        if k:
+            por_clave.setdefault(k, p["id"])
+    for pid, r in emparejadas.items():
+        for k in r.get("claves") or []:
+            por_clave.setdefault(k, pid)
+    por_origen = {p["origen"]: p["id"] for p in piezas if p.get("origen")}
+    canal = {}
+    for c in canales:
+        if c.get("activo", True) and c.get("plataforma") in ("youtube", "instagram"):
+            canal.setdefault(c["plataforma"], c["id"])
+    filas, M = [], (metr or {}).get("piezas") or {}
+    for clave, x in M.items():
+        if x.get("red") not in ("youtube", "instagram") or not re.match(r"^\d{4}-\d{2}-\d{2}$", str(x.get("fecha") or "")):
+            continue
+        pid = por_origen.get(x.get("ficha") or "") or por_clave.get(clave)
+        if not pid and x.get("pareja"):
+            pid = por_clave.get(x["pareja"]) or por_origen.get((M.get(x["pareja"]) or {}).get("ficha") or "")
+        extra = {k: x[k] for k in ("trafico", "alcance", "retencion", "retencion_hasta", "pareja_clip") if k in x}
+        props = {k: v for k, v in (x.get("props") or {}).items() if k in ("formato", "estilo", "pilar", "tipo_gancho", "escalon")}
+        if props:
+            extra["props"] = props
+        hora = x.get("hora") if re.match(r"^\d{2}:\d{2}$", str(x.get("hora") or "")) else None
+        filas.append(dict(espacio_id=esp, clave=str(clave)[:80], red=x["red"], clase=x.get("clase") or ("short" if x["red"] == "youtube" else "reel"),
+                          canal_id=canal.get(x["red"]), pieza_id=pid, fecha=x["fecha"], hora=hora, titulo=(x.get("titulo") or "")[:300] or None,
+                          url=(x.get("url") or "")[:500] or None, pareja=(x.get("pareja") or None), seg=x.get("seg") if isinstance(x.get("seg"), int) else None,
+                          ahora=x.get("ahora") or {}, ventanas=x.get("ventanas") or {}, extra=extra, actualizado=ahora()))
+    return filas
+
+
+def cuenta_de(esp, est, metr):
+    """El resumen de la cuenta, sin las rutas de la bóveda (notas de la semana y del mes, controles)."""
+    est = dict(est or {})
+    for k in ("nota_semana", "nota_mes", "aviso"):
+        est.pop(k, None)
+    est["controles"] = [{k: v for k, v in c.items() if k != "nota"} for c in est.get("controles") or []]
+    gen = (est.get("generado") or (metr or {}).get("generado"))
+    return dict(espacio_id=esp, estadisticas=est, cuenta_ig=(metr or {}).get("cuenta_ig") or {},
+                generado=gen, youtube_hasta=(metr or {}).get("youtube_hasta"), actualizado=ahora())
+
+
+def _in(valores):
+    return "in.(" + ",".join('"' + str(v).replace('"', "") + '"' for v in valores) + ")"
+
+
+def sincronizar_metricas(sb, forzar=False):
+    """Sube a Supabase lo publicado y las métricas de los JSON de la Panel cuando cambian. Devuelve un resumen."""
+    firma = firma_metricas()
+    marca = CACHE / "metricas.firma"
+    try:
+        if not forzar and marca.read_text() == firma:
+            return "sin cambios"
+    except OSError:
+        pass
+    pubs, metr, est = (_leer_json(n) for n in METRICAS_JSON)
+    if not (pubs or metr or est):
+        return "sin datos (no están los JSON de la Panel)"
+    esp = metricas_espacio(sb)
+    if not esp:
+        return "sin espacio para las métricas"
+    piezas = sb.consulta("piezas", f"select=id,titulo,formato,fase,fecha,hora,publicado_url,origen,borrado&espacio_id=eq.{esp}&borrado=is.null")
+    canales = sb.leer("canales", "id,plataforma,activo", espacio_id=esp)
+    # 1. Lo publicado y programado, a su pieza (fase hacia delante; enlace, fecha y hora si estaban vacíos)
+    emp = emparejar_publicadas(piezas, pubs) if pubs else {}
+    n_cambios = 0
+    for p in piezas:
+        c = cambios_de_publicadas(p, emp[p["id"]]) if p["id"] in emp else {}
+        if c:
+            sb.cambiar("piezas", c, id=p["id"])
+            n_cambios += 1
+    # 2. Las métricas de cada pieza publicada (y fuera lo que ya no está en Metricas.json)
+    n_filas = 0
+    if metr:
+        filas = filas_metricas(esp, metr, piezas, emp, canales)
+        for i in range(0, len(filas), LOTE):
+            sb._t("POST", "/rest/v1/metricas_piezas?on_conflict=espacio_id,clave", filas[i:i + LOTE],
+                  {"Prefer": "resolution=merge-duplicates,return=minimal"})
+        n_filas = len(filas)
+        nuevas = {f["clave"] for f in filas}
+        viejas = [f["clave"] for f in sb.consulta("metricas_piezas", f"select=clave&espacio_id=eq.{esp}")]
+        fuera = [k for k in viejas if k not in nuevas]
+        for i in range(0, len(fuera), LOTE):
+            sb.borrar_filas("metricas_piezas", f"espacio_id=eq.{esp}&clave={_in(fuera[i:i + LOTE])}")
+    # 3. El resumen de la cuenta
+    if est or metr:
+        sb.guardar("metricas_cuenta", cuenta_de(esp, est, metr), "espacio_id")
+    try:
+        sb._t("POST", "/rest/v1/rpc/metricas_limpiar", {})
+    except RuntimeError as e:
+        log_una_vez("metricas:limpiar", f"métricas: limpiar: {e}", 86400)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    marca.write_text(firma)
+    res = f"métricas: {n_filas} publicaciones medidas, {len(emp)} unidas a su pieza, {n_cambios} piezas al día"
+    log(res)
+    return res
+
+
 RESPALDOS = Path(os.environ.get("ESTUDIO_RESPALDOS", HOME / "Library/Application Support/estudio-respaldos"))
 # En Drive, en «Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido» (la carpeta «2. ÁREAS» ya existe; el resto se crea)
 DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / "COPIAS DE SEGURIDAD" / "Estudio de contenido"))
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
-    "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email"}
+    "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id"}
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}
 
@@ -1581,7 +1831,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas"):
         print(__doc__)
         return 0
     try:
@@ -1630,6 +1880,8 @@ def main(a, transporte=None):
                     print(f"SQL para restaurarlo todo: {sql_restaurar(a[2])}")
             else:
                 print(respaldo(sb))
+        elif orden == "metricas":
+            print(sincronizar_metricas(sb, forzar="--forzar" in a))
         elif orden == "cola":
             for e in mis_espacios(sb):
                 for i, p in enumerate(cola(sb, e), 1):
@@ -1639,7 +1891,7 @@ def main(a, transporte=None):
             log_una_vez(f"vuelta:{type(e).__name__}:{str(e)[:80]}", f"{orden}: {e!r}")
         else:
             log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0
