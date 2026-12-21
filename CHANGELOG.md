@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.13.0 · 21-12-2026 · Editor automático instalable, fase A: la identidad y lo que puede hacer
+
+Moha, sobre Amal: «Mejor su editor propio». Cada persona tendrá su editor automático en su ordenador (Mac o Windows), con su Claude. Esta fase pone la base y la seguridad; el programa (fase B) y el instalador (fase C) vienen después. El editor de Moha (el trabajador de siempre) no cambia.
+
+- **SQL parte 17** (`parte17_editor_instalable.sql`, después de la 16):
+  - **Alta con un código de un solo uso**: en la app se pide un código de 10 caracteres (`editor_codigo_nuevo`) que vale 10 minutos (como mucho 3 vivos por persona; un conector no puede pedirlo). El instalador lo cambia por un **token de ese ordenador** (`editor_canjear`), que sale una sola vez y se guardará en el llavero del sistema. En la base solo queda su **huella** (sha256), con el nombre del ordenador, el sistema, cuándo se creó, su última señal y si se ha quitado (`editor_tokens`; cada uno ve los suyos, sin la huella).
+  - **Lo que puede hacer un editor** (como el de siempre, y nada más): `editor_latido`, `editor_cola` (lo encargado a SU editor, con sus correcciones), `editor_candidatas`, `editor_recoger` (unir un bruto: lo suyo o, en los espacios de los que es dueño, lo aún sin grabar), `editor_empezar`, `editor_paso` (los 40 últimos), `editor_fin` (hecho con su versión y su enlace, dudas, espera o error) y `editor_previa` / `editor_previa_lista` (la vista previa en la carpeta de esa pieza del cubo `previas`; la anterior se borra). Cada una comprueba el token y que la pieza está encargada a su editor; si la persona sale del espacio, deja de verlo. Su estado va en su fila de `editores_auto` (columna nueva `estado`) y solo toca el del espacio (`editor_estado`, `editor_latido`) si es su dueño.
+  - **Solo las ejecuta el rol de servicio** (la función `editor`): ni la app, ni el conector, ni la clave pública.
+  - **Por qué no un JWT de la persona** (como decía el diseño): para fabricarlo, la función tendría que guardar el secreto del proyecto, que vale para cualquier rol (también el de servicio); y un JWT de la persona dejaría hacer todo lo que ella puede en la app, no solo editar. Así, un token de editor solo sirve para estas funciones y se quita al momento.
+- **Función `editor`** (`supabase/functions/editor/`: `index.ts` y `acciones.js`, para pegar en el panel como `mcp`, con «Verify JWT» apagado): la única puerta del editor. `POST { accion, … }` con su token en `Authorization`; solo «canjear» va sin token. Valida cada dato, firma la subida de la vista previa solo para la ruta de esa pieza y borra la anterior. La clave de servicio se queda en Supabase; no deja nada en los registros.
+- **En la app, Ajustes → «Mi editor automático»** (dueño y editor): «Instalar en este ordenador» enseña el código con la hora a la que caduca; la lista de sus ordenadores con su sistema y su última señal, y «Quitar este ordenador» (deja de valer al momento). En el modo de prueba, Ayman tiene un portátil de prueba.
+- `editor_tokens` entra en la copia de seguridad (solo huellas, nunca tokens; los códigos de alta, que duran 10 minutos, no).
+- **Pruebas**: `pruebas_rls.sql` 220 (30 nuevas: el código, el canje, que el token solo toca lo suyo, quitarlo y salir del espacio); `editor_funcion_prueba.mjs` 27 (la función entera **contra la parte 17 de verdad**, en PGlite); `sql_prueba.mjs` nueva: corre **todas las partes y `pruebas_rls.sql` en PGlite** (Postgres en WebAssembly, con un remedo de Supabase), así cada parte se prueba aquí antes de pasarla en Supabase; `vistas-humo` 282 (8 nuevas).
+
 ## 0.13.5 · 21-12-2026 · Elegir el orden de la cola de edición
 
 Moha: «poder subir y bajar los vídeos en cola de edición para que se editen antes o después». El orden ya se podía tocar con las flechas de la pestaña Editor (parte 8); ahora, pieza a pieza y desde más sitios.

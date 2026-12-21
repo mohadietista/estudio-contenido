@@ -279,6 +279,19 @@ Una fila por espacio con el resumen de la cuenta.
 | youtube_hasta | fecha | Hasta qué día hay datos de YouTube (van 2-3 días por detrás). |
 | actualizado | fecha y hora | Último cambio. |
 
+### editor_tokens y editor_codigos (parte 17)
+
+El **editor automático instalable**: cada ordenador donde alguien lo instala.
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `usuario_id` | id | De quién es |
+| `huella` | texto | sha256 del token (el token no se guarda; nadie de la app ve la huella) |
+| `nombre`, `sistema` | texto | El ordenador y su sistema (`mac`, `windows`, `linux`) |
+| `creado`, `ultimo_uso`, `revocado` | fecha y hora | Cuándo se instaló, su última señal y si se ha quitado |
+
+Cada uno ve los suyos (sin la huella) y los quita con `editor_quitar(id)`. `editor_codigos` guarda la huella de los códigos de alta (10 minutos, un solo uso); nadie de la app lo ve. Las funciones del editor (`editor_latido`, `editor_cola`, `editor_candidatas`, `editor_recoger`, `editor_empezar`, `editor_paso`, `editor_fin`, `editor_previa`, `editor_previa_lista`, `editor_canjear`) reciben el token, solo las ejecuta la función `editor` y solo tocan lo encargado a su editor. **En `editores_auto` (parte 17):** `estado`, lo que hace ahora ese editor (qué, detalle, pieza y su actividad).
+
 ### editores_auto (parte 13)
 
 Quién tiene **editor automático** (uno por persona). Hoy, el de Moha; con el editor instalable, cada uno el suyo.

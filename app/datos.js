@@ -265,6 +265,7 @@ function motorDemo() {
   const completarEstilos = () => {   // 0.11.0
     if (!db.estilos) db.estilos = estilosDemo((db.espacios[0] || {}).id);
     if (!db.estilos_peticiones) db.estilos_peticiones = [];   // 0.12.0
+    if (!db.editor_tokens) db.editor_tokens = [{ id: uid(), usuario_id: 'u-ayman', nombre: 'Portátil de Ayman', sistema: 'windows', creado: new Date(Date.now() - 3 * 864e5).toISOString(), ultimo_uso: new Date(Date.now() - 4 * 60e3).toISOString(), revocado: null }];   // 0.13.0
     if (!db._estiloPublicada) { const pub = (db.piezas || []).find(p => p.fase === 'publicado' && ['reel', 'clip'].includes(p.formato)); if (pub && !pub.estilo) pub.estilo = 'lista'; db._estiloPublicada = true; }   // para ver el estilo de una publicada, de solo lectura
     (db.canales || []).forEach(c => { if (c.plataforma === 'instagram' && c.estilo_vertical === undefined) c.estilo_vertical = 'natural'; if (c.plataforma === 'youtube' && c.nombre === '@mohadietista' && c.estilo_largo === undefined) c.estilo_largo = 'divulgativo'; });
   };
@@ -421,6 +422,16 @@ function motorDemo() {
       db.espacios.find(e => e.id === esp).instrucciones_ia = String(texto || '').trim(); guardar();
     },
     async sobreMi() { return ((db.instrucciones_persona || {})[yo()] || ''); },
+    // 0.13.0 · «Mi editor automático» (parte 17): el código de alta, mis ordenadores y quitarlos. En la prueba, inventados.
+    async editorCodigo() {
+      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 10; i++) c += abc[Math.floor(Math.random() * 32)];
+      return { codigo: c.slice(0, 5) + '-' + c.slice(5), caduca: new Date(Date.now() + 10 * 60e3).toISOString() };
+    },
+    async misOrdenadores() { return JSON.parse(JSON.stringify((db.editor_tokens || []).filter(t => t.usuario_id === yo()).sort((a, b) => b.creado.localeCompare(a.creado)))).map(({ usuario_id, ...t }) => t); },
+    async quitarOrdenador(id) {
+      const t = (db.editor_tokens || []).find(x => x.id === id && x.usuario_id === yo()); exigir(t, 'Ese ordenador no es tuyo.');
+      t.revocado = t.revocado || new Date().toISOString(); guardar();
+    },
     async guardarSobreMi(texto) {
       if (String(texto || '').length > 4000) throw new Error('Como mucho, 4.000 caracteres.');
       db.instrucciones_persona = { ...(db.instrucciones_persona || {}), [yo()]: String(texto || '').trim() }; guardar();
@@ -814,6 +825,12 @@ function motorSupabase(cfg) {
       return error || !data ? '' : (data.texto || '');
     },
     async guardarSobreMi(texto) { ok(await sb.rpc('guardar_sobre_mi', { p_texto: texto || '' })); },
+    async editorCodigo() { return ok(await sb.rpc('editor_codigo_nuevo')); },   // parte 17
+    async misOrdenadores() {
+      const { data, error } = await sb.from('editor_tokens').select('id, nombre, sistema, creado, ultimo_uso, revocado').order('creado', { ascending: false });
+      return error ? [] : (data || []);
+    },
+    async quitarOrdenador(id) { ok(await sb.rpc('editor_quitar', { p_id: id })); },
     async guardarEspacio(esp, cambios) {
       const c = {}; for (const k of ['nombre', 'drive_brutos', 'drive_editados', 'reparto']) if (k in cambios) c[k] = k.startsWith('drive') ? limpiarUrl(cambios[k]) : cambios[k];
       return ok(await sb.from('espacios').update(c).eq('id', esp).select().single());

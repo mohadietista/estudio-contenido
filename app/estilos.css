@@ -1063,3 +1063,9 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .ia-yo>summary::-webkit-details-marker{display:none}
 .ia-yo>summary svg{width:16px;height:16px}
 .ia-yo[open]>summary>svg:last-child{transform:rotate(180deg)}
+
+/* 0.13.0 · Ajustes → «Mi editor automático» */
+.mi-editor .ordenadores{margin-top:6px}
+.mi-editor .ordenador.quitado b{color:var(--muted)}
+.mi-editor .codigo-editor{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:16px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft)}
+.mi-editor .codigo-editor .codigo{font:700 30px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--text);user-select:all}

@@ -89,6 +89,13 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
   automático, desde los archivos. El estilo por defecto de un canal lo cambia solo el dueño (`estilo_por_defecto`), y el
   conector no.
 
+## 6b. El editor automático instalable (parte 17)
+
+- El programa que cada persona instala **nunca tiene la clave maestra**: tiene un **token de su ordenador**, que sale una vez al canjear un código de un solo uso de la app (10 minutos) y se guarda en el llavero del sistema. En la base solo queda su huella.
+- El token **no es una sesión**: no sirve para la API ni para la app; solo para las funciones del editor, que solo ejecuta la función `editor` (con la clave de servicio, que no sale de Supabase). Cada función comprueba el token y que la pieza está encargada a **su** editor (o, para recoger un bruto, que es de un espacio del que es dueño). Nada de borrar, del chat ni del equipo.
+- Se quita desde la app («Quitar este ordenador») y deja de valer al momento. Si la persona sale de un espacio, su editor deja de verlo.
+- Por qué no un JWT de la persona: haría falta guardar en la función el secreto del proyecto (vale para cualquier rol) y el JWT dejaría hacer todo lo que la persona puede en la app.
+
 ## 7. Qué hacer si…
 
 - **Se ha visto la clave secreta**: cambiarla (`OPERACION.md` §5) y revocar la antigua.

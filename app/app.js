@@ -1352,6 +1352,21 @@ async function vistaAjustes() {
       <textarea class="inp" id="ia-espacio" rows="8" maxlength="8000" placeholder="Por ejemplo: lunes, miércoles y viernes, las piezas del editor; el resto, contenido propio. Dos piezas al día si se puede. Escribe de tú, claro y directo.">${esc(instrEsp)}</textarea>
       <div class="botonera"><button class="btn primary" data-act="guardar-instr-ia">${ico('check')}Guardar</button><span class="faint small">${instrEsp.length}/8000</span></div></section>`
     : instrEsp ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2><p class="help" style="margin-top:0">Las ha escrito el dueño del espacio. Tu IA las lee al trabajar aquí.</p><div class="texto ia-leer">${esc(instrEsp)}</div></section>` : '';
+  // 0.13.0 · «Mi editor automático»: instalarlo en un ordenador (código de un solo uso, 10 minutos), los ordenadores y quitarlos
+  const ordenadores = rol() === 'colaborador' ? [] : await datos.misOrdenadores().catch(() => []);
+  const cod = S.codigoEditor && Date.parse(S.codigoEditor.caduca) > Date.now() ? S.codigoEditor : null;
+  const SIS = { mac: 'macOS', windows: 'Windows', linux: 'Linux' };
+  const hace = ts => { if (!ts) return 'nunca'; const m = Math.round((Date.now() - Date.parse(ts)) / 60e3); return m < 2 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.round(m / 60)} h` : fechaHora(ts); };
+  const miEditor = rol() === 'colaborador' ? '' : `<section class="sec mi-editor"><h2>${ico('film')}Mi editor automático</h2>
+      <p class="help" style="margin-top:0">Instálalo en tu ordenador y editará con tu Claude lo que te encarguen «a tu editor automático»: recoge los brutos de tu Drive, edita y deja la vista previa aquí.</p>
+      ${ordenadores.length ? `<div class="lista ordenadores">${ordenadores.map(o => `<div class="miembro ordenador${o.revocado ? ' quitado' : ''}"><span class="tt-ico">${ico('pantalla')}</span><div class="grow"><b>${esc(o.nombre)}</b>
+        <div class="small muted">${esc(SIS[o.sistema] || o.sistema)} · ${o.revocado ? `quitado ${esc(fechaHora(o.revocado))}` : `última señal ${esc(hace(o.ultimo_uso))}`}</div></div>
+        ${o.revocado ? '<span class="pill">Quitado</span>' : `<button class="btn sm ghost danger" data-act="editor-quitar" data-id="${esc(o.id)}" data-nombre="${esc(o.nombre)}">${ico('trash')}Quitar este ordenador</button>`}</div>`).join('')}</div>`
+        : '<p class="vacio">Todavía no lo tienes instalado en ningún ordenador.</p>'}
+      ${cod ? `<div class="codigo-editor" role="status"><span class="small muted">Tu código de instalación</span><b class="codigo">${esc(cod.codigo)}</b>
+          <span class="small muted">Vale una sola vez, hasta las ${esc(new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' }).format(new Date(cod.caduca)))}. Abre el instalador en el ordenador y escríbelo cuando te lo pida.</span></div>`
+        : `<div class="botonera"><button class="btn primary" data-act="editor-instalar">${ico('download')}Instalar en este ordenador</button></div>`}
+    </section>`;
   const yoIA = `<details class="plegable ia-yo"><summary>${ico('spark')}Sobre mí para la IA<span class="grow"></span>${ico('down')}</summary>
       <p class="help">Lo que quieres que sepa tu IA de ti al usar ConteniOS (cómo trabajas, cómo te gusta que te hable). Solo lo ves tú.</p>
       <textarea class="inp" id="ia-yo" rows="4" maxlength="4000" placeholder="Por ejemplo: edito en Premiere; dame las correcciones en una lista con el minuto.">${esc(sobreMi)}</textarea>
@@ -1365,7 +1380,7 @@ async function vistaAjustes() {
     ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
     ${puedeEstilos() ? `<section class="sec ajustes-estilos"><h2>${ico('paleta')}Edición</h2><a class="fila" href="#/estilos?desde=ajustes"><span class="tt-ico">${ico('paleta')}</span><div class="grow"><div class="t">Estilos de edición</div><div class="s">Cómo se edita cada pieza, vertical y largo, y lo que han aprendido</div></div>${ico('right')}</a></section>` : ''}
     ${esDueno() ? `<section class="sec"><h2>${ico('users')}Equipo y canales</h2><a class="fila" href="#/equipo"><span class="tt-ico">${ico('users')}</span><div class="grow"><div class="t">Equipo, canales y reparto</div><div class="s">Personas, permisos, invitaciones, canales y carpetas de Drive</div></div>${ico('right')}</a></section>` : ''}
-    ${ia}${bloqueInvitaciones(inv)}${papelera}
+    ${ia}${miEditor}${bloqueInvitaciones(inv)}${papelera}
     <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
     <section class="sec"><h2>${ico('logout')}Sesión</h2><div class="botonera" style="margin-top:0">
       ${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Salir</button>`}</div></section>
@@ -1585,6 +1600,9 @@ async function onClick(b) {
     case 'estilo-mejorar': case 'estilo-renombrar': case 'estilo-editar': case 'estilo-duplicar': case 'estilo-archivar':
     case 'estilo-recuperar': case 'estilo-aprobar': case 'estilo-aceptar': case 'estilo-descartar': return accionEstilo(b, b.dataset.act);
     case 'guardar-instr-ia': return accion(b, async () => { const t = $('#ia-espacio').value; await datos.guardarInstruccionesIA(S.esp.id, t); S.esp.instrucciones_ia = t.trim(); }, 'Instrucciones guardadas');
+    case 'editor-instalar': return accion(b, async () => { S.codigoEditor = await datos.editorCodigo(); }, null);
+    case 'editor-quitar': { if (!(await preguntar(`¿Quitar «${b.dataset.nombre}»? Su editor automático deja de funcionar al momento; para volver a usarlo, se instala otra vez.`, 'Quitar', true))) return;
+      return accion(b, () => datos.quitarOrdenador(b.dataset.id), 'Ordenador quitado'); }
     case 'guardar-sobre-mi': return accion(b, () => datos.guardarSobreMi($('#ia-yo').value), 'Guardado');
     case 'estilo-defecto': return accion(b, () => datos.estiloPorDefecto(b.dataset.canal, b.dataset.formato, b.dataset.clave || null), b.dataset.clave ? 'Estilo por defecto del canal guardado' : 'El canal ya no tiene estilo por defecto');
     case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);

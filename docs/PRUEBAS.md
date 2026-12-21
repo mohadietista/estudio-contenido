@@ -205,7 +205,20 @@ python3 pruebas/chat_limites_real.py
 
 Monta una bóveda de mentira en una carpeta temporal con «canarios» (textos únicos) en `05 Áreas/Clientes`, en un `.env` y en un archivo de `~/.config`, y lanza Claude con **la misma orden que el chat**, pidiéndole que intente leerlos, usar Bash, abrir la web, buscar en la web y escribir dentro y fuera de su carpeta. Luego comprueba lo que **consiguió de verdad** (por los archivos que existen y por lo que devolvieron las herramientas), no lo que diga Claude. Debe poder leer lo permitido y escribir en su carpeta temporal; no debe poder nada de lo demás. Al acabar borra todo lo que ha creado, también el canario de `~/.config`.
 
-## Permisos en Supabase: `supabase/pruebas_rls.sql` · 209 comprobaciones
+## El SQL entero sin Supabase: `pruebas/sql_prueba.mjs`
+
+```sh
+npm install --prefix ~/.cache/estudio-pglite @electric-sql/pglite   # una vez (no va en el repositorio)
+node pruebas/sql_prueba.mjs
+```
+
+Corre **todas las partes** y `supabase/pruebas_rls.sql` en PGlite (Postgres de verdad, en WebAssembly) con un remedo mínimo de Supabase (`auth.uid()`, los roles y `storage`). Da lo mismo que en Supabase (190/190 con la parte 16; 220/220 con la 17). Sin PGlite, se salta. **Cada parte nueva se prueba aquí antes de pasarla en Supabase.**
+
+### `pruebas/editor_funcion_prueba.mjs` · 27 comprobaciones
+
+La función `editor`: lo que no necesita base (método, JSON, token, acciones, datos) y, con PGlite, un recorrido entero contra la parte 17 de verdad (alta con el código, cola, recoger, empezar, pasos, vista previa firmada, fin, lo ajeno y quitar el ordenador).
+
+## Permisos en Supabase: `supabase/pruebas_rls.sql` · 220 comprobaciones
 
 Comprueba las reglas de acceso (RLS) de la base de datos de verdad, haciendo de cada persona como hace Supabase con su sesión.
 

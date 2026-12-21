@@ -827,6 +827,29 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/mover-cola/.test(h), 'una colaboradora no ve los botones de mover');
   await entra('u-moha');
   for (const x of libres) await datos.cancelarEdicion(x.id);
+// ---------- 0.13.0 · Ajustes → «Mi editor automático»: instalarlo con un código, los ordenadores y quitarlos
+{
+  await entra('u-ayman');
+  let h = await ver('#/ajustes');
+  ok(/class="sec mi-editor"/.test(h) && /Portátil de Ayman/.test(h) && /Windows · última señal hace 4 min/.test(h) && /data-act="editor-quitar"/.test(h), 'cada uno ve sus ordenadores, con su última señal y «Quitar este ordenador»');
+  ok(/data-act="editor-instalar"[^>]*>[^]*?Instalar en este ordenador/.test(h), '«Instalar en este ordenador»');
+  S.codigoEditor = await datos.editorCodigo();
+  h = await ver('#/ajustes');
+  ok(/<b class="codigo">[A-Z2-9]{5}-[A-Z2-9]{5}<\/b>/.test(h) && /Vale una sola vez, hasta las \d{2}:\d{2}/.test(h) && !/data-act="editor-instalar"/.test(h), 'el código de un solo uso, con la hora a la que caduca (10 minutos)');
+  S.codigoEditor = { codigo: 'AAAAA-BBBBB', caduca: new Date(Date.now() - 1000).toISOString() };
+  ok(!/AAAAA-BBBBB/.test(await ver('#/ajustes')), 'un código caducado ya no se enseña');
+  S.codigoEditor = null;
+  const o = (await datos.misOrdenadores())[0];
+  await datos.quitarOrdenador(o.id);
+  h = await ver('#/ajustes');
+  ok(/class="miembro ordenador quitado"/.test(h) && /<span class="pill">Quitado<\/span>/.test(h) && !/data-act="editor-quitar"/.test(h), 'al quitarlo, se queda como «Quitado» (deja de valer al momento)');
+  await entra('u-moha');
+  ok(!/Portátil de Ayman/.test(await ver('#/ajustes')), 'los ordenadores de otro no se ven');
+  let fallo = ''; try { await datos.quitarOrdenador(o.id); } catch (e) { fallo = e.message; }
+  ok(/no es tuyo/.test(fallo), 'ni se quitan');
+  await entra('u-sara');
+  ok(!/class="sec mi-editor"/.test(await ver('#/ajustes')), 'el colaborador no tiene editor automático');
+  await entra('u-moha');
 }
 // ---------- 0.13.5 · revisión de la 0.13.4: el diálogo se cierra al cambiar de pantalla; las indicaciones de Ayman, en Edición
 {
