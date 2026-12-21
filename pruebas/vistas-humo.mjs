@@ -521,6 +521,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/<option value="" selected>El del canal/.test(await ver('#/pieza/' + reel.id)), '2 · vacío vuelve a ser «el del canal»');
   // 9 · publicadas: solo lectura y solo si se guardó (nunca el del canal)
   const pub = p.find(x => x.fase === 'publicado' && ['reel', 'clip'].includes(x.formato));
+  h = await ver('#/pieza/' + pub.id);
+  ok(pub.estilo === 'lista' && /<b>Lista<\/b>/.test(h) && !/data-campo="estilo"/.test(h), '4 · el modo de prueba trae una publicada con su estilo guardado, de solo lectura');
   await datos.actualizarPieza(pub.id, { estilo: '' }); await entra('u-moha');
   h = await ver('#/pieza/' + pub.id);
   ok(!/data-campo="estilo"/.test(h) && !/class="blk est-pieza/.test(h) && !/<span class="rt">Estilo de edición/.test(h), '9 · publicada sin estilo guardado: no se enseña ninguno (ni el del canal)');
@@ -625,6 +627,27 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/data-act="estilo-crear"/.test(await ver('#/estilos')) && !/data-act="estilo-renombrar"/.test(h) && !S.peticiones.length, 'el editor ve los estilos, pero ni los gestiona ni ve las peticiones');
   fallo = ''; try { await pedir('archivar', 'natural', {}); } catch (e) { fallo = e.message; }
   ok(/Solo el dueño/.test(fallo), 'y si lo intenta, no puede');
+  await entra('u-moha');
+}
+// ---------- 0.12.0 · retoques del revisor de E1
+{
+  await entra('u-moha');
+  let h = await ver('#/ajustes');
+  ok(/class="sec ajustes-estilos"><h2>[\s\S]*?Edición<\/h2>/.test(h) && (h.match(/Estilos de edición/g) || []).length === 1, '1 · en Ajustes, el apartado con su título («Edición») y la fila «Estilos de edición» una vez');
+  h = await ver('#/estilos');
+  ok(/Por defecto en @mohadietista · Instagram/.test(h) && !/Por defecto en [^<·]*<\/span>/.test(h), '2 · «Por defecto en …» siempre con la plataforma');
+  // 3 · publicada: el bruto, solo el dueño
+  const p = S.piezas.find(x => x.asignado_a === 'u-ayman' && x.formato !== 'carrusel' && x.editar !== 'editando');
+  if (p) {
+    const fase0 = p.fase;
+    await datos.actualizarPieza(p.id, { fase: 'publicado' });
+    await entra('u-ayman');
+    h = await ver('#/pieza/' + p.id);
+    ok(!/id="bruto"/.test(h), '3 · en una publicada, el editor no puede cambiar el enlace del bruto');
+    let fallo = ''; try { await datos.subirBruto(p.id, 'https://drive.google.com/file/d/OTRO/view'); } catch (e) { fallo = e.message; }
+    ok(/No puedes subir el bruto/.test(fallo), '3 · y si lo intenta, no puede');
+    await entra('u-moha'); await datos.actualizarPieza(p.id, { fase: fase0 });
+  } else ok(false, '3 · la prueba necesita una pieza del editor');
   await entra('u-moha');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos

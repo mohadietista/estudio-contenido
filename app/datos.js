@@ -262,6 +262,7 @@ function motorDemo() {
   const completarEstilos = () => {   // 0.11.0
     if (!db.estilos) db.estilos = estilosDemo((db.espacios[0] || {}).id);
     if (!db.estilos_peticiones) db.estilos_peticiones = [];   // 0.12.0
+    if (!db._estiloPublicada) { const pub = (db.piezas || []).find(p => p.fase === 'publicado' && ['reel', 'clip'].includes(p.formato)); if (pub && !pub.estilo) pub.estilo = 'lista'; db._estiloPublicada = true; }   // para ver el estilo de una publicada, de solo lectura
     (db.canales || []).forEach(c => { if (c.plataforma === 'instagram' && c.estilo_vertical === undefined) c.estilo_vertical = 'natural'; if (c.plataforma === 'youtube' && c.nombre === '@mohadietista' && c.estilo_largo === undefined) c.estilo_largo = 'divulgativo'; });
   };
   completarEstilos();
@@ -590,7 +591,7 @@ function motorDemo() {
     },
     async subirBruto(id, url) {
       const p = pieza(id); const r = rolEn(p.espacio_id);
-      exigir(r === 'dueno' || (r === 'colaborador' && puedeVer(p)) || (r === 'editor' && esAsignado(p)), 'No puedes subir el bruto de esta pieza.');
+      exigir(r === 'dueno' || (p.fase !== 'publicado' && ((r === 'colaborador' && puedeVer(p)) || (r === 'editor' && esAsignado(p)))), 'No puedes subir el bruto de esta pieza.');
       p.bruto_url = limpiarUrl(url); if (p.bruto_url && faseAntes(p.fase, 'grabado')) p.fase = 'grabado'; tocar(p); guardar();
     },
     async subirEditado(id, url, nota) {

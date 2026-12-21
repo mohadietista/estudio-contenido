@@ -510,6 +510,17 @@ insert into resultado values ('métricas: al borrar la pieza, la métrica se que
 insert into resultado values ('métricas: anon sin permisos en las tablas nuevas', not has_table_privilege('anon', 'public.metricas_piezas', 'select')
   and not has_table_privilege('anon', 'public.metricas_cuenta', 'select') and not has_function_privilege('anon', 'public.puede_ver_metricas(uuid)', 'execute'));
 
+-- Parte 15 · retoque: en una pieza publicada, el bruto solo lo cambia el dueño (el editor asignado ya no)
+reset role; select set_config('request.jwt.claims', '', true);
+select set_config('estudio.accion', '1', true);
+update piezas set fase = 'publicado' where id = (select v from ids where k='p_editor');
+select set_config('estudio.accion', '', true);
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('publicada: el editor asignado no cambia el bruto', pg_temp.falla(format('select subir_bruto(%L, %L)', (select v from ids where k='p_editor'), 'https://drive.google.com/otro')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select subir_bruto((select v from ids where k='p_editor'), 'https://drive.google.com/bueno');
+insert into resultado values ('publicada: el dueño sí', (select bruto_url = 'https://drive.google.com/bueno' from piezas where id = (select v from ids where k='p_editor')));
+
 reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
 do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',

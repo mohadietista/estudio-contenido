@@ -63,6 +63,8 @@ const canalDe = id => S.canales.find(c => c.id === id) || null;
 const activos = () => S.canales.filter(c => c.activo);
 const platIco = pl => redIco(pl) || ico('target');
 const platNombre = pl => (PLATAFORMAS.find(x => x.id === pl) || {}).nombre || pl;
+// En los estilos, siempre con la plataforma (un canal de YouTube y uno de Instagram pueden ser el mismo «Moha Zouri»)
+const canalConRed = c => `${c.nombre} · ${platNombre(c.plataforma)}`;
 const nombreCanal = c => c ? `${c.nombre}${activos().filter(x => x.nombre === c.nombre).length > 1 ? ' · ' + platNombre(c.plataforma) : ''}` : '';
 const chipCanal = (id, largo) => { const c = canalDe(id); if (!c) return ''; return `<span class="cch${c.activo ? '' : ' arch'}" style="--cc:${esc(c.color)}" title="${esc(c.nombre + ' · ' + platNombre(c.plataforma) + (c.activo ? '' : ' (archivado)'))}">${platIco(c.plataforma)}<span>${esc(largo ? nombreCanal(c) : c.nombre)}</span></span>`; };
 const enFiltro = p => !S.filtro || p.canal_id === S.filtro;
@@ -422,7 +424,7 @@ async function vistaPieza(id) {
   const r = rol(), mia = p.asignado_a === S.yo.id, dueno = r === 'dueno';
   const editaFicha = dueno || (r === 'colaborador' && p.creado_por === S.yo.id && p.fase === 'idea');
   const carr = p.formato === 'carrusel';
-  const subeBruto = dueno || r === 'colaborador' || (r === 'editor' && mia);
+  const subeBruto = dueno || (p.fase !== 'publicado' && (r === 'colaborador' || (r === 'editor' && mia)));   // publicada: solo el dueño
   const subeEditado = dueno || (r === 'editor' && mia && faseAntes(p.fase, 'para_revisar') && (p.bruto_url || !faseAntes(p.fase, 'grabado')));
   const marcaListo = (dueno || (r === 'editor' && mia)) && p.editado_url && ['grabado', 'editando'].includes(p.fase);
   const cierraCorr = dueno || (r === 'editor' && mia);
@@ -937,7 +939,7 @@ function tarjetaEstilo(e) {
   const canales = S.canales.filter(c => (e.formato === 'largo' ? c.estilo_largo : c.estilo_vertical) === e.clave);
   return `<a class="est-card ${e.formato}" href="#/estilos/${esc(e.clave)}"><div class="est-h"><span class="est-ic">${ico(e.formato === 'largo' ? 'pantalla' : 'movil')}</span><b>${esc(e.nombre)}</b>${e.estado === 'borrador' ? '<span class="pill warn">Borrador</span>' : ''}</div>
     <p class="est-d">${esc(e.descripcion)}</p>${e.cuando ? `<p class="est-c"><span>Cuándo:</span> ${esc(e.cuando)}</p>` : ''}
-    <div class="est-pie"><span class="pill">${e.n_reglas} ${e.n_reglas === 1 ? 'regla aprendida' : 'reglas aprendidas'}</span>${canales.map(c => `<span class="pill ok">Por defecto en ${esc(nombreCanal(c))}</span>`).join('')}</div></a>`;
+    <div class="est-pie"><span class="pill">${e.n_reglas} ${e.n_reglas === 1 ? 'regla aprendida' : 'reglas aprendidas'}</span>${canales.map(c => `<span class="pill ok">Por defecto en ${esc(canalConRed(c))}</span>`).join('')}</div></a>`;
 }
 async function vistaEstilos(clave) {
   if (clave) return vistaEstilo(decodeURIComponent(clave));
@@ -965,7 +967,7 @@ function vistaEstilo(clave) {
   const plataformas = e.formato === 'largo' ? ['youtube'] : ['instagram', 'youtube', 'tiktok'];
   const canales = S.canales.filter(c => c.activo !== false && plataformas.includes(c.plataforma));
   const defecto = esDueno() && canales.length && e.estado === 'activo' ? `<div class="est-def"><span class="muted small">Por defecto en:</span>${canales.map(c => { const es = (e.formato === 'largo' ? c.estilo_largo : c.estilo_vertical) === e.clave;
-    return `<button class="btn sm${es ? ' ok' : ' ghost'}" data-act="estilo-defecto" data-canal="${c.id}" data-formato="${e.formato}" data-clave="${es ? '' : esc(e.clave)}" aria-pressed="${es}">${es ? ico('check') : redIco(c.plataforma)}${esc(nombreCanal(c))}</button>`; }).join('')}</div>` : '';
+    return `<button class="btn sm${es ? ' ok' : ' ghost'}" data-act="estilo-defecto" data-canal="${c.id}" data-formato="${e.formato}" data-clave="${es ? '' : esc(e.clave)}" aria-pressed="${es}">${es ? ico('check') : redIco(c.plataforma)}${esc(canalConRed(c))}</button>`; }).join('')}</div>` : '';
   const pets = esDueno() ? peticionesDe(e.clave).filter((x, i) => ABIERTA(x) || (i < 3 && x.accion !== 'mejorar') || (x.accion === 'mejorar' && x.estado === 'error' && i < 3)) : [];
   return cabecera(e.nombre, `${e.formato === 'largo' ? 'Vídeo largo' : 'Vertical'}${e.estado === 'borrador' ? ' · borrador' : e.estado === 'archivado' ? ' · archivado' : ''}${puedeEstilos() ? '' : ' · solo lectura'}`, '', true) + `<main class="estilos est-det ${e.formato}">
     ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.</div></div>` : ''}
@@ -1138,7 +1140,7 @@ async function vistaAjustes() {
   return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main>
     <section class="sec"><h2>${ico('user')}Tu cuenta</h2><div class="lista"><div class="miembro">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div></div></section>
     ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
-    ${puedeEstilos() ? `<section class="sec ajustes-estilos"><a class="fila" href="#/estilos?desde=ajustes"><span class="tt-ico">${ico('paleta')}</span><div class="grow"><div class="t">Estilos de edición</div><div class="s">Cómo se edita cada pieza, vertical y largo, y lo que han aprendido</div></div>${ico('right')}</a></section>` : ''}
+    ${puedeEstilos() ? `<section class="sec ajustes-estilos"><h2>${ico('paleta')}Edición</h2><a class="fila" href="#/estilos?desde=ajustes"><span class="tt-ico">${ico('paleta')}</span><div class="grow"><div class="t">Estilos de edición</div><div class="s">Cómo se edita cada pieza, vertical y largo, y lo que han aprendido</div></div>${ico('right')}</a></section>` : ''}
     ${esDueno() ? `<section class="sec"><h2>${ico('users')}Equipo y canales</h2><a class="fila" href="#/equipo"><span class="tt-ico">${ico('users')}</span><div class="grow"><div class="t">Equipo, canales y reparto</div><div class="s">Personas, permisos, invitaciones, canales y carpetas de Drive</div></div>${ico('right')}</a></section>` : ''}
     ${bloqueInvitaciones(inv)}${papelera}
     <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>

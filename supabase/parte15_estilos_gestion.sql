@@ -159,3 +159,19 @@ revoke execute on function _estilo_md(estilos) from public, anon, authenticated;
 revoke execute on function _clave_estilo(uuid, text) from public, anon, authenticated;
 revoke execute on function _videos_ok(jsonb) from public, anon;
 grant execute on function _videos_ok(jsonb) to authenticated;
+
+-- ================================================================== retoque del revisor (0.12.0): una pieza publicada, el bruto solo lo cambia el dueño
+create or replace function subir_bruto(p_pieza uuid, p_url text) returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare p piezas := _pieza(p_pieza); r text := mi_rol(p.espacio_id);
+begin
+  if not coalesce(r = 'dueno'
+      or (r = 'colaborador' and fase_orden(p.fase) < fase_orden('para_revisar') and (p.creado_por = auth.uid() or p.asignado_a = auth.uid()))
+      or (r = 'editor' and p.asignado_a = auth.uid() and p.fase <> 'publicado'), false) then
+    perform _sin_permiso('no puedes subir el bruto de esta pieza'); end if;
+  if nullif(p_url, '') is not null and (p_url !~* '^https://' or length(p_url) > 2000) then raise exception 'El enlace tiene que empezar por https://'; end if;
+  perform _accion();
+  update piezas set bruto_url = nullif(p_url, ''),
+    fase = case when nullif(p_url, '') is not null and fase_orden(fase) < fase_orden('grabado') then 'grabado' else fase end where id = p_pieza;
+end $$;
+revoke execute on function subir_bruto(uuid, text) from public, anon;
+grant execute on function subir_bruto(uuid, text) to authenticated;
