@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.10.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -365,10 +365,41 @@ async function vistaCalendario() {
 // ------------------------------------------------------------------ ficha de la pieza
 const esVideoDirecto = u => /^demo\//.test(u) || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(u);
 const driveId = u => { const m = String(u).match(/drive\.google\.com\/file\/d\/([\w-]+)/); return m ? m[1] : null; };
-function previa(url) {
-  if (esVideoDirecto(url)) return `<video id="vv" controls playsinline preload="metadata" src="${esc(url)}"></video>`;
-  const id = driveId(url); if (id) return `<iframe id="vf" src="https://drive.google.com/file/d/${esc(id)}/preview" allow="autoplay" title="Vista previa del editado"></iframe><p class="help">Con la vista de Drive no se puede leer el minuto solo: escríbelo en la casilla.</p>`;
-  return `<p class="help">Este enlace no se puede ver aquí: ábrelo en Drive y escribe el minuto en la casilla.</p>`;
+// 0.10.1 · el vídeo de cualquier ficha (Moha: «aunque ya esté subido o aunque esté en otra fase pueda ver yo el vídeo»)
+const ytId = u => { const m = String(u || '').match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/)([\w-]{11})/); return m ? m[1] : null; };
+const esInstagram = u => /^https:\/\/(www\.)?instagram\.com\/(reel|reels|p)\//i.test(String(u || ''));
+// Lo publicado: YouTube con su reproductor sin cookies; Instagram, una tarjeta con el enlace (su inserción necesita un script de fuera)
+function videoPublicado(url, vert) {
+  const id = ytId(url);
+  if (id) return `<iframe class="yt" src="https://www.youtube-nocookie.com/embed/${esc(id)}" title="Vídeo publicado en YouTube" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe>`;
+  if (esInstagram(url)) return `<div class="ig-card"><span class="ig-ic">${redIco('instagram')}</span><b>Publicado en Instagram</b><span class="muted">Instagram no deja verlo aquí sin cargar su código.</span><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Instagram</a></div>`;
+  return '';
+}
+// Qué vídeo enseña la ficha, por orden: la vista previa del editor → la última versión editada → lo publicado → el bruto (Drive)
+function fuenteVideo(p, ed, pvUrl) {
+  if (p.formato === 'carrusel') return null;   // un carrusel no es un vídeo (su «editado» es el diseño)
+  const prev = pvUrl ? { tipo: 'previa', etiqueta: `${TIPO_PREVIA[ed.previa_tipo] || 'Vista previa'} · ${horaTxt(ed.previa_hora)}`, titulo: 'Vista previa' } : null;
+  if (p.editado_url && (esVideoDirecto(p.editado_url) || !prev)) {
+    const v = p.versiones.at(-1) || {};
+    if (esVideoDirecto(p.editado_url) || driveId(p.editado_url)) return { tipo: 'editado', titulo: 'Editado', etiqueta: `Versión ${p.version_actual}` + (v.creado ? ' · ' + fechaHora(v.creado) : '') + (v.nota ? ' · «' + v.nota + '»' : ''), url: p.editado_url };
+  }
+  if (prev) return prev;
+  if (p.editado_url) return { tipo: 'enlace', titulo: 'Editado', etiqueta: `Versión ${p.version_actual}`, url: p.editado_url };
+  if (p.publicado_url && (ytId(p.publicado_url) || esInstagram(p.publicado_url))) return { tipo: 'publicado', titulo: 'Publicado', etiqueta: ytId(p.publicado_url) ? 'Publicado en YouTube' : 'Publicado en Instagram', url: p.publicado_url };
+  if (p.bruto_url && driveId(p.bruto_url)) return { tipo: 'bruto', titulo: 'Bruto', etiqueta: 'Bruto', url: p.bruto_url };
+  return null;
+}
+function videoFicha(f, pvUrl, vert, conIds) {
+  if (!f) return '';
+  const id = x => conIds ? ` id="${x}"` : '';
+  let cuerpo;
+  if (f.tipo === 'previa') cuerpo = `<video${id('vp')} controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>`;
+  else if (f.tipo === 'publicado') cuerpo = videoPublicado(f.url, vert);
+  else if (f.tipo === 'editado' && esVideoDirecto(f.url)) cuerpo = `<video${id('vv')} controls playsinline preload="metadata" src="${esc(f.url)}"></video>`;
+  else if (driveId(f.url)) cuerpo = `<iframe${id('vf')} src="https://drive.google.com/file/d/${esc(driveId(f.url))}/preview" allow="autoplay" title="${esc(f.etiqueta)}" loading="lazy"></iframe>`;
+  else cuerpo = `<p class="help">Este enlace no se puede ver aquí.</p>`;
+  const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlace(f.url, 'Abrir el editado') : f.tipo === 'bruto' ? enlace(f.url, 'Abrir el bruto en Drive') : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
+  return `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-${f.tipo}"><div class="vtag">${esc(f.etiqueta)}</div>${cuerpo}${abrir ? `<div class="vlinks">${abrir}</div>` : ''}</div>`;
 }
 const enlace = (url, txt) => url ? `<a class="enlace" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}<span>${esc(txt || url)}</span>${ico('right')}</a>` : '';
 function textoBloque(campo, titulo, valor, editable, ph) {
@@ -430,14 +461,18 @@ async function vistaPieza(id) {
   const borr = store.get('corr:' + id, []);
   const vert = p.formato !== 'largo';
   const hayVideoRev = !!p.editado_url;
-  const videoHtml = hayVideoRev
-    ? `<div class="vprev fv ${vert ? 'vert' : 'hor'}"><div class="vtag">${previaRev ? 'Vista previa ligera · ' + esc(horaTxt(ed.previa_hora)) : `Versión ${p.version_actual}` + ((p.versiones.at(-1) || {}).creado ? ' · ' + esc(fechaHora(p.versiones.at(-1).creado)) : '') + ((p.versiones.at(-1) || {}).nota ? ' · «' + esc(p.versiones.at(-1).nota) + '»' : '')}</div>${previaRev ? `<video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>` : previa(p.editado_url)}
+  const fuente = fuenteVideo(p, ed, pvUrl);
+  const videoHtml = hayVideoRev && previaRev
+    ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa ligera · ${esc(horaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
       <div class="vlinks">${enlace(p.editado_url, 'Abrir el editado')}</div></div>`
-    : pvUrl ? `<div class="vprev fv ${vert ? 'vert' : 'hor'}"><div class="vtag">${esc(TIPO_PREVIA[ed.previa_tipo] || 'Vista previa')} · ${esc(horaTxt(ed.previa_hora))}</div><video id="vp" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video></div>` : '';
+    : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true) + (driveId(p.editado_url) ? '<p class="help">Con la vista de Drive no se puede leer el minuto solo: escríbelo en la casilla.</p>' : '')
+    : videoFicha(fuente, pvUrl, vert, true);
   const revCtl = revisa && hayVideoRev ? `<div class="revctl"><div class="subida"><input class="inp minuto" id="minuto" value="0:00" aria-label="Minuto" inputmode="numeric"><button class="btn primary" data-act="corregir-aqui">${ico('edit')}Corregir aquí</button><button class="btn ghost" data-act="corr-sin-min">Sin minuto</button></div>
       <div class="borrador" id="borrador">${borr.map((c, i) => `<div class="corr"><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span><textarea class="inp" data-borr="${i}" placeholder="Qué cambiarías en ese momento…">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`).join('')}</div>
       <div class="botonera"><button class="btn primary" data-act="mandar-corr" ${borr.length ? '' : 'disabled'}>${ico('send')}Mandar correcciones${borr.length ? ` (${borr.length})` : ''}</button><button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button></div></div>` : '';
-  const bloqueVideo = videoHtml ? `<section class="blk fvideo"><div class="bhd"><h2>${ico('play')}${hayVideoRev ? 'Editado' : 'Vista previa'}</h2></div>${videoHtml}${revCtl}</section>` : '';
+  const bloqueVideo = videoHtml ? `<section class="blk fvideo"><div class="bhd"><h2>${ico('play')}${esc((fuente && fuente.titulo) || (hayVideoRev ? 'Editado' : 'Vista previa'))}</h2></div>${videoHtml}${revCtl}</section>` : '';
+  // En el móvil, el vídeo también arriba del resumen (sin ids: los de «Corregir aquí» son los de la pestaña Edición)
+  const videoResumen = fuente && !carr ? `<section class="blk fvideo fvideo-res"><div class="bhd"><h2>${ico('play')}${esc(fuente.titulo)}</h2></div>${videoFicha(fuente, pvUrl, vert, false)}</section>` : '';
   const ancho = matchMedia('(min-width: 1000px)').matches;   // en el ordenador, el vídeo en su columna
 
   // Edición: bruto, editado, listo para revisar
@@ -516,7 +551,7 @@ async function vistaPieza(id) {
     : p.bruto_ruta || p.bruto_url ? ['download', 'Bruto recogido', p.asignado_a ? (p.asignado_a === S.yo.id ? 'Lo editas tú' : `Lo edita ${nombreEditor(p)}`) : 'Sin editar todavía'] : faseAntes(p.fase, 'grabado') ? ['film', 'Sin grabar', faseNombre(p.fase)] : ['film', faseNombre(p.fase), ''];
   const hueco = `<section class="blk hueco ${vert ? 'vert' : 'hor'}"><div class="hueco-in"><span class="hueco-ic">${ico(huecoEstado[0])}</span><b>${esc(huecoEstado[1])}</b>${huecoEstado[2] ? `<span>${esc(huecoEstado[2])}</span>` : ''}</div></section>`;
   const resultados = await bloqueResultados(p);
-  const resumen = `<div class="rgrid${ancho && !bloqueVideo && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !bloqueVideo && !carr ? `<div class="rmedia">${hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
+  const resumen = `${ancho ? '' : videoResumen}<div class="rgrid${ancho && !bloqueVideo && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !bloqueVideo && !carr ? `<div class="rmedia">${hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
   const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${correcciones}${versiones}${edicion}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;

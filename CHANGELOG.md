@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.10.1 · 21-12-2026 · El vídeo en todas las fichas
+
+Moha: «Puedes hacer que en todas las fichas de las piezas salga una vista previa del vídeo como la de edición? Es decir, aunque ya esté subido o aunque esté en otra fase pueda ver yo el vídeo».
+
+- **En cualquier fase, la ficha enseña el mejor vídeo que haya**, con una etiqueta que dice cuál es, por este orden: la vista previa del editor automático → la última versión editada (vídeo directo o Drive con `/preview`) → lo publicado (YouTube con su reproductor sin cookies; Instagram, una tarjeta con «Ver en Instagram», sin su código) → el bruto en Drive («Bruto»). Sin nada, como antes. Un carrusel no enseña vídeo. Vertical para reels y horizontal para largos.
+- En el ordenador, en su columna; **en el móvil, también arriba del resumen** (sin repetir los ids que usa «Corregir aquí» en Edición). La revisión sigue igual.
+- **CSP**: `frame-src` solo `https://drive.google.com` y `https://www.youtube-nocookie.com`. Ningún script de fuera.
+- **Previas que se guardan más**: la final, mientras la pieza no sale y 30 días después de publicarse; las a medias, 7 días como antes. Con un tope de ~700 MB del gigabyte gratis (fuera primero las publicadas más antiguas; lo que no ha salido nunca se borra). Estimación en `docs/OPERACION.md`.
+- En el modo de prueba, el dueño puede cambiar `publicado_url` (como en Supabase).
+- Permisos: el vídeo sale de los datos de la pieza, así que quien no puede ver la pieza no ve su vídeo. Sin SQL nuevo.
+- Pruebas: `vistas-humo` 165 (11 nuevas: cada fuente, carrusel, móvil sin ids repetidos, permisos y CSP), `trabajador_prueba.py` 22 (la retención y el tope).
+
 ## 0.10.0 · 21-12-2026 · Quién edita cada pieza (fase 3, paso 1)
 
 Moha: «a él que elija si edita a mano o se lo encarga a su editor propio de claude». Cada pieza la edita una persona a mano o el editor automático DE ALGUIEN. Hoy solo hay uno (el de Moha), pero el modelo admite uno por persona (paso 3: el editor instalable, también en Windows). **Primero el SQL (parte 13), luego unir el código:** el trabajador filtra por la columna nueva.

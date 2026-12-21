@@ -396,6 +396,57 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/\.n-quien\{display:block;width:100%\}/.test(css) && !/<div class="f2"><label class="f">Fase[\s\S]{0,400}n-asig/.test(fuente053), '«Nueva pieza»: «Quién edita» en su propia fila (no al lado de la fase)');
   await datos.borrarPieza(g.id);
 }
+// ---------- 0.10.1 · el vídeo en todas las fichas
+{
+  const p = await entra('u-moha');
+  const tag = h => (h.match(/<div class="vtag">([^<]*)<\/div>/) || [])[1] || '';
+  const fuente = h => (h.match(/class="vprev fv (?:vert|hor) fuente-(\w+)"/) || [])[1] || '';
+  const cuenta = (h, re) => (h.match(re) || []).length;
+  // 1. la vista previa del editor (la pieza que se está editando tiene la suya)
+  const enEd = (await datos.editorEstado(S.esp.id)).estado;
+  let h = await ver('#/pieza/' + enEd.pieza_id);
+  ok(fuente(h) === 'previa' && /<video id="vp"/.test(h), '1 · la vista previa del editor, si la hay');
+  // 2. la última versión editada (vídeo directo; en Drive, su vista de Drive)
+  const pub = p.find(x => x.fase === 'publicado');
+  h = await ver('#/pieza/' + pub.id);
+  ok(fuente(h) === 'editado' && /^Versión 1/.test(tag(h)), '2 · la última versión editada, con su etiqueta');
+  const nueva = async t => datos.crearPieza(S.esp.id, { titulo: t, canal_id: (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0] || {}).id, formato: 'reel' });
+  const g = await nueva('Prueba vídeo: editado en Drive'), i1 = await nueva('Prueba vídeo: publicada'), nada = await nueva('Prueba vídeo: sin nada');
+  await datos.subirEditado(g.id, 'https://drive.google.com/file/d/ABC123def/view', 'v1'); await entra('u-moha');
+  h = await ver('#/pieza/' + g.id);
+  ok(fuente(h) === 'editado' && /src="https:\/\/drive\.google\.com\/file\/d\/ABC123def\/preview"/.test(h), '2 · el editado de Drive, con /preview');
+  // 3. lo publicado: YouTube (sin cookies) e Instagram (tarjeta con el enlace, sin script)
+  await datos.actualizarPieza(i1.id, { publicado_url: 'https://www.youtube.com/shorts/AbCdEfGhIjK' }); await entra('u-moha');
+  h = await ver('#/pieza/' + i1.id);
+  ok(fuente(h) === 'publicado' && /src="https:\/\/www\.youtube-nocookie\.com\/embed\/AbCdEfGhIjK"/.test(h) && tag(h) === 'Publicado en YouTube' && /class="vprev fv vert/.test(h), '3 · publicado en YouTube (Short): reproductor sin cookies, en vertical');
+  await datos.actualizarPieza(i1.id, { publicado_url: 'https://www.instagram.com/reel/DgABC123/' }); await entra('u-moha');
+  h = await ver('#/pieza/' + i1.id);
+  ok(fuente(h) === 'publicado' && /Ver en Instagram/.test(h) && !/<iframe[^>]*instagram/.test(h) && !/<script/.test(h.split('class="fvideo')[1] || ''), '3 · publicado en Instagram: tarjeta con «Ver en Instagram», sin incrustar ni scripts');
+  await datos.actualizarPieza(i1.id, { publicado_url: null });
+  // 4. el bruto en Drive
+  await datos.subirBruto(i1.id, 'https://drive.google.com/file/d/BRUTO987/view'); await entra('u-moha');
+  h = await ver('#/pieza/' + i1.id);
+  ok(fuente(h) === 'bruto' && tag(h) === 'Bruto' && /drive\.google\.com\/file\/d\/BRUTO987\/preview/.test(h), '4 · el bruto (Drive), con la etiqueta «Bruto»');
+  // 5. nada: sin bloque de vídeo
+  await entra('u-moha'); h = await ver('#/pieza/' + nada.id);
+  ok(!/class="vprev fv/.test(h), '5 · sin nada, sin vídeo (lo de siempre)');
+  const car = p.find(x => x.formato === 'carrusel');
+  ok(!/class="vprev fv/.test(await ver('#/pieza/' + car.id)), 'un carrusel no enseña vídeo');
+  // móvil: arriba del resumen, sin ids repetidos (los de «Corregir aquí» son los de Edición)
+  h = await ver('#/pieza/' + pub.id);
+  ok(/class="blk fvideo fvideo-res"/.test(h) && cuenta(h, /id="vv"/g) <= 1 && cuenta(h, /id="vp"/g) <= 1 && cuenta(h, /id="vf"/g) <= 1, 'en el móvil, el vídeo arriba del resumen y sin ids repetidos');
+  // permisos: Ayman sin «ver todas» no abre lo ajeno (ni su vídeo)
+  const ma = S.miembros.find(x => x.usuario_id === 'u-ayman');
+  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false });
+  await entra('u-ayman'); h = await ver('#/pieza/' + i1.id);
+  ok(!/drive\.google\.com\/file\/d\/BRUTO987/.test(h) && !S.piezas.some(x => x.id === i1.id), 'quien no puede ver la pieza no ve su vídeo');
+  await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
+  for (const x of [g, i1, nada]) await datos.borrarPieza(x.id);
+  // CSP: solo los dominios justos
+  const idx = _rf(new URL('../app/index.html', import.meta.url), 'utf8');
+  const fs = (idx.match(/frame-src ([^;]+);/) || [])[1] || '';
+  ok(fs.trim() === 'https://drive.google.com https://www.youtube-nocookie.com' && /script-src 'self';/.test(idx), 'CSP: frame-src solo Drive y YouTube sin cookies; ningún script de fuera');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

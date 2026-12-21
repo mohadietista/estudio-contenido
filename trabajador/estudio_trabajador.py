@@ -54,7 +54,10 @@ LOG = Path(os.environ.get("ESTUDIO_LOG", HOME / "Library/Logs/estudio-trabajador
 CACHE = Path(os.environ.get("ESTUDIO_CACHE", HOME / "Library/Caches/estudio-trabajador"))
 DUENO = os.environ.get("ESTUDIO_DUENO", "mohadietista@gmail.com")   # el Mac trabaja para los espacios de este dueño
 CUBO = "previas"
-DIAS_PREVIA = 7          # las previas de más de 7 días se borran (cuota gratuita de 1 GB, compartida con Nutri OS)
+DIAS_PREVIA = 7          # previas a medias (corte, montaje, anterior): se borran a los 7 días (cuota gratuita de 1 GB)
+DIAS_PUBLICADA = 30      # 0.10.1: la previa final se queda mientras la pieza no sale y 30 días después de publicarse
+TOPE_PREVIAS = 700e6     # 0.10.1: si lo guardado pasa de ~700 MB (de 1 GB gratis), fuera primero las publicadas más antiguas
+MB_MINUTO = {"vert": 7e6, "hor": 4e6}   # tamaño aproximado de la previa ligera (540 px crf 30 / 360p crf 33)
 MAX_PREVIA = 50e6        # límite por archivo del plan gratuito de Supabase
 LATIDO_CADA = 100        # segundos: el latido sube como mucho cada 100 s (la app avisa a los 10 min sin señal)
 QUE = ("esperando", "recogiendo", "identificando", "editando", "revisando")
@@ -408,10 +411,44 @@ def previa(sb, pieza, video, tipo="final", hacer_ligera=_ligera):
 
 
 def limpiar_previas(sb, espacio):
-    """Previas de más de DIAS_PREVIA días: fuera del cubo (la fila de la edición se queda, sin previa)."""
-    limite = datetime.now(timezone.utc) - timedelta(days=DIAS_PREVIA)
-    viejas = [e for e in sb.leer("ediciones", "pieza_id,previa,previa_hora", espacio_id=espacio)
-              if e.get("previa") and e.get("previa_hora") and datetime.fromisoformat(str(e["previa_hora"]).replace("Z", "+00:00")) < limite]
+    """Qué previas se borran del cubo (la fila de la edición se queda, sin previa). Desde la 0.10.1 (Moha: «aunque ya esté
+    subido o aunque esté en otra fase pueda ver yo el vídeo»), la ficha enseña el vídeo en cualquier fase, así que:
+      · la previa FINAL de una pieza se queda mientras no se publica y DIAS_PUBLICADA días después de su fecha de salida;
+      · las previas a medias (corte, montaje, la versión anterior) se borran a los DIAS_PREVIA días, como antes.
+    Sigue habiendo una sola previa por pieza (al subir otra se borra la anterior)."""
+    ahora_ = datetime.now(timezone.utc)
+    eds = [e for e in sb.leer("ediciones", "pieza_id,previa,previa_hora,previa_tipo,previa_seg", espacio_id=espacio) if e.get("previa") and e.get("previa_hora")]
+    if not eds:
+        return 0
+    ids = ",".join(e["pieza_id"] for e in eds)
+    piezas = {p["id"]: p for p in sb.consulta("piezas", f"select=id,fase,fecha,formato&id=in.({ids})")}
+
+    def fecha_dt(v):
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")) if "T" in str(v) else datetime.fromisoformat(str(v) + "T23:59:59+00:00")
+
+    viejas = []
+    for e in eds:
+        p = piezas.get(e["pieza_id"])
+        if e.get("previa_tipo") == "final" and p:
+            if p.get("fase") != "publicado":
+                continue                                       # aún no ha salido: se queda
+            salida = fecha_dt(p["fecha"]) if p.get("fecha") else fecha_dt(e["previa_hora"])
+            if ahora_ - salida < timedelta(days=DIAS_PUBLICADA):
+                continue                                       # publicada hace menos de 30 días: se queda
+        elif ahora_ - fecha_dt(e["previa_hora"]) < timedelta(days=DIAS_PREVIA):
+            continue                                           # a medias y reciente
+        viejas.append(e)
+    # Tope de seguridad: si lo que queda se acerca a la cuota, fuera las previas publicadas más antiguas (lo que aún no ha
+    # salido no se toca). El tamaño se estima por la duración (previa_seg); sin duración, 1 min.
+    tam = lambda e: (float(e.get("previa_seg") or 60) / 60) * MB_MINUTO["hor" if (piezas.get(e["pieza_id"]) or {}).get("formato") == "largo" else "vert"]  # noqa: E731
+    quedan = [e for e in eds if e not in viejas]
+    total = sum(tam(e) for e in quedan)
+    publicadas = sorted([e for e in quedan if (piezas.get(e["pieza_id"]) or {}).get("fase") == "publicado"],
+                        key=lambda e: str((piezas.get(e["pieza_id"]) or {}).get("fecha") or e["previa_hora"]))
+    while total > TOPE_PREVIAS and publicadas:
+        e = publicadas.pop(0)
+        viejas.append(e)
+        total -= tam(e)
     if viejas:
         sb.borrar([e["previa"] for e in viejas])
         for e in viejas:

@@ -132,9 +132,25 @@ La clave pública de `app/config.js` es pública por diseño (la protege la RLS)
 | Qué | Límite orientativo | Qué lo gasta en el Estudio |
 |---|---|---|
 | Base de datos | 500 MB | Piezas, chat, historial y métricas: muy poco. |
-| Almacenamiento (cubo `previas`) | 1 GB | Vistas previas: una por pieza, se borran a los 7 días. |
+| Almacenamiento (cubo `previas`) | 1 GB | Vistas previas: una por pieza. Desde la 0.10.1, la final se queda hasta 30 días después de publicarse (ver abajo). |
 | Tráfico de salida | 5 GB/mes | La app (tiempo real filtrado por espacio, sin recargas completas) y el trabajador en reposo (2 peticiones por vuelta). |
 | Proyecto inactivo | Se pausa tras días sin uso | Con el trabajador en marcha no pasa. |
+
+### Las vistas previas (desde la 0.10.1)
+
+La ficha enseña el vídeo en cualquier fase, así que la **previa final** de cada pieza se guarda mientras no sale y **30 días
+después de publicarse**; las previas a medias (corte, montaje, la versión anterior) se siguen borrando a los 7 días. Una por
+pieza, como siempre. Lo hace la limpieza de cada hora del editor automático.
+
+**Cuánto ocupa** (estimación, 21-12-2026; hoy se usan 0,01 GB):
+- Una previa ligera de reel (540 px, crf 30): unos 7 MB por minuto → un reel de 45-60 s, 5-8 MB.
+- De un vídeo largo (360p, crf 33): unos 4 MB por minuto → uno de 12 min, unos 45 MB (el límite por archivo es 50 MB).
+- Al ritmo de ahora (unas 2 piezas al día y un largo a la semana): ~60 reels y ~4-5 largos publicados en 30 días, más lo que
+  está en marcha → **unos 0,7 GB**. Cerca del gigabyte gratis.
+- Por eso hay un **tope**: si la estimación (por la duración de cada previa) pasa de 700 MB, se borran primero las previas
+  de lo publicado hace más tiempo. **Lo que aún no ha salido nunca se borra.** Si el tope salta a menudo, la ficha enseña
+  entonces el editado de Drive o lo publicado (YouTube), que no ocupan cuota.
+- Si un día se quiere más margen: bajar a 15 días (`DIAS_PUBLICADA`) o el tope (`TOPE_PREVIAS`) en el trabajador.
 
 Mirarlo en Supabase → Usage. Si un mes se acerca al límite, lo primero es mirar el tiempo real y las previas.
 
@@ -144,7 +160,7 @@ Mirarlo en Supabase → Usage. Si un mes se acerca al límite, lo primero es mir
 |---|---|---|
 | Cada 15 s | Latido, cola, chat pendiente, trabajo pendiente | LaunchAgent |
 | Cada minuto | ¿Cambiaron los JSON de la Panel? → métricas y lo publicado | Trabajador |
-| Cada hora | Previas de más de 7 días, papelera de más de 30 días, previas huérfanas | Trabajador |
+| Cada hora | Previas a medias de más de 7 días, previas finales de lo publicado hace más de 30 días (y el tope de 700 MB), papelera de más de 30 días, previas huérfanas | Trabajador |
 | Cada día | Copia de seguridad | Trabajador |
 | Cada 5 min (si se enciende) | Copia a Obsidian | Trabajador |
 | Domingos | Controles de 7 y 28 días y estadísticas (genera los JSON) | Tarea de los domingos en el Mac |

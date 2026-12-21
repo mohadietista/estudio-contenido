@@ -47,7 +47,7 @@ const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
 
 // Campos de una pieza que puede cambiar el dueño directamente (lo demás va por acciones: subir, corregir, aprobar…)
-const CAMPOS_DUENO = ['titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url'];
+const CAMPOS_DUENO = ['titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
 // Lo que puede cambiar un colaborador en una idea suya mientras sigue en «Idea»
 const CAMPOS_IDEA = ['titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
 

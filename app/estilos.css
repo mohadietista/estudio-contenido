@@ -744,3 +744,11 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 /* 0.10.0 · revisión: «Quién edita» en su propia fila en «Nueva pieza» */
 .n-quien{display:block;width:100%}
 .n-quien select{width:100%}
+/* 0.10.1 · el vídeo en todas las fichas */
+.fv iframe.yt{display:block;width:100%;border:0;border-radius:10px;background:#000}
+.fv.hor iframe.yt{aspect-ratio:16/9}
+.fv.vert iframe.yt{aspect-ratio:9/16;max-width:340px;max-height:64vh;margin:0 auto}
+.ig-card{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:26px 16px;border:1px dashed var(--line);border-radius:12px;background:var(--card2)}
+.ig-card .ig-ic svg{width:28px;height:28px}
+.fvideo-res{margin-bottom:12px}
+.fvideo-res .fv.vert video,.fvideo-res .fv.vert iframe{max-height:56vh}

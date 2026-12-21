@@ -13,6 +13,7 @@ tmp = Path(tempfile.mkdtemp(prefix="estudio-trabajador-prueba-"))
 os.environ.update(ESTUDIO_DOCS_BOVEDA=str(tmp / "docs-boveda"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_RESPALDOS=str(tmp / "respaldos"), ESTUDIO_DRIVE_RESPALDOS=str(tmp / "drive" / "x" / "y"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
+from datetime import datetime, timedelta, timezone  # noqa: E402
 import estudio_trabajador as T  # noqa: E402
 
 n = fallos = 0
@@ -131,7 +132,32 @@ ok(F.t["ediciones"][0]["previa"] == r2 and F.t["ediciones"][0]["previa_tipo"] ==
 
 print("Limpieza de previas de más de 7 días")
 F.t["ediciones"][0]["previa_hora"] = "2020-01-01T00:00:00+00:00"
-ok(T.limpiar_previas(sb, "E1") == 1 and not F.objetos and F.t["ediciones"][0]["previa"] is None, "la previa vieja se borra del cubo y de la edición")
+ok(T.limpiar_previas(sb, "E1") == 1 and not F.objetos and F.t["ediciones"][0]["previa"] is None, "una previa a medias de más de 7 días se borra del cubo y de la edición")
+
+print("Previas finales (0.10.1): se quedan hasta 30 días después de publicarse")
+def final_de(pid, hora_):
+    T.previa(sb, pid, v, "final", falsa)
+    e = next(x for x in F.t["ediciones"] if x["pieza_id"] == pid)
+    e["previa_hora"] = hora_
+    return e
+pz = {p["id"]: p for p in F.t["piezas"]}
+e1 = final_de("P1", "2020-01-01T00:00:00+00:00"); pz["P1"].update(fase="listo", fecha=None)
+ok(T.limpiar_previas(sb, "E1") == 0 and e1["previa"], "una previa final vieja de una pieza sin publicar se queda")
+pz["P1"].update(fase="publicado", fecha=(datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%d"))
+ok(T.limpiar_previas(sb, "E1") == 0 and e1["previa"], "publicada hace 10 días: se queda")
+pz["P1"].update(fecha=(datetime.now(timezone.utc) - timedelta(days=31)).strftime("%Y-%m-%d"))
+ok(T.limpiar_previas(sb, "E1") == 1 and e1["previa"] is None, "publicada hace 31 días: se borra")
+e1 = final_de("P1", "2026-01-01T00:00:00+00:00"); e1["previa_seg"] = 60
+pz["P1"].update(fase="publicado", fecha=(datetime.now(timezone.utc) - timedelta(days=5)).strftime("%Y-%m-%d"), formato="reel")
+e2 = final_de("P2", "2026-01-01T00:00:00+00:00"); e2["previa_seg"] = 60
+pz["P2"].update(fase="listo", fecha=None, formato="reel")
+viejo_tope = T.TOPE_PREVIAS
+T.TOPE_PREVIAS = 10e6   # cabe una (7 MB) y no dos
+ok(T.limpiar_previas(sb, "E1") == 1 and e1["previa"] is None and e2["previa"], "con el tope lleno, se va la publicada más antigua; la que no ha salido se queda")
+T.TOPE_PREVIAS = 1e6
+ok(T.limpiar_previas(sb, "E1") == 0 and e2["previa"], "aunque no quepa, lo que aún no ha salido nunca se borra")
+T.TOPE_PREVIAS = viejo_tope
+F.objetos.pop(e2["previa"], None); e2["previa"] = None   # deja el cubo como estaba para la prueba siguiente
 
 print("Papelera y previas huérfanas (H4 y L10)")
 from datetime import datetime as _dt, timedelta as _td, timezone as _tz
