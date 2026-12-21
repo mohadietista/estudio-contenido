@@ -63,8 +63,11 @@ export async function manejar(req, sb) {
     if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Mal('El cuerpo tiene que ser un objeto JSON.');
     if (a.accion === 'canjear') {
       const codigo = texto(a.codigo, 20, 'codigo');
-      const { data, error } = await sb.rpc('editor_canjear', { p_codigo: codigo, p_nombre: texto(a.nombre, 80, 'nombre', { opcional: true }) || 'Mi ordenador', p_sistema: SISTEMAS.includes(a.sistema) ? a.sistema : 'mac' });
+      // de dónde viene (para el límite de intentos fallidos; en la base solo queda su huella)
+      const origen = String(req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || '').split(',')[0].trim().slice(0, 64) || null;
+      const { data, error } = await sb.rpc('editor_canjear', { p_codigo: codigo, p_nombre: texto(a.nombre, 80, 'nombre', { opcional: true }) || 'Mi ordenador', p_sistema: SISTEMAS.includes(a.sistema) ? a.sistema : 'mac', p_origen: origen });
       if (error) throw deBase(error);
+      if (data && data.error) throw new Mal(String(data.error).slice(0, 200), /Demasiados/.test(data.error) ? 429 : 400);
       return respuesta(200, { ok: true, datos: data });
     }
     const token = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

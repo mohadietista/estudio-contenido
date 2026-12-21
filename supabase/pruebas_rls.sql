@@ -592,15 +592,43 @@ set role service_role;
 insert into toks select 'tok_e1', editor_canjear((select v from toks where k='cod_e1'), 'Portátil de prueba', 'windows') ->> 'token';
 insert into toks select 'tok_d1', editor_canjear((select v from toks where k='cod_d1'), 'Ordenador de prueba', 'mac') ->> 'token';
 insert into resultado values ('editor: el código se cambia por un token, una sola vez', (select v ~ '^ested_[0-9a-f]{64}$' from toks where k='tok_e1')
-  and pg_temp.falla(format('select editor_canjear(%L, %L, %L)', (select v from toks where k='cod_e1'), 'otro', 'mac')));
-insert into resultado values ('editor: un código inventado no vale', pg_temp.falla('select editor_canjear(''AAAAA-BBBBB'', ''x'', ''mac'')'));
+  and editor_canjear((select v from toks where k='cod_e1'), 'otro', 'mac') ? 'error');
+insert into resultado values ('editor: un código inventado no vale', editor_canjear('AAAAA-BBBBB', 'x', 'mac') ? 'error');
 reset role;
 insert into editor_codigos (huella, usuario_id, caduca) values (_sha256('CCCCCDDDDD'), '00000000-0000-0000-0000-0000000000e1', now() - interval '1 minute');
 insert into resultado values ('editor: en la base solo queda la huella del token', (select count(*) = 0 from editor_tokens where huella = (select v from toks where k='tok_e1'))
   and (select count(*) = 1 from editor_tokens where huella = _sha256((select v from toks where k='tok_e1')) and usuario_id = '00000000-0000-0000-0000-0000000000e1' and sistema = 'windows'));
 insert into resultado values ('editor: al darse de alta, ya se puede elegir «su editor»', (select activo from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000e1'));
 set role service_role;
-insert into resultado values ('editor: un código caducado no vale', pg_temp.falla('select editor_canjear(''CCCCC-DDDDD'', ''x'', ''mac'')'));
+insert into resultado values ('editor: un código caducado no vale', editor_canjear('CCCCC-DDDDD', 'x', 'mac') ? 'error');
+do $$ begin for i in 1..5 loop perform editor_canjear('ZZZZZ-ZZZZ' || i, 'x', 'mac', '203.0.113.9'); end loop; end $$;
+reset role;
+insert into editor_codigos (huella, usuario_id, caduca) values (_sha256('EEEEEFFFFF'), '00000000-0000-0000-0000-0000000000e1', now() + interval '5 minutes'),
+  (_sha256('GGGGGHHHHH'), '00000000-0000-0000-0000-0000000000d1', now() + interval '5 minutes');
+set role service_role;
+insert into resultado values ('editor: tras 5 códigos que no valen desde un sitio, ese sitio no canjea ni uno bueno (15 minutos)',
+  (editor_canjear('EEEEE-FFFFF', 'x', 'mac', '203.0.113.9') ->> 'error') like 'Demasiados intentos%'
+  and (select count(*) = 5 from editor_canjes_fallidos where origen = _sha256('203.0.113.9')));
+insert into resultado values ('editor: desde otro sitio, el código bueno sí vale', (editor_canjear('GGGGG-HHHHH', 'x', 'mac', '198.51.100.7') ->> 'token') ~ '^ested_');
+reset role;
+-- un colaborador no tiene editor automático: ni pide código, ni canjea uno, ni se le encarga, ni sale en la lista
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('editor: un colaborador no pide código de alta', pg_temp.falla('select editor_codigo_nuevo()'));
+reset role;
+insert into editor_codigos (huella, usuario_id, caduca) values (_sha256('KKKKKMMMMM'), '00000000-0000-0000-0000-0000000000c1', now() + interval '5 minutes');
+set role service_role;
+insert into resultado values ('editor: un colaborador tampoco canjea un código (ni le queda ordenador)', editor_canjear('KKKKK-MMMMM', 'x', 'mac') ? 'error');
+reset role;
+insert into resultado values ('editor: … ni queda dado de alta', not exists (select 1 from editor_tokens where usuario_id = '00000000-0000-0000-0000-0000000000c1')
+  and not exists (select 1 from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000c1'));
+insert into editores_auto (usuario_id, activo) values ('00000000-0000-0000-0000-0000000000c1', true) on conflict (usuario_id) do update set activo = true;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('editor: aunque tuviera fila, al colaborador no se le encarga ni sale para elegir',
+  pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_idea'), 'auto', '00000000-0000-0000-0000-0000000000c1'))
+  and not exists (select 1 from editores_auto_del_espacio((select v from ids where k='esp')) where usuario_id = '00000000-0000-0000-0000-0000000000c1'));
+reset role;
+delete from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000c1';
+set role service_role;
 insert into resultado values ('editor: un token mal escrito o inventado no vale', pg_temp.falla('select editor_latido(''nada'', ''mac'')')
   and pg_temp.falla('select editor_latido(''ested_' || repeat('a', 64) || ''', ''mac'')'));
 reset role;
@@ -624,6 +652,7 @@ insert into resultado values ('editor: el dueño recoge en las piezas de su espa
 select editor_empezar((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), 'v1');
 insert into resultado values ('editor: empieza lo suyo (editando, con su edición)', (select editar = 'editando' and fase = 'editando' from piezas where id = (select v from ids where k='p17_e1'))
   and (select not terminado from ediciones where pieza_id = (select v from ids where k='p17_e1')));
+insert into resultado values ('editor: no cambia el bruto de una pieza que se está editando', pg_temp.falla(format('select editor_recoger(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), '/otra')));
 insert into resultado values ('editor: su estado va en su fila, no en el del espacio de otro', (select estado ->> 'que' = 'editando' from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000e1')
   and not exists (select 1 from editor_estado where espacio_id = (select v from ids where k='esp') and pieza_id = (select v from ids where k='p17_e1')));
 insert into resultado values ('editor: no empieza ni termina lo que no es suyo', pg_temp.falla(format('select editor_empezar(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p_claude'), 'v1'))
@@ -656,11 +685,27 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('editor: cada uno ve solo sus ordenadores, sin la huella', (select count(id) = 1 from editor_tokens) and pg_temp.falla('select huella from editor_tokens'));
 insert into resultado values ('editor: no quita los ordenadores de otro', pg_temp.falla(format('select editor_quitar(%L)', (select v from toks where k='id_d1'))));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
-insert into resultado values ('editor: el dueño tampoco ve los de los demás', (select count(id) = 1 from editor_tokens));
+insert into resultado values ('editor: el dueño tampoco ve los de los demás (solo sus dos)', (select count(id) = 2 from editor_tokens));
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 select editor_quitar((select id from editor_tokens limit 1));
 reset role; set role service_role;
 insert into resultado values ('editor: «Quitar este ordenador» deja el token sin valer al momento', pg_temp.falla(format('select editor_latido(%L, %L)', (select v from toks where k='tok_e1'), 'mac')));
+reset role;
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+select editor_quitar(id) from editor_tokens where revocado is null;
+reset role;
+insert into resultado values ('editor: sin ningún ordenador, su editor ya no se puede elegir', not (select activo from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000e1'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('editor: … sale «sin ordenador» en la lista y no se le encarga nada', (select not activo from editores_auto_del_espacio((select v from ids where k='esp')) where usuario_id = '00000000-0000-0000-0000-0000000000e1')
+  and pg_temp.falla(format('select asignar_editor(%L, %L, %L)', (select v from ids where k='p_idea'), 'auto', '00000000-0000-0000-0000-0000000000e1')));
+reset role;
+update editores_auto set de_siempre = true where usuario_id = '00000000-0000-0000-0000-0000000000d1';
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select editor_quitar(id) from editor_tokens where revocado is null;
+insert into resultado values ('editor: el de siempre (el del dueño, con su clave) sigue aunque quite sus ordenadores', (select activo from editores_auto_del_espacio((select v from ids where k='esp')) where usuario_id = '00000000-0000-0000-0000-0000000000d1')
+  and (mi_editor_de_siempre() ? 'latido'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor: quien no tiene el de siempre, no lo ve', mi_editor_de_siempre() is null);
 reset role;
 -- quien sale del espacio, su editor deja de ver ese espacio
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
@@ -677,6 +722,13 @@ set role service_role;
 insert into resultado values ('editor: si sale del espacio, su editor deja de verlo', jsonb_array_length(editor_cola((select v from toks where k='tok_e1b'))) = 0
   and pg_temp.falla(format('select editor_empezar(%L, %L, %L)', (select v from toks where k='tok_e1b'), (select v from ids where k='p17_idea'), 'v1')));
 reset role;
+-- como mucho 3 códigos vivos por persona, también con peticiones a la vez (cerrojo por persona)
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select editor_codigo_nuevo(); select editor_codigo_nuevo(); select editor_codigo_nuevo();
+insert into resultado values ('editor: el cuarto código seguido no se da (como mucho 3 vivos)', pg_temp.falla('select editor_codigo_nuevo()'));
+reset role;
+insert into resultado values ('editor: … y el límite va con cerrojo, para que dos peticiones a la vez no lo salten',
+  (select prosrc like '%pg_advisory_xact_lock%' from pg_proc where proname = 'editor_codigo_nuevo'));
 
 reset role; select set_config('request.jwt.claims', '', true);
 -- Parte 18 · «Corregir aquí» hasta que se publica; «Editar» vuelve a abrir una pieza aprobada

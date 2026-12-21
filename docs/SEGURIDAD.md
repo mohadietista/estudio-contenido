@@ -93,7 +93,10 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 
 - El programa que cada persona instala **nunca tiene la clave maestra**: tiene un **token de su ordenador**, que sale una vez al canjear un código de un solo uso de la app (10 minutos) y se guarda en el llavero del sistema. En la base solo queda su huella.
 - El token **no es una sesión**: no sirve para la API ni para la app; solo para las funciones del editor, que solo ejecuta la función `editor` (con la clave de servicio, que no sale de Supabase). Cada función comprueba el token y que la pieza está encargada a **su** editor (o, para recoger un bruto, que es de un espacio del que es dueño). Nada de borrar, del chat ni del equipo.
-- Se quita desde la app («Quitar este ordenador») y deja de valer al momento. Si la persona sale de un espacio, su editor deja de verlo.
+- Se quita desde la app («Quitar este ordenador») y deja de valer al momento. Si la persona sale de un espacio, su editor deja de verlo. Si no le queda ningún ordenador, su editor sale «sin ordenador» y no se le encarga nada (salvo el editor de siempre del dueño, que va con su clave).
+- **Solo el dueño o un editor** tienen editor automático: un colaborador no pide código, no canjea uno, no sale para elegir ni se le encarga nada (su token leería guiones y notas). Lo comprueban el código, el canje, cada pieza y `asignar_editor`.
+- **Límites**: como mucho 3 códigos vivos por persona (con un cerrojo por persona, para que dos peticiones a la vez no lo salten); y con 5 códigos que no valen en 15 minutos desde una misma IP (o 200 entre todas), no se canjea nada hasta que pasen. De la IP solo se guarda su huella, un día. Un código son 10 caracteres de 32 (unos 10^15 posibles) y vale 10 minutos.
+- Mientras una pieza se edita, su bruto no se cambia.
 - Por qué no un JWT de la persona: haría falta guardar en la función el secreto del proyecto (vale para cualquier rol) y el JWT dejaría hacer todo lo que la persona puede en la app.
 
 ## 7. Qué hacer si…

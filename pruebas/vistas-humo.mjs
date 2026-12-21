@@ -335,7 +335,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 // ---------- 0.10.0 · quién edita cada pieza
 {
   const p = await entra('u-moha');
-  ok(JSON.stringify(S.editoresAuto) === JSON.stringify([{ usuario_id: 'u-moha', nombre: 'Editor automático', persona: 'Moha' }]), 'los editores automáticos del espacio (hoy, el de Moha)');
+  ok(JSON.stringify(S.editoresAuto) === JSON.stringify([{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true, persona: 'Moha' }, { usuario_id: 'u-ayman', nombre: 'Editor automático', activo: true, persona: 'Ayman' }]),
+    'los editores automáticos del espacio (el de Moha y el de Ayman, que lo tiene en su portátil)');
   const deClaude = p.find(x => x.asignado_claude);
   let h = await ver('#/pieza/' + deClaude.id);
   const sel = (h.match(/<select class="inp" data-act-change="asignar"[\s\S]*?<\/select>/) || [''])[0];
@@ -347,8 +348,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(S.piezas.find(x => x.id === otra.id).asignado_claude && S.piezas.find(x => x.id === otra.id).editor_auto_de === 'u-moha', 'elegir «mi editor automático»');
   await datos.asignar(otra.id, 'u-moha'); await entra('u-moha');
   ok(S.piezas.find(x => x.id === otra.id).asignado_a === 'u-moha' && !S.piezas.find(x => x.id === otra.id).asignado_claude && !S.piezas.find(x => x.id === otra.id).editor_auto_de, '«la edito yo»: a mano, sin editor automático');
-  let err = null; try { await datos.asignar(otra.id, 'auto:u-ayman'); } catch (e) { err = e; }
-  ok(err && /no tiene editor automático/.test(err.message), 'no se elige el editor automático de quien no tiene');
+  let err = null; try { await datos.asignar(otra.id, 'auto:u-sara'); } catch (e) { err = e; }
+  ok(err && /Solo el dueño o un editor/.test(err.message), 'una colaboradora no tiene editor automático: no se le encarga');
   err = null; try { await datos.asignar(otra.id, 'auto:u-intruso'); } catch (e) { err = e; }
   ok(err && /no está en el espacio/.test(err.message), 'ni el de alguien de fuera del espacio');
   await datos.asignar(otra.id, null);
@@ -389,8 +390,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/<dt>(?:(?!<\/dt>)[\s\S]){0,600}Quién edita<\/dt>/.test(h) && /<label class="f n-quien">Quién edita/.test(fuente053), '«Quién edita» en la ficha y en «Nueva pieza»');
   ok(/<optgroup label="A mano"><option value="u-moha"[^>]*>La edito yo</.test(sel), '«La edito yo», la primera');
   // 6. un editor automático que ya no está: «(no disponible)», no «Sin asignar»
-  const op = window.__estudio.opcionesEditor('auto:u-ayman');
-  ok(/<option value="auto:u-ayman" selected disabled>Editor automático de Ayman \(no disponible\)/.test(op) && !/value="" selected/.test(op), 'un editor automático que ya no está sale «(no disponible)»');
+  const op = window.__estudio.opcionesEditor('auto:u-fuera');
+  ok(/<option value="auto:u-fuera" selected disabled>Editor automático de otra persona \(no disponible\)/.test(op) && !/value="" selected/.test(op), 'un editor automático que ya no está sale «(no disponible)»');
   // 2. «Nueva pieza»: «Quién edita» en su propia fila
   const css = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
   ok(/\.n-quien\{display:block;width:100%\}/.test(css) && !/<div class="f2"><label class="f">Fase[\s\S]{0,400}n-asig/.test(fuente053), '«Nueva pieza»: «Quién edita» en su propia fila (no al lado de la fase)');
@@ -832,10 +833,14 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-ayman');
   let h = await ver('#/ajustes');
   ok(/class="sec mi-editor"/.test(h) && /Portátil de Ayman/.test(h) && /Windows · última señal hace 4 min/.test(h) && /data-act="editor-quitar"/.test(h), 'cada uno ve sus ordenadores, con su última señal y «Quitar este ordenador»');
-  ok(/data-act="editor-instalar"[^>]*>[^]*?Instalar en este ordenador/.test(h), '«Instalar en este ordenador»');
+  ok(/data-act="editor-instalar"[^>]*>[^]*?Conseguir código de instalación/.test(h) && /llega en la próxima versión/.test(h) && !/Instalar en este ordenador/.test(h), '«Conseguir código de instalación» (el instalador llega en la próxima versión)');
   S.codigoEditor = await datos.editorCodigo();
   h = await ver('#/ajustes');
-  ok(/<b class="codigo">[A-Z2-9]{5}-[A-Z2-9]{5}<\/b>/.test(h) && /Vale una sola vez, hasta las \d{2}:\d{2}/.test(h) && !/data-act="editor-instalar"/.test(h), 'el código de un solo uso, con la hora a la que caduca (10 minutos)');
+  ok(/<b class="codigo">[A-Z2-9]{5}-[A-Z2-9]{5}<\/b>/.test(h) && /Caduca en <b class="cuenta" data-cuenta="[^"]+">(9:5\d|10:00)<\/b>/.test(h), 'el código de un solo uso, con su cuenta atrás (10 minutos)');
+  ok(/data-act="editor-copiar" data-codigo="[A-Z2-9-]{11}"/.test(h) && /data-act="editor-instalar"[^>]*>[^]*?Pedir otro/.test(h) && /en tu ordenador/.test(h), '«Copiar» y «Pedir otro»; y que se usa en tu ordenador');
+  await datos.editorCodigo(); await datos.editorCodigo();
+  let tope = ''; try { await datos.editorCodigo(); } catch (e) { tope = e.message; }
+  ok(/3 códigos sin usar/.test(tope), 'como mucho 3 códigos vivos'); 
   S.codigoEditor = { codigo: 'AAAAA-BBBBB', caduca: new Date(Date.now() - 1000).toISOString() };
   ok(!/AAAAA-BBBBB/.test(await ver('#/ajustes')), 'un código caducado ya no se enseña');
   S.codigoEditor = null;
@@ -844,11 +849,21 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   h = await ver('#/ajustes');
   ok(/class="miembro ordenador quitado"/.test(h) && /<span class="pill">Quitado<\/span>/.test(h) && !/data-act="editor-quitar"/.test(h), 'al quitarlo, se queda como «Quitado» (deja de valer al momento)');
   await entra('u-moha');
+  ok(S.editoresAuto.find(e => e.usuario_id === 'u-ayman').activo === false && /<option value="auto:u-ayman"[^>]*disabled>El editor automático de Ayman \(sin ordenador\)/.test(window.__estudio.opcionesEditor('')),
+    'sin ningún ordenador, su editor sale «(sin ordenador)» y no se elige');
+  let sinOrd = ''; try { await datos.asignar(S.piezas.find(x => !x.asignado_claude && x.editar !== 'editando' && x.fase !== 'publicado').id, 'auto:u-ayman'); } catch (e) { sinOrd = e.message; }
+  ok(/ningún ordenador/.test(sinOrd), '… ni se le encarga nada');
+  h = await ver('#/ajustes');
+  ok(/Editor de siempre/.test(h) && /El que ya tenías, con tu clave · última señal/.test(h) && !/Todavía no lo tienes instalado/.test(h), 'Moha ve su «Editor de siempre» con su última señal');
+  await entra('u-ayman');
+  await entra('u-moha');
   ok(!/Portátil de Ayman/.test(await ver('#/ajustes')), 'los ordenadores de otro no se ven');
   let fallo = ''; try { await datos.quitarOrdenador(o.id); } catch (e) { fallo = e.message; }
   ok(/no es tuyo/.test(fallo), 'ni se quitan');
   await entra('u-sara');
   ok(!/class="sec mi-editor"/.test(await ver('#/ajustes')), 'el colaborador no tiene editor automático');
+  let colab = ''; try { await datos.editorCodigo(); } catch (e) { colab = e.message; }
+  ok(/dueño o de un editor/.test(colab), '… ni puede pedir un código');
   await entra('u-moha');
 }
 // ---------- 0.13.5 · revisión de la 0.13.4: el diálogo se cierra al cambiar de pantalla; las indicaciones de Ayman, en Edición

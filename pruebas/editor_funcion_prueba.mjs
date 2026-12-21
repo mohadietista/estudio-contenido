@@ -70,6 +70,15 @@ if (!hayPglite()) {
   const token = r.j.datos && r.j.datos.token;
   ok(r.estado === 200 && /^ested_[0-9a-f]{64}$/.test(token || ''), 'canjear: el código (aunque se escriba en minúsculas o con un espacio) da el token de este ordenador');
   ok((await llamar(sb, { accion: 'canjear', codigo })).estado === 400, 'el mismo código no vale dos veces');
+  {   // 5 códigos que no valen desde una IP: la sexta petición, 429 (aunque el código fuera bueno); en la base, solo la huella de la IP
+    const ip = { 'x-forwarded-for': '203.0.113.50, 10.0.0.1' };
+    const conIp = c => manejar(new Request('https://x/functions/v1/editor', { method: 'POST', headers: { 'content-type': 'application/json', ...ip }, body: JSON.stringify({ accion: 'canjear', codigo: c }) }), sb);
+    for (let i = 0; i < 5; i++) await conIp('ZZZZZ-ZZZZ' + i);
+    const r6 = await conIp('ZZZZZ-ZZZZ9');
+    const fallos = (await db.query("select count(*)::int as n from editor_canjes_fallidos where origen = encode(sha256('203.0.113.50'::bytea), 'hex')")).rows[0].n;
+    ok(r6.status === 429 && fallos === 5 && !(await db.query("select 1 from editor_canjes_fallidos where origen like '%203%'")).rows.length,
+      'tras 5 códigos que no valen desde una IP, esa IP espera (429); en la base, solo la huella de la IP');
+  }
   r = await llamar(sb, { accion: 'latido', sistema: 'windows' }, token);
   ok(r.estado === 200 && r.j.datos.usuario_id === E1, 'latido: dice de quién es el editor');
   ok((await llamar(sb, { accion: 'latido' }, 'ested_' + 'b'.repeat(64))).estado === 401, 'un token inventado: 401');

@@ -270,7 +270,11 @@ function motorDemo() {
     (db.canales || []).forEach(c => { if (c.plataforma === 'instagram' && c.estilo_vertical === undefined) c.estilo_vertical = 'natural'; if (c.plataforma === 'youtube' && c.nombre === '@mohadietista' && c.estilo_largo === undefined) c.estilo_largo = 'divulgativo'; });
   };
   completarEstilos();
-  if (!db.editores_auto) db.editores_auto = [{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true }];
+  if (!db.editores_auto) db.editores_auto = [{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true, de_siempre: true }];
+  db.editores_auto.forEach(e => { if (e.usuario_id === 'u-moha' && e.de_siempre === undefined) e.de_siempre = true; });   // 0.13.0
+  if ((db.editor_tokens || []).some(t => t.usuario_id === 'u-ayman' && !t.revocado) && !db.editores_auto.some(e => e.usuario_id === 'u-ayman'))
+    db.editores_auto.push({ usuario_id: 'u-ayman', nombre: 'Editor automático', activo: true, de_siempre: false });
+  const puedeTenerEditor = u => db.miembros.some(m => m.usuario_id === u && ['dueno', 'editor'].includes(m.rol));
   const editorPorDefecto = esp => (db.miembros.filter(m => m.espacio_id === esp && m.rol === 'dueno' && db.editores_auto.some(e => e.usuario_id === m.usuario_id && e.activo))[0] || {}).usuario_id || null;
   const normalizarEditores = () => db.piezas.forEach(p => { if (!p.asignado_claude) p.editor_auto_de = null; else if (!p.editor_auto_de) p.editor_auto_de = editorPorDefecto(p.espacio_id); });
   const guardar = () => { normalizarEditores(); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
@@ -424,13 +428,25 @@ function motorDemo() {
     async sobreMi() { return ((db.instrucciones_persona || {})[yo()] || ''); },
     // 0.13.0 · «Mi editor automático» (parte 17): el código de alta, mis ordenadores y quitarlos. En la prueba, inventados.
     async editorCodigo() {
+      exigir(puedeTenerEditor(yo()), 'Sin permiso: el editor automático es del dueño o de un editor del espacio.');
+      const vivos = (db.editor_codigos || []).filter(c => c.usuario_id === yo() && Date.parse(c.caduca) > Date.now());
+      exigir(vivos.length < 3, 'Ya tienes 3 códigos sin usar: espera unos minutos o usa uno de ellos.');
       const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 10; i++) c += abc[Math.floor(Math.random() * 32)];
-      return { codigo: c.slice(0, 5) + '-' + c.slice(5), caduca: new Date(Date.now() + 10 * 60e3).toISOString() };
+      const r = { codigo: c.slice(0, 5) + '-' + c.slice(5), caduca: new Date(Date.now() + 10 * 60e3).toISOString() };
+      db.editor_codigos = [...vivos, { usuario_id: yo(), caduca: r.caduca }]; guardar(); return r;
     },
     async misOrdenadores() { return JSON.parse(JSON.stringify((db.editor_tokens || []).filter(t => t.usuario_id === yo()).sort((a, b) => b.creado.localeCompare(a.creado)))).map(({ usuario_id, ...t }) => t); },
     async quitarOrdenador(id) {
       const t = (db.editor_tokens || []).find(x => x.id === id && x.usuario_id === yo()); exigir(t, 'Ese ordenador no es tuyo.');
-      t.revocado = t.revocado || new Date().toISOString(); guardar();
+      t.revocado = t.revocado || new Date().toISOString();
+      const e = db.editores_auto.find(x => x.usuario_id === yo());   // sin ningún ordenador, «sin ordenador» (salvo el de siempre)
+      if (e && !e.de_siempre && !db.editor_tokens.some(x => x.usuario_id === yo() && !x.revocado)) e.activo = false;
+      guardar();
+    },
+    async miEditorDeSiempre() {
+      const e = db.editores_auto.find(x => x.usuario_id === yo() && x.de_siempre); if (!e) return null;
+      const esp = db.miembros.filter(m => m.usuario_id === yo() && m.rol === 'dueno').map(m => m.espacio_id);
+      return { nombre: e.nombre, latido: db.editor_estado.some(x => esp.includes(x.espacio_id)) ? ahora() : null };
     },
     async guardarSobreMi(texto) {
       if (String(texto || '').length > 4000) throw new Error('Como mucho, 4.000 caracteres.');
@@ -499,8 +515,8 @@ function motorDemo() {
     },
     async editoresAuto(esp) {   // los editores automáticos que se pueden elegir en un espacio
       if (!rolEn(esp)) return [];
-      return db.editores_auto.filter(e => e.activo && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === e.usuario_id))
-        .map(e => ({ usuario_id: e.usuario_id, nombre: e.nombre, persona: (db.miembros.find(m => m.espacio_id === esp && m.usuario_id === e.usuario_id) || {}).nombre }));
+      return db.editores_auto.filter(e => (e.activo || (db.editor_tokens || []).some(t => t.usuario_id === e.usuario_id)) && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === e.usuario_id && m.rol !== 'colaborador'))
+        .map(e => ({ usuario_id: e.usuario_id, nombre: e.nombre, activo: !!e.activo, persona: (db.miembros.find(m => m.espacio_id === esp && m.usuario_id === e.usuario_id) || {}).nombre }));
     },
     async editorEstado(esp) {
       exigir(rolEn(esp), 'No eres de este espacio.');
@@ -605,7 +621,8 @@ function motorDemo() {
       if (String(quien || '').startsWith('auto:')) {
         const u = quien.slice(5);
         exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === u), 'Ese editor automático es de alguien que no está en el espacio.');
-        exigir(db.editores_auto.some(e => e.usuario_id === u && e.activo), 'Esa persona no tiene editor automático.');
+        exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === u && m.rol !== 'colaborador'), 'Solo el dueño o un editor del espacio tienen editor automático.');
+        exigir(db.editores_auto.some(e => e.usuario_id === u && e.activo), 'Ese editor automático no tiene ningún ordenador: tiene que instalarlo antes.');
         p.asignado_claude = true; p.asignado_a = null; p.editor_auto_de = u;
       } else if (quien === 'claude') { p.asignado_claude = true; p.asignado_a = null; p.editor_auto_de = null; }
       else { if (quien) exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === quien && m.rol !== 'colaborador'), 'Solo se asigna a un editor o al dueño.'); p.asignado_a = quien || null; p.asignado_claude = false; sacar(); }
@@ -831,6 +848,7 @@ function motorSupabase(cfg) {
       return error ? [] : (data || []);
     },
     async quitarOrdenador(id) { ok(await sb.rpc('editor_quitar', { p_id: id })); },
+    async miEditorDeSiempre() { const { data, error } = await sb.rpc('mi_editor_de_siempre'); return error ? null : data; },
     async guardarEspacio(esp, cambios) {
       const c = {}; for (const k of ['nombre', 'drive_brutos', 'drive_editados', 'reparto']) if (k in cambios) c[k] = k.startsWith('drive') ? limpiarUrl(cambios[k]) : cambios[k];
       return ok(await sb.from('espacios').update(c).eq('id', esp).select().single());
