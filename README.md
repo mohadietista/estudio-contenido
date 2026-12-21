@@ -49,6 +49,7 @@ Prueba automática del motor demo: `node pruebas/recorrido-demo.mjs`.
 | Ver piezas | Todas | Todas (`ver_todas_las_piezas`) | Las suyas (ideas que crea); el calendario entero en lectura |
 | Mover fechas y horas | Sí | Sí (`editar_calendario`) | No |
 | Asignar quién edita | Sí | No (`asignar_piezas`) | No |
+| Pedir estilos nuevos y mejoras | Sí | Si se lo enciende el dueño (`crear_estilos`); queda en borrador o propuesta | No |
 | Crear piezas | Sí | No | Ideas |
 | Subir bruto | Sí | Sus piezas | Lo que ve |
 | Subir editado, Listo para revisar, cerrar correcciones | Sí | Sus piezas | No |

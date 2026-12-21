@@ -369,7 +369,7 @@ Lo que el dueño pide hacer con los estilos desde «Estilos». Lo hace el editor
 | `resultado` | json | Lo que ha salido; en `mejorar`, `antes`, `propuesta`, `resumen` y `decision` |
 | `error` | texto | Por qué no se ha podido, en palabras de la app |
 
-La ve y la pide solo el dueño (con `pedir_estilo(espacio, acción, clave, datos)`); el conector no puede; la escribe el editor automático.
+La ve y la pide el dueño (con `pedir_estilo(espacio, acción, clave, datos)`); desde la parte 22, también un **editor con `crear_estilos`**, solo «crear» y «mejorar», y solo ve **las suyas** (`creado_por`). Por el conector, solo «crear» y «mejorar». Nadie la escribe a mano: la escribe el editor automático.
 
 **En `canales` (parte 14):** `estilo_vertical` y `estilo_largo`, el estilo por defecto de cada canal. Solo el dueño, con `estilo_por_defecto(canal, formato, clave)`; la clave vacía lo quita.
 
@@ -389,6 +389,7 @@ Además, cada miembro tiene **interruptores** en `miembros.permisos`. Si a una p
 | editar_calendario | sí | sí | no | Mover piezas de fecha y hora y ordenar la cola del editor. |
 | asignar_piezas | sí | no | no | Asignar una pieza a una persona o a Claude. |
 | hablar_con_claude (parte 9) | sí | no | no | Preparado, **aún sin efecto**: hoy solo el dueño habla con Claude, tenga quien tenga el interruptor. |
+| crear_estilos (parte 22, 0.16.0) | sí | no | no | **Solo vale para editores.** Pedir estilos nuevos y mejoras con vídeos (`pedir_estilo` «crear» y «mejorar»): quedan en borrador o como propuesta y solo el dueño los aprueba, acepta o descarta; cambiar el nombre, editar, archivar, recuperar y duplicar siguen siendo del dueño. A un colaborador no le sirve aunque lo tenga. En Equipo solo sale en los editores. |
 
 Los interruptores los cambia solo el dueño (`cambiar_permisos`), y solo se aceptan los nombres conocidos y valores sí/no. Cambiar el rol de alguien (`cambiar_rol`) le devuelve los interruptores por defecto del nuevo rol.
 

@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.16.0 · 21-12-2026 · Un editor puede crear y mejorar estilos, si el dueño se lo deja
+
+Moha, sobre Ayman: «al menos déjame elegir los permisos que darle».
+
+- **Interruptor nuevo «Crear y mejorar estilos»** (`crear_estilos`): dueño sí, editor no, colaborador no. El dueño lo enciende o lo apaga en **Equipo**, como los demás.
+- **Con él encendido, el editor** tiene «Crear estilo» y, en cada estilo, «Mejorar con vídeos» (en la app y por el conector). Lo que pide queda en **borrador** o como **propuesta**: solo el dueño aprueba, acepta o descarta; cambiar el nombre, editar, archivar, recuperar y duplicar siguen siendo del dueño. Ve sus peticiones y cómo van; los borradores y las propuestas, sin botones («lo aprueba el dueño»). Un colaborador, nunca.
+- **El dueño se entera**: «Estilos por revisar» en Te toca (con quién lo pidió), el mismo aviso arriba en Estilos, «lo pidió Ayman» en cada petición y «N por revisar» en la fila de Estilos de Ajustes.
+- **Equipo, más claro**: cada interruptor con su nombre y lo que permite a la vista (ver todas las piezas y las métricas, editar el calendario, asignar piezas, crear y mejorar estilos), y solo los que valen para ese rol.
+- **SQL parte 22** (`parte22_estilos_editor.sql`): `permisos_defecto` con `crear_estilos` (conserva `hablar_con_claude`), la RLS de `estilos_peticiones` (el editor con el interruptor ve las suyas) y `pedir_estilo` (el editor con el interruptor, solo «crear» y «mejorar»).
+- **Conector 0.16.0**: `pedir_estilo_nuevo` y `mejorar_estilo` también para el editor con el interruptor (lo comprueba la base).
+- **Pruebas**: `pruebas_rls.sql` 291 (16 nuevas: los tres roles con el interruptor encendido y apagado, aprobar solo el dueño, y por el conector); `vistas-humo` 373 (21 nuevas); `conector_prueba` 139 (2 nuevas).
 ## Conector 0.14.3 · 21-12-2026 · `canales` con el estilo de verdad
 
 - La herramienta **`canales`** ya no devuelve el campo viejo `estilo` (vacío): ahora da **`estilo_vertical`** y **`estilo_largo`** de cada canal, cada uno con su **clave y nombre** (o nada si no tiene), y el texto dice «estilo vertical: Natural, largo: …». Solo cambia la función `mcp`; la app y el SQL, igual.

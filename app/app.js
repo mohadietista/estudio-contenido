@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.16.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -127,7 +127,7 @@ async function recargar() {
   S.miembros = m; S.piezas = p; S.perm = pe || {}; S.canales = c || [];
   S.editoresAuto = await datos.editoresAuto(S.esp.id).catch(() => []);
   S.estilos = await datos.estilos(S.esp.id).catch(() => []);
-  S.peticiones = S.perm && esDueno() ? await datos.peticionesEstilos(S.esp.id).catch(() => []) : [];
+  S.peticiones = S.perm && puedeCrearEstilos() ? await datos.peticionesEstilos(S.esp.id).catch(() => []) : [];
   S.filtro = store.get('filtro:' + S.esp.id, '');
   if (S.filtro && !activos().some(x => x.id === S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
 }
@@ -330,7 +330,7 @@ function vistaInicio() {
   const cuenta = f => piezas.filter(p => f.includes(p.fase)).length;
   return cabecera('Te toca', `${esc(S.esp.nombre)} · dueño`, botonNueva()) + `<main>${barraCanales()}
     <div class="resumen"><div><b>${cuenta(['para_revisar'])}</b><span>Para revisar</span></div><div><b>${cuenta(['editando', 'grabado'])}</b><span>En edición</span></div><div><b>${cuenta(['listo', 'programado'])}</b><span>Listas</span></div><div><b>${semana.length}</b><span>Esta semana</span></div></div>
-    ${bloqueTt}<section class="sec"><h2>${ico('cal')}Esta semana</h2><div class="lista">${semana.map(filaPieza).join('') || '<p class="vacio">Nada con fecha esta semana. En Calendario → Semana puedes rellenarla con el reparto.</p>'}</div></section></main>`;
+    ${bloqueTt}${avisoEstilos(false)}<section class="sec"><h2>${ico('cal')}Esta semana</h2><div class="lista">${semana.map(filaPieza).join('') || '<p class="vacio">Nada con fecha esta semana. En Calendario → Semana puedes rellenarla con el reparto.</p>'}</div></section></main>`;
 }
 
 // ------------------------------------------------------------------ tablero
@@ -918,12 +918,12 @@ function vistaEquipo() {
     const ops = [['defecto', 'Como el resto'], ['claude', 'Editor automático'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])];
     return `<select class="inp" data-reparto="${i}">${ops.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
   const def = rep.defecto || { tipo: 'claude' }; const vDef = def.tipo === 'persona' ? def.usuario_id : def.tipo;
-  return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`, '', true) + `<main>
+  return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`, '', true) + `<main class="equipo">
     <section class="sec"><h2>${ico('users')}Personas del espacio</h2><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : `<span class="av lg" style="--c:var(--faint)">${esc(iniciales(m.nombre))}</span>`}
       <div class="grow"><b>${esc(m.nombre)}</b>${m.usuario_id === S.yo.id ? ' <span class="pill">Tú</span>' : ''}<div class="small muted">${esc(m.email)}</div>${m.pendiente ? '<div class="inv-pend"><span class="pill warn">Invitación pendiente</span></div>' : ''}</div>
       ${m.usuario_id === S.yo.id ? `<span class="pill">${esc(ROLES[m.rol])}</span>` : `${opRol(m)}<button class="iconbtn" data-act="quitar" data-id="${m.id}" aria-label="Quitar acceso a ${esc(m.nombre)}">${ico('trash')}</button>`}</div>
-      ${m.rol !== 'dueno' ? `<div class="permisos">${PERMISOS.map(x => `<label title="${esc(x.ayuda)}"><input type="checkbox" data-act="permiso" data-id="${m.id}" data-k="${x.id}" ${(m.permisos || {})[x.id] ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : ''}`).join('')}</div>
-      <p class="help"><b>Dueño</b>: todo. <b>Editor</b>: edita lo que le asignan; por defecto ve todas las piezas y puede mover el calendario. <b>Colaborador</b>: crea ideas, sube brutos y ve el calendario. Los interruptores de cada persona cambian lo que puede hacer; al cambiar el rol vuelven los de ese rol. Aprobar y pedir correcciones es solo del dueño.</p></section>
+      ${m.rol !== 'dueno' ? `<div class="permisos" role="group" aria-label="Qué puede hacer ${esc(m.nombre)}">${PERMISOS.filter(x => !x.roles || x.roles.includes(m.rol)).map(x => `<label class="perm"><input type="checkbox" data-act="permiso" data-id="${m.id}" data-k="${x.id}" ${(m.permisos || {})[x.id] ? 'checked' : ''}><span><b>${esc(x.nombre)}</b><span class="small muted">${esc(x.ayuda)}</span></span></label>`).join('')}</div>` : ''}`).join('')}</div>
+      <p class="help"><b>Dueño</b>: todo. <b>Editor</b>: edita lo que le asignan; por defecto ve todas las piezas y puede mover el calendario (crear estilos, solo si se lo enciendes). <b>Colaborador</b>: crea ideas, sube brutos y ve el calendario. Los interruptores de cada persona cambian lo que puede hacer; al cambiar el rol vuelven los de ese rol. Aprobar y pedir correcciones es solo del dueño.</p></section>
     <section class="sec"><h2>${ico('send')}Invitar</h2><div class="blk" style="margin-top:0">
       <div class="f2"><label class="f">Correo<input class="inp" id="inv-correo" type="email" placeholder="correo@ejemplo.com"></label><label class="f">Nombre<input class="inp" id="inv-nombre" placeholder="Cómo se llama"></label></div>
       <label class="f">Rol<select class="inp" id="inv-rol"><option value="editor">Editor</option><option value="colaborador">Colaborador</option><option value="dueno">Dueño</option></select></label>
@@ -1077,7 +1077,25 @@ async function bloqueResultados(p) {
 // ------------------------------------------------------------------ estilos de edición (0.11.0, paso E1)
 // Los estilos son archivos de la bóveda: el editor automático los sube a ConteniOS cuando cambian. Aquí se ven y se eligen.
 // En una pieza, `estilo` vacío = el del canal; «auto» = que lo decida el editor; si no, la clave del estilo (revisión de la 0.11.0).
-const puedeEstilos = () => esDueno() || (rol() === 'editor' && puede('ver_todas_las_piezas'));
+const puedeEstilos = () => esDueno() || (rol() === 'editor' && (puede('ver_todas_las_piezas') || puede('crear_estilos')));
+// 0.16.0 (parte 22): crear y mejorar, el dueño y el editor con el permiso (queda en borrador o propuesta); lo demás, el dueño
+const puedeCrearEstilos = () => esDueno() || (rol() === 'editor' && puede('crear_estilos'));
+// Lo que espera el visto bueno del dueño: borradores y propuestas de mejora sin decidir
+function estilosPorRevisar() {
+  const borr = (S.estilos || []).filter(e => e.estado === 'borrador');
+  const props = (S.peticiones || []).filter(x => x.accion === 'mejorar' && x.estado === 'hecha' && (x.resultado || {}).propuesta && !x.resultado.decision && estiloDe(x.clave));
+  return { borr, props, n: borr.length + props.length };
+}
+function avisoEstilos(enEstilos) {
+  if (!esDueno()) return '';
+  const { borr, props, n } = estilosPorRevisar();
+  if (!n) return '';
+  const partes = [borr.length && `${borr.length} ${borr.length === 1 ? 'borrador' : 'borradores'}`, props.length && `${props.length} ${props.length === 1 ? 'propuesta de mejora' : 'propuestas de mejora'}`].filter(Boolean).join(' y ');
+  const quien = [...new Set((S.peticiones || []).filter(x => x.creado_por && x.creado_por !== S.yo.id && ['crear', 'mejorar'].includes(x.accion)).map(x => (persona(x.creado_por) || {}).nombre).filter(Boolean))];
+  const txt = `${partes} ${n === 1 ? 'espera' : 'esperan'} tu visto bueno${quien.length ? ` (${quien.length === 1 ? 'lo ha pedido' : 'lo han pedido'} ${esc(quien.join(' y '))})` : ''}.`;
+  return enEstilos ? `<div class="aviso info est-revisar">${ico('paleta')}<div><b>Por revisar</b>${txt} Ábrelos para aprobarlos, aceptarlos o descartarlos.</div></div>`
+    : `<a class="aviso info est-revisar" href="#/estilos">${ico('paleta')}<div><b>Estilos por revisar</b>${txt}</div></a>`;
+}
 const formatoEstilo = f => f === 'largo' ? 'largo' : f === 'carrusel' ? null : 'vertical';   // reel, clip y Short → vertical
 const estilosDe = formato => (S.estilos || []).filter(e => e.formato === formato && e.estado === 'activo');   // 0.12.0: ni borradores ni archivados
 const estiloDe = clave => (S.estilos || []).find(e => e.clave === clave);
@@ -1158,17 +1176,18 @@ async function vistaEstilos(clave) {
   await cargarEjemplos();
   if (clave) return vistaEstilo(decodeURIComponent(clave));
   const desdeAjustes = /[?&]desde=ajustes\b/.test(location.hash);
-  const dueno = esDueno(), borr = (S.estilos || []).filter(e => e.estado === 'borrador'), arch = (S.estilos || []).filter(e => e.estado === 'archivado');
-  const pets = dueno ? (S.peticiones || []).slice(0, 12) : [];
+  const dueno = esDueno(), crea = puedeCrearEstilos(), borr = (S.estilos || []).filter(e => e.estado === 'borrador'), arch = (S.estilos || []).filter(e => e.estado === 'archivado');
+  const pets = crea ? (S.peticiones || []).slice(0, 12) : [];
   const sec = (formato, titulo, sub) => { const xs = estilosDe(formato);
     return `<section class="gsec ${formato}" id="est-${formato}"><div class="gsec-h"><h2>${ico(formato === 'largo' ? 'pantalla' : 'movil')}${titulo}</h2><span class="n">${sub} · ${xs.length} ${xs.length === 1 ? 'estilo' : 'estilos'}</span><span class="linea"></span></div>
-      ${xs.length || (dueno && formato === 'largo') ? `<div class="ggrid">${xs.map(tarjetaEstilo).join('')}${dueno && formato === 'largo' ? `<button class="gnuevo" data-act="estilo-crear"><span class="g-ic">${ico('plus')}</span>Crear estilo a partir de vídeos que te gusten</button>` : ''}</div>`
+      ${xs.length || (crea && formato === 'largo') ? `<div class="ggrid">${xs.map(tarjetaEstilo).join('')}${crea && formato === 'largo' ? `<button class="gnuevo" data-act="estilo-crear"><span class="g-ic">${ico('plus')}</span>Crear estilo a partir de vídeos que te gusten</button>` : ''}</div>`
         : `<p class="vacio">Todavía no hay estilos ${formato === 'largo' ? 'de vídeo largo' : 'verticales'}.</p>`}</section>`; };
-  return cabecera('Estilos de edición', 'Cómo se monta cada pieza. Cada estilo aprende de tus correcciones.', dueno ? `<button class="btn primary" data-act="estilo-crear">${ico('plus')}<span>Crear estilo</span></button>` : '', desdeAjustes) + `<main class="estilos galeria">
+  return cabecera('Estilos de edición', 'Cómo se monta cada pieza. Cada estilo aprende de tus correcciones.', crea ? `<button class="btn primary" data-act="estilo-crear">${ico('plus')}<span>Crear estilo</span></button>` : '', desdeAjustes) + `<main class="estilos galeria">
     ${(S.estilos || []).length ? '' : `<div class="aviso">${ico('info')}<div><b>Todavía sin estilos</b>Los sube el editor automático desde sus archivos. En cuanto lo haga, saldrán aquí.</div></div>`}
     <div class="est-saltos" role="group" aria-label="Ir a"><button class="btn sm vertical" data-act="estilos-ir" data-a="vertical">${ico('movil')}Vertical</button><button class="btn sm largo" data-act="estilos-ir" data-a="largo">${ico('pantalla')}Largo</button></div>
+    ${avisoEstilos(true)}${!dueno && crea ? `<p class="help est-editor">Puedes pedir estilos nuevos y mejoras: quedan en borrador o como propuesta hasta que el dueño los apruebe.</p>` : ''}
     ${bloquePeticiones(pets)}
-    ${dueno && borr.length ? `<section class="gsec borradores"><div class="gsec-h"><h2>${ico('edit')}Borradores</h2><span class="n">aún no se pueden elegir: ábrelos y apruébalos</span><span class="linea"></span></div>${borr.some(e => e.formato !== 'largo') ? `<div class="ggrid v">${borr.filter(e => e.formato !== 'largo').map(tarjetaEstilo).join('')}</div>` : ''}${borr.some(e => e.formato === 'largo') ? `<div class="ggrid l">${borr.filter(e => e.formato === 'largo').map(tarjetaEstilo).join('')}</div>` : ''}</section>` : ''}
+    ${crea && borr.length ? `<section class="gsec borradores"><div class="gsec-h"><h2>${ico('edit')}Borradores</h2><span class="n">${dueno ? 'aún no se pueden elegir: ábrelos y apruébalos' : 'aún no se pueden elegir: los aprueba el dueño'}</span><span class="linea"></span></div>${borr.some(e => e.formato !== 'largo') ? `<div class="ggrid v">${borr.filter(e => e.formato !== 'largo').map(tarjetaEstilo).join('')}</div>` : ''}${borr.some(e => e.formato === 'largo') ? `<div class="ggrid l">${borr.filter(e => e.formato === 'largo').map(tarjetaEstilo).join('')}</div>` : ''}</section>` : ''}
     ${sec('vertical', 'Vertical', 'Reels, clips y Shorts')}${sec('largo', 'Largo', 'Vídeos de YouTube')}
     ${dueno && arch.length ? `<details class="blk plegable est-arch"><summary class="bhd"><h2>${ico('archive')}Archivados</h2><span class="grow"></span><span class="pill">${arch.length}</span>${ico('down')}</summary>
       <ul class="arch-lista">${arch.map(e => `<li><span class="est-ic">${ico(e.formato === 'largo' ? 'pantalla' : 'movil')}</span><div class="grow"><b>${esc(e.nombre)}</b><div class="faint small">${e.formato === 'largo' ? 'Largo' : 'Vertical'} · fuera de los selectores</div></div>
@@ -1248,7 +1267,8 @@ function desplegables(e) {
     ${acordeon(e, 'canales', 'target', 'Canales que lo usan', def.length ? `Por defecto en ${def.map(canalConRed).join(', ')}` : 'Ningún canal por defecto', cn)}</div>`;
 }
 function accionesEstilo(e) {
-  if (!esDueno()) return '';
+  if (!esDueno()) return puedeCrearEstilos() && e.estado === 'activo'
+    ? `<div class="acciones"><button class="btn" data-act="estilo-mejorar" data-clave="${esc(e.clave)}"${abiertaDe(e.clave) ? ' disabled' : ''}>${ico('upload')}<span>Mejorar<span class="lg"> con vídeos</span></span></button></div>` : '';
   const c = `data-clave="${esc(e.clave)}"${abiertaDe(e.clave) ? ' disabled' : ''}`;
   if (e.estado === 'archivado') return `<div class="acciones"><button class="btn primary" data-act="estilo-recuperar" ${c}>${ico('undo')}Recuperar</button></div>`;
   const resto = `<button class="btn ghost sm" data-act="estilo-renombrar" ${c}>${ico('edit')}Cambiar nombre</button><button class="btn ghost sm" data-act="estilo-editar" ${c}>${ico('list')}Editar</button>
@@ -1271,7 +1291,7 @@ function vistaEstilo(clave) {
         ${rasgosDe(e).length ? `<div class="chips">${rasgosDe(e).map(r => `<span class="chip">${esc(r)}</span>`).join('')}</div>` : ''}
         ${cuandoDe(e) ? `<div class="cuando"><b>Cuándo usarlo</b><p>${esc(cuandoDe(e))}</p></div>` : ''}${afinadoHtml(e, true)}${accionesEstilo(e)}</div>
       ${fl === 'largo' ? `<div class="izq">${mediaEstilo(e, ejemplosDe(e.clave)[0])}</div>` : ''}
-      ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.</div></div>` : ''}
+      ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>${esDueno() ? 'Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.' : 'Todavía no se puede elegir en las piezas: lo aprueba el dueño.'}</div></div>` : ''}
       ${e.estado === 'archivado' ? `<div class="aviso">${ico('archive')}<div><b>Archivado</b>No sale en los selectores. Recupéralo para volver a usarlo.</div></div>` : ''}
       ${bloquePeticiones(pets, 'Cambios', false)}${bloquePropuesta(e)}${desplegables(e)}</div></div></main>`;
 }
@@ -1335,7 +1355,7 @@ function filaPeticion(x, conEstilo = true) {
   const ver = x.accion === 'crear' && x.estado === 'hecha' && (x.resultado || {}).clave && estiloDe(x.resultado.clave) ? `<a href="#/estilos/${esc(x.resultado.clave)}">Ver el borrador</a>`
     : conEstilo && e && x.clave ? `<a href="#/estilos/${esc(x.clave)}">Ver estilo</a>` : '';
   return `<li class="pet ${x.estado}"><span class="pet-ic">${ico(x.estado === 'hecha' ? 'check' : x.estado === 'error' ? 'info' : 'clock')}</span><div class="grow">
-    <div class="pet-t"><b>${esc(NOMBRE_ACCION[x.accion] || x.accion)}</b> ${esc(quien)} <span class="pill ${cl}">${et}</span></div>
+    <div class="pet-t"><b>${esc(NOMBRE_ACCION[x.accion] || x.accion)}</b> ${esc(quien)} <span class="pill ${cl}">${et}</span>${x.creado_por && S.yo && x.creado_por !== S.yo.id && persona(x.creado_por) ? ` <span class="faint small">· lo pidió ${esc(persona(x.creado_por).nombre)}</span>` : ''}</div>
     <div class="pet-s">${x.estado === 'error' ? esc(x.error || 'No se ha podido hacer.') : x.accion === 'mejorar' && (x.resultado || {}).decision ? (x.resultado.decision === 'aceptada' ? 'Propuesta aceptada' : 'Propuesta descartada') : ultimo ? esc(ultimo.texto) : x.estado === 'pendiente' ? 'Esperando al editor automático del ordenador' : ''}${x.creado ? ` · <span class="faint">${esc(horaCorta(x.creado))}</span>` : ''}</div>
     ${x.estado === 'en_marcha' && (x.pasos || []).length > 1 ? `<ol class="pet-pasos">${x.pasos.map(p => `<li>${esc(p.texto)}</li>`).join('')}</ol>` : ''}</div>${ver}</li>`;
 }
@@ -1373,8 +1393,10 @@ function verDiferencias(a, b) {
 }
 function bloquePropuesta(e) {
   const pr = peticionesDe(e.clave).find(x => x.accion === 'mejorar' && x.estado === 'hecha' && (x.resultado || {}).propuesta && !x.resultado.decision);
-  if (!pr || !esDueno()) return '';
+  if (!pr || !puedeCrearEstilos()) return '';
   const r = pr.resultado, ocupado = !!abiertaDe(e.clave);
+  if (!esDueno()) return `<section class="blk est-prop"><div class="bhd"><h2>${ico('spark')}Propuesta de mejora</h2><span class="grow"></span><span class="faint small">${esc(horaCorta(pr.creado))}</span></div>
+    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}<p class="help">La acepta o la descarta el dueño.</p></section>`;
   return `<section class="blk est-prop"><div class="bhd"><h2>${ico('spark')}Propuesta de mejora</h2><span class="grow"></span><span class="faint small">${esc(horaCorta(pr.creado))}</span></div>
     ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}
     <div class="botonera"><button class="btn primary" data-act="estilo-aceptar" data-clave="${esc(e.clave)}" data-peticion="${pr.id}" ${ocupado ? 'disabled' : ''}>${ico('check')}Aceptar</button>
@@ -1395,7 +1417,7 @@ function hojaEstilo(titulo, ayuda, cuerpo, okTxt, leer, accionPet, clave) {
 async function recargarEstilos() {
   if (!S.esp) return;
   S.estilos = await datos.estilos(S.esp.id).catch(() => S.estilos || []);
-  S.peticiones = esDueno() ? await datos.peticionesEstilos(S.esp.id).catch(() => []) : [];
+  S.peticiones = puedeCrearEstilos() ? await datos.peticionesEstilos(S.esp.id).catch(() => []) : [];
   S.canales = await datos.canales(S.esp.id).catch(() => S.canales);
 }
 async function accionEstilo(b, act) {
@@ -1519,7 +1541,7 @@ async function vistaAjustes() {
       ${S.espacios.length > 1 ? `<select class="inp ag-sel" data-act-change="espacio" aria-label="Espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select>` : ''}
       ${filasEsp.length ? '' : '<!--sin filas-->'}<div class="lista ag-lista"${filasEsp.length ? '' : ' hidden'}>
         ${esDueno() ? filaLink('equipo', 'users', 'Equipo y canales', 'Personas, permisos, invitaciones, canales y carpetas de Drive', '#/equipo') : ''}
-        ${puedeEstilos() ? filaLink('ajustes-estilos', 'paleta', 'Estilos de edición', 'Cómo se edita cada pieza, vertical y largo, y lo que han aprendido', '#/estilos?desde=ajustes') : ''}
+        ${puedeEstilos() ? filaLink('ajustes-estilos', 'paleta', 'Estilos de edición', esDueno() && estilosPorRevisar().n ? `${estilosPorRevisar().n} por revisar · cómo se edita cada pieza y lo que han aprendido` : 'Cómo se edita cada pieza, vertical y largo, y lo que han aprendido', '#/estilos?desde=ajustes') : ''}
         ${ia}${papelera}
       </div></section>`;
   const editorG = miEditor ? `<section class="sec ag ag-editor"><h2 class="ag-tit">${ico('film')}Tu editor automático</h2><div class="lista ag-lista">${miEditor}</div></section>` : '';

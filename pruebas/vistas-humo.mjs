@@ -1002,6 +1002,57 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-sara'); ok(!/descargas-editor/.test(await ver('#/ajustes')), 'quien colabora no tiene editor automático: sin descargas');
   await entra('u-moha');
 }
+// ---------- 0.16.0 · un editor puede crear y mejorar estilos si el dueño le enciende «Crear y mejorar estilos» (parte 22)
+{
+  await entra('u-moha');
+  const esp = S.esp.id, mA = S.miembros.find(m => m.usuario_id === 'u-ayman'), mS = S.miembros.find(m => m.usuario_id === 'u-sara');
+  let h = await ver('#/equipo');
+  const bloqueDe = m => (h.split(`data-id="${m.id}" data-k="ver_todas_las_piezas"`)[0].split('class="miembro"').pop() + h.split(`data-id="${m.id}" data-k="ver_todas_las_piezas"`)[1].split('class="miembro"')[0]);
+  ok(/data-k="crear_estilos"/.test(bloqueDe(mA)) && /<b>Crear y mejorar estilos<\/b><span class="small muted">Pedir estilos nuevos/.test(h), 'Equipo: el editor tiene «Crear y mejorar estilos», con lo que permite a la vista');
+  ok(!new RegExp(`data-id="${mS.id}" data-k="crear_estilos"`).test(h), '… el colaborador, no');
+  ok(/<b>Ver todas las piezas y las métricas<\/b><span class="small muted">/.test(h) && /<b>Editar el calendario<\/b>/.test(h) && /<b>Asignar piezas<\/b>/.test(h), 'cada interruptor, con su nombre y su explicación (no solo al pasar el ratón)');
+  ok(!new RegExp(`data-id="${mA.id}" data-k="crear_estilos" checked`).test(h), 'por defecto, apagado para el editor');
+  // apagado: el editor ve los estilos pero no los pide
+  await entra('u-ayman'); h = await ver('#/estilos');
+  ok(!/data-act="estilo-crear"/.test(h) && !/data-act="estilo-mejorar"/.test(await ver('#/estilos/natural')), 'apagado: el editor no tiene «Crear estilo» ni «Mejorar»');
+  let fallo = ''; try { await datos.pedirEstilo(esp, 'crear', null, { formato: 'vertical', nombre: 'De Ayman', videos: ['https://youtu.be/x1'] }); } catch (e) { fallo = e.message; }
+  ok(/Crear y mejorar estilos/.test(fallo), '… y los datos tampoco le dejan');
+  // encendido
+  await entra('u-moha'); await datos.cambiarPermisos(esp, mA.id, { crear_estilos: true }); await entra('u-moha');
+  ok(new RegExp(`data-id="${mA.id}" data-k="crear_estilos" checked`).test(await ver('#/equipo')), 'el dueño lo enciende en Equipo');
+  await entra('u-ayman'); h = await ver('#/estilos');
+  ok(/data-act="estilo-crear"/.test(h) && /quedan en borrador o como propuesta hasta que el dueño los apruebe/.test(h), 'encendido: «Crear estilo», y se le dice que queda en borrador');
+  h = await ver('#/estilos/natural');
+  ok(/data-act="estilo-mejorar"/.test(h) && !/data-act="estilo-(renombrar|editar|archivar|duplicar|usar)"/.test(h), 'en un estilo, solo «Mejorar con vídeos» (cambiar nombre, editar, archivar… son del dueño)');
+  await datos.pedirEstilo(esp, 'crear', null, { formato: 'vertical', nombre: 'Ritmo de Ayman', videos: ['https://youtu.be/x1'] });
+  await datos.pedirEstilo(esp, 'mejorar', 'lista', { videos: ['https://youtu.be/x2'] });
+  for (const acc of ['renombrar', 'archivar', 'duplicar']) { fallo = ''; try { await datos.pedirEstilo(esp, acc, 'natural', { nombre: 'Otro' }); } catch (e) { fallo = e.message; } ok(/solo pide estilos nuevos o mejoras/.test(fallo), `el editor no puede «${acc}»`); }
+  await entra('u-ayman'); h = await ver('#/estilos');
+  ok(/<b>Crear estilo<\/b> «Ritmo de Ayman»/.test(h) && (S.peticiones || []).every(x => x.creado_por === 'u-ayman'), 've sus peticiones (y solo las suyas)');
+  datos.hacerPeticionesDemo(); await entra('u-ayman');
+  const nuevo = S.estilos.find(e => e.nombre === 'Ritmo de Ayman');
+  h = await ver('#/estilos/' + nuevo.clave);
+  ok(nuevo.estado === 'borrador' && /lo aprueba el dueño/.test(h) && !/data-act="estilo-aprobar"/.test(h), 'lo que crea queda en borrador, y no lo aprueba él');
+  h = await ver('#/estilos/lista');
+  ok(!/data-act="estilo-aceptar"/.test(h) && !/data-act="estilo-descartar"/.test(h) && (!/Propuesta de mejora/.test(h) || /La acepta o la descarta el dueño/.test(h)), 'la propuesta de mejora: la ve, pero la acepta o la descarta el dueño');
+  // el dueño se entera
+  await entra('u-moha'); h = await ver('#/');
+  ok(/class="aviso info est-revisar" href="#\/estilos"/.test(h) && /Estilos por revisar/.test(h) && /lo ha pedido Ayman|lo han pedido/.test(h), 'el dueño, en «Te toca»: estilos por revisar, y quién lo pidió');
+  h = await ver('#/estilos');
+  ok(/class="aviso info est-revisar"/.test(h) && /lo pidió Ayman/.test(h), 'en Estilos, el aviso y «lo pidió Ayman» en cada petición');
+  ok(/\d+ por revisar/.test(await ver('#/ajustes')), 'y en Ajustes, la fila de Estilos dice cuántos hay por revisar');
+  h = await ver('#/estilos/' + nuevo.clave);
+  ok(/data-act="estilo-aprobar"/.test(h), 'el dueño lo aprueba desde la ficha');
+  await datos.pedirEstilo(esp, 'aprobar', nuevo.clave, {}); datos.hacerPeticionesDemo();
+  // el colaborador, nunca
+  await entra('u-moha'); await datos.cambiarPermisos(esp, mS.id, { crear_estilos: true });
+  await entra('u-sara'); fallo = ''; try { await datos.pedirEstilo(esp, 'crear', null, { formato: 'vertical', nombre: 'De Sara', videos: ['https://youtu.be/x3'] }); } catch (e) { fallo = e.message; }
+  ok(/Crear y mejorar estilos/.test(fallo) && !(await datos.peticionesEstilos(esp)).length, 'el colaborador, aunque tuviera el interruptor, ni pide ni ve peticiones');
+  // apagado otra vez
+  await entra('u-moha'); await datos.cambiarPermisos(esp, mA.id, { crear_estilos: false }); await datos.cambiarPermisos(esp, mS.id, { crear_estilos: false });
+  await entra('u-ayman'); ok(!/data-act="estilo-crear"/.test(await ver('#/estilos')) && !(await datos.peticionesEstilos(esp)).length, 'apagado otra vez: ni «Crear estilo» ni sus peticiones');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

@@ -117,8 +117,9 @@ function supabaseDe(uid) {
     if (nombre === 'corregir') { if (!esDueno || pz.fase === 'publicado' || pz.editar === 'editando') return NO; for (const c of a.p_lista) BD.correcciones.push({ id: `55555555-5555-5555-5555-${String(900 + BD.correcciones.length).padStart(12, '0')}`, pieza_id: pz.id, version: pz.version_actual, minuto: c.minuto === '' ? null : c.minuto, texto: c.texto, hecha: false }); pz.fase = 'editando'; return { data: null, error: null }; }
     if (nombre === 'marcar_correccion') { const c = BD.correcciones.find(x => x.id === a.p_correccion); const p2 = c && BD.piezas.find(p => p.id === c.pieza_id); if (!p2 || !(rol(p2.espacio_id) === 'dueno' || p2.asignado_a === uid)) return NO; c.hecha = a.p_hecha; return { data: null, error: null }; }
     if (nombre === 'a_la_papelera') { if (!esDueno) return NO; pz.borrado = 'ahora'; return { data: null, error: null }; }
-    if (nombre === 'pedir_estilo') {   // parte 15: solo el dueño; el conector, solo crear o mejorar (peticiones)
-      if (rol(a.p_espacio) !== 'dueno') return NO;
+    if (nombre === 'pedir_estilo') {   // parte 15: el dueño; parte 22: o el editor con «crear_estilos»; el conector, solo crear o mejorar
+      const mm = BD.miembros.find(m => m.espacio_id === a.p_espacio && m.usuario_id === uid);
+      if (!(rol(a.p_espacio) === 'dueno' || (rol(a.p_espacio) === 'editor' && mm && mm.permisos.crear_estilos === true))) return { data: null, error: { message: 'Sin permiso: solo el dueño, o un editor con el permiso «Crear y mejorar estilos», gestiona los estilos', code: '42501' } };
       if (!['crear', 'mejorar'].includes(a.p_accion)) return { data: null, error: { message: 'El conector no puede cambiar eso: hazlo desde la app del Estudio', code: '42501' } };
       const pr = { id: '66666666-6666-6666-6666-' + String(BD.peticiones.length + 1).padStart(12, '0'), espacio_id: a.p_espacio, accion: a.p_accion, clave: a.p_clave, datos: a.p_datos, estado: 'pendiente' };
       BD.peticiones.push(pr); return { data: pr, error: null };
@@ -388,7 +389,13 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   ok(r.error && /Faltan los vídeos/.test(r.texto), 'sin vídeos, no');
   const n0 = BD.peticiones.length;
   r = await llamar(supabaseDe(U.ayman), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'vertical', nombre: 'De Ayman', videos: 'https://youtu.be/x' }, { uid: U.ayman });
-  ok(r.error && /Solo el dueño/.test(r.texto) && BD.peticiones.length === n0, 'el editor no puede pedirlas');
+  ok(r.error && /Crear y mejorar estilos/.test(r.texto) && BD.peticiones.length === n0, 'el editor sin el permiso no puede pedirlas (y se le dice cuál le falta)');
+  const mA = BD.miembros.find(m => m.usuario_id === U.ayman && m.espacio_id === E); mA.permisos.crear_estilos = true;
+  r = await llamar(supabaseDe(U.ayman), 'pedir_estilo_nuevo', { espacio_id: E, formato: 'vertical', nombre: 'De Ayman', videos: 'https://youtu.be/x' }, { uid: U.ayman });
+  ok(!r.error && BD.peticiones.length === n0 + 1 && /borrador/.test(r.texto), '0.16.0: con «Crear y mejorar estilos», el editor sí pide un estilo nuevo (queda como borrador)');
+  r = await llamar(supabaseDe(U.ayman), 'mejorar_estilo', { espacio_id: E, clave: 'natural', videos: 'https://youtu.be/y' }, { uid: U.ayman });
+  ok(!r.error && BD.peticiones.length === n0 + 2 && /propuesta/.test(r.texto), '… y una mejora (queda como propuesta)');
+  delete mA.permisos.crear_estilos;
   ok(HERRAMIENTAS.filter(h => ['pedir_estilo_nuevo', 'mejorar_estilo'].includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false && !h.anotaciones.destructiveHint), 'las dos piden permiso (escriben) y no son destructivas');
 }
 

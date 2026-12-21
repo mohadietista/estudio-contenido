@@ -5,7 +5,7 @@
 
 -- ------------------------------------------------------------------ permisos por defecto de cada rol
 -- Decisión de Moha (20-12-2026): el editor (Ayman) ve todas las piezas y puede modificar el calendario.
--- Para añadir un interruptor nuevo: ponerlo aquí, en app/datos.js (PERMISOS y PERMISOS_DEFECTO) y usarlo con tiene_permiso().
+-- (Redefinida en la parte 9 y en la 22: la vigente es la de la parte 22.) Para añadir un interruptor nuevo: ponerlo en la última, en app/datos.js (PERMISOS y PERMISOS_DEFECTO) y usarlo con tiene_permiso().
 create or replace function permisos_defecto(p_rol text) returns jsonb language sql immutable as $$
   select case p_rol
     when 'dueno'       then '{"ver_todas_las_piezas":true,"editar_calendario":true,"asignar_piezas":true}'::jsonb

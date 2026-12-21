@@ -37,11 +37,13 @@ export const PERMISOS = [
   { id: 'ver_todas_las_piezas', nombre: 'Ver todas las piezas y las métricas', ayuda: 'Sin él, solo abre las piezas asignadas a él o creadas por él (el calendario lo ve entero, en lectura) y no ve la pestaña Métricas.' },
   { id: 'editar_calendario', nombre: 'Editar el calendario', ayuda: 'Cambiar fecha y hora de cualquier pieza, moverlas de día.' },
   { id: 'asignar_piezas', nombre: 'Asignar piezas', ayuda: 'Decidir quién edita cada pieza.' },
+  // 0.16.0 (parte 22) · Moha: «al menos déjame elegir los permisos que darle». Solo para editores.
+  { id: 'crear_estilos', nombre: 'Crear y mejorar estilos', ayuda: 'Pedir estilos nuevos y mejoras con vídeos. Quedan en borrador o como propuesta hasta que el dueño los apruebe; cambiar el nombre, editar, archivar y recuperar siguen siendo del dueño.', roles: ['editor'] },
 ];
 export const PERMISOS_DEFECTO = {
-  dueno: { ver_todas_las_piezas: true, editar_calendario: true, asignar_piezas: true },
-  editor: { ver_todas_las_piezas: true, editar_calendario: true, asignar_piezas: false },
-  colaborador: { ver_todas_las_piezas: false, editar_calendario: false, asignar_piezas: false },
+  dueno: { ver_todas_las_piezas: true, editar_calendario: true, asignar_piezas: true, crear_estilos: true },
+  editor: { ver_todas_las_piezas: true, editar_calendario: true, asignar_piezas: false, crear_estilos: false },
+  colaborador: { ver_todas_las_piezas: false, editar_calendario: false, asignar_piezas: false, crear_estilos: false },
 };
 const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
@@ -496,11 +498,19 @@ function motorDemo() {
     // En el modo de prueba el Mac está siempre «encendido» (el latido es ahora).
     async estilos(esp) { if (!rolEn(esp)) return []; return JSON.parse(JSON.stringify(db.estilos.filter(e => e.espacio_id === esp))); },
     // 0.12.0 · gestionar estilos: cada acción es una petición; aquí (modo de prueba) se «hace» sola al rato, sin ordenador
-    async peticionesEstilos(esp) { if (rolEn(esp) !== 'dueno') return []; avanzarPeticionesDemo(false); return JSON.parse(JSON.stringify(db.estilos_peticiones.filter(x => x.espacio_id === esp).slice(-40).reverse())); },
+    // 0.16.0 (parte 22): el editor con «crear_estilos» ve las suyas; el dueño, todas
+    async peticionesEstilos(esp) {
+      const r = rolEn(esp), suyas = r === 'editor' && permiso(esp, 'crear_estilos');
+      if (r !== 'dueno' && !suyas) return [];
+      avanzarPeticionesDemo(false);
+      return JSON.parse(JSON.stringify(db.estilos_peticiones.filter(x => x.espacio_id === esp && (r === 'dueno' || x.creado_por === yo())).slice(-40).reverse()));
+    },
     async pedirEstilo(esp, accion, clave, datos) {
-      exigir(rolEn(esp) === 'dueno', 'Solo el dueño gestiona los estilos.');
+      const r = rolEn(esp);
+      exigir(r === 'dueno' || (r === 'editor' && permiso(esp, 'crear_estilos')), 'Solo el dueño, o un editor con el permiso «Crear y mejorar estilos», gestiona los estilos.');
+      exigir(r === 'dueno' || ['crear', 'mejorar'].includes(accion), 'Un editor solo pide estilos nuevos o mejoras; lo demás lo hace el dueño.');
       const d = validarPeticionEstilo(esp, accion, clave, datos || {});
-      const pr = { id: uid(), espacio_id: esp, accion, clave: accion === 'crear' ? null : clave, datos: d, estado: 'pendiente', pasos: [], resultado: {}, error: '', creado: new Date().toISOString(), _t: Date.now() };
+      const pr = { id: uid(), espacio_id: esp, accion, clave: accion === 'crear' ? null : clave, datos: d, estado: 'pendiente', pasos: [], resultado: {}, error: '', creado: new Date().toISOString(), creado_por: yo(), _t: Date.now() };
       const est = db.estilos.find(x => x.espacio_id === esp && x.clave === clave);
       if (est && est.origen === 'estudio' && !['crear', 'mejorar'].includes(accion)) pr._t = -Infinity;   // del Estudio: al momento, sobre la fila (como pedir_estilo)
       db.estilos_peticiones.push(pr); if (pr._t < 0) avanzarPeticionesDemo(false); guardar(); return JSON.parse(JSON.stringify(pr));

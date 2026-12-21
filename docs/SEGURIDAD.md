@@ -41,6 +41,18 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
 - **El Mac trabaja solo para espacios fijados**: el archivo local `estudio-fijado` dice para qué espacios y qué dueño trabaja
   el trabajador; nadie puede ponerlo a trabajar para otro espacio desde la app.
 
+### Estilos: quién los crea y quién decide (parte 22, 0.16.0)
+
+- **El dueño** gestiona los estilos de su espacio: crear, mejorar, aprobar un borrador, aceptar o descartar una propuesta,
+  cambiar el nombre, editar, archivar, recuperar y duplicar.
+- **Un editor con el interruptor «Crear y mejorar estilos»** (`crear_estilos`, apagado por defecto; lo enciende el dueño en
+  Equipo) solo puede **pedir** un estilo nuevo o una mejora con vídeos, en ese espacio. Lo que pide queda en **borrador** (crear)
+  o como **propuesta** (mejorar): no se puede elegir en las piezas ni cambia el estilo hasta que el dueño lo aprueba o la acepta.
+  Ve solo sus peticiones. Lo comprueba `pedir_estilo` (security definer) y la RLS de `estilos_peticiones`.
+- **Un colaborador**, nunca (aunque tuviera el interruptor).
+- El dueño se entera: aviso «Estilos por revisar» en Te toca, en Estilos y en Ajustes, con quién lo pidió.
+- Pruebas: `pruebas_rls.sql` («22: …», los tres roles con el interruptor encendido y apagado, y por el conector).
+
 ## 4. Claude en ConteniOS
 
 Claude interviene de dos formas, las dos en el Mac de Moha y con límites:

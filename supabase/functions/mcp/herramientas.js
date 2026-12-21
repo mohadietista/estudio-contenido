@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.14.3';
+export const VERSION_CONECTOR = '0.16.0';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -559,13 +559,13 @@ function referencias(a) {
 }
 HERRAMIENTAS.push({
   nombre: 'pedir_estilo_nuevo', titulo: 'Pedir un estilo nuevo',
-  descripcion: 'Pide crear un estilo de edición a partir de 1 a 5 vídeos de referencia (enlaces de YouTube, Instagram o TikTok separados por espacios, o el nombre de una carpeta de Drive de «Estilos · referencias») y una nota de qué tomar de cada uno. Solo crea la petición: el editor automático del ordenador lo analiza y lo deja como BORRADOR, que se aprueba en la app. Solo el dueño.',
+  descripcion: 'Pide crear un estilo de edición a partir de 1 a 5 vídeos de referencia (enlaces de YouTube, Instagram o TikTok separados por espacios, o el nombre de una carpeta de Drive de «Estilos · referencias») y una nota de qué tomar de cada uno. Solo crea la petición: el editor automático del ordenador lo analiza y lo deja como BORRADOR, que el dueño aprueba en la app. El dueño, o un editor con el permiso «Crear y mejorar estilos».',
   parametros: { espacio_id: { tipo: 'uuid' }, formato: { tipo: 'enum', valores: ['vertical', 'largo'] }, nombre: { tipo: 'texto', max: 60 },
     videos: { tipo: 'texto', opcional: true, max: 2600 }, carpeta: { tipo: 'texto', opcional: true, max: 80 }, nota: { tipo: 'texto', opcional: true, max: 2000 } },
   anotaciones: ESCRIBE,
   async ejecutar(sb, a) {
     const e = await espacioMio(sb, a.espacio_id);
-    if (e.rol !== 'dueno') mal('Solo el dueño pide estilos nuevos.');
+    if (e.rol === 'colaborador') mal('Solo el dueño, o un editor con el permiso «Crear y mejorar estilos» (se enciende en Equipo).');   // 0.16.0 (parte 22): el editor, si tiene el interruptor (lo mira pedir_estilo)
     const nombre = String(a.nombre || '').trim();
     if (nombre.length < 2) mal('Ponle un nombre (de 2 a 60 letras).');
     const pr = await q(sb.rpc('pedir_estilo', { p_espacio: e.id, p_accion: 'crear', p_clave: null, p_datos: { formato: a.formato, nombre, ...referencias(a) } }));
@@ -574,12 +574,12 @@ HERRAMIENTAS.push({
 });
 HERRAMIENTAS.push({
   nombre: 'mejorar_estilo', titulo: 'Pedir una mejora de un estilo con vídeos',
-  descripcion: 'Pide mejorar un estilo con 1 a 5 vídeos nuevos (como «pedir_estilo_nuevo») y una nota de qué tomar. Solo crea la petición: el editor automático deja una PROPUESTA de cambios, que se acepta o se descarta en la app (nunca se aplica sola). Solo el dueño.',
+  descripcion: 'Pide mejorar un estilo con 1 a 5 vídeos nuevos (como «pedir_estilo_nuevo») y una nota de qué tomar. Solo crea la petición: el editor automático deja una PROPUESTA de cambios, que se acepta o se descarta en la app (nunca se aplica sola). La acepta o la descarta el dueño. El dueño, o un editor con el permiso «Crear y mejorar estilos», la pide.',
   parametros: { espacio_id: { tipo: 'uuid' }, clave: { tipo: 'texto', max: 40 }, videos: { tipo: 'texto', opcional: true, max: 2600 }, carpeta: { tipo: 'texto', opcional: true, max: 80 }, nota: { tipo: 'texto', opcional: true, max: 2000 } },
   anotaciones: ESCRIBE,
   async ejecutar(sb, a) {
     const e = await espacioMio(sb, a.espacio_id);
-    if (e.rol !== 'dueno') mal('Solo el dueño pide mejoras de un estilo.');
+    if (e.rol === 'colaborador') mal('Solo el dueño, o un editor con el permiso «Crear y mejorar estilos» (se enciende en Equipo).');
     const clave = String(a.clave || '').trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(clave)) mal('Esa clave de estilo no vale (mira «estilos»).');
     const pr = await q(sb.rpc('pedir_estilo', { p_espacio: e.id, p_accion: 'mejorar', p_clave: clave, p_datos: referencias(a) }));
