@@ -454,14 +454,14 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const claves = S.estilos.filter(e => e.formato === 'vertical').map(e => e.clave);
   ok(['natural', 'lista', 'clon', 'testimonio', 'pizarra'].every(k => claves.includes(k)), 'los verticales conservan las claves de siempre (natural, lista, clon, testimonio, pizarra)');
   let h = await ver('#/estilos');
-  ok(/<h1>Estilos de edición<\/h1>/.test(h) && /class="sec est-sec vertical"/.test(h) && /class="sec est-sec largo"/.test(h), 'la pestaña «Estilos»: dos apartados, Vertical y Largo');
-  ok((h.match(/class="est-card vertical"/g) || []).length === claves.length && /class="est-card largo"/.test(h), 'cada estilo es una tarjeta, con su aspecto según el formato');
-  ok(/Por defecto en @mohadietista/.test(h) && /reglas aprendidas/.test(h), 'la tarjeta dice cuántas reglas ha aprendido y de qué canal es el de por defecto');
+  ok(/<h1>Estilos de edición<\/h1>/.test(h) && /class="gsec vertical"/.test(h) && /class="gsec largo"/.test(h), 'la pestaña «Estilos»: dos apartados, Vertical y Largo');
+  ok((h.match(/class="gcard vertical"/g) || []).length === claves.length && /class="gcard largo"/.test(h) && /class="media v vacio "/.test(h), 'cada estilo es una tarjeta, con su aspecto según el formato');
+  ok(/class="canal-txt">@mohadietista · Instagram</.test(h) && /class="afinado"/.test(h) && /Sin ejemplo todavía/.test(h), 'la tarjeta dice cuántas reglas ha aprendido y de qué canal es el de por defecto');
   ok(/class="tb[^"]*tb-ancho"[^>]*title="Estilos"/.test(h), 'en el menú lateral del ordenador (en el móvil, desde Ajustes)');
   ok(/class="sec ajustes-estilos"/.test(await ver('#/ajustes')), 'en Ajustes, la entrada «Estilos de edición» (la que se ve en el móvil)');
   h = await ver('#/estilos/natural');
-  ok(/<h1>Natural<\/h1>/.test(h) && /Cómo se edita/.test(h) && /<div class="md">/.test(h) && /<b>Subtítulos:<\/b>/.test(h), 'la ficha del estilo: «Cómo se edita», con el markdown pintado');
-  ok(/Reglas aprendidas/.test(h) && /class="er-f"/.test(h) && /class="blk?[^"]*"|er-c/.test(h) && /«se ven demasiado pequeños»/.test(h), 'y «Reglas aprendidas», con su fecha y la frase de Moha');
+  ok(/class="est-nombre">Natural</.test(h) && /<section class="acc" data-acc="montaje">/.test(h) && /<h5>Subtítulos<\/h5>/.test(h) && /<h5>Cierre<\/h5>/.test(h), 'la ficha del estilo: «Cómo se edita» en bloques (Plano, Subtítulos…), en un desplegable cerrado');
+  ok(/data-acc="reglas"/.test(h) && /<ol class="tl">/.test(h) && /<q>se ven demasiado pequeños<\/q>/.test(h), 'y «Reglas aprendidas», en línea de tiempo con su fecha y la frase de Moha');
   ok(/data-act="estilo-defecto"/.test(h), 'el dueño elige ahí de qué canal es el estilo por defecto');
   ok(/No existe ese estilo/.test(await ver('#/estilos/inventado')), 'un estilo que no existe no rompe nada');
   // el markdown no deja pasar HTML
@@ -542,7 +542,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="est-saltos"/.test(h) && /data-act="estilos-ir" data-a="vertical"/.test(h) && /id="est-largo"/.test(h), '6 · «Vertical | Largo» para saltar de uno a otro');
   // 10 · el origen de la regla sin la fecha repetida; Ajustes una sola vez y con vuelta atrás
   h = await ver('#/estilos/natural');
-  ok(/<span class="er-f">[^<]+<\/span><span class="er-o">Reel de prueba<\/span>/.test(h) && !/class="er-o">[^<]*\d{2}-\d{2}-\d{4}/.test(h), '10 · el origen de cada regla, sin la fecha que ya sale arriba');
+  ok(/<div class="meta"><b>[^<]+<\/b><span>Reel de prueba<\/span>/.test(h) && !/<div class="meta">[^]*?<span>[^<]*\d{2}-\d{2}-\d{4}/.test(h), '10 · el origen de cada regla, sin la fecha que ya sale arriba');
   h = await ver('#/ajustes');
   ok((h.match(/Estilos de edición/g) || []).length === 1 && /href="#\/estilos\?desde=ajustes"/.test(h), '10 · en Ajustes, «Estilos de edición» una sola vez');
   ok(/data-act="atras"/.test(await ver('#/estilos?desde=ajustes')) && !/data-act="atras"/.test(await ver('#/estilos')), '10 · entrando desde Ajustes, con flecha para volver');
@@ -575,7 +575,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="blk est-pets"/.test(h) && /<b>Crear estilo<\/b> «Ritmo rápido»/.test(h) && /Pendiente/.test(h), 'la petición se ve en «En marcha y recientes», pendiente');
   await hacer(); h = await ver('#/estilos');
   const borr = S.estilos.find(e => e.nombre === 'Ritmo rápido');
-  ok(borr && borr.estado === 'borrador' && /class="sec est-sec borradores"/.test(h) && /Ver el borrador/.test(h), 'acaba en «Borradores», con «Ver el borrador»');
+  ok(borr && borr.estado === 'borrador' && /class="gsec borradores"/.test(h) && /Ver el borrador/.test(h), 'acaba en «Borradores», con «Ver el borrador»');
   const reel = p.find(x => x.formato === 'reel' && x.fase !== 'publicado');
   ok(!new RegExp(`value="${borr.clave}"`).test(await ver('#/pieza/' + reel.id)), 'un borrador no se puede elegir en las piezas');
   h = await ver('#/estilos/' + borr.clave);
@@ -599,7 +599,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await datos.actualizarPieza(reel.id, { estilo: 'lista' });
   await pedir('archivar', 'lista', {}); await hacer();
   h = await ver('#/estilos');
-  ok(/class="blk plegable est-arch"/.test(h) && /data-act="estilo-recuperar" data-clave="lista"/.test(h) && !/class="est-card vertical" href="#\/estilos\/lista"/.test(h), '«Archivar»: pasa a «Archivados», con «Recuperar»');
+  ok(/class="blk plegable est-arch"/.test(h) && /data-act="estilo-recuperar" data-clave="lista"/.test(h) && !/class="gcard vertical" href="#\/estilos\/lista"/.test(h), '«Archivar»: pasa a «Archivados», con «Recuperar»');
   h = await ver('#/pieza/' + reel.id);
   const selR = (h.match(/data-campo="estilo" data-estilos="vertical">([\s\S]*?)<\/select>/) || [])[1] || '';
   const defR = (S.canales.find(c => c.id === reel.canal_id) || {}).estilo_vertical;
@@ -635,7 +635,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   let h = await ver('#/ajustes');
   ok(/class="sec ajustes-estilos"><h2>[\s\S]*?Edición<\/h2>/.test(h) && (h.match(/Estilos de edición/g) || []).length === 1, '1 · en Ajustes, el apartado con su título («Edición») y la fila «Estilos de edición» una vez');
   h = await ver('#/estilos');
-  ok(/Por defecto en @mohadietista · Instagram/.test(h) && !/Por defecto en [^<·]*<\/span>/.test(h), '2 · «Por defecto en …» siempre con la plataforma');
+  ok(/class="canal-txt">@mohadietista · Instagram</.test(h) && /class="tag def">[^]*?Por defecto en @mohadietista · Instagram</.test(await ver('#/estilos/natural')), '2 · el canal por defecto, siempre con la plataforma');
   // 3 · publicada: el bruto, solo el dueño
   const p = S.piezas.find(x => x.asignado_a === 'u-ayman' && x.formato !== 'carrusel' && x.editar !== 'editando');
   if (p) {
@@ -649,6 +649,41 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
     await entra('u-moha'); await datos.actualizarPieza(p.id, { fase: fase0 });
   } else ok(false, '3 · la prueba necesita una pieza del editor');
   await entra('u-moha');
+}
+// ---------- 0.12.0 · Estilos «Galería» (diseño A): tarjetas con vídeo, ficha con lo esencial y desplegables cerrados
+{
+  await entra('u-moha');
+  S.ejemplos = { natural: [{ url: 'https://wewmxwjcamoeidnjggwn.supabase.co/storage/v1/object/sign/estilos-ejemplos/a.mp4?token=x', poster: 'https://wewmxwjcamoeidnjggwn.supabase.co/p.jpg', titulo: 'La mejor receta de roscón', detalle: '20 dic' },
+    { url: 'https://wewmxwjcamoeidnjggwn.supabase.co/b.mp4', poster: '', titulo: '', detalle: '18 dic' }] };
+  S.ejemplosHora = Date.now(); S.ejemplosEsp = S.esp.id;
+  let h = await ver('#/estilos');
+  ok(/<video src="https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co[^"]*" poster="[^"]+" autoplay muted loop playsinline/.test(h), 'la tarjeta con su vídeo de ejemplo en bucle, sin sonido y con póster');
+  ok(/class="sello">[^]*?La mejor receta de roscón</.test(h), 'el sello dice de qué pieza sale');
+  ok(/class="gcard vertical" href="#\/estilos\/natural">[^]*?class="ln clamp2">A cámara, con una edición que casi no se nota\.</.test(h) && /class="cu clamp2">Cuándo: Rankings/.test(h), 'en la tarjeta, una línea y «Cuándo», sin textos largos');
+  ok(/data-act="estilo-crear"[^>]*>[^]*?Crear estilo/.test(h) && /class="gnuevo"/.test(h), '«Crear estilo» arriba a la derecha y como tarjeta en Largo');
+  h = await ver('#/estilos/natural');
+  ok(/class="det vertical"><div class="izq"><div class="media v ">/.test(h) && /<span class="chip">Plano fijo<\/span>/.test(h), 'la ficha: el vídeo a un lado y los rasgos como etiquetas');
+  ok(/class="afinado"[^]*?reglas · última/.test(h) && /data-act="estilo-usar"/.test(h) && /data-act="estilo-mejorar"/.test(h) && /data-act="estilo-renombrar"/.test(h) && /data-act="estilo-duplicar"/.test(h) && /data-act="estilo-archivar"/.test(h) && /data-act="estilo-menu"/.test(h),
+    'lo esencial a la vista: afinado con la última regla, «Usar en canal», «Mejorar con vídeos» y el resto (en el móvil, en «···»)');
+  const accs = h.match(/<section class="acc[^"]*" data-acc="(\w+)">/g) || [];
+  ok(accs.length === 4 && accs.every(x => x.startsWith('<section class="acc"')), 'cuatro desplegables, cerrados al entrar (Cómo se edita, Reglas, Vídeos de ejemplo, Canales)');
+  ok(/data-acc="montaje">[^]*?class="res">\d+ apartados? · \w/.test(h) && /data-acc="ejemplos">[^]*?class="res">2 vídeos</.test(h) && /data-acc="canales">[^]*?class="res">Por defecto en @mohadietista · Instagram</.test(h), 'cada uno con su resumen en la cabecera');
+  ok(/class="sw" data-act="estilo-defecto"[^>]*aria-pressed="true"/.test(h), 'en «Canales que lo usan», el dueño lo pone o lo quita por defecto');
+  ok(/<div class="cap"><b>La mejor receta de roscón<\/b><span>20 dic<\/span><\/div>/.test(h) && /<div class="cap"><span>18 dic<\/span><\/div>/.test(h), 'en «Vídeos de ejemplo», cada uno con el título de su pieza (o sin título, nunca el del archivo)');
+  S.acc = { 'natural:reglas': true };
+  h = await ver('#/estilos/natural');
+  ok(/<section class="acc open" data-acc="reglas">/.test(h) && /aria-expanded="true"/.test(h), 'un desplegable abierto se queda abierto al volver a pintar');
+  S.acc = {};
+  h = await ver('#/estilos/divulgativo');
+  ok(/class="det largo">/.test(h) && /Sin ejemplo todavía/.test(h), 'un largo, con el vídeo arriba; sin ejemplo, «Sin ejemplo todavía»');
+  await entra('u-ayman');
+  h = await ver('#/estilos/natural');
+  ok(!/data-act="estilo-usar"|data-act="estilo-mejorar"|class="sw"/.test(h) && /class="pill ok">Por defecto</.test(h), 'el editor la ve sin acciones ni interruptores');
+  const fApp = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
+  ok(/Analizar vídeos/.test(fApp) && /Paso 1 de 2/.test(fApp) && /data-tipo data-f="largo"/.test(fApp) && /data-ref-mas/.test(fApp), '«Crear estilo» como en el diseño: tipo, nombre, de 1 a 5 vídeos, nota y «Analizar vídeos»');
+  const idx = _rf(new URL('../app/index.html', import.meta.url), 'utf8');
+  ok(/img-src 'self' data: blob: https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co;/.test(idx), 'CSP: los pósteres firmados de Supabase se pueden ver');
+  await entra('u-moha'); S.ejemplos = {}; S.ejemplosHora = 0;
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';

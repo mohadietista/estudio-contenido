@@ -221,7 +221,10 @@ function metricasDemo(esp, piezas, canales) {
 
 // Estilos de prueba (0.11.0): INVENTADOS (los de verdad son archivos de la bóveda y no van a este repositorio, que es público)
 function estilosDemo(esp) {
-  const e = (clave, formato, nombre, descripcion, cuando, montaje, reglas) => ({ id: 'est-' + clave, espacio_id: esp, clave, formato, nombre, descripcion, cuando,
+  const FICHAS = { natural: { linea: 'A cámara, con una edición que casi no se nota.', rasgos: ['Plano fijo', 'Subtítulos limpios', 'Comenta + palabra'] },
+    lista: { linea: 'La pantalla lleva la cuenta de la lista.', cuando: 'Rankings y comparaciones.', rasgos: ['Título fijo', 'Números', 'Imagen al nombrar'] },
+    divulgativo: { linea: 'Enseñar con pruebas en pantalla.', rasgos: ['Cortinilla por bloque', 'Estudio en pantalla', 'Gráficos sencillos'] } };
+  const e = (clave, formato, nombre, descripcion, cuando, montaje, reglas) => ({ id: 'est-' + clave, espacio_id: esp, clave, formato, nombre, descripcion, cuando, ficha: FICHAS[clave] || {},
     contenido_md: '', secciones: { montaje, reglas }, n_reglas: reglas.length, hash: clave, origen_ruta: '', estado: 'activo', origen: 'boveda', compartido: false, actualizado: new Date().toISOString() });
   const regla = (texto, fecha, origen, cita) => ({ texto, fecha, origen, cita });
   return [
@@ -456,6 +459,7 @@ function motorDemo() {
       db.estilos_peticiones.push(pr); if (pr._t < 0) avanzarPeticionesDemo(false); guardar(); return JSON.parse(JSON.stringify(pr));
     },
     hacerPeticionesDemo() { avanzarPeticionesDemo(true); },
+    async ejemplosEstilos() { return {}; },   // 0.12.0: los clips son de verdad (de Moha) y no van al repositorio: en la prueba, «Sin ejemplo todavía»
     async estiloPorDefecto(canalId, formato, clave) {
       const c = db.canales.find(x => x.id === canalId); exigir(c && rolEn(c.espacio_id) === 'dueno', 'Solo el dueño elige el estilo por defecto de un canal.');
       if (clave) exigir(db.estilos.some(e => e.espacio_id === c.espacio_id && e.clave === clave && e.formato === formato && e.estado === 'activo'), 'Ese estilo no existe en el espacio (o no es de ese formato).');
@@ -827,6 +831,16 @@ function motorSupabase(cfg) {
     async estilos(esp) {   // parte 14; si aún no está, ninguno (la app sigue con la lista de siempre). Todos: la app filtra por estado
       const { data, error } = await sb.from('estilos').select('*').eq('espacio_id', esp).order('nombre');
       return error ? [] : (data || []);
+    },
+    async ejemplosEstilos(esp) {   // parte 15b: los vídeos de ejemplo de cada estilo, con enlaces firmados de 1 h (el cubo es privado)
+      const { data, error } = await sb.from('estilo_ejemplos').select('estilo_clave, video, poster, titulo, detalle, orden').eq('espacio_id', esp).order('orden');
+      if (error || !(data || []).length) return {};
+      const rutas = [...new Set(data.flatMap(x => [x.video, x.poster].filter(Boolean)))];
+      const { data: firmas } = await sb.storage.from('estilos-ejemplos').createSignedUrls(rutas, 3600);
+      const url = Object.fromEntries((firmas || []).filter(f => f && f.signedUrl).map(f => [f.path, f.signedUrl]));
+      const out = {};
+      for (const x of data) if (url[x.video]) (out[x.estilo_clave] = out[x.estilo_clave] || []).push({ url: url[x.video], poster: url[x.poster] || '', titulo: x.titulo || '', detalle: x.detalle || '' });
+      return out;
     },
     async peticionesEstilos(esp) {   // parte 15 (solo las ve el dueño); si aún no está, ninguna
       const { data, error } = await sb.from('estilos_peticiones').select('*').eq('espacio_id', esp).order('creado', { ascending: false }).limit(40);
