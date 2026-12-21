@@ -23,6 +23,8 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py copia [--forzar|--probar]  copia de solo lectura de las piezas en Obsidian (si copia_obsidian=si)
   python3 estudio_trabajador.py estilos [--forzar|--probar] sube los estilos de edición de la bóveda (vuelta, cada 5 min si cambian)
   python3 estudio_trabajador.py estilos-peticiones [--probar] hace lo que se pide desde «Estilos» (crear, mejorar, renombrar…)
+  python3 estudio_trabajador.py estilos-ejemplos [--probar]  renueva los vídeos de ejemplo de los estilos (vuelta, cada hora)
+  python3 estudio_trabajador.py estilos-semilla <carpeta> [--forzar|--probar] fichas y clips iniciales desde el diseño «Galería» (una vez)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -147,6 +149,7 @@ class Supa:
 
     def _red(self, metodo, ruta, cuerpo=None, cabeceras=None):
         h = {"apikey": self._clave, "Authorization": f"Bearer {self._clave}", "Accept-Encoding": "gzip", **(cabeceras or {})}
+        en_crudo = h.pop("X-Crudo", None) is not None   # 0.12.0: bajar un archivo del cubo tal cual (bytes)
         datos = cuerpo if isinstance(cuerpo, (bytes, type(None))) else json.dumps(cuerpo).encode()
         if datos is not None and "Content-Type" not in h:
             h["Content-Type"] = "application/json"
@@ -157,6 +160,8 @@ class Supa:
                 if r.headers.get("Content-Encoding") == "gzip":
                     import gzip   # noqa: PLC0415
                     crudo = gzip.decompress(crudo)
+                if en_crudo:
+                    return crudo
                 txt = crudo.decode() or "null"
         except urllib.error.HTTPError as e:
             cuerpo_err = e.read()
@@ -211,6 +216,17 @@ class Supa:
     def listar(self, prefijo):
         """Objetos del cubo bajo `prefijo` (Storage no lista en profundidad: una carpeta cada vez)."""
         return self._t("POST", f"/storage/v1/object/list/{CUBO}", {"prefix": prefijo, "limit": 1000}) or []
+
+    def subir_a(self, cubo, ruta, contenido, tipo):
+        return self._t("POST", f"/storage/v1/object/{cubo}/{urllib.parse.quote(ruta)}", contenido,
+                       {"Content-Type": tipo, "x-upsert": "true", "Cache-Control": "3600"})
+
+    def bajar(self, cubo, ruta):
+        return self._t("GET", f"/storage/v1/object/{cubo}/{urllib.parse.quote(ruta)}", None, {"X-Crudo": "1"})
+
+    def borrar_de(self, cubo, rutas):
+        rutas = [r for r in rutas if r]
+        return self._t("DELETE", f"/storage/v1/object/{cubo}", {"prefixes": rutas}) if rutas else None
 
     def borrar(self, rutas):
         rutas = [r for r in rutas if r]
@@ -460,7 +476,7 @@ def limpiar_previas(sb, espacio):
     return len(viejas)
 
 
-def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanzar_peticiones=lambda: None):
+def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanzar_peticiones=None, lanzar_ejemplos=None):
     """Lo que hace el LaunchAgent cada 15 s: latido (como mucho cada 100 s), la cola en el estado del editor, limpieza (una
     vez por hora) y, aparte y cada uno con su cerrojo: el `chat` si hay preguntas a Claude (primero: así una edición de
     horas no lo retrasa) y el `trabajo` si hay algo que recoger o editar."""
@@ -497,6 +513,8 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
             sincronizar_estilos(sb)
         except Exception as e:   # noqa: BLE001  los estilos nunca paran la vuelta
             log_una_vez(f"estilos:{type(e).__name__}:{str(e)[:80]}", f"estilos: {e!r}")
+    if _toca(CACHE / "ejemplos.mira", 3600):   # 0.12.0: los vídeos de ejemplo de los estilos, aparte (bajar y cortar tarda)
+        (lanzar_ejemplos or (lambda: _lanzar("estilos-ejemplos")))()
     try:   # 0.12.0: gestionar estilos desde el Estudio (cada petición, aparte y con su cerrojo)
         if hay_peticiones(sb) and not peticiones_en_marcha():
             (lanzar_peticiones or (lambda: _lanzar("estilos-peticiones")))()
@@ -659,6 +677,8 @@ def trabajo_en_marcha():
 
 
 def _lanzar(orden):
+    if os.environ.get("ESTUDIO_SIN_LANZAR"):   # las pruebas: nunca un proceso de verdad
+        return
     import subprocess   # noqa: PLC0415
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), orden], start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
@@ -2305,7 +2325,9 @@ def _analizar(sb, pet, td, h, pasar, mejorar=None):
                     f"2. {salida}/referencias/<Autor o cuenta - vídeo>.md: una ficha por vídeo, como las de {REFERENCIAS}: paleta, letra, "
                     "duración de los planos, transiciones, movimiento de cámara, textura, cómo entra y sale el texto, sonido de cada entrada, "
                     "y para qué canal encaja y qué no.\n"
-                    + (f"3. {salida}/fila.md: UNA línea de la tabla de estilos, con este formato exacto: "
+                    + f"3. {salida}/ficha.json: la ficha corta del estilo para el Estudio, JSON con «linea» (una frase de 6-14 palabras: qué hace), "
+                      "«cuando» (una frase: para qué vídeos) y «rasgos» (3-5 etiquetas de 1-3 palabras, como «Plano fijo» o «Subtítulos 64 px»).\n"
+                    + (f"4. {salida}/fila.md: UNA línea de la tabla de estilos, con este formato exacto: "
                        "«| **Nombre** (`<clave>.md`) | Qué lo define | Canal por defecto | Plantillas propias | De dónde sale |»." if formato == "largo" else ""))
     nota = ajeno("nota de Moha sobre qué tomar de cada vídeo", datos.get("nota") or "", 2000) if datos.get("nota") else "Moha no ha dejado nota."
     prompt = PROMPT_ESTILO.format(salida=salida, tarea=tarea, n=len(refs), td=td, lista=_lista_refs(refs), nota=nota,
@@ -2338,6 +2360,19 @@ def _guardar_referencias(salida):
     return hechas
 
 
+def _ficha_de(salida):
+    """La ficha corta que deja Claude (ficha.json), limpia y con sus topes; {} si no hay o no vale."""
+    try:
+        d = json.loads((salida / "ficha.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(d, dict):
+        return {}
+    f = {"linea": str(d.get("linea") or "")[:200].strip(), "cuando": str(d.get("cuando") or "")[:400].strip(),
+         "rasgos": [str(x)[:40].strip() for x in (d.get("rasgos") or []) if isinstance(x, (str, int, float)) and str(x).strip()][:6]}
+    return {k: v for k, v in f.items() if v}
+
+
 def _accion_crear(sb, pet, td, h, pasar):
     datos = pet["datos"]
     salida, refs = _analizar(sb, pet, td, h, pasar)
@@ -2351,7 +2386,7 @@ def _accion_crear(sb, pet, td, h, pasar):
     if datos["formato"] == "largo" and (salida / "fila.md").exists():
         fila = _fila_tabla((salida / "fila.md").read_text(encoding="utf-8", errors="replace").replace("<clave>", clave))
     pasar(f"Borrador creado: {datos['nombre']}")
-    return {"clave": clave, "fichas": fichas, "fila_en_la_tabla": fila, "videos": len(refs)}
+    return {"clave": clave, "fichas": fichas, "fila_en_la_tabla": fila, "videos": len(refs), "ficha": _ficha_de(salida)}
 
 
 def _accion_mejorar(sb, pet, td, h, pasar):
@@ -2476,6 +2511,8 @@ def hacer_peticion(sb, pet, esp, h=None):
         sb.cambiar("estilos_peticiones", {"estado": "hecha", "resultado": res, "error": "", "actualizado": ahora()}, id=pet["id"])
         try:
             sincronizar_estilos(sb)
+            if pet["accion"] == "crear" and res.get("ficha"):   # la ficha corta, una vez está la fila del estilo
+                sb.cambiar_q("estilos", {"ficha": res["ficha"]}, f"espacio_id=eq.{esp}&clave=eq.{res['clave']}")
         except Exception as e:   # noqa: BLE001  la petición está hecha; la próxima vuelta sube los estilos
             log_una_vez(f"estilos:{type(e).__name__}", f"estilos: {e!r}")
         return "hecha"
@@ -2510,13 +2547,208 @@ def peticiones_estilos(sb, probar=False, h=None):
         f.close()
 
 
+# ================================================================== vídeos de ejemplo de cada estilo (0.12.0, diseño «Galería»)
+# 1-3 clips de 5 s, sin sonido, H.264 (360 px de ancho los verticales, 640 px los largos) y su póster, sacados de la vista previa
+# FINAL de piezas del espacio de Moha que llevan ese estilo. Van al cubo privado `estilos-ejemplos` (parte 15b): nunca al
+# repositorio. Se miran cada hora y se renuevan cuando hay una pieza editada más nueva. Tope total: unos pocos MB.
+CUBO_EJEMPLOS = "estilos-ejemplos"
+EJEMPLOS_POR_ESTILO = 3
+EJEMPLOS_TOPE = int(os.environ.get("ESTUDIO_EJEMPLOS_TOPE", 25 * 1024 * 1024))   # 25 MB entre todos (cuota gratuita: 1 GB compartido)
+FASES_EDITADAS = ("para_revisar", "listo", "programado", "publicado")
+MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+def _fecha_corta(f):
+    try:
+        a, m, d = str(f)[:10].split("-")
+        return f"{int(d)} {MESES_CORTOS[int(m) - 1]}"
+    except (ValueError, IndexError):
+        return ""
+
+
+def _titulo_de_pieza(t):
+    """El título que se enseña bajo un ejemplo: el de la pieza, nunca el nombre de un archivo («Copia de IMG_0894»)."""
+    t = re.sub(r"\s+v\d+$", "", (t or "").strip())
+    return "" if re.search(r"(^copia de\b|IMG_\d+|\.(mp4|mov)$)", t, re.I) else t[:200]
+
+
+def cortar_clip(video, destino, poster, formato, inicio=None):
+    """5 s sin sonido, H.264, 360 px (vertical) o 640 px (largo) de ancho, y el fotograma del segundo 1 como póster."""
+    import subprocess   # noqa: PLC0415
+    ancho = 640 if formato == "largo" else 360
+    if inicio is None:
+        try:
+            dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(video)],
+                                       capture_output=True, text=True, timeout=60).stdout.strip() or 0)
+        except (ValueError, subprocess.SubprocessError):
+            dur = 0
+        inicio = max(0.0, min(dur * 0.25, dur - 5.5)) if dur > 6 else 0.0
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{inicio:.2f}", "-i", str(video), "-t", "5", "-an", "-vf", f"scale={ancho}:-2",
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(destino)], check=True, timeout=300)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", "1", "-i", str(destino), "-frames:v", "1", "-q:v", "4", str(poster)], check=True, timeout=120)
+
+
+def _subir_ejemplo(sb, esp, clave, video_bytes, poster_bytes):
+    base = f"{esp}/{clave}/{hashlib.sha1(video_bytes).hexdigest()[:16]}"
+    sb.subir_a(CUBO_EJEMPLOS, base + ".mp4", video_bytes, "video/mp4")
+    if poster_bytes:
+        sb.subir_a(CUBO_EJEMPLOS, base + ".jpg", poster_bytes, "image/jpeg")
+    return base + ".mp4", (base + ".jpg") if poster_bytes else ""
+
+
+def _quitar_ejemplos(sb, filas):
+    if not filas:
+        return
+    sb.borrar_de(CUBO_EJEMPLOS, [x for f in filas for x in (f.get("video"), f.get("poster")) if x])
+    sb.borrar_filas("estilo_ejemplos", f"id=in.({','.join(f['id'] for f in filas)})")
+
+
+def estilo_efectivo(p, canales):
+    """La clave del estilo con el que se editó la pieza: el suyo o, si está vacío, el del canal («auto» no cuenta)."""
+    e = (p.get("estilo") or "").strip()
+    if e == "auto":
+        return ""
+    if e:
+        return e
+    c = canales.get(p.get("canal_id")) or {}
+    return (c.get("estilo_largo") if p.get("formato") == "largo" else c.get("estilo_vertical")) or ""
+
+
+def _cerrojo_ejemplos():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    return open(CACHE / "estilos-ejemplos.lock", "w")
+
+
+def ejemplos_estilos(sb, probar=False, cortar=None):
+    """Renueva los vídeos de ejemplo: para cada estilo activo, los clips de sus 1-3 piezas editadas más recientes (los de la
+    semilla se quedan hasta que hay piezas propias). Lo lanza `vuelta` aparte, cada hora."""
+    f = _cerrojo_ejemplos()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return "ocupado"
+    try:
+        esp = metricas_espacio(sb)
+        if not esp:
+            return "sin espacio"
+        estilos = sb.consulta("estilos", f"select=clave,formato&espacio_id=eq.{esp}&estado=eq.activo")
+        canales = {c["id"]: c for c in sb.consulta("canales", f"select=id,estilo_vertical,estilo_largo&espacio_id=eq.{esp}")}
+        piezas = sb.consulta("piezas", f"select=id,titulo,formato,estilo,canal_id,fase,fecha,actualizado&espacio_id=eq.{esp}&borrado=is.null"
+                                       f"&fase=in.({','.join(FASES_EDITADAS)})&formato=neq.carrusel")
+        previas = {e["pieza_id"]: e for e in sb.consulta("ediciones", "select=pieza_id,previa,previa_tipo,previa_hora&previa_tipo=eq.final&previa=not.is.null")
+                   if e.get("previa")}
+        hay = sb.consulta("estilo_ejemplos", f"select=id,estilo_clave,video,poster,pieza_id,bytes,orden,creado&espacio_id=eq.{esp}")
+        total = sum(int(x.get("bytes") or 0) for x in hay)
+        nuevos = quitados = 0
+        activos = {e["clave"]: e["formato"] for e in estilos}
+        sobran = [x for x in hay if x["estilo_clave"] not in activos]   # el estilo ya no está activo (archivado o borrador)
+        for clave, formato in activos.items():
+            suyos = [x for x in hay if x["estilo_clave"] == clave]
+            cands = sorted([p for p in piezas if p["id"] in previas and estilo_efectivo(p, canales) == clave],
+                           key=lambda p: (previas[p["id"]].get("previa_hora") or "", p.get("fecha") or ""), reverse=True)[:EJEMPLOS_POR_ESTILO]
+            ya = {x.get("pieza_id") for x in suyos}
+            semillas = sorted([x for x in suyos if not x.get("pieza_id")], key=lambda x: x.get("orden") or 0)
+            propios_viejos = [x for x in suyos if x.get("pieza_id") and x["pieza_id"] not in {p["id"] for p in cands}]
+            faltan = [p for p in cands if p["id"] not in ya]
+            # sitio: los propios que ya no están entre los más recientes se van; las semillas, solo si no caben
+            sobran += propios_viejos
+            libres = EJEMPLOS_POR_ESTILO - (len(cands) - len(faltan)) - len(faltan)
+            sobran += semillas[max(0, libres):]
+            if probar:
+                nuevos += len(faltan)
+                continue
+            for i, p in enumerate(faltan):
+                if total >= EJEMPLOS_TOPE:
+                    log_una_vez("ejemplos:tope", f"ejemplos de estilos: se ha llegado al tope de {EJEMPLOS_TOPE // 1048576} MB; no se suben más", 86400)
+                    break
+                try:
+                    with tempfile.TemporaryDirectory(prefix="estudio-ejemplo-") as td:
+                        origen = Path(td) / "previa.mp4"
+                        origen.write_bytes(sb.bajar("previas", previas[p["id"]]["previa"]))
+                        clip, poster = Path(td) / "clip.mp4", Path(td) / "poster.jpg"
+                        (cortar or cortar_clip)(origen, clip, poster, formato)
+                        vb, pb = clip.read_bytes(), (poster.read_bytes() if poster.exists() else b"")
+                    ruta_v, ruta_p = _subir_ejemplo(sb, esp, clave, vb, pb)
+                    sb.insertar("estilo_ejemplos", {"espacio_id": esp, "estilo_clave": clave, "video": ruta_v, "poster": ruta_p, "pieza_id": p["id"],
+                                                    "titulo": _titulo_de_pieza(p.get("titulo")), "detalle": _fecha_corta(p.get("fecha") or p.get("actualizado")),
+                                                    "bytes": len(vb) + len(pb), "orden": i})
+                    total += len(vb) + len(pb)
+                    nuevos += 1
+                except Exception as e:   # noqa: BLE001  un clip que falla no para los demás
+                    log_una_vez(f"ejemplos:{p['id']}", f"ejemplos de estilos: no se ha podido sacar el clip de «{p.get('titulo')}»: {e!r}", 86400)
+        if sobran and not probar:
+            _quitar_ejemplos(sb, sobran)
+            quitados = len(sobran)
+        res = f"ejemplos de estilos: {nuevos} nuevos, {quitados} quitados ({total // 1024} KB en total)"
+        if (nuevos or quitados) and not probar:
+            log(res)
+        return ("PRUEBA (no se ha hecho nada): " if probar else "") + res
+    finally:
+        fcntl.flock(f, fcntl.LOCK_UN)
+        f.close()
+
+
+def _leer_diseno(carpeta):
+    """Los 10 estilos de la maqueta del diseño (comun/datos.js, un script de navegador): con node, sin ejecutarlo en una página."""
+    import subprocess   # noqa: PLC0415
+    datos = Path(carpeta) / "comun" / "datos.js"
+    if not datos.exists():
+        raise RuntimeError(f"no encuentro {datos}")
+    js = "globalThis.window = {}; require(process.argv[1]); process.stdout.write(JSON.stringify(window.ESTILOS || []));"
+    r_ = subprocess.run(["node", "-e", js, str(datos.resolve())], capture_output=True, text=True, timeout=60)
+    if r_.returncode:
+        raise RuntimeError("no se ha podido leer el diseño: " + (r_.stderr or "")[-200:])
+    return json.loads(r_.stdout)
+
+
+def estilos_semilla(sb, carpeta, forzar=False, probar=False, leer=None):
+    """Una vez: las fichas (una línea, cuándo y rasgos) y los clips de ejemplo del diseño «Galería» para los estilos de ahora.
+    Los clips son de Moha: van al cubo privado, no al repositorio. No pisa una ficha ni unos ejemplos que ya haya (salvo --forzar)."""
+    carpeta = Path(carpeta).expanduser()
+    esp = metricas_espacio(sb)
+    if not esp:
+        return "sin espacio"
+    estilos = {e["clave"]: e for e in sb.consulta("estilos", f"select=clave,formato,ficha&espacio_id=eq.{esp}")}
+    hay = sb.consulta("estilo_ejemplos", f"select=id,estilo_clave,video,poster&espacio_id=eq.{esp}")
+    fichas = clips = 0
+    for d in (leer or _leer_diseno)(carpeta):
+        clave = d.get("clave")
+        if clave not in estilos:
+            continue
+        ficha = {k: v for k, v in {"linea": (d.get("linea") or "")[:200], "cuando": (d.get("cuando") or "")[:400],
+                                   "rasgos": [str(x)[:40] for x in (d.get("rasgos") or [])][:6]}.items() if v}
+        if ficha and (forzar or not (estilos[clave].get("ficha") or {})):
+            if not probar:
+                sb.cambiar_q("estilos", {"ficha": ficha}, f"espacio_id=eq.{esp}&clave=eq.{clave}")
+            fichas += 1
+        suyos = [x for x in hay if x["estilo_clave"] == clave]
+        if suyos and not forzar:
+            continue
+        if not probar:
+            _quitar_ejemplos(sb, suyos)
+        for i, ej in enumerate((d.get("ejemplos") or [])[:EJEMPLOS_POR_ESTILO]):
+            v = Path(carpeta) / "media" / f"{ej.get('v')}.mp4"
+            if not re.fullmatch(r"[a-z0-9-]{1,40}", str(ej.get("v") or "")) or not v.exists():
+                continue
+            if not probar:
+                vb = v.read_bytes()
+                pb = v.with_suffix(".jpg").read_bytes() if v.with_suffix(".jpg").exists() else b""
+                ruta_v, ruta_p = _subir_ejemplo(sb, esp, clave, vb, pb)
+                sb.insertar("estilo_ejemplos", {"espacio_id": esp, "estilo_clave": clave, "video": ruta_v, "poster": ruta_p,
+                                                "titulo": _titulo_de_pieza(ej.get("t")), "detalle": (ej.get("d") or "")[:200], "bytes": len(vb) + len(pb), "orden": i})
+            clips += 1
+    res = f"semilla de estilos: {fichas} fichas y {clips} vídeos de ejemplo"
+    return ("PRUEBA (no se ha hecho nada): " if probar else "") + res
+
+
 RESPALDOS = Path(os.environ.get("ESTUDIO_RESPALDOS", HOME / "Library/Application Support/estudio-respaldos"))
 # En Drive, en «Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido» (la carpeta «2. ÁREAS» ya existe; el resto se crea)
 DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / "COPIAS DE SEGURIDAD" / "Estudio de contenido"))
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
     "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
-    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id"}
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id", "estilo_ejemplos": "id"}
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}
 
@@ -2749,7 +2981,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos", "estilos-peticiones"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos", "estilos-peticiones", "estilos-ejemplos", "estilos-semilla"):
         print(__doc__)
         return 0
     try:
@@ -2800,6 +3032,14 @@ def main(a, transporte=None):
                 print(respaldo(sb))
         elif orden == "docs":
             print(f"documentación a la bóveda: {copiar_documentacion()} archivo(s) escritos en {DOCS_BOVEDA}")
+        elif orden == "estilos-ejemplos":
+            print(ejemplos_estilos(sb, probar="--probar" in a))
+        elif orden == "estilos-semilla":
+            carpetas = [x for x in a[1:] if not x.startswith("--")]
+            if not carpetas:
+                print("Falta la carpeta del diseño: estudio_trabajador.py estilos-semilla <carpeta> [--forzar|--probar]")
+                return 2
+            print(estilos_semilla(sb, carpetas[0], forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "estilos-peticiones":
             print(peticiones_estilos(sb, probar="--probar" in a))
         elif orden == "estilos":
@@ -2817,7 +3057,7 @@ def main(a, transporte=None):
             log_una_vez(f"vuelta:{type(e).__name__}:{str(e)[:80]}", f"{orden}: {e!r}")
         else:
             log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos", "estilos-peticiones"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos", "estilos-peticiones", "estilos-ejemplos", "estilos-semilla"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0
