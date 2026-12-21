@@ -240,6 +240,7 @@ const HERRAMIENTAS_ESCRIBIR = [
     anotaciones: { ...ESCRIBE, idempotentHint: true },
     async ejecutar(sb, a) {
       const p = await piezaVisible(sb, a.pieza_id);
+      if (p.fase === 'publicado') mal('Ya está publicada: no se cambia.');
       const c = {};
       for (const [k, col] of [['titulo', 'titulo'], ['formato', 'formato'], ['idea', 'idea'], ['gancho', 'guion_gancho'], ['desarrollo', 'guion_desarrollo'], ['cta', 'guion_cta'], ['indicaciones', 'indicaciones']]) {
         if (a[k] != null) c[col] = texto(a[k], k === 'titulo' ? 200 : 8000);
@@ -351,7 +352,8 @@ const HERRAMIENTAS_ESCRIBIR = [
       miniaturas: { tipo: 'textos', n: 4, max: 300, opcional: true }, miniatura_elegida: { tipo: 'entero', min: 1, max: 4, opcional: true }, modo: { tipo: 'enum', valores: ['añadir', 'sustituir'], opcional: true } },
     anotaciones: ESCRIBE,
     async ejecutar(sb, a) {
-      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,titulos,miniaturas');
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,fase,titulos,miniaturas');
+      if (p.fase === 'publicado') mal('Ya está publicada: no se cambia.');
       const sust = a.modo === 'sustituir';
       const limpia = (xs, n, max) => (Array.isArray(xs) ? xs : []).map(x => String(x || '').trim().slice(0, max)).filter(Boolean).slice(0, n);
       let ts = [...(sust && a.titulos ? [] : (p.titulos || [])), ...limpia(a.titulos, 5, 150).map(texto => ({ texto, elegido: false }))];

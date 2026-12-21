@@ -550,6 +550,7 @@ function motorDemo() {
       const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño saca clips');
       if (p.formato !== 'largo') throw new Error('Los clips se sacan de un vídeo largo.');
       if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no está editado: los clips se sacan del editado.');
+      if (faseAntes(p.fase, 'listo')) throw new Error('Apruébalo antes: los clips se sacan del vídeo ya aprobado.');
       db.clips_peticiones = db.clips_peticiones || [];
       const viva = db.clips_peticiones.find(x => x.pieza_id === piezaId && ['pedida', 'trabajando', 'lista'].includes(x.estado)); if (viva) return viva;
       const m = (d, h, gancho, porque, estilo, titulo) => ({ desde: d, hasta: h, desde_txt: `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`, hasta_txt: `${Math.floor(h / 60)}:${String(h % 60).padStart(2, '0')}`, duracion: h - d, gancho, porque, estilo, titulo });
@@ -562,10 +563,12 @@ function motorDemo() {
       const p = pieza(r.pieza_id); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño elige los clips');
       if (r.estado !== 'lista') throw new Error('Esa petición no tiene propuestas por elegir.');
       if (!(indices || []).length) throw new Error('Marca al menos un clip.');
+      if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= r.propuestas.length)) throw new Error('Esa propuesta no existe.');
+      if (new Set(indices).size !== indices.length) throw new Error('Has marcado una propuesta dos veces.');
       const c = canalId || (db.canales.find(x => x.espacio_id === p.espacio_id && x.plataforma === 'instagram' && x.activo !== false) || {}).id || p.canal_id;
       const nuevas = indices.map((i, k) => { const pr = r.propuestas[i]; if (!pr) throw new Error(`No hay la propuesta ${i + 1}.`);
         const n = { id: uid(), espacio_id: p.espacio_id, canal_id: c, titulo: ((titulos || [])[k] || pr.titulo || 'Clip de ' + p.titulo).slice(0, 200), formato: 'clip', fase: 'editando', redes: ['instagram', 'shorts'],
-          idea: pr.porque || '', indicaciones: `Clip del vídeo largo «${p.titulo}», del ${pr.desde_txt} al ${pr.hasta_txt}. Gancho: ${pr.gancho}.`, estilo: pr.estilo || '', creado_por: yo(), pieza_madre: p.id,
+          idea: pr.porque || '', indicaciones: `Clip del vídeo largo «${p.titulo}», del ${pr.desde_txt} al ${pr.hasta_txt}. Empieza con: «${pr.gancho}». En vertical, con el título arriba y subtítulos grandes.`, estilo: pr.estilo || '', creado_por: yo(), pieza_madre: p.id,
           clip_de: { desde: pr.desde, hasta: pr.hasta, gancho: pr.gancho }, asignado_claude: true, asignado_a: null, editor_auto_de: editorPorDefecto(p.espacio_id), editar: 'pedido', editar_pedido: ahora(),
           fecha: null, hora: null, version_actual: 0, correcciones_abiertas: 0, creado: ahora(), actualizado: ahora(), titulos: [], miniaturas: [] };
         db.piezas.push(n); return n.id; });
@@ -644,6 +647,8 @@ function motorDemo() {
         ...((r === 'colaborador' && p.creado_por === yo() && p.fase === 'idea') ? CAMPOS_IDEA : []),
         ...(permiso(p.espacio_id, 'editar_calendario') ? ['fecha', 'hora'] : [])];
       exigir(permitidos.length, 'No puedes cambiar esta ficha.');
+      const QUIETOS = ['titulo', 'titulos', 'miniaturas', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'formato'];   // 0.14.2: como la parte 21
+      if (p.fase === 'publicado' && Object.keys(cambios).some(k => QUIETOS.includes(k))) throw new SinPermiso('ya está publicada: no se cambia');
       for (const [k, v] of Object.entries(cambios)) {
         exigir(permitidos.includes(k), `No puedes cambiar «${k}».`);
         p[k] = k === 'bruto_url' ? limpiarUrl(v) : k === 'canal_id' ? comprobarCanal(p.espacio_id, v, false) : v;

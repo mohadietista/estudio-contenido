@@ -46,6 +46,7 @@ begin
   if mi_rol(p.espacio_id) is distinct from 'dueno' then perform _sin_permiso('solo el dueño saca clips'); end if;
   if p.formato <> 'largo' then raise exception 'Los clips se sacan de un vídeo largo.'; end if;
   if coalesce(p.version_actual, 0) < 1 and p.editado_url is null then raise exception 'Todavía no está editado: los clips se sacan del editado.'; end if;
+  if fase_orden(p.fase) < fase_orden('listo') then raise exception 'Apruébalo antes: los clips se sacan del vídeo ya aprobado.'; end if;
   select * into r from clips_peticiones where pieza_id = p.id and estado in ('pedida', 'trabajando', 'lista');
   if found then return r; end if;   -- ya hay una en marcha (o con propuestas por elegir)
   insert into clips_peticiones (espacio_id, pieza_id, pedida_por) values (p.espacio_id, p.id, auth.uid()) returning * into r;
@@ -63,6 +64,8 @@ begin
   if mi_rol(p.espacio_id) is distinct from 'dueno' then perform _sin_permiso('solo el dueño elige los clips'); end if;
   if r.estado <> 'lista' then raise exception 'Esa petición no tiene propuestas por elegir.'; end if;
   if coalesce(array_length(p_elegidas, 1), 0) = 0 then raise exception 'Marca al menos un clip.'; end if;
+  if exists (select 1 from unnest(p_elegidas) x(n) where x.n is null or x.n < 0 or x.n >= jsonb_array_length(r.propuestas)) then raise exception 'Esa propuesta no existe.'; end if;
+  if (select count(distinct x.n) from unnest(p_elegidas) x(n)) <> array_length(p_elegidas, 1) then raise exception 'Has marcado una propuesta dos veces.'; end if;
   c := coalesce(p_canal, (select id from canales where espacio_id = p.espacio_id and plataforma = 'instagram' and activo order by orden limit 1), p.canal_id);
   if c is not null and not exists (select 1 from canales where id = c and espacio_id = p.espacio_id) then raise exception 'Ese canal no es de este espacio.'; end if;
   perform _accion();
@@ -74,7 +77,7 @@ begin
                         asignado_claude, asignado_a, editar, editar_pedido)
     values (p.espacio_id, c, t, 'clip', 'editando', case when (select plataforma from canales where id = c) = 'youtube' then array['shorts'] else array['instagram', 'shorts'] end,
             coalesce(pr ->> 'porque', ''),
-            format('Clip del vídeo largo «%s», del %s al %s. Gancho: %s. Sácalo en vertical (9:16) con el método del paso 11 de editar-video-youtube: un solo tramo seguido, sin cortes de voz, título arriba y subtítulos grandes.',
+            format('Clip del vídeo largo «%s», del %s al %s. Empieza con: «%s». En vertical, con el título arriba y subtítulos grandes.',
                    p.titulo, pr ->> 'desde_txt', pr ->> 'hasta_txt', coalesce(pr ->> 'gancho', '')),
             coalesce(nullif(pr ->> 'estilo', ''), ''), auth.uid(), p.id,
             jsonb_build_object('desde', (pr ->> 'desde')::numeric, 'hasta', (pr ->> 'hasta')::numeric, 'gancho', pr ->> 'gancho'),
@@ -99,3 +102,18 @@ end $$;
 
 revoke execute on function pedir_clips(uuid), elegir_clips(uuid, int[], text[], uuid), descartar_clips(uuid) from public, anon;
 grant execute on function pedir_clips(uuid), elegir_clips(uuid, int[], text[], uuid), descartar_clips(uuid) to authenticated;
+
+-- 3 · Lo publicado ya no se cambia (revisión de la 0.14.2): ni el título, ni los títulos y miniaturas, ni la idea y el guion,
+-- ni las indicaciones, desde la app o el conector. El trabajador (sin sesión) y las acciones (con sus propias reglas), sí.
+create or replace function piezas_publicada_quieta() returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null or coalesce(current_setting('estudio.accion', true), '') = '1' then return new; end if;
+  if old.fase = 'publicado' and (new.titulo, new.titulos, new.miniaturas, new.idea, new.guion_gancho, new.guion_desarrollo, new.guion_cta, new.indicaciones, new.formato)
+       is distinct from (old.titulo, old.titulos, old.miniaturas, old.idea, old.guion_gancho, old.guion_desarrollo, old.guion_cta, old.indicaciones, old.formato) then
+    raise exception 'Sin permiso: ya está publicada: no se cambia' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists piezas_publicada_quieta on piezas;
+create trigger piezas_publicada_quieta before update on piezas for each row execute function piezas_publicada_quieta();
+revoke execute on function piezas_publicada_quieta() from public, anon, authenticated;

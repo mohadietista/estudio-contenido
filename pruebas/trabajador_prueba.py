@@ -34,7 +34,7 @@ class Falso:
     def __init__(self):
         self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"},
                                {"espacio_id": "E2", "email": "otra@x.test", "rol": "dueno"}],
-                  "piezas": [{"id": "P1", "espacio_id": "E1"}, {"id": "P2", "espacio_id": "E1"}],
+                  "piezas": [{"id": "P1", "espacio_id": "E1"}, {"id": "P2", "espacio_id": "E1"}], "clips_peticiones": [],
                   "espacios": [{"id": "E1", "nombre": "Moha"}], "editor_estado": [], "editor_latido": [], "ediciones": [], "mensajes": [], "estilos_peticiones": []}
         self.objetos, self.llamadas = {}, []
 

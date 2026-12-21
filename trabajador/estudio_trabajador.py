@@ -488,7 +488,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
     por_buscar = any(sin_bruto(p) and not (CACHE / f".bruto-{p['id']}-{hashlib.sha1(str(p.get('editar_pedido')).encode()).hexdigest()[:8]}").exists() for c in colas.values() for p in c)
     clips = any(p.get("formato") == "clip" and p.get("clip_de") and not p.get("bruto_ruta") for c in colas.values() for p in c)
     if not clips and _toca(CACHE / "clips.mira", 60):
-        clips = any(sb.consulta("clips_peticiones", f"select=id&espacio_id=eq.{e}&estado=eq.pedida&limit=1") for e in colas)
+        try:   # sin la parte 21, la tabla no existe: la vuelta sigue igual
+            clips = any(sb.consulta("clips_peticiones", f"select=id&espacio_id=eq.{e}&estado=eq.pedida&limit=1") for e in colas)
+        except Exception as e_:   # noqa: BLE001
+            log_una_vez("sin-clips_peticiones", f"peticiones de clips: {str(e_)[:120]} (¿falta la parte 21?)")
+            clips = False
     if (entradas() or por_buscar or clips or any(p.get("bruto_ruta") for c in colas.values() for p in c)) and not trabajo_en_marcha():
         (lanzar_trabajo or _lanzar_trabajo)()
     if _toca(CACHE / "limpieza", 3600):
@@ -558,7 +562,21 @@ def editor_de_siempre():
     return R
 
 
-COLS = "id,espacio_id,canal_id,clip_de,pieza_madre,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url,editor_auto_de"
+COLS = "id,espacio_id,canal_id,titulo,formato,fase,fecha,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,estilo,editar,editar_pedido,orden_edicion,bruto_ruta,bruto_url,version_actual,asignado_claude,editado_url,editor_auto_de"
+
+
+COLS_21 = ",clip_de,pieza_madre"   # las de la parte 21 (clips): si aún no se ha pasado esa parte, se sigue sin ellas
+
+
+def _piezas(sb, q):
+    """Una consulta de piezas con las columnas de los clips; si la base aún no las tiene (parte 21 sin pasar), sin ellas."""
+    try:
+        return sb.consulta("piezas", q.replace("{COLS}", COLS + COLS_21))
+    except Exception as e:   # noqa: BLE001
+        if "clip_de" not in str(e) and "pieza_madre" not in str(e) and "column" not in str(e).lower():
+            raise
+        log_una_vez("sin-parte-21", "la base aún no tiene las columnas de los clips (parte 21): sigo sin ellas")
+        return sb.consulta("piezas", q.replace("{COLS}", COLS))
 
 
 def cola(sb, espacio):
@@ -568,7 +586,7 @@ def cola(sb, espacio):
     did = dueno_id()
     mio = f"&or=(editor_auto_de.eq.{did},editor_auto_de.is.null)" if did else ""
     # y solo lo que de verdad está encargado a un editor automático (si alguien pasó la pieza a una persona, no entra)
-    xs = sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)&asignado_claude=is.true&borrado=is.null{mio}")
+    xs = _piezas(sb, "select={COLS}" + f"&espacio_id=eq.{espacio}&editar=in.(pedido,corregir)&asignado_claude=is.true&borrado=is.null{mio}")
     return sorted(xs, key=lambda p: (p.get("orden_edicion") is None, p.get("orden_edicion") or 0, str(p.get("fecha") or "9999"), str(p.get("editar_pedido") or "")))
 
 
@@ -709,7 +727,7 @@ def candidatos(sb, tipo):
     """Piezas del Estudio sin bruto del mismo tipo (largo con largos; reel, clip o carrusel con reels) y aún sin aprobar."""
     xs = []
     for e in mis_espacios(sb):
-        for p in sb.consulta("piezas", f"select={COLS}&espacio_id=eq.{e}&bruto_ruta=is.null&borrado=is.null&fase=in.(idea,guion,por_grabar,grabado,editando)"):
+        for p in _piezas(sb, "select={COLS}" + f"&espacio_id=eq.{e}&bruto_ruta=is.null&borrado=is.null&fase=in.(idea,guion,por_grabar,grabado,editando)"):
             if (tipo == "largo") == (p.get("formato") == "largo"):
                 xs.append(p)
     return xs
@@ -789,7 +807,12 @@ def ficha_de_trabajo(p, trabajo, corrs):
         f"---\npieza_id: {p['id']}\nformato: {p.get('formato')}\nestilo: {p.get('estilo') or ''}\neditar: {p.get('editar')}\n---\n\n"
         f"# {p.get('titulo')}\n\nFicha de una pieza de ConteniOS (la original vive en ConteniOS, no en la bóveda).\n\n"
         f"**Idea:** {p.get('idea') or ''}\n\n## 🎬 Guion\n\n### Gancho\n\n{p.get('guion_gancho') or ''}\n\n{p.get('guion_desarrollo') or ''}\n\n"
-        f"### CTA\n\n{p.get('guion_cta') or ''}\n\n### Indicaciones para el editor\n\n{p.get('indicaciones') or ''}\n\n## Correcciones\n\n"
+        f"### CTA\n\n{p.get('guion_cta') or ''}\n\n### Indicaciones para el editor\n\n{p.get('indicaciones') or ''}\n\n"
+        + (f"### Clip de un vídeo largo\n\nEl bruto es el tramo {mm(p['clip_de'].get('desde'))}-{mm(p['clip_de'].get('hasta'))} del vídeo largo YA EDITADO (horizontal). "
+           "Sácalo como clip vertical con el método del paso 11 de la skill editar-video-youtube (`.claude/skills/editar-video-youtube/SKILL.md`): 9:16, un solo "
+           "tramo seguido y sin cortes de voz que se noten, sin cortinillas ni efectos dentro, título arriba que dice el mensaje (con la palabra clave resaltada) y "
+           "subtítulos grandes; el estilo vertical del canal. Empieza y acaba en palabra entera.\n\n" if p.get("clip_de") else "")
+        + "## Correcciones\n\n"
         + "\n".join(f"- [ ] ({mm(c.get('minuto'))}) {c['texto']}" for c in corrs) + "\n")
     return f
 
@@ -1083,7 +1106,7 @@ def procesar_clips(sb, probar=False):
     R_ = editor_de_siempre()
     for e in mis_espacios(sb):
         for pet in sb.consulta("clips_peticiones", f"select=id,pieza_id,estado&espacio_id=eq.{e}&estado=eq.pedida&order=creado"):
-            p = sb.uno("piezas", COLS, id=pet["pieza_id"])
+            p = next(iter(_piezas(sb, "select={COLS}" + f"&id=eq.{pet['pieza_id']}")), None)
             video = editado_local(sb, p) if p else None
             if not video:
                 sb.cambiar("clips_peticiones", {"estado": "error", "error": "No encuentro el editado en este ordenador (ni en su carpeta de trabajo ni en «2 · Editados para revisar»).", "actualizado": ahora()}, id=pet["id"])
@@ -1132,7 +1155,7 @@ def preparar_clips(sb):
         for c in cola(sb, e):
             if c.get("formato") != "clip" or c.get("bruto_ruta") or not c.get("clip_de") or not c.get("pieza_madre"):
                 continue
-            madre = sb.uno("piezas", COLS, id=c["pieza_madre"])
+            madre = next(iter(_piezas(sb, "select={COLS}" + f"&id=eq.{c['pieza_madre']}")), None)
             video = editado_local(sb, madre) if madre else None
             if not video:
                 sb.cambiar("piezas", {"editar": "dudas", "editor_dudas": "No encuentro el editado del vídeo largo en este ordenador para sacar el clip."}, id=c["id"])

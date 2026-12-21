@@ -938,6 +938,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/data-act="clips-pedir"/.test(h), 'sin editar, no se sacan clips');
   await datos.subirEditado(L.id, 'https://ejemplo.test/largo.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {});
   await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok(!/data-act="clips-pedir"/.test(h) && /Cuando lo apruebes podrás sacar sus clips/.test(h), 'sin aprobar, avisa en vez de «Sacar clips»');
+  await datos.aprobar(L.id); await entra('u-moha'); h = await ver('#/pieza/' + L.id);
   ok(/class="blk sacar"/.test(h) && /data-act="clips-pedir"/.test(h), 'editado: «Sacar contenido» con «Sacar clips»');
   await datos.pedirClips(L.id); await entra('u-moha'); h = await ver('#/pieza/' + L.id);
   ok((h.match(/data-clip-i="\d"/g) || []).length === 3 && (h.match(/data-act="clip-ver"/g) || []).length === 3 && /Hacer estos clips \(3\)/.test(h) && /data-act="clips-descartar"/.test(h),
@@ -952,6 +954,41 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="pm sale-de">[^]*?Sale de: <a[^>]*href="#\/pieza\/[^"]+"[^>]*>[^<]*Vídeo largo con clips/.test(h), 'en el clip, «Sale de: <vídeo largo>»');
   await entra('u-ayman'); h = await ver('#/pieza/' + L.id).catch(() => '');
   ok(!/data-act="clips-pedir"|data-act="clips-hacer"/.test(h), 'un editor no saca ni elige clips');
+  await entra('u-moha');
+}
+// ---------- 0.14.2 · revisión de la cadena: publicado de solo lectura, Ajustes, iconos, clips sin fecha, «Se corta solo»
+{
+  const { UI } = await import('../app/iconos.js');
+  ok(UI.portada && UI.corto, 'los iconos de línea «portada» y «corto» existen');
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id;
+  const pub = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Vídeo ya publicado', fase: 'guion', formato: 'largo' });
+  await datos.actualizarPieza(pub.id, { titulos: [{ texto: 'Uno', elegido: true }] });
+  await datos.actualizarPieza(pub.id, { fase: 'publicado' });
+  let h = await ver('#/pieza/' + pub.id);
+  ok(!/data-act="tit-add"/.test(h) && !/data-campo="guion_gancho"/.test(h) && !/mini-subir/.test(h) && /class="elegido">Uno/.test(h), 'publicada: títulos, miniaturas y guion de solo lectura');
+  let err = ''; try { await datos.actualizarPieza(pub.id, { titulo: 'Otro' }); } catch (e) { err = e.message; } ok(/publicada/.test(err), '… y tampoco se cambian por los datos');
+  ok(/class="titulo-final">[^]*?Título final: <b>«Uno»<\/b>/.test(h), 'el título elegido, en Resumen');
+  const v = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Vídeo para títulos', fase: 'guion', formato: 'largo' });
+  await datos.actualizarPieza(v.id, { titulos: [{ texto: '', elegido: false }] }); await entra('u-moha'); h = await ver('#/pieza/' + v.id);
+  ok(!/Título final: <b>«»<\/b>/.test(h) && /<textarea class="inp crece" rows="1" data-act-change="tit-texto"/.test(h), '«Añadir título» deja un campo que crece, sin «Título final: «»»');
+  await datos.actualizarPieza(v.id, { miniaturas: [{ id: 'a', nota: 'x', elegida: true }, { id: 'b', nota: 'y', elegida: false }] }); await entra('u-moha'); h = await ver('#/pieza/' + v.id);
+  ok(/data-i="0" checked>Elegida<\/label>/.test(h) && /data-i="1" >Elegir<\/label>/.test(h), 'la miniatura sin elegir dice «Elegir»');
+  // los clips: «Se corta solo…» y en Calendario, «Sin fecha»
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo para la revisión', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://ejemplo.test/l.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id);
+  const pet = await datos.pedirClips(L.id);
+  err = ''; try { await datos.elegirClips(pet.id, [0, 0]); } catch (e) { err = e.message; } ok(/dos veces/.test(err), 'elegir: sin repetir');
+  err = ''; try { await datos.elegirClips(pet.id, [9]); } catch (e) { err = e.message; } ok(/no existe/.test(err), 'elegir: solo propuestas que existen');
+  await datos.elegirClips(pet.id, [1]);
+  await entra('u-moha'); const clip = S.piezas.find(x => x.pieza_madre === L.id);
+  h = await ver('#/pieza/' + clip.id);
+  ok(/Se corta solo del vídeo largo \(0:12–0:40\)/.test(h) && !/Falta el bruto: súbelo/.test(h), 'en el clip: «Se corta solo del vídeo largo (0:12–0:40)», no «Falta el bruto»');
+  h = await ver('#/editor'); ok(/Se corta solo del vídeo largo/.test(h), 'en Editor, igual');
+  h = await ver('#/calendario'); ok(/class="blk sin-fecha"[^]*?El \*error\* más común|class="blk sin-fecha"[^]*?error más común/.test(h) || (/class="blk sin-fecha"/.test(h) && h.includes(clip.titulo)), 'en Calendario, la bandeja «Sin fecha» con los clips nuevos');
+  await entra('u-ayman'); h = await ver('#/ajustes');
+  ok(!/<section class="sec ag ag-espacio">[^]*?<div class="lista ag-lista" hidden>/.test(h), 'Ajustes de un editor: sin el grupo «Este espacio» vacío');
+  await entra('u-sara'); h = await ver('#/pieza/' + v.id).catch(() => ''); ok(!/JPG, PNG o WebP/.test(h), 'quien no sube imágenes no ve su ayuda');
   await entra('u-moha');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos

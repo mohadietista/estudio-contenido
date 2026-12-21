@@ -187,6 +187,21 @@ dur = T._duracion(vid[0]) if vid else 0
 ok(c.get("bruto_ruta") and T.ruta_de_trabajo(c["bruto_ruta"]) and vid and 23 <= dur <= 25.5, f"el tramo 0:02-0:26 del editado, en su carpeta de trabajo ({dur:.1f} s)")
 ok(T.siguiente(sb) and T.siguiente(sb)["id"] in (clip["id"],), "y entra en la cola como cualquier pieza con bruto (la edita el editor de siempre, en vertical)")
 
+print("Sin la parte 21 (la base aún sin las columnas ni la tabla de los clips), el trabajador sigue")
+real = sb.consulta
+def sin_parte_21(tabla, q=""):
+    if tabla == "clips_peticiones" or "clip_de" in q:
+        raise RuntimeError('column piezas.clip_de does not exist' if tabla == "piezas" else 'relation "clips_peticiones" does not exist')
+    return real(tabla, q)
+F.t.setdefault("mensajes", [])
+sb.consulta = sin_parte_21
+try:
+    cola_ = T.cola(sb, "E1"); r_ = T.vuelta(sb, lanzar_trabajo=lambda: None, lanzar_chat=lambda: None, lanzar_respaldo=lambda: None, lanzar_peticiones=lambda: None, lanzar_ejemplos=lambda: None)
+    ok(isinstance(cola_, list), "la cola se pide sin las columnas de los clips y la vuelta no se para")
+except Exception as e:   # noqa: BLE001
+    ok(False, f"la vuelta se para sin la parte 21: {e!r}")
+sb.consulta = real
+
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(1 if fallos else 0)

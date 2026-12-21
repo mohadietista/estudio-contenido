@@ -256,6 +256,10 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 { const pz = BD.piezas.find(p => p.id === P(3)); ok(!w.error && pz.titulos.length === 2 && pz.titulos[1].elegido && pz.miniaturas[0].nota.startsWith('Antes'), 'titulos_y_miniaturas: los títulos (con el elegido) y las ideas de miniatura'); }
 ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(3), titulos: ['a', 'b', 'c', 'd'] })); ok(w.error && /Como mucho 5/.test(w.texto), 'titulos_y_miniaturas: como mucho 5 (si no, «sustituir»)');
 ({ r: w } = await como('moha', 'pieza', { pieza_id: P(3) })); ok(/Títulos:\n1\. Cómo ganar masa\n2\. Masa sin perder velocidad \(elegido\)/.test(w.texto) && /Miniaturas:/.test(w.texto), 'pieza: con sus títulos y miniaturas');
+{ const pz = BD.piezas.find(p => p.id === P(1)); const antes = pz.fase; pz.fase = 'publicado';
+  ({ r: w } = await como('moha', 'actualizar_pieza', { pieza_id: P(1), titulo: 'Otro' })); ok(w.error && /publicada/.test(w.texto), 'actualizar_pieza: lo publicado no se cambia');
+  ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(1), titulos: ['x'] })); ok(w.error && /publicada/.test(w.texto), 'titulos_y_miniaturas: lo publicado, tampoco');
+  pz.fase = antes; }
 ({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(!w.error && /Pedido/.test(w.texto) && BD.clips_peticiones.length === 1, 'sacar_clips: pide los mejores momentos');
 ({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(!w.error && /ya está buscando/.test(w.texto) && BD.clips_peticiones.length === 1, 'sacar_clips: si ya están buscándolos, no pide otra');
 ({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(1) })); ok(w.error && /vídeo largo/.test(w.texto), 'sacar_clips: solo de un vídeo largo');
