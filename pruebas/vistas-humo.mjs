@@ -90,9 +90,11 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   const pa = await entra('u-ayman');
   ok(!pa.some(x => x.id === enEd.pieza_id), 'Ayman sin «ver todas» no tiene la pieza que se está editando');
   const ed = await ver('#/editor');
-  ok(!errores.length && /Editando ahora/.test(ed) && /Una pieza del espacio/.test(ed), 'Editor (Ayman sin «ver todas» ni calendario): «Editando ahora» sin título');
+  // 0.5.5 (revisión): el calendario lo ve en lectura todo miembro, así que el Editor enseña el mismo título, sin abrir la ficha
+  ok(!errores.length && /Editando ahora/.test(ed) && ed.includes(titEd), 'Editor (Ayman sin «ver todas» ni calendario): ve el mismo título que en el calendario');
   ok(!ed.includes(`href="#/pieza/${enEd.pieza_id}"`) && !/Abrir la ficha/.test(ed), 'Editor (Ayman sin «ver todas» ni calendario): sin «Abrir la ficha» ni enlaces a lo que no es suyo');
-  ok(!ed.includes(titEd), 'Editor (Ayman sin «ver todas» ni calendario): el título no sale ni en la actividad');
+  const cal = await ver('#/calendario');
+  ok(cal.includes(titEd), '…porque en el calendario (lectura) ya lo ve');
   // 0.5.5 (9): con «Editar el calendario», el título que ve en el calendario también sale en el Editor, sin abrir la ficha
   await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { editar_calendario: true });
   await entra('u-ayman');

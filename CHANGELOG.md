@@ -20,6 +20,8 @@ Tercera pasada del `revisor-estudio` (0.5.4: 12 de 16 bien, nada que rompa datos
 - **Demo del editor**: el último paso dice «Mandado a revisar».
 - Pruebas: 11 comprobaciones nuevas en `vistas-humo` (1, 3, 6, 8, 9, 10 y 13) y 4 puestas al día.
 
+- Tras la revisión del navegador (sesión principal): el reel en revisión mide como mucho `100vh - 440px`, para que «Corregir aquí» y «Aprobar» quepan a 1440×900 (comprobado: acaban en 828 y 891 px). El Editor enseña el título a quien no tiene «ver todas», sin enlace, porque el calendario lo ven en lectura todos los miembros. En el mes, el punto del canal se quita: el borde es la fase, como en la semana.
+
 ## 0.5.4 · 21-12-2026 · Segunda revisión: lo que quedó a medias de la 0.5.3
 
 El `revisor-estudio` repasó la 0.5.3: de 18, 12 bien, 5 a medias, 1 sin hacer y 1 fallo nuevo. Solo la app: ni SQL ni trabajador.

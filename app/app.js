@@ -279,7 +279,7 @@ async function vistaCalendario() {
   const delDia = f => evs.filter(e => e.fecha === f);
   const arr = e => e.puede_mover ? ` draggable="true" data-arrastra="${e.id}"` : '';
   const ev = e => `<button class="ev f-${esc(e.fase)}${e.puede_abrir ? '' : ' cerrada'}"${arr(e)} data-act="abrir-ev" data-id="${e.id}" data-f="${esc(e.fecha || '')}" data-h="${esc(e.hora || '')}" data-abre="${e.puede_abrir ? 1 : 0}" data-mueve="${e.puede_mover ? 1 : 0}" data-quien="${esc(laEdita(e, 'Esta pieza la edita'))}" title="${esc(e.titulo)} · ${esc(faseNombre(e.fase))}${canalDe(e.canal_id) ? ' · ' + esc(canalDe(e.canal_id).nombre) : ''} · ${esc(laEdita(e).toLowerCase())}">
-    ${e.asignado_claude ? avClaude() : e.asignado_a ? avatar(e.asignado_a) : ''}${canalDe(e.canal_id) ? `<i class="cdot" style="--cc:${esc(canalDe(e.canal_id).color)}" title="${esc(canalDe(e.canal_id).nombre)}"></i>` : ''}<span class="eh">${esc(e.hora || '')}</span><span class="et">${esc(e.titulo)}</span></button>`;
+    ${e.asignado_claude ? avClaude() : e.asignado_a ? avatar(e.asignado_a) : ''}<span class="eh">${esc(e.hora || '')}</span><span class="et">${esc(e.titulo)}</span></button>`;
   let cuerpo;
   if (modo === 'mes') {
     const mesRef = ref.slice(0, 7);
@@ -566,7 +566,7 @@ async function vistaEditor() {
   // Sin «ver todas»: abre solo lo suyo. Si puede tocar el calendario, ve allí los títulos: aquí también (sin el botón de la ficha)
   const veo = id => !!id && S.piezas.some(x => x.id === id);
   const enCal = new Map();
-  if (!puede('ver_todas_las_piezas') && puede('editar_calendario')) (await datos.calendario(S.esp.id, sumarDias(hoyIso(), -60), sumarDias(hoyIso(), 120)).catch(() => [])).forEach(x => enCal.set(x.id, x.titulo));
+  if (!puede('ver_todas_las_piezas')) (await datos.calendario(S.esp.id, sumarDias(hoyIso(), -60), sumarDias(hoyIso(), 120)).catch(() => [])).forEach(x => enCal.set(x.id, x.titulo));
   const conTit = id => veo(id) || enCal.has(id);
   const tit = id => veo(id) ? tituloPieza(id) : enCal.get(id) || 'una pieza del espacio';
   ediciones = ediciones.filter(x => conTit(x.pieza_id));

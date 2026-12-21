@@ -557,7 +557,7 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 /* vídeo a tamaño razonable: vertical para los reels, sin ocupar toda la pantalla */
 .fv.vert video,.fv.vert iframe{aspect-ratio:9/16;width:100%;max-width:340px;max-height:64vh;object-fit:contain;margin:0 auto}
 .fv.hor video,.fv.hor iframe{aspect-ratio:16/9;width:100%;max-height:none;object-fit:contain}
-.fcol-video .fv.vert video,.fcol-video .fv.vert iframe{max-height:calc(100vh - 300px);min-height:320px}
+.fcol-video .fv.vert video,.fcol-video .fv.vert iframe{max-height:calc(100vh - 440px);min-height:280px}
 .vlinks{display:flex;justify-content:center;margin-top:8px}
 .vlinks .enlace{width:auto}
 .revctl{margin-top:10px;border-top:1px solid var(--line2);padding-top:10px}
