@@ -17,7 +17,7 @@ rsync -a --delete ~/Proyectos/Apps/estudio-contenido/pruebas/.demo/ app-demo/
 node capturar.mjs                      # todas las capturas (o: node capturar.mjs 25 26 → solo esas)
 node genera.mjs                        # PDF; dice el número de páginas y si el índice cuadra
 python3 revisar.py                     # opcional: revision/hoja*.png
-cp "Guía del Estudio de contenido.pdf" "/Users/moha/Proyectos/PKM/04 Proyectos/Otros/Estudio de contenido/"
+cp "Guía del Estudio de contenido.pdf" ../   # al repo (docs/); el trabajador la copia sola a la bóveda
 ```
 
 - Nunca copiar el `config.js` de verdad a `app-demo/`: las capturas deben ser del modo de prueba. La pantalla de entrar con correo y código sale de una copia `app-login/` que crea el propio script con un servidor que no existe (sin red).
