@@ -574,7 +574,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await hacer(); h = await ver('#/estilos');
   const borr = S.estilos.find(e => e.nombre === 'Ritmo rápido');
   ok(borr && borr.estado === 'borrador' && /class="sec est-sec borradores"/.test(h) && /Ver el borrador/.test(h), 'acaba en «Borradores», con «Ver el borrador»');
-  const reel = p.find(x => x.formato === 'reel');
+  const reel = p.find(x => x.formato === 'reel' && x.fase !== 'publicado');
   ok(!new RegExp(`value="${borr.clave}"`).test(await ver('#/pieza/' + reel.id)), 'un borrador no se puede elegir en las piezas');
   h = await ver('#/estilos/' + borr.clave);
   ok(/Todavía no se puede elegir/.test(h) && /data-act="estilo-aprobar"/.test(h) && /data-act="estilo-mejorar"/.test(h), 'su ficha dice que es borrador y deja aprobarlo');
@@ -601,7 +601,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   h = await ver('#/pieza/' + reel.id);
   const selR = (h.match(/data-campo="estilo" data-estilos="vertical">([\s\S]*?)<\/select>/) || [])[1] || '';
   const defR = (S.canales.find(c => c.id === reel.canal_id) || {}).estilo_vertical;
-  ok(!/value="lista"/.test(selR) && (defR ? new RegExp(`value="${defR}" selected`).test(selR) : !/ selected/.test(selR)), 'la pieza que lo usaba se queda con el estilo de su canal');
+  ok(!/value="lista"/.test(selR) && (defR ? /<option value="" selected>El del canal/.test(selR) : /<option value="" selected>Que lo decida el editor/.test(selR)), 'la pieza que lo usaba se queda con el estilo de su canal');
   await pedir('recuperar', 'lista', {}); await hacer();
   ok(S.estilos.find(e => e.clave === 'lista').estado === 'activo', '«Recuperar»: vuelve');
   await datos.actualizarPieza(reel.id, { estilo: '' });
