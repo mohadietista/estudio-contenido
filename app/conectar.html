@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: https://wewmxwjcamoeidnjggwn.supabase.co; frame-src https://drive.google.com; connect-src 'self' https://wewmxwjcamoeidnjggwn.supabase.co wss://wewmxwjcamoeidnjggwn.supabase.co; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0F11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Estudio">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Conectar tu IA · Estudio de contenido</title>
+<script src="tema.js"></script>
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<!-- Página de consentimiento del conector (fase 3): la abre Supabase Auth. Ver docs/CONECTOR.md -->
+<div id="app"><p class="cargando">Cargando…</p></div>
+<script src="config.js"></script>
+<script src="vendor/supabase-2.45.4.min.js"></script>
+<script type="module" src="conectar.js"></script>
+</body>
+</html>

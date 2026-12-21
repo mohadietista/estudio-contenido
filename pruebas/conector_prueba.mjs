@@ -3,6 +3,7 @@
 // clave maestra. Uso: node pruebas/conector_prueba.mjs
 import { readFileSync, readdirSync } from 'node:fs';
 import { HERRAMIENTAS, PROHIBIDAS, llamar, uuid, fecha } from '../supabase/functions/mcp/herramientas.js';
+import { paginaConsentimiento } from '../app/conectar.js';
 
 let n = 0, fallos = 0;
 const ok = (c, m) => { n++; if (c) console.log('  ok  ', m); else { fallos++; console.log('  FALLA', m); } };
@@ -166,6 +167,20 @@ ok(!/\bel Mac\b/.test(codigo), 'el código no dice «el Mac»');
 ok(uuid(P(1).toUpperCase(), 'x') === P(1), 'ids: da igual mayúsculas o minúsculas');
 let err = null; try { fecha('2026-02-29', 'f'); } catch (e) { err = e; }
 ok(err && fecha('2028-02-29', 'f') === '2028-02-29', 'fechas: 29 de febrero solo en bisiesto');
+
+console.log('Página de consentimiento (app/conectar.html)');
+const pg = paginaConsentimiento({ paso: 'pedir', demo: true, cliente: { name: 'Claude' }, usuario: { email: 'moha@demo.test' }, espacios: [{ nombre: '@mohadietista', rol: 'dueno' }, { nombre: 'Amal', rol: 'editor' }] });
+ok(/<b>Claude<\/b> quiere usar el Estudio con tu cuenta <b>moha@demo\.test<\/b>/.test(pg) && /@mohadietista · dueño/.test(pg) && /Amal · editor/.test(pg), 'dice qué IA pide entrar, con qué cuenta y en qué espacios');
+ok(/id="c-permitir">Permitir/.test(pg) && /id="c-denegar">No permitir/.test(pg) && /Modo de prueba/.test(pg), 'Permitir o No permitir (y en el modo de prueba lo avisa)');
+ok(/Nunca podrá borrar/.test(pg) && /quitarle el permiso/.test(pg), 'explica lo que nunca hará y cómo quitarle el permiso');
+const malo = paginaConsentimiento({ paso: 'pedir', cliente: { name: '<img src=x onerror=alert(1)>' }, usuario: { email: 'a@b.test' } });
+ok(!/<img/.test(malo) && /&lt;img/.test(malo), 'el nombre que manda la IA se escapa (no puede meter código)');
+ok(/c-correo/.test(paginaConsentimiento({ paso: 'correo' })) && /c-codigo/.test(paginaConsentimiento({ paso: 'codigo' })), 'sin sesión: correo y código, como en la app');
+ok(/Falta la petición/.test(paginaConsentimiento({ paso: 'sin-peticion' })), 'sin petición: lo dice y manda volver a la IA');
+const html = readFileSync(new URL('../app/conectar.html', import.meta.url), 'utf8'), cjs = readFileSync(new URL('../app/conectar.js', import.meta.url), 'utf8');
+ok(/Content-Security-Policy/.test(html) && /script-src 'self'/.test(html), 'con la misma CSP estricta que la app');
+ok(/window\.top !== window\.self/.test(cjs) && /shouldCreateUser: false/.test(cjs), 'no se abre dentro de otra página y no crea cuentas nuevas');
+ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);
