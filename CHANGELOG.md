@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.16.1 · 21-12-2026 · La cabecera de la ficha ya no parpadea en el móvil
+
+- **La cabecera de la ficha parpadeaba al bajar un poco** en el móvil: al pasar de 90 px se encogía, el contenido subía, la página volvía a quedar por encima del umbral y se agrandaba otra vez. Ahora se encoge al bajar de 220 px y solo vuelve a crecer arriba del todo (menos de 12 px).
+- **La vista previa dice cuánto dura y a qué hora se hizo**: «Vista previa · dura 18:57 · hecha a las 19:42». Antes ponía solo la hora y parecía la duración.
+
 ## 0.16.0 · 21-12-2026 · Un editor puede crear y mejorar estilos, si el dueño se lo deja
 
 Moha, sobre Ayman: «al menos déjame elegir los permisos que darle».

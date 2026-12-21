@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.16.0';
+export const VERSION = '0.16.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -192,7 +192,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenus(
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pend && !tecleando() && !$('.sheet-bg')) { S.pend = false; render(true); } }, 400));
 window.addEventListener('hashchange', () => render());
 // En el móvil, la cabecera de la ficha se encoge al bajar (título y punto de la fase)
-window.addEventListener('scroll', () => document.body.classList.toggle('bajado', scrollY > 90), { passive: true });
+// Cabecera compacta al bajar (0.16.1): con margen entre encender y apagar. Al encogerse, la cabecera sube el contenido y el
+// navegador baja scrollY lo mismo; con un solo umbral (90) volvía a cruzarlo y la cabecera parpadeaba en el móvil.
+window.addEventListener('scroll', () => { const b = document.body.classList, y = scrollY; if (y > 220) b.add('bajado'); else if (y < 12) b.remove('bajado'); }, { passive: true });
 matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (vistaActual() === 'pieza' && !tecleando()) render(true); });
 // 0.14.0 · la cuenta atrás del código de instalación; al caducar, desaparece
 const cuentaAtras = iso => { const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -578,7 +580,7 @@ async function vistaPieza(id) {
   const hayVideoRev = !!p.editado_url;
   const fuente = fuenteVideo(p, ed, pvUrl);
   const videoHtml = hayVideoRev && previaRev
-    ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa ligera · ${esc(horaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
+    ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa${ed.previa_seg ? ' · dura ' + mmss(ed.previa_seg) : ''} · ${esc(hechaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
       <div class="vlinks">${enlace(p.editado_url, 'Abrir el editado')}</div></div>`
     : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true)
     : videoFicha(fuente, pvUrl, vert, true);
@@ -741,6 +743,7 @@ const ETAPAS = [['Plan', /direcci[oó]n|plan del/i], ['Bruto', /bruto/i], ['Cort
   ['Color', /color/i], ['Sonido', /sonido|m[uú]sica|audio/i], ['Exportar', /export/i], ['Revisión', /revisi[oó]n del director|cambios del director/i]];
 function horaTxt(iso) { const t = Date.parse(iso); if (isNaN(t)) return ''; const d = new Date(t); const hm = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
   return new Date(t).toDateString() === new Date().toDateString() ? hm : `${d.getDate()}/${d.getMonth() + 1} ${hm}`; }
+function hechaTxt(iso) { const t = Date.parse(iso); if (isNaN(t)) return ''; const h = horaTxt(iso); return new Date(t).toDateString() === new Date().toDateString() ? `hecha a las ${h}` : `hecha el ${h.replace(' ', ', a las ')}`; }
 function haceTxt(iso) { const t = Date.parse(iso); if (isNaN(t)) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`; }
 function llevaTxt(iso) { const t = Date.parse(iso); if (isNaN(t)) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'menos de 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; }
 const macVivo = E => { const t = Date.parse(E && E.latido); return !isNaN(t) && Date.now() - t < MAC_MUDO; };
