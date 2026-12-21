@@ -156,7 +156,7 @@ try {
   await vista('movil');
   await D(`datos.invitacionesPendientes = async () => [{ miembro_id: 'inv-1', espacio_id: 'esp-moha', espacio: '@mohadietista', rol: 'colaborador', invita: 'Moha' }]; S.esp = null; await window.__estudio.pintar(); return 1`);
   await espera(300);
-  await foto('03-invitacion', { marcas: [{ s: '[data-act=aceptar-inv]' }] });
+  await foto('03-invitacion', { marcas: [{ s: '[data-act=aceptar-inv]', lado: 'abajo' }] });
   await recargar();
 
   // Sara (colaboradora): inicio y «Nueva idea»
@@ -172,12 +172,12 @@ try {
   // ---------- 3. Ayman (editor): sus piezas y subir el editado
   console.log('Ayman');
   await como('u-ayman');
-  await foto('23-editor-mis-piezas', { marcas: [{ s: '.sec h2', n: 0 }, { s: '.sec h2', n: 1 }, { s: '.tabbar' , lado: 'der'}] });
+  await foto('23-editor-mis-piezas', { marcas: [{ s: '.sec h2', n: 0 }, { s: '.sec h2', n: 1 }, { s: '.tabbar', lado: 'dentro' }] });
   const TIER = await idDe('Tier list');
   await pestanaFicha(TIER, 'edicion'); await ir('#/pieza/' + TIER, 900);
   await valor('#editado', 'https://drive.google.com/file/d/ejemplo/view');
   await valor('#nota-ed', 'Primera versión');
-  await foto('24-editor-subir', { scroll: 'details.plegable[open]', margen: 260, marcas: [{ s: '.toca' }, { s: '#editado' }, { s: '[data-act=subir-y-mandar]' }, { s: '[data-act=subir-editado]' }] });
+  await foto('24-editor-subir', { scroll: 'details.plegable[open]', margen: 260, marcas: [{ s: '.toca' }, { s: '#editado' }, { s: '[data-act=subir-y-mandar]' }, { s: '[data-act=subir-editado]', lado: 'der' }] });
   await vista('movil'); await pintar();
   await ir('#/', 600);
   await foto('23b-editor-mis-piezas-movil', { marcas: [{ s: '.tabbar' , lado: 'arriba'}] });
@@ -190,7 +190,7 @@ try {
   // ---------- 4. Moha (dueño)
   console.log('Moha');
   await como('u-moha');
-  await foto('10-te-toca', { marcas: [{ s: '.tabbar', lado: 'der' }, { s: '.canales' }, { s: '.resumen' }, { s: '.sec h2', n: 0 }, { s: '[data-act=nueva]' , lado: 'der'}] });
+  await foto('10-te-toca', { marcas: [{ s: '.tabbar', lado: 'dentro' }, { s: '.canales' }, { s: '.resumen' }, { s: '.sec h2', n: 0 }, { s: '[data-act=nueva]' , lado: 'der'}] });
   await ev(`localStorage.setItem('estudio-menu', JSON.stringify('iconos')); return 1`); await pintar();
   await foto('11-menu-iconos', { marcas: [{ s: '.tb-menu .iconbtn' }] });
   await ev(`localStorage.setItem('estudio-menu', JSON.stringify('oculta')); return 1`); await pintar();
@@ -227,7 +227,7 @@ try {
   const HID = await idDe('Hidratos la noche');
   await D(`await datos.actualizarPieza('${HID}', { guion_gancho: 'Si cenas esto la noche del pesaje, mañana rindes el doble.', guion_desarrollo: '1. Por qué importan los hidratos tras pesarte.\\n2. Qué cenar: arroz, pasta, pan blanco.\\n3. Qué evitar: mucha fibra y grasa.', guion_cta: 'Guárdalo para tu próxima competición.' }); return 1`);
   await pestanaFicha(HID, 'guion'); await ir('#/pieza/' + HID, 900);
-  await foto('17-ficha-guion', { marcas: [{ s: '.ptitle' }, { s: '.pmeta' }, { s: '.toca' }, { s: '.ftabs' }, { s: '[data-panel=guion] textarea', n: 1 }] });
+  await foto('17-ficha-guion', { marcas: [{ s: '.ptitle' }, { s: '.pmeta > :last-child', lado: 'der' }, { s: '.toca' }, { s: '.ftabs' }, { s: '[data-panel=guion] textarea', n: 1 }] });
   await ev(`localStorage.setItem('estudio-datos:${HID}', 'true'); return 1`);
   await pestanaFicha(HID, 'resumen'); await pintar();
   await foto('18-ficha-resumen', { alto: 1150, marcas: [{ s: '.rmedia' }, { s: '.blk.resumen' }, { s: 'details.datos summary' }, { s: '[data-act-change=asignar]' }] });
@@ -258,7 +258,7 @@ try {
   await foto('25-revisar', { alto: 1180, marcas: [{ s: '.toca' }, { s: '#vv' }, { s: '#minuto' }, { s: '[data-act=corregir-aqui]' }, { s: '#borrador .corr' }, { s: '[data-act=mandar-corr]' }, { s: '[data-act=aprobar]' }] });
   await vista('movil'); await pintar();
   await ev(`const v = document.querySelector('#vv'); if (v) { v.currentTime = 12; await new Promise(r => { v.onseeked = r; setTimeout(r, 1500); }); } const m = document.querySelector('#minuto'); if (m) m.value = '0:12'; return 1`);
-  await foto('26-revisar-movil', { scroll: '#minuto', margen: 330, marcas: [{ s: '[data-act=corregir-aqui]' }, { s: '[data-act=mandar-corr]' }, { s: '[data-act=aprobar]' }] });
+  await foto('26-revisar-movil', { scroll: '#minuto', margen: 330, marcas: [{ s: '[data-act=corregir-aqui]', lado: 'der' }, { s: '[data-act=mandar-corr]', lado: 'der' }, { s: '[data-act=aprobar]', lado: 'der' }] });
   await vista('pc'); await pintar();
   await clic('[data-act=mandar-corr]', 900);
 
@@ -281,7 +281,7 @@ try {
   await foto('29b-versiones', { scroll: '#corrs', margen: 120, marcas: [{ s: '#corrs' }, { s: '.versiones' }] });
   await pestanaFicha(TIER, 'chat'); await pintar();
   await vista('movil'); await pintar();
-  await foto('33-chat-pieza-movil', { marcas: [{ s: '[data-act=enviar][data-claude]' }, { s: '[data-act=enviar]:not([data-claude])', lado: 'der' }] });
+  await foto('33-chat-pieza-movil', { marcas: [{ s: '[data-act=enviar][data-claude]', lado: 'arriba' }, { s: '[data-act=enviar]:not([data-claude])', lado: 'arriba' }] });
   await vista('pc'); await pintar();
 
   // Publicada: resultados
