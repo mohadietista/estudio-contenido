@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.16.2 · 21-12-2026 · El editor automático numera bien las versiones de lo que vino de la Panel
+
+- **El trabajador del Mac** cuenta también las exportaciones con otro nombre que haya en `export/` de la carpeta de trabajo (las de la Panel, «2026-12-20 - … v3.mp4»). Antes la corrección del V16 salió como «v1», escribió la dirección encima de la v1 original y el archivo no llevaba número; ahora la siguiente sería la v4 y la dirección va a `direccion/v4`. El número de versión de la pieza es el mismo que el del archivo. Lo que se llama «Estudio - …» sigue contando como antes (un intento que falló a medias no sube el número). `recoger_brutos.py` (el editor de siempre) no cambia.
+
 ## 0.16.1 · 21-12-2026 · La cabecera de la ficha ya no parpadea en el móvil
 
 - **La cabecera de la ficha parpadeaba al bajar un poco** en el móvil: al pasar de 90 px se encogía, el contenido subía, la página volvía a quedar por encima del umbral y se agrandaba otra vez. Ahora se encoge al bajar de 220 px y solo vuelve a crecer arriba del todo (menos de 12 px).

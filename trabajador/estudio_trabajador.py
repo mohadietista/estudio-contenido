@@ -546,6 +546,23 @@ def _toca(marca, cada, marcar=True):
 
 
 # ================================================================== paso 2b: recoger brutos y editar lo pedido en el Estudio
+def ultima_version(R_, trabajo, base, previas, p):
+    """Última versión ya hecha de una pieza (21-12-2026). Cuenta lo del Estudio («2 · Editados» con el nombre «Estudio - …» y
+    `version_actual`) y también las exportaciones con OTRO nombre que haya en `export/` de su carpeta de trabajo: las que trae
+    la Panel («2026-12-20 - … v3.mp4»). Antes no se contaban y la corrección del V16 salió como «v1», encima de la dirección
+    de la v1 original. Las de nombre «Estudio - …» no se cuentan aquí: un intento que falló a medias no sube el número."""
+    nums = [R_.version_de(x.name, base) or 0 for x in previas] + [int(p.get("version_actual") or 0)]
+    exp = Path(trabajo) / "export"
+    if exp.is_dir():
+        for f in exp.glob("*.mp4"):
+            if R_.version_de(f.name, base) is not None:
+                continue
+            m = re.search(r" v(\d+)(?: \(sin iconos\))?$", f.stem)
+            if m:
+                nums.append(int(m.group(1)))
+    return max(nums)
+
+
 def editor_de_siempre():
     """recoger_brutos.py importado SIN cambiarlo: sus PROMPT, director/montador/revisor, lanzar(), transcribir(), el juez…
     Se usan sus funciones puras; nunca las que escriben en la bóveda, en su cola o en la rama `editor` de la Panel."""
@@ -840,7 +857,7 @@ def editar_pieza(sb, p, probar=False):
     estilo = estilo_para_editar(sb, p) or R_.estilo_de(R_.limpio(video.name)) or ("el del perfil del canal" if largo else "el que toque (dedúcelo)")
     base = trabajo.name
     previas = R_.versiones(base)
-    ultima = max([R_.version_de(x.name, base) or 0 for x in previas] + [int(p.get("version_actual") or 0)])
+    ultima = ultima_version(R_, trabajo, base, previas, p)
     salida = base + (f" v{ultima + 1}" if ultima else "")
     vn = f"v{ultima + 1}"
     dirv = trabajo / "direccion" / vn
@@ -907,7 +924,7 @@ def editar_pieza(sb, p, probar=False):
     if final.exists() and final.stat().st_mtime >= t0 - 60:
         url = R_.enlace_drive(final) or ""
         R_.borrar_viejas(base, final)
-        n = int(p.get("version_actual") or 0) + 1
+        n = ultima + 1   # la misma que el nombre del archivo y la carpeta de dirección (vN)
         rv = (" · el director lo aprobó" + (f" tras {ronda} ronda(s) de cambios" if ronda else "")) if veredicto == "aprobado" else \
              " · el director aún pedía cambios tras 2 rondas" if veredicto == "cambios" else ""
         if url.startswith("https://"):

@@ -179,6 +179,22 @@ ok("Sube los subtítulos" in PROMPTS[0][1] and "CORRECCIÓN" in PROMPTS[0][1], "
 ok((tmp / "editados" / "Estudio - Creatina antes de competir v2.mp4").exists() and not (tmp / "editados" / "Estudio - Creatina antes de competir.mp4").exists()
    and (tmp / "editados" / "Creatina antes de competir.mp4").exists(), "solo queda la v2 del Estudio; lo de la Panel sigue")
 
+print("Corregir una pieza que vino de la Panel: cuenta sus exportaciones con fecha (V16, 21-12-2026)")
+panel = dict(pieza, id="33333333-3333-3333-3333-333333333333", titulo="Masa muscular", editar="corregir", fase="editando", version_actual=0, editado_url=None)
+tp = tmp / "trabajo" / "Estudio - Masa muscular"
+(tp / "export").mkdir(parents=True)
+(tp / "bruto.MOV").write_bytes(b"bruto")
+(tp / "export" / "2026-12-20 - Masa muscular v3.mp4").write_bytes(b"v3 de la Panel")
+(tp / "export" / "V16_sin_color.mp4").write_bytes(b"intermedio")
+(tp / "direccion" / "v1").mkdir(parents=True)
+(tp / "direccion" / "v1" / "REVISION_1.md").write_text("VEREDICTO: APROBADO\nla de la Panel")
+panel["bruto_ruta"] = str(tp)
+F.t["piezas"].append(panel)
+ok(T.editar_pieza(sb, panel) == "hecho" and panel["version_actual"] == 4, "sale como v4, no como v1")
+ok((tmp / "editados" / "Estudio - Masa muscular v4.mp4").exists() and (tp / "direccion" / "v4" / "PLAN.md").exists(), "archivo «… v4» y dirección en direccion/v4")
+ok((tp / "direccion" / "v1" / "REVISION_1.md").read_text().endswith("la de la Panel"), "la dirección de la v1 original no se pisa")
+ok(T.ultima_version(R, tp, "Estudio - Masa muscular", R.versiones("Estudio - Masa muscular"), panel) == 4, "y la siguiente corrección sería la v5")
+
 print("Dudas y límite de uso")
 nueva.update(editar="pedido", asignado_claude=True)
 MODO["v"] = "dudas"
