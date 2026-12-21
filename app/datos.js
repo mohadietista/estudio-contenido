@@ -414,6 +414,17 @@ function motorDemo() {
     async espacios() {
       return db.miembros.filter(m => m.usuario_id === yo()).map(m => ({ ...db.espacios.find(e => e.id === m.espacio_id), rol: m.rol }));
     },
+    // 0.12.1 · instrucciones para la IA (parte 16): las del espacio (escribe el dueño) y las de cada persona (solo ella)
+    async guardarInstruccionesIA(esp, texto) {
+      exigir(rolEn(esp) === 'dueno', 'Solo el dueño escribe las instrucciones del espacio.');
+      if (String(texto || '').length > 8000) throw new Error('Como mucho, 8.000 caracteres.');
+      db.espacios.find(e => e.id === esp).instrucciones_ia = String(texto || '').trim(); guardar();
+    },
+    async sobreMi() { return ((db.instrucciones_persona || {})[yo()] || ''); },
+    async guardarSobreMi(texto) {
+      if (String(texto || '').length > 4000) throw new Error('Como mucho, 4.000 caracteres.');
+      db.instrucciones_persona = { ...(db.instrucciones_persona || {}), [yo()]: String(texto || '').trim() }; guardar();
+    },
     async crearEspacio(nombre) {
       const e = { id: uid(), nombre: String(nombre || '').trim() || 'Mi espacio', drive_brutos: null, drive_editados: null, reparto: { defecto: { tipo: 'claude' } } };
       const u = db.usuarios.find(u => u.id === yo());
@@ -771,6 +782,12 @@ function motorSupabase(cfg) {
       return filas.filter(f => f.espacios).map(f => ({ ...f.espacios, rol: f.rol }));
     },
     async crearEspacio(nombre) { return ok(await sb.rpc('crear_espacio', { p_nombre: nombre })); },
+    async guardarInstruccionesIA(esp, texto) { ok(await sb.rpc('guardar_instrucciones_ia', { p_espacio: esp, p_texto: texto || '' })); },
+    async sobreMi() {   // parte 16; si aún no está, vacío
+      const { data, error } = await sb.from('instrucciones_persona').select('texto').eq('usuario_id', yoId).maybeSingle();
+      return error || !data ? '' : (data.texto || '');
+    },
+    async guardarSobreMi(texto) { ok(await sb.rpc('guardar_sobre_mi', { p_texto: texto || '' })); },
     async guardarEspacio(esp, cambios) {
       const c = {}; for (const k of ['nombre', 'drive_brutos', 'drive_editados', 'reparto']) if (k in cambios) c[k] = k.startsWith('drive') ? limpiarUrl(cambios[k]) : cambios[k];
       return ok(await sb.from('espacios').update(c).eq('id', esp).select().single());

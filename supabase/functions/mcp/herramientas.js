@@ -398,6 +398,75 @@ HERRAMIENTAS.push({
   },
 });
 
+// 0.12.1 · estilos de edición (parte 14): verlos y elegir el de una pieza, con las mismas reglas que la app.
+// En una pieza, `estilo` vacío = el del canal; «auto» = que lo decida el editor; si no, la clave de un estilo activo de su tipo.
+const formatoEstilo = f => f === 'largo' ? 'largo' : f === 'carrusel' ? null : 'vertical';   // reel, clip y Short → vertical
+const ESTILOS_DE_SIEMPRE = ['natural', 'lista', 'clon', 'testimonio', 'pizarra'];   // si el espacio aún no tiene la tabla de estilos
+async function estilosActivos(sb, esp, formato) {
+  let filas = [];
+  try { filas = await q(sb.from('estilos').select('clave, formato, nombre, descripcion, cuando, n_reglas, secciones, estado').eq('espacio_id', esp).eq('estado', 'activo').order('nombre')) || []; }
+  catch (e) { filas = []; }
+  return formato ? filas.filter(x => x.formato === formato) : filas;
+}
+HERRAMIENTAS.push({
+  nombre: 'estilos', titulo: 'Estilos de edición',
+  descripcion: 'Los estilos de edición del espacio, por tipo (vertical: reel, clip y Short; largo: vídeo de YouTube), con su descripción, cuándo usarlos, cuántas reglas han aprendido y de qué canal son el estilo por defecto. Para elegir el de una pieza.',
+  parametros: { espacio_id: { tipo: 'uuid' }, formato: { tipo: 'enum', valores: ['vertical', 'largo'], opcional: true } }, anotaciones: LEER,
+  async ejecutar(sb, a) {
+    const e = await espacioMio(sb, a.espacio_id);
+    const xs = await estilosActivos(sb, e.id, a.formato);
+    let canales = [];
+    try { canales = await q(sb.from('canales').select('nombre, plataforma, estilo_vertical, estilo_largo, activo').eq('espacio_id', e.id)) || []; } catch (er) { canales = []; }
+    const datos = xs.map(x => ({ clave: x.clave, formato: x.formato, nombre: x.nombre, descripcion: x.descripcion, cuando: x.cuando || '', reglas: x.n_reglas || 0,
+      por_defecto_en: canales.filter(c => c.activo !== false && (x.formato === 'largo' ? c.estilo_largo : c.estilo_vertical) === x.clave).map(c => `${c.nombre} · ${c.plataforma}`) }));
+    if (!datos.length) return { texto: 'Este espacio todavía no tiene estilos en el Estudio.', datos: [] };
+    const linea = x => `${x.nombre} [${x.clave}] · ${x.formato === 'largo' ? 'largo' : 'vertical'} · ${x.reglas} reglas${x.por_defecto_en.length ? ' · por defecto en ' + x.por_defecto_en.join(', ') : ''}\n  ${x.descripcion}${x.cuando ? '\n  Cuándo: ' + x.cuando : ''}`;
+    return { texto: datos.map(linea).join('\n'), datos };
+  },
+});
+HERRAMIENTAS.push({
+  nombre: 'estilo', titulo: 'Un estilo de edición',
+  descripcion: 'Un estilo de edición entero: cómo se edita (el montaje) y las reglas que ha aprendido, con su fecha y la frase de quien corrigió. Con la clave que da «estilos».',
+  parametros: { espacio_id: { tipo: 'uuid' }, clave: { tipo: 'texto', max: 40 } }, anotaciones: LEER,
+  async ejecutar(sb, a) {
+    const e = await espacioMio(sb, a.espacio_id);
+    let x = null;
+    try { x = await q(sb.from('estilos').select('clave, formato, nombre, descripcion, cuando, secciones, n_reglas, estado').eq('espacio_id', e.id).eq('clave', String(a.clave || '')).maybeSingle()); } catch (er) { x = null; }
+    if (!x) mal('Ese estilo no existe en el espacio (mira «estilos»).');
+    const sec = x.secciones || {}, reglas = sec.reglas || [];
+    const texto = [`${x.nombre} [${x.clave}] · ${x.formato === 'largo' ? 'largo' : 'vertical'}${x.estado !== 'activo' ? ' · ' + x.estado : ''}`, x.descripcion, x.cuando ? 'Cuándo: ' + x.cuando : '',
+      'Cómo se edita:\n' + (sec.montaje || '(sin descripción)'),
+      reglas.length ? 'Reglas aprendidas:\n' + reglas.map(r => `- ${r.fecha ? r.fecha + ' · ' : ''}${r.texto}${r.cita ? ` («${r.cita}»)` : ''}`).join('\n') : 'Todavía sin reglas aprendidas.'].filter(Boolean).join('\n\n');
+    return { texto, datos: { clave: x.clave, formato: x.formato, nombre: x.nombre, descripcion: x.descripcion, cuando: x.cuando || '', montaje: sec.montaje || '', reglas } };
+  },
+});
+HERRAMIENTAS.push({
+  nombre: 'poner_estilo', titulo: 'Elegir el estilo de una pieza',
+  descripcion: 'Elige con qué estilo se edita una pieza: «canal» (el estilo por defecto de su canal), «auto» (que lo decida el editor) o la clave de un estilo de su tipo (vertical para reel, clip y Short; largo para el vídeo largo). Solo el dueño, y no en carruseles ni en piezas ya publicadas.',
+  parametros: { pieza_id: { tipo: 'uuid' }, estilo: { tipo: 'texto', max: 40 } }, anotaciones: { ...ESCRIBE, idempotentHint: true },
+  async ejecutar(sb, a) {
+    const p = await piezaVisible(sb, a.pieza_id, 'id,espacio_id,titulo,fase,formato,canal_id');
+    if (await q(sb.rpc('mi_rol', { e: p.espacio_id })) !== 'dueno') mal('Solo el dueño elige el estilo de una pieza.');
+    const fmt = formatoEstilo(p.formato);
+    if (!fmt) mal('Los carruseles no tienen estilo de edición.');
+    if (p.fase === 'publicado') mal('Ya está publicada: su estilo no se cambia.');
+    const pedido = String(a.estilo || '').trim().toLowerCase();
+    let valor, nombre;
+    if (['canal', 'el del canal', ''].includes(pedido)) { valor = ''; nombre = 'el del canal'; }
+    else if (['auto', 'editor', 'que lo decida el editor'].includes(pedido)) { valor = 'auto'; nombre = 'que lo decida el editor'; }
+    else {
+      const xs = await estilosActivos(sb, p.espacio_id, fmt);
+      const x = xs.find(y => y.clave === pedido || String(y.nombre).toLowerCase() === pedido);
+      if (x) { valor = x.clave; nombre = x.nombre; }
+      else if (!xs.length && fmt === 'vertical' && ESTILOS_DE_SIEMPRE.includes(pedido)) { valor = pedido; nombre = pedido; }
+      else mal(`«${a.estilo}» no es un estilo ${fmt === 'largo' ? 'largo' : 'vertical'} de este espacio${xs.length ? ': ' + xs.map(y => y.clave).join(', ') : ''}. También vale «canal» o «auto».`);
+    }
+    const filas = await q(sb.from('piezas').update({ estilo: valor }).eq('id', p.id).select('id'));
+    if (!(filas || []).length) mal('Sin permiso para cambiar esa pieza con tu rol.');
+    return hecho(`«${p.titulo}»: estilo ${nombre}.`, { pieza_id: p.id, estilo: valor });
+  },
+});
+
 // Las instrucciones GENERALES del conector: las mismas para todas las personas y todos los espacios (lo propio de cada uno
 // va en `instrucciones_del_espacio`). Las da el servidor MCP al conectarse (`instructions`). Nada de nombres ni datos de nadie.
 export const INSTRUCCIONES = `Estás conectado al Estudio de contenido con la cuenta de la persona que habla contigo. El Estudio organiza los vídeos, reels, clips y carruseles de uno o varios canales: cada uno es una «pieza» que pasa por estas fases: idea → guion → por grabar → grabado → editando → para revisar → listo → programado → publicado. Cada espacio tiene un dueño y, si quiere, editores y colaboradores.
@@ -422,6 +491,7 @@ Herramientas
 - Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
 - Editar: «mandar_a_editar» (a la cola del editor automático) y «quitar_de_la_cola»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
+- Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».
 

@@ -35,6 +35,8 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 12. `parte12_conector.sql` (el conector por persona, desde la 0.9.0) y, después, `pruebas_conector.sql`.
 13. `parte13_editores.sql` (quién edita cada pieza y los editores automáticos por persona, desde la 0.10.0).
     Después, `parte13b_editores.sql` (cambiar quién edita saca la pieza de la cola).
+16. `parte16_instrucciones_ia.sql` (instrucciones para la IA del espacio y de cada persona, desde la 0.12.1). No depende
+    de la 14 ni de la 15: se puede pasar en cuanto esté la 12.
 14. `parte14_estilos.sql` (los estilos de edición y el de por defecto de cada canal, desde la 0.11.0). Sin pasos aparte:
     los sube el editor automático desde los archivos de estilo de las skills.
 15. `parte15_estilos_gestion.sql` (gestionar los estilos desde el Estudio: crear, mejorar, renombrar, editar, archivar y

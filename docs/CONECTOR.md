@@ -114,6 +114,12 @@ confirmación); las que escriben, no (las dos piden permiso). Cada una dice en s
 Fuera de la primera versión (se valoran después, con Moha): `aprobar` (hoy solo desde la app, mirando el vídeo),
 `rellenar_semana`, `ordenar_cola`.
 
+### 5.3 · Instrucciones y estilos (0.12.1)
+
+- **Instrucciones generales**: las da el servidor al conectarse (`instructions`), las mismas para todos (`INSTRUCCIONES` en `herramientas.js`). No llevan nada de ninguna persona.
+- **Las de cada espacio y persona** son datos (parte 16) y se leen con `instrucciones_del_espacio`, que las generales piden llamar al empezar. Si chocan con las generales, mandan las generales.
+- **Estilos**: `estilos`, `estilo` y `poner_estilo` (las reglas de la app). Pedir un estilo nuevo o mejorarlo con vídeos (`pedir_estilo_nuevo`, `mejorar_estilo`) llegará cuando la gestión de estilos (0.12.0) esté en `main`: solo crearán la petición.
+
 ## 6. Lo que nunca hace
 
 - **Borrar** (como mucho, papelera) ni sacar de la papelera.

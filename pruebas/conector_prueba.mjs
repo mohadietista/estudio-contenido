@@ -27,7 +27,11 @@ const BD = {
   versiones: [{ pieza_id: P(2), n: 1, url: 'https://drive.google.com/x', nota: '', creado: '2026-12-20' }],
   correcciones: [{ id: '55555555-5555-5555-5555-000000000001', pieza_id: P(2), version: 1, minuto: 12, texto: 'Sube los subtítulos', hecha: false, creado: '2026-12-20' }],
   mensajes: [{ pieza_id: P(1), texto: 'Hola', autor_id: U.moha, de_claude: false, creado: '2026-12-20' }],
-  canales: [{ id: '44444444-4444-4444-4444-444444444444', espacio_id: E, nombre: '@mohadietista', cuenta: '@mohadietista', plataforma: 'instagram', activo: true, orden: 0, reparto: {} }],
+  canales: [{ id: '44444444-4444-4444-4444-444444444444', espacio_id: E, nombre: '@mohadietista', cuenta: '@mohadietista', plataforma: 'instagram', activo: true, orden: 0, reparto: {}, estilo_vertical: 'natural', estilo_largo: null }],
+  estilos: [{ espacio_id: E, clave: 'natural', formato: 'vertical', nombre: 'Natural', descripcion: 'A cámara', cuando: '', n_reglas: 1, estado: 'activo', secciones: { montaje: '- Subtítulos grandes.', reglas: [{ texto: 'Más grandes', fecha: '2026-12-18', cita: 'se ven pequeños' }] } },
+    { espacio_id: E, clave: 'divulgativo', formato: 'largo', nombre: 'Divulgativo', descripcion: 'Enseñar con pruebas', cuando: 'Vídeos que explican', n_reglas: 0, estado: 'activo', secciones: {} },
+    { espacio_id: E, clave: 'viejo', formato: 'vertical', nombre: 'Viejo', descripcion: '', n_reglas: 0, estado: 'archivado', secciones: {} },
+    { espacio_id: E2, clave: 'ajeno', formato: 'vertical', nombre: 'Ajeno', descripcion: 'del otro', n_reglas: 0, estado: 'activo', secciones: {} }],
   editor_estado: [{ espacio_id: E, que: 'editando', detalle: 'Subtítulos', pieza_id: P(5), actualizado: '2026-12-21' }],
   metricas_piezas: [
     { espacio_id: E, clave: 'ig:A', red: 'instagram', clase: 'reel', pieza_id: P(1), fecha: '2026-12-10', titulo: 'Creatina', ahora: { vistas: 1500 }, ventanas: { 7: { vistas: 1200 }, 28: { vistas: 1500 } } },
@@ -42,7 +46,7 @@ function supabaseDe(uid) {
   const permiso = (e, k) => { const m = BD.miembros.find(x => x.espacio_id === e && x.usuario_id === uid); return !!m && (m.rol === 'dueno' || ((m.permisos || {})[k] ?? (DEF[m.rol] || {})[k] ?? false)); };
   const veoPieza = p => !!rol(p.espacio_id) && (p.asignado_a === uid || p.creado_por === uid || permiso(p.espacio_id, 'ver_todas_las_piezas'));
   const RLS = {   // lo que deja ver cada tabla (resumen de la RLS de las partes 1-11)
-    espacios: f => !!rol(f.id), instrucciones_persona: f => f.usuario_id === uid, miembros: f => !!rol(f.espacio_id), piezas: veoPieza, canales: f => !!rol(f.espacio_id),
+    espacios: f => !!rol(f.id), estilos: f => !!rol(f.espacio_id), instrucciones_persona: f => f.usuario_id === uid, miembros: f => !!rol(f.espacio_id), piezas: veoPieza, canales: f => !!rol(f.espacio_id),
     versiones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), correcciones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)),
     mensajes: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), editor_estado: f => permiso(f.espacio_id, 'ver_todas_las_piezas'),
     metricas_piezas: f => rol(f.espacio_id) === 'dueno' || (rol(f.espacio_id) === 'editor' && permiso(f.espacio_id, 'ver_todas_las_piezas')),
@@ -123,7 +127,7 @@ console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
 const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
-ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio']), `las 8 de leer (con «instrucciones_del_espacio», 0.12.1) y las 13 de escribir (${nombres.length})`);
+ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo']), `las 10 de leer y las 14 de escribir (con instrucciones y estilos, 0.12.1) (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
    && HERRAMIENTAS.filter(h => h.anotaciones.destructiveHint).length === 1, 'las de escribir, marcadas para pedir permiso; solo «a_la_papelera» como destructiva');
@@ -297,6 +301,38 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   BD.espacios.splice(0, BD.espacios.length, ...orig);
   ok(!r.error && /no tiene instrucciones propias/.test(r.texto), 'sin instrucciones (o sin la parte 16), sigue con las generales');
   ok(!/guardar_instrucciones_ia|guardar_sobre_mi/.test(readFileSync(new URL('../supabase/functions/mcp/herramientas.js', import.meta.url), 'utf8')), 'el conector nunca cambia las instrucciones (solo la app)');
+}
+
+// ---------- 0.12.1 · estilos: verlos y elegir el de una pieza (las mismas reglas que la app)
+{
+  let r = await llamar(supabaseDe(U.sara), 'estilos', { espacio_id: E }, { uid: U.sara });
+  ok(!r.error && /Natural \[natural\] · vertical · 1 reglas · por defecto en @mohadietista · instagram/.test(r.texto) && /Divulgativo/.test(r.texto) && !/Viejo|Ajeno/.test(r.texto), '«estilos»: los activos del espacio (no los archivados ni los de otro), con su canal por defecto');
+  r = await llamar(supabaseDe(U.moha), 'estilos', { espacio_id: E, formato: 'largo' }, { uid: U.moha });
+  ok(!/Natural/.test(r.texto) && /Divulgativo/.test(r.texto), '«estilos» por tipo');
+  r = await llamar(supabaseDe(U.moha), 'estilo', { espacio_id: E, clave: 'natural' }, { uid: U.moha });
+  ok(!r.error && /Subtítulos grandes/.test(r.texto) && /2026-12-18 · Más grandes \(«se ven pequeños»\)/.test(r.texto), '«estilo»: cómo se edita y las reglas, con fecha y frase');
+  r = await llamar(supabaseDe(U.moha), 'estilo', { espacio_id: E, clave: 'ajeno' }, { uid: U.moha });
+  ok(r.error, '«estilo» de otro espacio, no');
+  const pz = id => BD.piezas.find(x => x.id === id);
+  r = await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(1), estilo: 'auto' }, { uid: U.moha });
+  ok(!r.error && pz(P(1)).estilo === 'auto', '«poner_estilo» auto: que lo decida el editor');
+  r = await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(1), estilo: 'Natural' }, { uid: U.moha });
+  ok(!r.error && pz(P(1)).estilo === 'natural', 'por nombre o por clave');
+  r = await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(1), estilo: 'canal' }, { uid: U.moha });
+  ok(!r.error && pz(P(1)).estilo === '', '«canal»: vacío, el del canal');
+  r = await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(1), estilo: 'divulgativo' }, { uid: U.moha });
+  ok(r.error && /no es un estilo vertical/.test(r.texto) && pz(P(1)).estilo === '', 'un estilo largo en un reel, no');
+  r = await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(1), estilo: 'viejo' }, { uid: U.moha });
+  ok(r.error, 'uno archivado, no');
+  r = await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(2), estilo: 'divulgativo' }, { uid: U.moha });
+  ok(!r.error && pz(P(2)).estilo === 'divulgativo', 'en un largo, un estilo largo');
+  BD.piezas.push(pieza(7, { titulo: 'Carrusel', formato: 'carrusel' }), pieza(8, { titulo: 'Publicada', fase: 'publicado' }));
+  ok((await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(7), estilo: 'natural' }, { uid: U.moha })).error, 'un carrusel no tiene estilo');
+  ok((await llamar(supabaseDe(U.moha), 'poner_estilo', { pieza_id: P(8), estilo: 'natural' }, { uid: U.moha })).error, 'una publicada no se cambia');
+  r = await llamar(supabaseDe(U.ayman), 'poner_estilo', { pieza_id: P(2), estilo: 'auto' }, { uid: U.ayman });
+  ok(r.error && /Solo el dueño/.test(r.texto) && pz(P(2)).estilo === 'divulgativo', 'solo el dueño elige el estilo');
+  const h = HERRAMIENTAS.find(x => x.nombre === 'poner_estilo');
+  ok(h.anotaciones.readOnlyHint === false && !h.anotaciones.destructiveHint, '«poner_estilo» pide permiso (escribe) y no es destructiva');
 }
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));

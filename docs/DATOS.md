@@ -295,6 +295,13 @@ Lo ven la propia persona y quien comparte un espacio con ella. Nadie lo escribe 
 
 **En `piezas` (parte 13):** `editor_auto_de`, de quién es el editor automático que edita la pieza (si `asignado_claude`). Lo mantiene un disparador: si no se dice, el del dueño del espacio. Se elige con `asignar_editor(pieza, 'nadie'|'persona'|'auto', persona)` (con «asignar piezas»); `editores_auto_del_espacio(espacio)` da los que se pueden elegir.
 
+### Instrucciones para la IA (parte 16)
+
+- **`espacios.instrucciones_ia`** (texto, hasta 8.000): las del espacio, para la IA de cualquiera del equipo (reparto de la semana, voz, estilo de cada canal, normas de la casa). Las leen los miembros; las escribe solo el dueño, con `guardar_instrucciones_ia(espacio, texto)`.
+- **`instrucciones_persona`** (`usuario_id`, `texto` hasta 4.000, `actualizado`): «Sobre mí para la IA». Solo la lee y la escribe esa persona, con `guardar_sobre_mi(texto)`.
+
+El conector las da con `instrucciones_del_espacio` y no las cambia nunca (las dos funciones lo rechazan si el token es de un conector).
+
 ### estilos (parte 14)
 
 Los **estilos de edición** de cada espacio. La fuente es el archivo de estilo de las skills; el editor automático lo sube aquí cuando cambia (por su huella) y archiva el que desaparece.

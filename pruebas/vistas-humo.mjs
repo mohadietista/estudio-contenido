@@ -732,6 +732,25 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   h = await ver('#/estilos/divulgativo');
   ok(h.indexOf('data-act="estilo-usar"') > 0 && h.indexOf('data-act="estilo-usar"') < h.indexOf('<div class="izq">'), '5 · en un largo, las acciones antes del vídeo (a la vista sin bajar)');
 }
+// ---------- 0.12.1 · instrucciones para la IA: las del espacio (el dueño) y «Sobre mí» (cada persona)
+{
+  await entra('u-moha');
+  let h = await ver('#/ajustes');
+  ok(/id="ia-espacio"/.test(h) && /data-act="guardar-instr-ia"/.test(h) && /id="ia-yo"/.test(h), 'el dueño escribe las instrucciones del espacio y las suyas');
+  await datos.guardarInstruccionesIA(S.esp.id, 'Dos piezas al día si se puede.'); await datos.guardarSobreMi('Háblame de tú.');
+  await entra('u-ayman'); h = await ver('#/ajustes');
+  ok(!/id="ia-espacio"/.test(h) && /class="texto ia-leer">Dos piezas al día si se puede\.</.test(h), 'el editor las lee, sin poder cambiarlas');
+  ok(/id="ia-yo"/.test(h) && !/Háblame de tú/.test(h), '«Sobre mí» de otra persona no se ve; el suyo sí se puede escribir');
+  let fallo = ''; try { await datos.guardarInstruccionesIA(S.esp.id, 'otra'); } catch (e) { fallo = e.message; }
+  ok(/Solo el dueño/.test(fallo), 'y si lo intenta, no puede');
+  await datos.guardarSobreMi('Edito en Premiere.');
+  await entra('u-moha'); h = await ver('#/ajustes');
+  ok(/Háblame de tú\./.test(h) && !/Edito en Premiere/.test(h), 'cada uno ve solo el suyo');
+  await datos.guardarInstruccionesIA(S.esp.id, ''); await datos.guardarSobreMi('');
+  await entra('u-sara'); h = await ver('#/ajustes');
+  ok(!/ia-instr/.test(h), 'sin instrucciones del espacio, al colaborador no le sale el apartado');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

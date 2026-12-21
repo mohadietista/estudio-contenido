@@ -41,7 +41,7 @@ ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio
   'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.12.1');
 const lista = await rpc(2, 'tools/list');
 const nombres = (lista.json.result?.tools || []).map((t: any) => t.name);
-ok(nombres.length === 21 && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera') && nombres.includes('instrucciones_del_espacio'), `tools/list: las 21 herramientas (8 de leer y 13 de escribir)`);
+ok(nombres.length === 24 && nombres.includes('poner_estilo') && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera') && nombres.includes('instrucciones_del_espacio'), `tools/list: las 24 herramientas (10 de leer y 14 de escribir)`);
 const piezasT = (lista.json.result?.tools || []).find((t: any) => t.name === 'piezas');
 ok(piezasT?.annotations?.readOnlyHint === true && piezasT?.inputSchema?.properties?.espacio_id && (piezasT?.inputSchema?.required || []).includes('espacio_id'), 'cada herramienta con su esquema (espacio_id obligatorio) y marcada de solo leer');
 const esp = await rpc(3, 'tools/call', { name: 'mis_espacios', arguments: {} });

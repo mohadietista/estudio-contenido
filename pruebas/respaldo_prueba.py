@@ -57,6 +57,7 @@ class Falso:
                   "metricas_piezas": [{"espacio_id": "E1", "clave": "ig:ABC", "red": "instagram", "clase": "reel", "fecha": "2026-12-01", "ahora": {"vistas": 10}, "ventanas": {}, "extra": {}}],
                   "metricas_cuenta": [{"espacio_id": "E1", "estadisticas": {"youtube": {"suscriptores": 187}}, "cuenta_ig": {}}],
                   "editores_auto": [{"usuario_id": "U1", "nombre": "Editor automático", "activo": True}],
+                  "instrucciones_persona": [{"usuario_id": "U1", "texto": "De tú."}],
                   "estilo_ejemplos": [{"id": "X1", "espacio_id": "E1", "estilo_clave": "natural", "video": "E1/natural/a.mp4"}],
                   "estilos": [{"id": "S1", "espacio_id": "E1", "clave": "natural", "formato": "vertical", "nombre": "Natural", "secciones": {}}],
                   "estilos_peticiones": [{"id": "Q1", "espacio_id": "E1", "accion": "renombrar", "clave": "natural", "estado": "hecha"}]}

@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.12.2 · 21-12-2026 · Hablar con el Estudio desde tu IA: instrucciones y estilos en el conector
+
+Moha: «se tiene que poder hacer es hablar directamente contigo por aquí como hago en nutríOS poder hacer cambios por chat o por audio directamente» y «Y que cada cliente o usuario pueda hacerlo también». El conector ya escribía (0.9.2); faltaban las instrucciones con las que trabaja la IA, y que no fueran de una sola persona.
+
+- **Instrucciones generales** del conector, las mismas para todos (en `supabase/functions/mcp/herramientas.js`, `INSTRUCCIONES`), que el servidor MCP da al conectarse (`instructions` de `initialize`): qué es el Estudio y sus fases; empezar por «mis_espacios» y leer las instrucciones del espacio; **decir qué va a hacer antes de cambiar nada** y agrupar los cambios; respetar el rol y los permisos de cada uno; no inventar cifras ni casos; **nunca** publicar ni programar en redes, escribir a nadie fuera del chat de una pieza ni borrar del todo; las herramientas y cuándo usar cada una; y, si no se puede, decir dónde se hace en la app. Sin nombres, cuentas ni datos de nadie (el repositorio es público).
+- **Instrucciones de cada espacio y de cada persona**, como datos (SQL **parte 16**, `parte16_instrucciones_ia.sql`; no depende de la 14 ni de la 15):
+  - `espacios.instrucciones_ia` («Instrucciones para la IA», en Ajustes): las leen los miembros y las escribe solo el dueño (`guardar_instrucciones_ia`). Aquí va lo propio de cada espacio: reparto de la semana, voz, estilo de cada canal, normas de la casa.
+  - `instrucciones_persona` («Sobre mí para la IA», en Ajustes → Tu cuenta): solo las lee y las escribe esa persona (`guardar_sobre_mi`).
+  - El conector las da con la herramienta **`instrucciones_del_espacio`** y nunca las cambia (ni la parte 16 le deja).
+- **Estilos en el conector**: `estilos` (los activos del espacio por tipo, con descripción, cuándo, reglas y canal por defecto), `estilo` (uno entero: cómo se edita y sus reglas) y `poner_estilo` (con las reglas de la app: «canal» = vacío, el del canal; «auto» = que lo decida el editor; o un estilo activo de su tipo; solo el dueño; ni carruseles ni publicadas).
+- `instrucciones_persona` entra en la copia de seguridad.
+- Pruebas: `conector_prueba.mjs` 113 (instrucciones, `instrucciones_del_espacio` por rol, estilos), `conector_mcp_prueba.ts` 12 (`initialize` da las instrucciones; 24 herramientas), `vistas-humo` 221 (6 nuevas: Ajustes), `pruebas_rls.sql` con 9 comprobaciones nuevas.
+
 ## 0.12.1 · 21-12-2026 · Los vídeos de ejemplo no se reproducen solos
 
 Moha: «de la galería que hemos creado de estilos no me gusta que se reproduzcan solos los videos, mejor cuando le de yo a play».

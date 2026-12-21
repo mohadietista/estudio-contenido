@@ -80,6 +80,7 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 - **Tamaños máximos** en textos y datos grandes, para que nada llene la base.
 - **Funciones**: ninguna se puede llamar sin sesión; las internas no se pueden llamar desde la app.
 - **Copias** diarias con huella (sha256) y aviso si una tabla baja a la mitad (`OPERACION.md`).
+- **Instrucciones para la IA (parte 16)**: las del espacio las leen sus miembros (no son secretas: dicen cómo se trabaja ahí) y las escribe solo el dueño; las de cada persona solo las ve ella. **Ningún conector las puede cambiar**: una IA no reescribe las instrucciones que la guían. Las generales del conector están en el código y no llevan datos de nadie.
 - **Estilos de edición (parte 14, decidido en la revisión de la 0.11.0)**: la tabla `estilos` la puede **leer cualquier miembro**
   del espacio, también el colaborador. Es a propósito: un estilo dice cómo se edita (ritmo, subtítulos, reglas aprendidas), no
   tiene datos de clientes ni nada sensible, y quien trabaja en una pieza tiene que poder entender con qué estilo se edita. Que el
