@@ -1,5 +1,20 @@
 # Cambios
 
+## 0.6.0 · 21-12-2026 · Seguridad y datos que se pueden recuperar
+
+Moha: «que no sea hackeable que no tenga riesgo a caerse.. incluso en caso de falla que los datos se puedan recuperar bien». Sale de la auditoría de seguridad del 21-12 (hallazgos C1 a L10; la nota está en la bóveda, no en este repositorio, que es público). H2 (dominio propio) queda para cuando Moha decida el DNS.
+
+- **Registro cerrado (C1)**: `supabase/parte10_seguridad.sql` trae el hook *Before User Created* (`hook_antes_de_crear_usuario`): solo crea cuenta quien tiene una invitación pendiente o está en la lista cerrada `altas_permitidas`. `crear_espacio`, solo para quien ya es dueño de un espacio o está en esa lista. El trabajador ya trabajaba solo para los espacios y el dueño fijados (53ae8eb).
+- **Unirse aceptando (M1)**: invitar ya no une al momento a una cuenta que existe, ni se une sola al entrar. La app enseña «Te han invitado» con Aceptar y Rechazar (`invitaciones_pendientes`, `aceptar_invitacion`, `rechazar_invitacion`).
+- **El Claude del chat, limitado (C2)**: sin `bypassPermissions`, en modo restringido, sin Bash, WebFetch, WebSearch ni MCP, sin leer clientes, `~/.config` ni `.env`, y escribiendo solo en su carpeta temporal (comprobado con `claude -p` de verdad, 9/9). Cada autor va con su rol (uno sin perfil ya no sale como «Moha»), lo que no escribió el dueño va entre delimitadores y `aprobar` solo se aplica si Moha lo pide en su mensaje.
+- **Lo del editor automático, solo para él (H1)**: el guardián ya no deja ni al dueño cambiar en la tabla la carpeta de trabajo, las dudas, el origen, la versión, el editado ni el estado de la edición. El trabajador solo monta, lee o borra en una carpeta «Estudio - …» dentro de la suya. Los nombres de archivo de Drive se limpian al copiarlos (L7).
+- **Nada se pierde (H4)**: papelera (borrar deja la pieza 30 días en Ajustes → Papelera; luego se purga con sus previas), historial de cada cambio de una pieza (`piezas_historial`), los mensajes ya no se borran con su autor, y el traspaso de la Panel solo rellena lo vacío. **Copias de seguridad diarias** en el Mac (14 diarias, 8 semanales, 12 mensuales) y en Drive (las 30 últimas), con restaurar todo (SQL) o una pieza.
+- **Menos salida de datos (H3)**: el trabajador en reposo pasa de 7 a 2 peticiones por vuelta (de 1,2 millones a 345.000 al mes), con gzip y respuestas mínimas; el latido va a su tabla, fuera del tiempo real. La app escucha solo su espacio (L3), aplica la fila que trae cada aviso sin recargar (de 6 consultas por aviso a 0), ignora lo que no se ve en la pantalla y cierra el canal con la pestaña oculta.
+- **Permisos más finos (M2)**: las ediciones y las previas, solo para quien ve esa pieza; el estado del editor, solo con «ver todas las piezas».
+- **Límites (M4, M6, M7)**: tamaño máximo en ideas, guiones, notas, nombres, redes y repartos; el correo del perfil no se cambia desde la app; un colaborador solo sube el bruto de lo suyo y antes de la revisión.
+- **Lo pequeño (L1-L10)**: sin EXECUTE para anónimos y `search_path` fijo en todas las funciones `security definer`; la app no se pinta dentro de otra página y la CSP lleva el dominio exacto del proyecto (ya no se ven vídeos de enlaces directos de otros sitios: los de Drive siguen en su visor); al salir no queda nada en el navegador; si no carga el servidor, error en vez del modo de prueba; el registro del trabajador rota y no repite el mismo error cada 15 s; las previas huérfanas se borran.
+- Pruebas: `pruebas_rls.sql` 118, `trabajador_chat_prueba.py` 34/34, `trabajador_edicion_prueba.py` 27/27, `trabajador_prueba.py` 17/17, nuevas `respaldo_prueba.py` 15/15, `salida_prueba.py` (≤ 3 peticiones en reposo), `app_seguridad.mjs` 7/7 y `chat_limites_real.py` 9/9 (manual), `recorrido-demo.mjs` 94/94 y `vistas-humo.mjs` 74/74.
+
 ## 0.5.5 · 21-12-2026 · Última ronda antes de publicar
 
 Tercera pasada del `revisor-estudio` (0.5.4: 12 de 16 bien, nada que rompa datos). Solo la app: ni SQL ni trabajador (al aprobar se usa `marcar_correccion`, que ya existía).

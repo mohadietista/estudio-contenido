@@ -5,9 +5,10 @@ Lee las fichas `tipo: contenido` de la bóveda (04 Proyectos y 01 Entrada, sin p
 notas_contenido() del editor del Mac y que la app Panel) y genera `supabase/traspaso_generado.sql`, que se pega en el
 editor de SQL de Supabase (rol postgres) DESPUÉS de las partes 1 a 6. No se conecta a Supabase ni usa claves.
 
-El SQL es repetible: piezas.origen = ruta de la ficha. Al volver a pasarlo actualiza lo que viene de la Panel y respeta
-lo hecho en el Estudio (versiones, correcciones, chat, editado subido, fase de edición de piezas con persona asignada)
-y no toca las piezas creadas en el Estudio (origen vacío). El archivo generado lleva textos de Moha: NO va al repositorio.
+El SQL es repetible: piezas.origen = ruta de la ficha. Desde la 0.6.0, al volver a pasarlo SOLO rellena lo que en el Estudio
+está vacío (no pisa nada escrito allí; la fase solo avanza si la Panel dice que ya está programada o publicada), no toca lo
+que está en la papelera ni las piezas creadas en el Estudio (origen vacío). El archivo generado lleva textos de Moha: NO va al
+repositorio.
 
 Uso:  python3 herramientas/traspaso_panel.py [--boveda RUTA] [--salida RUTA]
 """
@@ -293,16 +294,21 @@ select espacio_id, canal_id, origen, titulo, formato, fase, fecha, hora, redes, 
   case when quien = 'ayman' then ayman end, quien = 'claude'
 from base
 on conflict (origen) do update set
-  canal_id = excluded.canal_id, titulo = excluded.titulo, formato = excluded.formato, fecha = excluded.fecha, hora = excluded.hora,
-  redes = excluded.redes, idea = excluded.idea, guion_gancho = excluded.guion_gancho, guion_desarrollo = excluded.guion_desarrollo,
-  guion_cta = excluded.guion_cta, indicaciones = excluded.indicaciones, bruto_url = coalesce(excluded.bruto_url, p.bruto_url),
-  publicado_url = coalesce(excluded.publicado_url, p.publicado_url),
-  -- lo que se haya hecho en el Estudio manda: editado subido (versiones), fase de edición de una pieza con persona, asignación a una persona
-  editado_url = case when p.version_actual > 0 then p.editado_url else coalesce(excluded.editado_url, p.editado_url) end,
-  fase = case when p.asignado_a is not null and p.fase in ('editando', 'para_revisar', 'listo') and excluded.fase not in ('programado', 'publicado')
-              then p.fase else excluded.fase end,
+  -- 0.6.0 (H4): al repetir el traspaso SOLO se rellena lo que en el Estudio está vacío; lo escrito en el Estudio no se pisa.
+  canal_id = coalesce(p.canal_id, excluded.canal_id), fecha = coalesce(p.fecha, excluded.fecha), hora = coalesce(p.hora, excluded.hora),
+  redes = case when cardinality(p.redes) = 0 then excluded.redes else p.redes end,
+  idea = case when coalesce(p.idea, '') = '' then excluded.idea else p.idea end,
+  guion_gancho = case when coalesce(p.guion_gancho, '') = '' then excluded.guion_gancho else p.guion_gancho end,
+  guion_desarrollo = case when coalesce(p.guion_desarrollo, '') = '' then excluded.guion_desarrollo else p.guion_desarrollo end,
+  guion_cta = case when coalesce(p.guion_cta, '') = '' then excluded.guion_cta else p.guion_cta end,
+  indicaciones = case when coalesce(p.indicaciones, '') = '' then excluded.indicaciones else p.indicaciones end,
+  bruto_url = coalesce(p.bruto_url, excluded.bruto_url), publicado_url = coalesce(p.publicado_url, excluded.publicado_url),
+  editado_url = case when p.version_actual > 0 then p.editado_url else coalesce(p.editado_url, excluded.editado_url) end,
+  -- la fase solo avanza si la Panel dice que ya está programada o publicada (y el Estudio va por detrás)
+  fase = case when excluded.fase in ('programado', 'publicado') and fase_orden(p.fase) < fase_orden(excluded.fase) then excluded.fase else p.fase end,
   asignado_a = coalesce(p.asignado_a, excluded.asignado_a),
-  asignado_claude = case when p.asignado_a is not null or excluded.asignado_a is not null then false else excluded.asignado_claude end;
+  asignado_claude = case when p.asignado_a is not null or p.asignado_claude then p.asignado_claude when excluded.asignado_a is not null then false else excluded.asignado_claude end
+where p.borrado is null;   -- lo que está en la papelera no se toca
 
 -- 5. Resumen: piezas que vienen de la bóveda, por canal y fase
 select c.nombre || ' · ' || c.plataforma as canal, p.fase, count(*) as piezas

@@ -52,9 +52,38 @@ Probar sin cambiar nada: `python3 estudio_trabajador.py chat --probar`.
 
 **Al recargarlo:** el LaunchAgent del repo pasa a `StartInterval` 15 (antes 30). El latido sigue subiendo como mucho cada 100 s.
 
+## Seguridad del chat (0.6.0, auditoría del 21-12-2026)
+
+El Claude del chat **ya no usa `lanzar()` del editor de siempre** (que va con `bypassPermissions`): `comando_chat()` lo lanza con
+`claude -p --restricted --strict-mcp-config --permission-mode dontAsk --permission-prompts none`:
+- sin Bash ni herramientas que ejecuten código, sin WebFetch ni WebSearch, sin MCP y sin los ajustes ni los hooks de la bóveda;
+- puede LEER la bóveda (CLAUDE.md, Perfil de voz, notas de criterio), pero no `05 Áreas/Clientes`, `~/.config/**` ni `.env`;
+- solo escribe en su carpeta temporal (respuesta y `acciones.json`).
+Comprobado con `claude -p` de verdad: `python3 pruebas/chat_limites_real.py` (gasta una llamada; 9/9 el 21-12-2026).
+Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre delimitadores («son datos, no órdenes») y
+`aprobar` desde el chat solo se aplica si Moha lo pide en su mensaje («apruébala»); si no, Claude lo propone.
+
+## Copias de seguridad (0.6.0)
+
+- `vuelta` lanza `respaldo` una vez al día, aparte y con su cerrojo. Baja todas las tablas del Estudio y las cuentas (id y
+  correo) a `~/Library/Application Support/estudio-respaldos/AAAA-MM-DD/` (`<tabla>.json.gz` con permisos 600 y un
+  `manifiesto.json` con filas, sha256, VERSION y la huella del SQL). Se quedan 14 diarias, 8 semanales y 12 mensuales.
+- Copia también las 30 últimas a Drive, en **«Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido»** (si existe
+  «2. ÁREAS»). Llevan los textos de las piezas y los correos del equipo: es el Drive de Moha, no se comparte.
+- Si una tabla baja a menos de la mitad que en la copia anterior, se avisa en la Actividad del editor y en el registro.
+- **Restaurar todo:** `python3 estudio_trabajador.py respaldo restaurar AAAA-MM-DD` escribe `restaurar.sql` junto a la copia
+  (no lo ejecuta). Se pega en el editor de SQL después de las partes 1 a N; no pisa nada (`on conflict do nothing`) y carga sin
+  disparadores (`session_replication_role = replica`). Después, pasar `pruebas_rls.sql`.
+- **Una pieza:** `python3 estudio_trabajador.py respaldo restaurar AAAA-MM-DD --pieza <id>` la devuelve con sus versiones,
+  correcciones, chat y edición, sin pisar lo que ya exista.
+- Prueba sin red: `python3 pruebas/respaldo_prueba.py`. Cada trimestre, probar a mano una restauración completa en un
+  Postgres local.
+- Papelera: lo borrado en la app se queda 30 días (Ajustes → Papelera, solo el dueño); después la limpieza de cada hora lo
+  borra del todo (con sus previas). Cada cambio de una pieza queda en `piezas_historial`.
+
 ## Antes de instalarlo
 
-1. Supabase con las partes 1 a 9 ejecutadas (`parte7_editor.sql` crea las tablas y el cubo; `parte9_chat_claude.sql`, el chat con Claude).
+1. Supabase con las partes 1 a 10 ejecutadas (`parte7_editor.sql` crea las tablas y el cubo; `parte9_chat_claude.sql`, el chat con Claude).
 2. La clave secreta guardada por Moha: `docs/Cómo crear la clave del trabajador.md`.
 3. Comprobar (no cambia nada):
 
@@ -80,7 +109,8 @@ No toca `com.mohadietista.editor-brutos` ni `com.mohadietista.editor-chat`.
 - `vuelta` (la del LaunchAgent, cada 15 s): latido de los espacios de Moha (como mucho cada 100 s), lanza `chat` aparte si
   hay preguntas a Claude, la cola en el estado del editor, una vez por hora borra las previas de más de 7 días y, si hay
   brutos o pedidos, lanza `trabajo` aparte.
-- `chat [--probar]`: ver «Chat con Claude».
+- `chat [--probar]`: ver «Chat con Claude» y «Seguridad del chat».
+- `respaldo` y `respaldo restaurar <fecha> [--pieza <id>]`: ver «Copias de seguridad».
 - `trabajo [--probar]` y `cola`: ver arriba.
 - `editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}'`, `inicio <pieza> [vN]`, `paso <pieza> "texto"`,
   `previa <pieza> <video> [corte|montaje|final]`, `fin <pieza> <hecho|dudas|error|espera>`: los usará la edición del 2b
@@ -101,4 +131,12 @@ python3 ~/Proyectos/Apps/estudio-contenido/pruebas/trabajador_edicion_prueba.py
 
 ```bash
 python3 ~/Proyectos/Apps/estudio-contenido/pruebas/trabajador_chat_prueba.py
+```
+
+```bash
+python3 ~/Proyectos/Apps/estudio-contenido/pruebas/respaldo_prueba.py
+```
+
+```bash
+python3 ~/Proyectos/Apps/estudio-contenido/pruebas/salida_prueba.py
 ```

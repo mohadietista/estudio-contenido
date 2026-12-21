@@ -22,6 +22,13 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 7. `parte7_editor.sql` (editor del Mac y vistas previas, desde la 0.4.0)
 8. `parte8_editar.sql` (mandar a editar desde el Estudio, desde la 0.4.0)
 9. `parte9_chat_claude.sql` (chat con Claude, desde la 0.5.0)
+10. `parte10_seguridad.sql` (seguridad y datos recuperables, desde la 0.6.0). Después:
+    - en **Authentication → Hooks**, añadir el hook **Before User Created** de tipo *Postgres*, esquema `public`, función
+      `hook_antes_de_crear_usuario`, y activarlo (cierra el registro: solo entra quien tiene una invitación o está en la lista);
+    - en el editor de SQL, el correo del dueño en la lista cerrada (para que pueda volver a darse de alta y crear espacios):
+      `insert into altas_permitidas (email, puede_crear_espacio) values ('<correo del dueño>', true) on conflict do nothing;`
+    - en **Authentication → Sign In / Providers → Email**, la caducidad del código (*Email OTP Expiration*) a **600** segundos,
+      y comprobar que el correo sale por el SMTP propio (*Authentication → Emails → SMTP Settings*).
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

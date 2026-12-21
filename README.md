@@ -40,6 +40,7 @@ Prueba automática del motor demo: `node pruebas/recorrido-demo.mjs`.
 | Ver los canales del espacio | Sí | Sí | Sí |
 | Crear, cambiar y archivar canales (y su reparto) | **Solo el dueño** | No | No |
 | Equipo, roles, permisos, reparto, carpetas | Sí | No | No |
+| Papelera (recuperar lo borrado, 30 días) | **Solo el dueño** | No | No |
 
 Los interruptores son por persona (Equipo); el rol pone los valores por defecto. El motor demo (`app/datos.js`) y el SQL (`supabase/parte2_permisos.sql`, `parte3_acciones.sql`) aplican las mismas reglas.
 
@@ -76,7 +77,7 @@ Qué fichas: `tipo: contenido` de `04 Proyectos` y `01 Entrada`, sin plantillas,
 - **Textos**: idea = «**Idea:**»; de la sección «🎬 Guion», el gancho (### Gancho o **Gancho:**), la llamada a la acción (### CTA, **CTA:** o **Cierre:**) y el resto como desarrollo; indicaciones = «### Indicaciones para el editor» (y el `estilo` de la ficha delante).
 - **Enlaces**: bruto solo si es `https://` (las rutas del Mac no); `editado_url`; publicado = `url`, `url_youtube` o `url_instagram`.
 - **Quién edita**: Ayman donde la ficha dice que lo edita él, si ya es miembro (si no, sin asignar; al repetir el traspaso después de que entre, se le asigna); si no, Claude en reels y largos, y sin asignar en clips y carruseles.
-- **Al repetir**: se actualizan canal, título, formato, fecha, hora, redes y textos; el bruto y el enlace publicado solo si la ficha trae uno. Se respeta lo del Estudio: el editado si ya hay versiones subidas, la fase si la pieza tiene persona asignada y está en editando, para revisar o listo (salvo que la ficha ya diga programado o publicado), y la persona asignada. Las piezas creadas en el Estudio (sin origen) no se tocan nunca.
+- **Al repetir** (desde la 0.6.0): solo se rellena lo que en el Estudio está vacío; nada escrito allí se pisa. La fase solo avanza si la Panel dice que ya está programada o publicada. Lo que está en la papelera y las piezas creadas en el Estudio (sin origen) no se tocan.
 
 ## Pasar a Supabase
 
