@@ -34,7 +34,7 @@ export const ROLES = { dueno: 'Dueño', editor: 'Editor', colaborador: 'Colabora
 // cada interruptor en Equipo. Para añadir uno: ponerlo aquí, en PERMISOS_DEFECTO y en supabase/parte2_permisos.sql (tiene_permiso).
 // El dueño los tiene todos siempre. Aprobar y pedir correcciones es SOLO del dueño (no hay interruptor).
 export const PERMISOS = [
-  { id: 'ver_todas_las_piezas', nombre: 'Ver todas las piezas', ayuda: 'Sin él, solo abre las piezas asignadas a él o creadas por él (el calendario lo ve entero, en lectura).' },
+  { id: 'ver_todas_las_piezas', nombre: 'Ver todas las piezas y las métricas', ayuda: 'Sin él, solo abre las piezas asignadas a él o creadas por él (el calendario lo ve entero, en lectura) y no ve la pestaña Métricas.' },
   { id: 'editar_calendario', nombre: 'Editar el calendario', ayuda: 'Cambiar fecha y hora de cualquier pieza, moverlas de día.' },
   { id: 'asignar_piezas', nombre: 'Asignar piezas', ayuda: 'Decidir quién edita cada pieza.' },
 ];

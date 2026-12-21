@@ -157,7 +157,7 @@ function tabs() {
     : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ...(puede('ver_todas_las_piezas') ? [['tablero', '#/tablero', 'Tablero', 'board']] : []), ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ...(puede('ver_todas_las_piezas') ? [['metricas', '#/metricas', 'Métricas', 'chart']] : []), ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
   const on = vistaActual() === 'equipo' ? 'ajustes' : vistaActual();
-  return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
+  return `<nav class="tabbar${T.length >= 7 ? ' t7' : ''}" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
     <div class="tb-menu"><button class="iconbtn" data-act="menu" data-m="${store.get('menu', 'abierta') === 'iconos' ? 'abierta' : 'iconos'}" aria-label="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú a iconos'}" title="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú'}">${ico(store.get('menu', 'abierta') === 'iconos' ? 'right' : 'left')}</button><button class="iconbtn" data-act="menu" data-m="oculta" aria-label="Ocultar el menú" title="Ocultar el menú">${ico('x')}</button></div>
     ${T.map(([k, h, t, i]) => `<a href="${h}" class="tb${on === k ? ' on' : ''}" title="${t}" ${on === k ? 'aria-current="page"' : ''}>${ico(i)}<span class="tbt">${t}</span>${k === 'inicio' && n ? `<span class="badge" aria-label="${n} cosas te tocan">${n}</span>` : ''}</a>`).join('')}
     <div class="tb-pie">${esc(S.yo.nombre)} · v${VERSION}${datos.modo === 'demo' ? ' · prueba' : ''}</div></nav>
@@ -752,6 +752,7 @@ function medidaPieza(M, p) {
   out.k = out.m7 ? por1000(p, out.m7.m) : null; out.medK = medPor1000(M, p.clase);
   return out;
 }
+const normTit = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const icoRed = p => p.red === 'youtube' ? redIco('youtube') : redIco('instagram');
 function tarjetaMetrica(M, p, { enFicha = false } = {}) {
   const x = medidaPieza(M, p), pz = p.pieza_id && S.piezas.find(q => q.id === p.pieza_id);
@@ -761,7 +762,7 @@ function tarjetaMetrica(M, p, { enFicha = false } = {}) {
   const k = x.k != null ? `<div class="mpn"><span class="kl">Por 1.000 vistas</span><b>${nES(x.k, 1)}</b><span class="faint">${por1000Txt(p)}${x.medK != null ? ` · tu mediana, ${nES(x.medK, 1)}` : ''}</span></div>` : '';
   const ahora = p.ahora && p.ahora.vistas != null ? `<span class="faint">${nES(p.ahora.vistas)} vistas en total</span>` : '';
   return `<article class="mp${x.r7 != null ? ' b-' + banda(x.r7) : ''}"><div class="mp-h">${icoRed(p)}<span class="mp-c">${esc(CLASE_TXT[p.clase] || p.clase)}</span><span class="mp-f">${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span><span class="grow"></span>${ahora}</div>
-    ${enFicha ? '' : `<div class="mp-t">${pz ? `<a href="#/pieza/${esc(pz.id)}">${esc(p.titulo || pz.titulo)}</a>` : esc(p.titulo || CLASE_TXT[p.clase] + ' del ' + fecha(p.fecha))}</div>`}
+    ${enFicha ? '' : `<div class="mp-t">${pz ? `<a href="#/pieza/${esc(pz.id)}">${esc(pz.titulo)}</a>` : esc(p.titulo || CLASE_TXT[p.clase] + ' del ' + fecha(p.fecha))}</div>${pz && p.titulo && normTit(p.titulo) !== normTit(pz.titulo) ? `<div class="mp-st">Publicado como «${esc(p.titulo)}»</div>` : ''}`}
     ${linea(7)}${linea(28)}${k}${p.url ? `<a class="mp-l" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver la publicación</a>` : ''}</article>`;
 }
 // La cuenta, por día (Estadisticas.json → diaria): suma de un tramo y el último día con datos de cada red
@@ -788,7 +789,7 @@ async function vistaMetricas() {
   const cab = cabecera('Métricas', `${esc(S.esp.nombre)} · ${gen ? `datos del ${esc(fecha(String(gen).slice(0, 10), { weekday: 'long', day: 'numeric', month: 'long' }))} · se actualizan los domingos` : 'todavía sin datos'}`);
   if (!M.cuenta && !M.piezas.length) return cab + `<main class="metr"><div class="aviso">${ico('info')}<div><b>Todavía sin datos</b>Las métricas llegan del ordenador cuando la tarea de los domingos las calcula. En cuanto estén, saldrán aquí: la cuenta, la semana y el mes, y cada pieza frente a tu mediana.</div></div></main>`;
   const sw = (k, opts, cur) => `<div class="vsw" data-mfiltro="${k}">${opts.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="m-filtro" data-k="${k}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
-  const filtros = `<div class="mfil">${sw('per', [['semana', 'Esta semana'], ['mes', 'Este mes']], per)}${canalesM.length ? sw('cta', [['todo', 'Todo'], ...canalesM.map(c => [c.k, c.txt])], cta) : ''}</div>`;
+  const filtros = `<div class="mfil">${sw('per', [['semana', 'Últimos 7 días'], ['mes', 'Este mes']], per)}${canalesM.length ? `<select class="inp mcta" data-act-change="m-cta" aria-label="Cuenta">${[['todo', 'Todas las cuentas'], ...canalesM.map(c => [c.k, c.txt])].map(([v, t]) => `<option value="${esc(v)}"${v === cta ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>`;
   // Cifras de la cuenta
   const redes = red ? [red === 'youtube' ? 'yt' : 'ig'] : ['yt', 'ig'];
   const hoyD = hoyIso(), T = {}, U = {};
@@ -797,7 +798,7 @@ async function vistaMetricas() {
   const sumar = (fn, k) => { const v = redes.map(r => (fn(r) || {})[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
   const kpi = (t, v, p, d, nota, signo) => { const dif = v != null && p != null && p !== 0 ? Math.round(100 * (v - p) / Math.abs(p)) : null;
     return `<div class="kpi"><span class="kl">${t}</span><b>${v == null ? '<span class="faint">Sin dato</span>' : (signo && v > 0 ? '+' : '') + nES(v, d || 0)}</b>
-      <span class="kd">${dif == null ? (v != null ? `<span class="faint">sin datos del periodo anterior</span>` : '') : `<em class="${dif >= 0 ? 'up' : 'down'}">${dif >= 0 ? '+' : ''}${dif} %</em> <span class="faint">frente a ${nES(p, d || 0)}</span>`}</span>${nota ? `<span class="kn">${nota}</span>` : ''}</div>`; };
+      <span class="kd">${dif == null ? (v != null ? `<span class="faint">sin datos del periodo anterior</span>` : '') : `<em class="${Math.abs(dif) < 5 ? 'flat' : dif >= 0 ? 'up' : 'down'}">${dif >= 0 ? '+' : ''}${dif} %</em> <span class="faint">frente a ${nES(p, d || 0)}</span>`}</span>${nota ? `<span class="kn">${nota}</span>` : ''}</div>`; };
   const desde = per === 'mes' ? hoyD.slice(0, 8) + '01' : sumarDias(hoyD, -6);
   const filtradas = M.piezas.filter(p => (!red || (p.red === red && (p.canal_id || '') === (canalId === 'null' ? '' : canalId))));
   const enP = filtradas.filter(p => p.fecha >= desde && p.fecha <= hoyD).sort((a, b) => (b.fecha + (b.hora || '')).localeCompare(a.fecha + (a.hora || '')));
@@ -806,19 +807,21 @@ async function vistaMetricas() {
     ${kpi('Seguidores nuevos', sumar(cur, 'netos'), sumar(prev, 'netos'), 0, 'Los que llegan menos los que se van.', true)}
     ${redes.includes('yt') ? kpi('Horas vistas', (cur('yt') || {}).horas, (prev('yt') || {}).horas, 1, red ? '' : 'Solo YouTube: Instagram no las da.') : ''}
     ${kpi('Piezas publicadas', enP.length, prevN, 0, '')}</div>
-    <p class="help">${redes.map(r => `${r === 'yt' ? 'YouTube' : 'Instagram'}: ${U[r] ? `del ${esc(fecha(T[r].a))} al ${esc(fecha(T[r].b))}` : 'sin datos todavía'}`).join(' · ')}${redes.includes('yt') ? '. YouTube va 2 o 3 días por detrás.' : '.'}</p>`;
+    <p class="help">Cada fuente, hasta su último día con datos: ${redes.map(r => `${r === 'yt' ? 'YouTube' : 'Instagram'}, ${U[r] ? `del ${esc(fecha(T[r].a))} al ${esc(fecha(T[r].b))}` : 'sin datos todavía'}`).join(' · ')}${redes.includes('yt') ? ' (YouTube va 2 o 3 días por detrás)' : ''} · piezas publicadas, del ${esc(fecha(desde))} al ${esc(fecha(hoyD))}.</p>`;
   // Cada pieza
-  const lista = enP.length ? `<div class="mps">${enP.map(p => tarjetaMetrica(M, p)).join('')}</div>` : `<p class="vacio">Nada publicado ${per === 'mes' ? 'este mes' : 'esta semana'}${red ? ' en esta cuenta' : ''}.</p>`;
+  const lista = enP.length ? `<div class="mps">${enP.map(p => tarjetaMetrica(M, p)).join('')}</div>` : `<p class="vacio">Nada publicado ${per === 'mes' ? 'este mes' : 'en los últimos 7 días'}${red ? ' en esta cuenta' : ''}.</p>`;
   const sinMedir = enP.length && !enP.some(p => aN(p, 7));
   const ultimas = filtradas.filter(p => aN(p, 7) && !enP.includes(p)).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
   const extra = (sinMedir || !enP.length) && ultimas.length ? `<section class="sec"><h2>${ico('check')}Lo último ya medido a 7 días</h2><div class="mps">${ultimas.map(p => tarjetaMetrica(M, p)).join('')}</div></section>` : '';
+  const de28 = filtradas.filter(p => aN(p, 28) && !enP.includes(p)).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6);
+  const extra28 = de28.length ? `<section class="sec"><h2>${ico('cal')}Ya medido a 28 días</h2><div class="mps">${de28.map(p => tarjetaMetrica(M, p)).join('')}</div><p class="help">Lo más reciente que ya ha cumplido sus 28 días.</p></section>` : '';
   const ctl = (((M.cuenta || {}).estadisticas || {}).controles || []);
   const controles = ctl.length ? `<section class="sec"><h2>${ico('flag')}Controles de este domingo</h2><div class="lista">${ctl.map(c => `<div class="fila"><div class="grow"><div class="t">${esc(c.ficha || '')}</div><div class="s"><span class="pill">${esc(c.control || '')}</span><span>${esc(c.resumen || '')}</span></div></div></div>`).join('')}</div></section>` : '';
   return cab + `<main class="metr">${filtros}
-    <p class="help mleyenda">Cada pieza se compara con la mediana de su formato (a 7 días, como los controles de los domingos): <b class="c-up">verde</b>, al menos un 15 % por encima; <b class="c-down">rojo</b>, un 15 % o más por debajo.</p>
+    <p class="help mleyenda" title="Lo normal es la mediana de las piezas del mismo formato, a 7 días, como en los controles de los domingos."><b class="c-up">Verde</b>: un 15 % o más por encima de lo normal; <b class="c-down">rojo</b>: un 15 % o más por debajo.</p>
     <section class="sec"><h2>${ico('chart')}La cuenta</h2>${kpis}</section>
-    <section class="sec"><h2>${ico('film')}${per === 'mes' ? 'Lo publicado este mes' : 'Lo publicado esta semana'}</h2>${lista}${sinMedir ? `<p class="help">Lo de ${per === 'mes' ? 'este mes' : 'esta semana'} aún no tiene sus 7 días: debajo, lo último ya medido.</p>` : ''}</section>
-    ${extra}${controles}</main>`;
+    <section class="sec"><h2>${ico('film')}${per === 'mes' ? 'Lo publicado este mes' : 'Lo publicado en los últimos 7 días'}</h2>${lista}${sinMedir ? `<p class="help">Lo de ${per === 'mes' ? 'este mes' : 'estos 7 días'} aún no tiene sus 7 días: debajo, lo último ya medido.</p>` : ''}</section>
+    ${extra}${extra28}${controles}</main>`;
 }
 // En la ficha: sus resultados, si los hay (y si se pueden ver)
 async function bloqueResultados(p) {
@@ -982,6 +985,7 @@ async function onChange(s) {
   if (a === 'asignar') return accion(null, () => datos.asignar(S.pieza.id, s.value || null), s.value === 'claude' ? 'Asignada al editor automático' : s.value ? 'Asignada a ' + ((persona(s.value) || {}).nombre || '') : 'Sin asignar');
   if (a === 'rol') return accion(null, () => datos.cambiarRol(S.esp.id, s.dataset.id, s.value), 'Rol cambiado');
   if (a === 'espacio') { store.set('espacio', s.value); return arrancar(); }
+  if (a === 'm-cta') { store.set('m-cta:' + S.esp.id, s.value); return render(true); }
 }
 async function onClick(b) {
   const a = b.dataset.act, id = S.pieza && S.pieza.id;
