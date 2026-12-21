@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.4.1 · 21-12-2026 · Indicaciones al lado del botón
+
+Moha: «pon las indicaciones al lado del botón» (no las encontró al mandar a editar: estaban abajo, en «Idea y guion»).
+
+- En la ficha, el cuadro **«Indicaciones para el editor»** va dentro de «Edición automática», encima del estilo y de «Mandar a editar». Se guarda al salir del cuadro y al pulsar el botón (`mandar_a_editar` ya recibía las indicaciones).
+- Mientras se puede mandar a editar, ya no sale repetido en «Idea y guion»; cuando la pieza está editándose o editada, vuelve a verse allí (y quien edita a mano siempre lo ve allí).
+- Probado de verdad el 20-21/12: recogida desde Drive, unión por nombre, espera a la Panel, director → montador → revisión, editado en Drive, previa y el botón «Mandar a editar» desde el móvil.
+
 ## 0.4.0 · 20-12-2026 · Fase 2a: el editor del Mac en el Estudio
 
 Moha: «Sí, arranca la fase 2». Encargo: `Fase 2 - Encargo.md` (bóveda). La app Panel y el editor del Mac no cambian.

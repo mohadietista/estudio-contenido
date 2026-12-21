@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 const datos = crearDatos();
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
@@ -354,7 +354,7 @@ async function vistaPieza(id) {
     ${textoBloque('guion_gancho', 'Gancho', p.guion_gancho, editaFicha, 'Los primeros segundos')}
     ${textoBloque('guion_desarrollo', 'Desarrollo', p.guion_desarrollo, editaFicha, '')}
     ${textoBloque('guion_cta', 'Llamada a la acción', p.guion_cta, editaFicha, '')}
-    ${textoBloque('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
+    ${puedeMandarA(p, dueno) ? '' : textoBloque('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
     ${canalDe(p.canal_id) && canalDe(p.canal_id).estilo ? `<label class="f">Estilo del canal ${esc(canalDe(p.canal_id).nombre)}<div class="texto" style="margin-top:4px;color:var(--text);font-weight:400">${esc(canalDe(p.canal_id).estilo)}</div></label>` : ''}</section>`;
 
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
@@ -407,8 +407,9 @@ function bloqueMac(p, e, pvUrl) {
 // En la ficha (fase 2b): «Mandar a editar» al editor del Mac, con el estilo; en qué punto está la edición automática
 const EDITAR_TXT = { pedido: ['En cola del editor del Mac', ''], editando: ['Editándose en el Mac', 'ok'], corregir: ['Corrección en cola del Mac', ''], hecho: ['Editada por el Mac', 'acc'],
   dudas: ['El editor tiene dudas', 'warn'], error: ['La edición no terminó', 'warn'], espera: ['En espera', ''], aprobado: ['Aprobada', 'ok'] };
+const puedeMandarA = (p, dueno) => dueno && faseAntes(p.fase, 'para_revisar') && p.editar !== 'editando';
 function bloqueAuto(p, dueno) {
-  const puedeMandar = dueno && faseAntes(p.fase, 'para_revisar') && p.editar !== 'editando';
+  const puedeMandar = puedeMandarA(p, dueno);
   if (!p.editar && !puedeMandar) return '';
   const [t, c] = EDITAR_TXT[p.editar] || ['Sin pedir', ''];
   const enCola = ['pedido', 'corregir'].includes(p.editar);
@@ -418,10 +419,12 @@ function bloqueAuto(p, dueno) {
   if (enCola && !p.bruto_ruta) info = `<p class="help">Falta el bruto: súbelo a la carpeta «1 · Brutos ESTUDIO» de Drive (mejor con el título de la pieza en el nombre del archivo). El Mac lo recoge, lo une a esta pieza y la edita.</p>`;
   else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola. Lo de la app Panel lo sigue editando el editor de siempre: el Mac hace las cosas de una en una.</p>`;
   if (['dudas', 'error', 'espera'].includes(p.editar) && p.editor_dudas) info += `<div class="aviso ${p.editar === 'espera' ? 'info' : 'warn'}">${ico('info')}<div><b>${esc(t)}</b>${esc(p.editor_dudas)}${p.editar === 'dudas' ? '<br>Contesta en las indicaciones y vuelve a mandarla.' : ''}</div></div>`;
-  const ctl = puedeMandar ? `<div class="subida">${largo ? '' : `<select class="inp" id="estilo-ed" aria-label="Estilo de edición">${ESTILOS.map(([k, n]) => `<option value="${k}" ${k === (p.estilo || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
+  // Las indicaciones van aquí, al lado del botón (Moha, 21-12-2026: «pon las indicaciones al lado del botón»); se guardan al mandar
+  const ind = puedeMandar ? `<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
+  const ctl = puedeMandar ? `${ind}<div class="subida">${largo ? '' : `<select class="inp" id="estilo-ed" aria-label="Estilo de edición">${ESTILOS.map(([k, n]) => `<option value="${k}" ${k === (p.estilo || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
       <button class="btn primary" data-act="mandar-editar">${ico('film')}${p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
-    <p class="help">${largo ? 'Estilo: el del perfil del canal. ' : ''}La edita el editor del Mac (director → montador → revisión) con tus indicaciones de abajo; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
+    <p class="help">${largo ? 'Estilo: el del perfil del canal. ' : ''}La edita el editor del Mac (director → montador → revisión) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
   return `<section class="blk auto"><div class="bhd"><h2>${ico('spark')}Edición automática</h2><span class="grow"></span><span class="est ${c}">${esc(t)}</span></div>${info}${ctl}</section>`;
 }
 
@@ -684,7 +687,7 @@ async function onClick(b) {
       if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]];
       return accion(null, () => datos.ordenarCola(S.esp.id, ids), 'Orden guardado: el Mac lo sigue en la próxima edición');
     }
-    case 'mandar-editar': return accion(b, () => datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null }), 'Mandada a editar: entra en la cola del Mac');
+    case 'mandar-editar': return accion(b, () => datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null, indicaciones: $('#ind-ed') ? $('#ind-ed').value : null }), 'Mandada a editar: entra en la cola del Mac');
     case 'cancelar-edicion': if (await preguntar('¿Quitar esta pieza de la cola del editor?', 'Quitar')) return accion(b, () => datos.cancelarEdicion(id), 'Quitada de la cola'); return;
     case 'filtro': S.filtro = b.dataset.id || ''; store.set('filtro:' + S.esp.id, S.filtro); return render(true);
     case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);
