@@ -459,7 +459,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok((h.match(/class="gcard vertical"/g) || []).length === claves.length && /class="gcard largo"/.test(h) && /class="media v no-ej "/.test(h), 'cada estilo es una tarjeta, con su aspecto según el formato');
   ok(/class="canal-txt">@mohadietista · Instagram</.test(h) && /class="afinado"/.test(h) && /Sin ejemplo todavía/.test(h), 'la tarjeta dice cuántas reglas ha aprendido y de qué canal es el de por defecto');
   ok(/class="tb[^"]*tb-ancho"[^>]*title="Estilos"/.test(h), 'en el menú lateral del ordenador (en el móvil, desde Ajustes)');
-  ok(/class="sec ajustes-estilos"/.test(await ver('#/ajustes')), 'en Ajustes, la entrada «Estilos de edición» (la que se ve en el móvil)');
+  ok(/class="fila ag-fila ajustes-estilos" href="#\/estilos\?desde=ajustes"/.test(await ver('#/ajustes')), 'en Ajustes, la entrada «Estilos de edición» (la que se ve en el móvil)');
   h = await ver('#/estilos/natural');
   ok(/class="est-nombre">Natural</.test(h) && /<section class="desp" data-desp="montaje">/.test(h) && /<h5>Subtítulos<\/h5>/.test(h) && /<h5>Cierre<\/h5>/.test(h), 'la ficha del estilo: «Cómo se edita» en bloques (Plano, Subtítulos…), en un desplegable cerrado');
   ok(/data-desp="reglas"/.test(h) && /<ol class="reglas-tl">/.test(h) && /<q>se ven demasiado pequeños<\/q>/.test(h), 'y «Reglas aprendidas», en línea de tiempo con su fecha y la frase de Moha');
@@ -634,7 +634,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 {
   await entra('u-moha');
   let h = await ver('#/ajustes');
-  ok(/class="sec ajustes-estilos"><h2>[\s\S]*?Edición<\/h2>/.test(h) && (h.match(/Estilos de edición/g) || []).length === 1, '1 · en Ajustes, el apartado con su título («Edición») y la fila «Estilos de edición» una vez');
+  ok(/class="ag-tit">[\s\S]*?Este espacio<\/h2>[\s\S]*?class="fila ag-fila ajustes-estilos"/.test(h) && (h.match(/Estilos de edición/g) || []).length === 1, '1 · en Ajustes, dentro de «Este espacio», la fila «Estilos de edición» una vez');
   h = await ver('#/estilos');
   ok(/class="canal-txt">@mohadietista · Instagram</.test(h) && /class="tag def">[^]*?Por defecto en @mohadietista · Instagram</.test(await ver('#/estilos/natural')), '2 · el canal por defecto, siempre con la plataforma');
   // 3 · publicada: el bruto, solo el dueño
@@ -834,7 +834,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 {
   await entra('u-ayman');
   let h = await ver('#/ajustes');
-  ok(/class="sec mi-editor"/.test(h) && /Portátil de Ayman/.test(h) && /Windows · última señal hace 4 min/.test(h) && /data-act="editor-quitar"/.test(h), 'cada uno ve sus ordenadores, con su última señal y «Quitar este ordenador»');
+  ok(/class="plegable ag-plegada mi-editor"/.test(h) && /Portátil de Ayman/.test(h) && /Windows · última señal hace 4 min/.test(h) && /data-act="editor-quitar"/.test(h), 'cada uno ve sus ordenadores, con su última señal y «Quitar este ordenador»');
   ok(/data-act="editor-instalar"[^>]*>[^]*?Conseguir código de instalación/.test(h) && /llega en la próxima versión/.test(h) && !/Instalar en este ordenador/.test(h), '«Conseguir código de instalación» (el instalador llega en la próxima versión)');
   S.codigoEditor = await datos.editorCodigo();
   h = await ver('#/ajustes');
@@ -867,7 +867,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   let fallo = ''; try { await datos.quitarOrdenador(o.id); } catch (e) { fallo = e.message; }
   ok(/no es tuyo/.test(fallo), 'ni se quitan');
   await entra('u-sara');
-  ok(!/class="sec mi-editor"/.test(await ver('#/ajustes')), 'el colaborador no tiene editor automático');
+  ok(!/ag-plegada mi-editor/.test(await ver('#/ajustes')), 'el colaborador no tiene editor automático');
   let colab = ''; try { await datos.editorCodigo(); } catch (e) { colab = e.message; }
   ok(/dueño o de un editor/.test(colab), '… ni puede pedir un código');
   await entra('u-moha');
@@ -888,6 +888,23 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="blk ind-persona"><div class="bhd"><h2>[^]*?Indicaciones para ti<\/h2>[^]*?\(0:03\) Quita la pausa/.test(h.slice(h.indexOf('data-panel="edicion"'))) && !/class="blk ind-persona"[^]*?data-campo="indicaciones"/.test(h), 'Ayman las ve en Edición, sin poder cambiarlas');
   await entra('u-moha');
   ok(/ico\(!hayEditado && aMano \? 'check' : 'send'\)/.test(fA), '«Guardar indicaciones» con su icono (no el de enviar)');
+// ---------- 0.14.0 · Ajustes en grupos: Avisos · Este espacio · Tu editor automático · Tú, con filas plegadas
+{
+  await entra('u-moha');
+  let h = await ver('#/ajustes');
+  const pos = t => h.indexOf(t);
+  ok(pos('Este espacio</h2>') > 0 && pos('Este espacio</h2>') < pos('Tu editor automático</h2>') && pos('Tu editor automático</h2>') < pos('>Tú</h2>') && /class="help ag-pie">ConteniOS \d/.test(h),
+    'Ajustes del dueño, en este orden: Este espacio, Tu editor automático y Tú; abajo, la versión');
+  ok(/ag-plegada ia-instr"><summary class="fila">[^]*?<div class="s">(Sin instrucciones|[^<]+)<\/div>/.test(h) && !/ag-plegada ia-instr" open/.test(h), 'las instrucciones para la IA, plegadas, con su primera línea o «Sin instrucciones»');
+  ok(/ag-plegada papelera"><summary[^]*?<div class="s">(Vacía|\d+ piezas?)<\/div>/.test(h), 'la papelera, plegada, con «N piezas»');
+  ok(/ag-plegada mi-editor"><summary[^]*?<div class="s">(\d+ ordenador(es)? · última señal [^<]+|Sin instalar)<\/div>/.test(h), 'el editor automático, plegado: «N ordenadores · última señal…» o «Sin instalar»');
+  ok(/data-act="tema"/.test(h.slice(pos('>Tú</h2>'))) && /data-act="cambiar-usuario"|data-act="salir"/.test(h.slice(pos('>Tú</h2>'))) && /ag-plegada ia-yo/.test(h.slice(pos('>Tú</h2>'))), 'en «Tú»: la cuenta, «Sobre mí para la IA» plegado, el aspecto y la sesión');
+  ok(!/Avisos<\/h2>/.test(h) || (await datos.invitacionesPendientes()).length > 0, 'Avisos solo si hay algo (invitaciones)');
+  await entra('u-ayman'); h = await ver('#/ajustes');
+  ok(/Este espacio<\/h2>/.test(h) && !/ag-plegada papelera/.test(h) && !/href="#\/equipo"/.test(h), 'un editor ve «Este espacio» sin la papelera ni el equipo');
+  await entra('u-sara'); h = await ver('#/ajustes');
+  ok(!/Este espacio<\/h2>/.test(h) && !/Tu editor automático<\/h2>/.test(h) && />Tú<\/h2>/.test(h), 'una colaboradora solo ve «Tú» (y Avisos si los hay)');
+  await entra('u-moha');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';

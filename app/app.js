@@ -1350,16 +1350,19 @@ function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', eti
 }
 
 // ------------------------------------------------------------------ ajustes
+// 0.14.0 · Ajustes: una fila plegada (Moha: «que no salga toda la información de golpe»): título, resumen y, al abrirla, lo de dentro
+const plegada = (cls, icono, t, resumen, cuerpo, abierta = false) => `<details class="plegable ag-plegada ${cls}"${abierta ? ' open' : ''}><summary class="fila"><span class="tt-ico">${ico(icono)}</span><div class="grow"><div class="t">${esc(t)}</div><div class="s">${esc(resumen)}</div></div>${ico('down')}</summary><div class="ag-cuerpo">${cuerpo}</div></details>`;
 async function vistaAjustes() {
   const tema = store.get('tema', 'auto');
   const [inv, pap, sobreMi] = await Promise.all([datos.invitacionesPendientes().catch(() => []), esDueno() ? datos.papelera(S.esp.id).catch(() => []) : [], datos.sobreMi().catch(() => '')]);
   // 0.12.2 · instrucciones para la IA: las lee la IA de cada persona al conectarse a ConteniOS (el conector)
   const instrEsp = S.esp.instrucciones_ia || '';
-  const ia = esDueno() ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2>
-      <p class="help" style="margin-top:0">Lo que tiene que saber la IA de cualquiera del equipo al trabajar en ${esc(S.esp.nombre)}: el reparto de la semana, la voz con la que se escribe, qué estilo va con cada canal, las normas de la casa. Las leen todos los del espacio; solo las cambias tú.</p>
+  const primera = (instrEsp.split('\n').find(x => x.trim()) || '').trim();
+  const ia = esDueno() || instrEsp ? plegada('ia-instr', 'spark', 'Instrucciones para la IA', primera ? primera.slice(0, 90) + (primera.length > 90 ? '…' : '') : 'Sin instrucciones', esDueno()
+      ? `<p class="help" style="margin-top:0">Lo que tiene que saber la IA de cualquiera del equipo al trabajar en ${esc(S.esp.nombre)}: el reparto de la semana, la voz con la que se escribe, qué estilo va con cada canal, las normas de la casa. Las leen todos los del espacio; solo las cambias tú.</p>
       <textarea class="inp" id="ia-espacio" rows="8" maxlength="8000" placeholder="Por ejemplo: lunes, miércoles y viernes, las piezas del editor; el resto, contenido propio. Dos piezas al día si se puede. Escribe de tú, claro y directo.">${esc(instrEsp)}</textarea>
-      <div class="botonera"><button class="btn primary" data-act="guardar-instr-ia">${ico('check')}Guardar</button><span class="faint small">${instrEsp.length}/8000</span></div></section>`
-    : instrEsp ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2><p class="help" style="margin-top:0">Las ha escrito el dueño del espacio. Tu IA las lee al trabajar aquí.</p><div class="texto ia-leer">${esc(instrEsp)}</div></section>` : '';
+      <div class="botonera"><button class="btn primary" data-act="guardar-instr-ia">${ico('check')}Guardar</button><span class="faint small">${instrEsp.length}/8000</span></div>`
+      : `<p class="help" style="margin-top:0">Las ha escrito el dueño del espacio. Tu IA las lee al trabajar aquí.</p><div class="texto ia-leer">${esc(instrEsp)}</div>`) : '';
   // 0.14.0 · «Mi editor automático»: instalarlo en un ordenador (código de un solo uso, 10 minutos), los ordenadores y quitarlos
   const ordenadores = rol() === 'colaborador' ? [] : await datos.misOrdenadores().catch(() => []);
   const deSiempre = rol() === 'colaborador' ? null : await datos.miEditorDeSiempre().catch(() => null);
@@ -1371,7 +1374,10 @@ async function vistaAjustes() {
   const filaOrdenador = o => `<div class="miembro ordenador${o.revocado ? ' quitado' : ''}"><span class="tt-ico">${ico('pantalla')}</span><div class="grow"><b>${esc(o.nombre)}</b>
         <div class="small muted">${esc(SIS[o.sistema] || o.sistema)} · ${o.revocado ? `quitado ${esc(fechaHora(o.revocado))}` : `última señal ${esc(hace(o.ultimo_uso))}`}</div></div>
         ${o.revocado ? '<span class="pill">Quitado</span>' : `<button class="btn sm ghost danger" data-act="editor-quitar" data-id="${esc(o.id)}" data-nombre="${esc(o.nombre)}">${ico('trash')}Quitar este ordenador</button>`}</div>`;
-  const miEditor = rol() === 'colaborador' ? '' : `<section class="sec mi-editor"><h2>${ico('film')}Mi editor automático</h2>
+  const activos = ordenadores.filter(o => !o.revocado), senal = [...activos.map(o => o.ultimo_uso), deSiempre && deSiempre.latido].filter(Boolean).sort().at(-1);
+  const nOrd = activos.length + (deSiempre ? 1 : 0);
+  const resumenEd = nOrd ? `${nOrd} ${nOrd === 1 ? 'ordenador' : 'ordenadores'} · última señal ${hace(senal)}` : 'Sin instalar';
+  const miEditor = rol() === 'colaborador' ? '' : plegada('mi-editor', 'film', 'Mi editor automático', resumenEd, `
       <p class="help" style="margin-top:0">Instálalo en tu ordenador y editará con tu Claude lo que te encarguen «a tu editor automático»: recoge los brutos de tu Drive, edita y deja la vista previa aquí.</p>
       ${deSiempre || ordenadores.length ? `<div class="lista ordenadores">${deSiempre ? `<div class="miembro ordenador de-siempre"><span class="tt-ico">${ico('pantalla')}</span><div class="grow"><b>Editor de siempre</b>
         <div class="small muted">El que ya tenías, con tu clave · última señal ${esc(hace(deSiempre.latido))}</div></div></div>` : ''}${vivos.map(filaOrdenador).join('')}</div>
@@ -1383,26 +1389,37 @@ async function vistaAjustes() {
           <span class="small muted">Escríbelo en el instalador, en tu ordenador. El instalador llega en la próxima versión.</span>
           <div class="botonera"><button class="btn sm ghost" data-act="editor-instalar" data-otro="1">${ico('refresh')}Pedir otro</button></div></div>`
         : `<div class="botonera"><button class="btn primary" data-act="editor-instalar">${ico('lock')}Conseguir código de instalación</button></div>
-          <p class="help">Lo usarás en tu ordenador, con el instalador (llega en la próxima versión).</p>`}
-    </section>`;
-  const yoIA = `<details class="plegable ia-yo"><summary>${ico('spark')}Sobre mí para la IA<span class="grow"></span>${ico('down')}</summary>
-      <p class="help">Lo que quieres que sepa tu IA de ti al usar ConteniOS (cómo trabajas, cómo te gusta que te hable). Solo lo ves tú.</p>
+          <p class="help">Lo usarás en tu ordenador, con el instalador (llega en la próxima versión).</p>`}`, !!cod);
+  const yoIA = plegada('ia-yo', 'spark', 'Sobre mí para la IA', sobreMi.trim() ? sobreMi.trim().split('\n')[0].slice(0, 80) : 'Sin escribir', `
+      <p class="help" style="margin-top:0">Lo que quieres que sepa tu IA de ti al usar ConteniOS (cómo trabajas, cómo te gusta que te hable). Solo lo ves tú.</p>
       <textarea class="inp" id="ia-yo" rows="4" maxlength="4000" placeholder="Por ejemplo: edito en Premiere; dame las correcciones en una lista con el minuto.">${esc(sobreMi)}</textarea>
-      <div class="botonera"><button class="btn" data-act="guardar-sobre-mi">${ico('check')}Guardar</button></div></details>`;
+      <div class="botonera"><button class="btn" data-act="guardar-sobre-mi">${ico('check')}Guardar</button></div>`);
   const dias = b => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(b)) / 864e5));
-  const papelera = esDueno() ? `<section class="sec"><h2>${ico('trash')}Papelera</h2><div class="lista">${pap.map(x => `<div class="miembro"><span class="tt-ico">${ico('file')}</span><div class="grow"><b>${esc(x.titulo)}</b>
+  const papelera = esDueno() ? plegada('papelera', 'trash', 'Papelera', pap.length ? `${pap.length} ${pap.length === 1 ? 'pieza' : 'piezas'}` : 'Vacía', `<div class="lista">${pap.map(x => `<div class="miembro"><span class="tt-ico">${ico('file')}</span><div class="grow"><b>${esc(x.titulo)}</b>
       <div class="small muted">Borrada ${esc(fechaHora(x.borrado))} · se borra del todo en ${dias(x.borrado)} ${dias(x.borrado) === 1 ? 'día' : 'días'}</div></div>
-      <button class="btn sm" data-act="sacar-papelera" data-id="${esc(x.id)}">${ico('undo')}Recuperar</button></div>`).join('') || '<p class="vacio">La papelera está vacía. Lo que borres se queda aquí 30 días.</p>'}</div></section>` : '';
-  return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main>
-    <section class="sec"><h2>${ico('user')}Tu cuenta</h2><div class="lista"><div class="miembro">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div></div>${yoIA}</section>
-    ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
-    ${puedeEstilos() ? `<section class="sec ajustes-estilos"><h2>${ico('paleta')}Edición</h2><a class="fila" href="#/estilos?desde=ajustes"><span class="tt-ico">${ico('paleta')}</span><div class="grow"><div class="t">Estilos de edición</div><div class="s">Cómo se edita cada pieza, vertical y largo, y lo que han aprendido</div></div>${ico('right')}</a></section>` : ''}
-    ${esDueno() ? `<section class="sec"><h2>${ico('users')}Equipo y canales</h2><a class="fila" href="#/equipo"><span class="tt-ico">${ico('users')}</span><div class="grow"><div class="t">Equipo, canales y reparto</div><div class="s">Personas, permisos, invitaciones, canales y carpetas de Drive</div></div>${ico('right')}</a></section>` : ''}
-    ${ia}${miEditor}${bloqueInvitaciones(inv)}${papelera}
-    <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
-    <section class="sec"><h2>${ico('logout')}Sesión</h2><div class="botonera" style="margin-top:0">
-      ${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Salir</button>`}</div></section>
-    <p class="help">ConteniOS ${VERSION} · ${datos.modo === 'demo' ? 'modo de prueba (sin servidor)' : 'conectado a Supabase'}.</p></main>`;
+      <button class="btn sm" data-act="sacar-papelera" data-id="${esc(x.id)}">${ico('undo')}Recuperar</button></div>`).join('') || '<p class="vacio">La papelera está vacía. Lo que borres se queda aquí 30 días.</p>'}</div>`) : '';
+  const colab = rol() === 'colaborador';
+  const filaLink = (cls, icono, t, sub, href) => `<a class="fila ag-fila ${cls}" href="${href}"><span class="tt-ico">${ico(icono)}</span><div class="grow"><div class="t">${esc(t)}</div><div class="s">${esc(sub)}</div></div>${ico('right')}</a>`;
+  const espacio = colab ? '' : `<section class="sec ag ag-espacio"><h2 class="ag-tit">${ico('board')}Este espacio</h2>
+      ${S.espacios.length > 1 ? `<select class="inp ag-sel" data-act-change="espacio" aria-label="Espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select>` : ''}
+      <div class="lista ag-lista">
+        ${esDueno() ? filaLink('equipo', 'users', 'Equipo y canales', 'Personas, permisos, invitaciones, canales y carpetas de Drive', '#/equipo') : ''}
+        ${puedeEstilos() ? filaLink('ajustes-estilos', 'paleta', 'Estilos de edición', 'Cómo se edita cada pieza, vertical y largo, y lo que han aprendido', '#/estilos?desde=ajustes') : ''}
+        ${ia}${papelera}
+      </div></section>`;
+  const editorG = miEditor ? `<section class="sec ag ag-editor"><h2 class="ag-tit">${ico('film')}Tu editor automático</h2><div class="lista ag-lista">${miEditor}</div></section>` : '';
+  const tu = `<section class="sec ag ag-tu"><h2 class="ag-tit">${ico('user')}Tú</h2>
+      <div class="lista ag-lista">
+        <div class="miembro ag-cuenta">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div>
+        ${yoIA}
+        <div class="fila ag-aspecto"><span class="tt-ico">${ico('sun')}</span><div class="grow"><div class="t">Aspecto</div></div><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></div>
+        <div class="fila ag-sesion">${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Cerrar sesión</button>`}</div>
+      </div></section>`;
+  const avisos = inv.length ? `<section class="sec ag ag-avisos"><h2 class="ag-tit">${ico('inbox')}Avisos</h2>${bloqueInvitaciones(inv).replace(/^<section class="sec"><h2>[\s\S]*?<\/h2>/, '').replace(/<\/section>$/, '')}</section>` : '';
+  // 0.14.0 · Ajustes ordenado (Moha: «habria que organizar el menu de ajustes que está todo desperdigado por ahi»; «que no salga toda la información de golpe»)
+  return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main class="ajustes">
+    ${avisos}${espacio}${editorG}${tu}
+    <p class="help ag-pie">ConteniOS ${VERSION} · ${datos.modo === 'demo' ? 'modo de prueba (sin servidor)' : 'conectado a Supabase'}.</p></main>`;
 }
 
 // ------------------------------------------------------------------ canal: añadir o cambiar (solo el dueño)

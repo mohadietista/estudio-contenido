@@ -1073,3 +1073,23 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .mi-editor .ordenador.quitado b{color:var(--muted)}
 .mi-editor .codigo-editor{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding:16px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft)}
 .mi-editor .codigo-editor .codigo{font:700 30px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--text);user-select:all}
+
+/* 0.14.0 · Ajustes en grupos (Avisos · Este espacio · Tu editor automático · Tú), con filas plegadas */
+.ajustes .ag{margin:4px 0 24px}
+.ajustes .ag-tit{position:sticky;top:calc(var(--safe-t) + 67px);z-index:5;background:var(--bg);padding:8px 0 6px;margin:0 0 4px}
+.ajustes .ag-sel{margin:0 0 10px}
+.ajustes .ag-lista{padding:0;overflow:hidden}
+.ajustes .ag-lista>.fila:first-child,.ajustes .ag-lista>details:first-child>summary.fila{border-top:0}
+.ajustes .fila{min-height:56px}
+.ajustes .ag-plegada>summary.fila{list-style:none;margin:0}
+.ajustes .ag-plegada>summary.fila::-webkit-details-marker{display:none}
+.ajustes .ag-plegada>summary .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(60vw,520px)}
+.ajustes .ag-plegada>summary>svg.ui:last-child{width:16px;height:16px;color:var(--muted);transition:transform .15s}
+.ajustes .ag-plegada[open]>summary>svg.ui:last-child{transform:rotate(180deg)}
+.ajustes .ag-cuerpo{padding:4px 14px 14px}
+.ajustes .ag-cuerpo>.lista{margin-top:4px}
+.ajustes .ag-cuenta{border-top:0}
+.ajustes .ag-aspecto .vsw{flex:none}
+.ajustes .ag-sesion{gap:8px;flex-wrap:wrap}
+.ajustes .ag-pie{text-align:center;margin-top:6px}
+@media (max-width:560px){.ajustes .ag-aspecto{flex-wrap:wrap}.ajustes .ag-aspecto .vsw{width:100%}}
