@@ -127,7 +127,7 @@ textarea.inp{min-height:84px;resize:vertical;line-height:1.45}
 .fila .fecha span{font-size:11px;text-transform:uppercase;color:var(--muted);font-weight:650}
 .fila>svg.ui{color:var(--faint)}
 .tt-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:color-mix(in srgb,var(--rosa) 12%,transparent);color:var(--rosa);flex:none}
-.tt-ico.editar{background:var(--accent-soft);color:var(--accent)}
+.tt-ico.editar,.tt-ico.mandar{background:var(--accent-soft);color:var(--accent)}
 .tt-ico.asignar,.tt-ico.bruto{background:var(--warn-bg);color:var(--warn)}
 .tt-ico svg.ui{width:18px;height:18px}
 .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:18px}
