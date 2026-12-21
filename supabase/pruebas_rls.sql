@@ -272,7 +272,8 @@ insert into resultado values ('quien ya es dueño de un espacio sí crea otro', 
 reset role; select set_config('request.jwt.claims', '', true);
 -- L1 y L2: anónimos sin nada; search_path fijo en las security definer
 insert into resultado values ('anon no tiene EXECUTE en ninguna función de public', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')));
+  where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+  and p.proname not in ('conector_filtro', 'es_conector')));   -- parte 12: el filtro de antes de cada petición corre con el rol de la petición
 insert into resultado values ('anon no lee ni escribe ninguna tabla de public', not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind in ('r', 'p') and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('anon', c.oid, 'insert'))));
 insert into resultado values ('todas las security definer llevan search_path', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
