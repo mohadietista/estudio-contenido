@@ -1952,7 +1952,8 @@ def sincronizar_estilos(sb, forzar=False, probar=False):
     esp = metricas_espacio(sb)
     if not esp:
         return "sin espacio para los estilos"
-    hay = {r["clave"]: r for r in sb.consulta("estilos", f"select=clave,hash,estado&espacio_id=eq.{esp}")}
+    hay = {r["clave"]: r for r in sb.consulta("estilos", f"select=clave,hash,estado,origen&espacio_id=eq.{esp}")}
+    del_estudio = {k for k, r in hay.items() if r.get("origen") == "estudio"}   # su fuente es la fila: ni se pisan ni se archivan
     nuevos, vistos = [], set()
     orden = {"activo": 0, "borrador": 1, "archivado": 2}
     for formato, f, estado in sorted(archivos, key=lambda x: orden[x[2]]):
@@ -1963,11 +1964,14 @@ def sincronizar_estilos(sb, forzar=False, probar=False):
             continue
         if e["clave"] in vistos:   # la misma clave en dos sitios: manda el activo (luego el borrador)
             continue
+        if e["clave"] in del_estudio:
+            log_una_vez(f"estilos:choque:{e['clave']}", f"estilos: {f.name} tiene la clave de un estilo del Estudio; no se sube", 86400)
+            continue
         vistos.add(e["clave"])
         viejo = hay.get(e["clave"])
         if forzar or not viejo or viejo.get("hash") != e["hash"] or viejo.get("estado") != estado:
-            nuevos.append({**e, "espacio_id": esp, "origen_ruta": str(f.relative_to(SKILLS)), "estado": estado, "actualizado": ahora()})
-    fuera = [k for k, r in hay.items() if k not in vistos and r.get("estado") != "archivado"]
+            nuevos.append({**e, "espacio_id": esp, "origen_ruta": str(f.relative_to(SKILLS)), "estado": estado, "origen": "boveda", "actualizado": ahora()})
+    fuera = [k for k, r in hay.items() if k not in vistos and r.get("estado") != "archivado" and r.get("origen") != "estudio"]
     if probar:
         return f"PRUEBA (no se ha escrito nada): {len(archivos)} archivos; {len(nuevos)} se subirían y {len(fuera)} se archivarían"
     if nuevos:
@@ -2432,7 +2436,9 @@ def peticiones_en_marcha():
 
 
 def hay_peticiones(sb):
-    return bool(sb.consulta("estilos_peticiones", "select=id&estado=eq.pendiente&limit=1"))
+    """Solo las del espacio de Moha: las de los demás (estilos del Estudio) las hará el editor de cada persona (fase 3)."""
+    esp = metricas_espacio(sb)
+    return bool(esp and sb.consulta("estilos_peticiones", f"select=id&estado=eq.pendiente&espacio_id=eq.{esp}&limit=1"))
 
 
 def _paso_peticion(sb, pet, texto):
@@ -2449,6 +2455,9 @@ def hacer_peticion(sb, pet, esp, h=None):
         if pet["espacio_id"] != esp:
             raise RuntimeError("Los estilos de este espacio no están en este ordenador.")
         if pet["accion"] != "crear":
+            fila_ = sb.consulta("estilos", f"select=origen&espacio_id=eq.{esp}&clave=eq.{urllib.parse.quote(pet.get('clave') or '')}")
+            if fila_ and fila_[0].get("origen") == "estudio":
+                raise RuntimeError("Ese estilo vive en el Estudio, no en un archivo: mejorarlo con vídeos llegará con el editor de cada persona.")
             pet["_u"] = ubicar_estilo(pet.get("clave") or "")
             if not pet["_u"]:
                 raise RuntimeError("No encuentro el archivo de ese estilo.")
@@ -2487,10 +2496,12 @@ def peticiones_estilos(sb, probar=False, h=None):
         return "ocupado"
     try:
         esp = metricas_espacio(sb)
-        colgadas = sb.consulta("estilos_peticiones", "select=id&estado=eq.en_marcha")   # se cortó (ordenador dormido): vuelven a la cola
+        if not esp:
+            return "sin espacio para los estilos"
+        colgadas = sb.consulta("estilos_peticiones", f"select=id&estado=eq.en_marcha&espacio_id=eq.{esp}")   # se cortó (ordenador dormido): vuelven a la cola
         if colgadas and not probar:
             sb.cambiar_q("estilos_peticiones", {"estado": "pendiente"}, f"id=in.({','.join(x['id'] for x in colgadas)})")
-        pendientes = sb.consulta("estilos_peticiones", "select=*&estado=eq.pendiente&order=creado.asc&limit=20")
+        pendientes = sb.consulta("estilos_peticiones", f"select=*&estado=eq.pendiente&espacio_id=eq.{esp}&order=creado.asc&limit=20")
         if probar:
             return f"PRUEBA (no se ha hecho nada): {len(pendientes)} peticiones pendientes"
         return ", ".join(hacer_peticion(sb, p, esp, h) for p in pendientes) or "nada"

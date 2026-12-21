@@ -453,6 +453,34 @@ insert into ids select 'pe_ace', (pedir_estilo((select v from ids where k='esp')
 insert into resultado values ('gestión de estilos: el dueño acepta la propuesta hecha (con solo su id)', (select datos = jsonb_build_object('peticion', (select v from ids where k='pe_mej')) from estilos_peticiones where id = (select v from ids where k='pe_ace')));
 reset role; select set_config('request.jwt.claims', '', true);
 
+-- Parte 15 · estilos del Estudio (origen «estudio», de quien no tiene bóveda): lo que no necesita vídeos se hace al momento sobre la fila
+reset role; select set_config('request.jwt.claims', '', true);
+insert into estilos (espacio_id, clave, formato, nombre, descripcion, secciones, origen)
+  values ((select v from ids where k='esp'), 'de-ayman', 'vertical', 'De Ayman', 'Cortes rápidos', '{"montaje": "- Cortes.", "reglas": [{"texto": "Más grande", "origen": "V1"}]}', 'estudio');
+update canales set estilo_vertical = 'de-ayman' where id = (select v from ids where k='canal');
+insert into resultado values ('estilos del Estudio: por defecto, los de la bóveda (y sin compartir)', (select origen = 'boveda' and not compartido from estilos where clave = 'natural' and espacio_id = (select v from ids where k='esp')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'pe_est', (pedir_estilo((select v from ids where k='esp'), 'renombrar', 'de-ayman', '{"nombre":"Cortes de Ayman"}')).id;
+insert into resultado values ('estilos del Estudio: cambiar el nombre se hace al momento, en la fila',
+  (select estado = 'hecha' from estilos_peticiones where id = (select v from ids where k='pe_est'))
+  and (select nombre = 'Cortes de Ayman' and contenido_md like '# Estilo de edición: Cortes de Ayman%' and contenido_md like '%- (V1) Más grande%' from estilos where clave = 'de-ayman'));
+select pedir_estilo((select v from ids where k='esp'), 'editar', 'de-ayman', '{"descripcion":"Nueva","montaje":"- Zoom."}');
+insert into resultado values ('estilos del Estudio: editar cambia la descripción, el montaje y el texto entero', (select descripcion = 'Nueva' and secciones ->> 'montaje' = '- Zoom.' and contenido_md like '%## Montaje' || E'\n' || '- Zoom.%' from estilos where clave = 'de-ayman'));
+insert into ids select 'pe_dup', (pedir_estilo((select v from ids where k='esp'), 'duplicar', 'de-ayman', '{"nombre":"Cortes de Ayman"}')).id;
+insert into resultado values ('estilos del Estudio: duplicar crea otra fila del Estudio con otra clave',
+  (select count(*) = 1 from estilos where clave = 'cortes-de-ayman' and origen = 'estudio' and estado = 'activo')
+  and (select resultado ->> 'clave' = 'cortes-de-ayman' from estilos_peticiones where id = (select v from ids where k='pe_dup')));
+select pedir_estilo((select v from ids where k='esp'), 'archivar', 'de-ayman', '{}');
+insert into resultado values ('estilos del Estudio: archivar lo archiva y lo quita de los canales', (select estado = 'archivado' from estilos where clave = 'de-ayman')
+  and (select estilo_vertical is null from canales where id = (select v from ids where k='canal')));
+select pedir_estilo((select v from ids where k='esp'), 'recuperar', 'de-ayman', '{}');
+insert into resultado values ('estilos del Estudio: y se recupera', (select estado = 'activo' from estilos where clave = 'de-ayman'));
+insert into ids select 'pe_mej2', (pedir_estilo((select v from ids where k='esp'), 'mejorar', 'de-ayman', '{"videos":["https://youtu.be/x"]}')).id;
+insert into resultado values ('estilos del Estudio: mejorar con vídeos queda pendiente (lo hará su editor)', (select estado = 'pendiente' from estilos_peticiones where id = (select v from ids where k='pe_mej2')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('estilos del Estudio: el editor no los cambia', pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'renombrar', 'cortes-de-ayman', '{"nombre":"Otro"}')));
+reset role; select set_config('request.jwt.claims', '', true);
+
 -- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
 reset role; select set_config('request.jwt.claims', '', true);
 insert into metricas_piezas (espacio_id, clave, red, clase, pieza_id, fecha, titulo, ahora, ventanas)

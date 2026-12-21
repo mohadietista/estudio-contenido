@@ -312,6 +312,8 @@ Los **estilos de edición** de cada espacio. La fuente es el archivo de estilo d
 | `estado` | texto | `activo`, `borrador` o `archivado` |
 | `actualizado` | fecha y hora | Última subida |
 
+**Desde la parte 15:** `origen` (`boveda`: los de Moha, cuya fuente es el archivo de su bóveda; `estudio`: los de quien no tiene bóveda, cuya fuente es la fila, con el texto entero en `contenido_md`) y `compartido` (para la biblioteca común del paso E5; todavía no se usa).
+
 La ven los miembros del espacio. Nadie la escribe desde la app ni desde el conector. Lo de E2 (vídeos de ejemplo y «afinado» de cada estilo) irá en tablas aparte colgadas de `estilos.id`.
 
 ### estilos_peticiones (parte 15)

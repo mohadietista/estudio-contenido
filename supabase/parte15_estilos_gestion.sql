@@ -7,6 +7,14 @@
 -- Cada acción es una PETICIÓN: la crea el dueño desde la app y la hace el editor automático de su ordenador, que cambia el
 -- archivo del estilo en la bóveda (la única fuente) y vuelve a subir los estilos. Nada se borra: archivar mueve el archivo.
 
+-- De dónde sale cada estilo (decisión del 21-12-2026, para los demás usuarios del Estudio):
+--   «boveda»: los de Moha; su fuente es el archivo de su bóveda y el editor automático de su ordenador lo sube y lo cambia.
+--   «estudio»: los de quien no tiene bóveda (Amal, Ayman, clientes); su fuente es ESTA fila (el texto entero en
+--   `contenido_md`, editable desde la app). Su editor instalable (fase 3) los leerá de aquí y podrá exportar una copia.
+-- «compartido» es para la biblioteca común del paso E5: todavía no se usa.
+alter table estilos add column if not exists origen text not null default 'boveda' check (origen in ('boveda', 'estudio'));
+alter table estilos add column if not exists compartido boolean not null default false;
+
 create table if not exists estilos_peticiones (
   id          uuid primary key default gen_random_uuid(),
   espacio_id  uuid not null references espacios(id) on delete cascade,
@@ -43,6 +51,29 @@ create or replace function _videos_ok(d jsonb) returns boolean language sql immu
      and (jsonb_array_length(coalesce(d -> 'videos', '[]')) > 0 or nullif(d ->> 'carpeta', '') is not null)
      and length(coalesce(d ->> 'nota', '')) <= 2000
 $$;
+
+-- El texto entero de un estilo del Estudio, hecho con sus campos (como los archivos de la bóveda, para que se lea igual)
+create or replace function _estilo_md(e estilos) returns text language sql immutable set search_path = public, pg_temp as $$
+  select '# Estilo de edición: ' || e.nombre || E'\n\n**Qué es:** ' || coalesce(e.descripcion, '')
+    || case when coalesce(e.cuando, '') <> '' then E'\n\n**Cuándo elegirlo:** ' || e.cuando else '' end
+    || E'\n\n## Montaje\n' || coalesce(e.secciones ->> 'montaje', '')
+    || E'\n\n## Reglas de gusto aprendidas (de este estilo)\n'
+    || coalesce((select string_agg('- ' || case when coalesce(r ->> 'origen', '') <> '' then '(' || (r ->> 'origen') || ') ' else '' end || (r ->> 'texto'), E'\n')
+                 from jsonb_array_elements(coalesce(e.secciones -> 'reglas', '[]')) r), '')
+$$;
+
+-- Una clave libre en el espacio, desde un nombre (minúsculas, sin tildes, con guiones)
+create or replace function _clave_estilo(p_espacio uuid, p_nombre text) returns text language plpgsql stable set search_path = public, pg_temp as $$
+declare b text; c text; n int := 2;
+begin
+  b := trim(both '-' from left(regexp_replace(lower(translate(p_nombre, 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun')), '[^a-z0-9]+', '-', 'g'), 34));
+  if b = '' then b := 'estilo'; end if;
+  c := b;
+  while exists (select 1 from estilos where espacio_id = p_espacio and clave = c) or c in ('auto', 'plantilla', 'caso-real') loop
+    c := b || '-' || n; n := n + 1;
+  end loop;
+  return c;
+end $$;
 
 create or replace function pedir_estilo(p_espacio uuid, p_accion text, p_clave text, p_datos jsonb) returns estilos_peticiones
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -90,10 +121,41 @@ begin
          when 'editar' then jsonb_build_object('descripcion', d ->> 'descripcion', 'montaje', d ->> 'montaje')
          when 'aceptar' then d when 'descartar' then d
          else '{}'::jsonb end;
+  -- Un estilo del Estudio (origen «estudio»): lo que no necesita vídeos se hace aquí mismo, sobre la fila, y la petición queda hecha.
+  -- Crear y mejorar con vídeos los hará el editor de esa persona (fase 3); de momento, solo el ordenador de Moha, en su espacio.
+  if p_accion <> 'crear' and e.origen = 'estudio' and p_accion <> 'mejorar' then
+    if p_accion = 'aceptar' then raise exception 'Las propuestas de los estilos del Estudio todavía no se pueden aplicar.'; end if;
+    pr.resultado := '{}'::jsonb;
+    if p_accion = 'renombrar' then
+      update estilos set nombre = n, actualizado = now() where id = e.id returning * into e;
+      update estilos set contenido_md = _estilo_md(e) where id = e.id;
+    elsif p_accion = 'editar' then
+      update estilos set descripcion = left(d ->> 'descripcion', 2000), secciones = jsonb_set(secciones, '{montaje}', to_jsonb(d ->> 'montaje')), actualizado = now() where id = e.id returning * into e;
+      update estilos set contenido_md = _estilo_md(e) where id = e.id;
+    elsif p_accion = 'archivar' then
+      update estilos set estado = 'archivado', actualizado = now() where id = e.id;
+      update canales set estilo_vertical = null where espacio_id = p_espacio and estilo_vertical = e.clave;
+      update canales set estilo_largo = null where espacio_id = p_espacio and estilo_largo = e.clave;
+    elsif p_accion in ('recuperar', 'aprobar') then
+      update estilos set estado = 'activo', actualizado = now() where id = e.id;
+    elsif p_accion = 'duplicar' then
+      pr.resultado := jsonb_build_object('clave', _clave_estilo(p_espacio, n));
+      insert into estilos (espacio_id, clave, formato, nombre, descripcion, cuando, contenido_md, secciones, n_reglas, hash, origen_ruta, estado, origen)
+        values (p_espacio, pr.resultado ->> 'clave', e.formato, n, e.descripcion, e.cuando, '', e.secciones, e.n_reglas, '', '', 'activo', 'estudio') returning * into e;
+      update estilos set contenido_md = _estilo_md(e) where id = e.id;
+    elsif p_accion = 'descartar' then
+      update estilos_peticiones set resultado = resultado || '{"decision": "descartada"}'::jsonb, actualizado = now() where id = (d ->> 'peticion')::uuid;
+    end if;
+    insert into estilos_peticiones (espacio_id, accion, clave, datos, estado, pasos, resultado, creado_por)
+      values (p_espacio, p_accion, p_clave, d, 'hecha', jsonb_build_array(jsonb_build_object('t', now(), 'texto', 'Hecho en el Estudio')), pr.resultado, auth.uid()) returning * into pr;
+    return pr;
+  end if;
   insert into estilos_peticiones (espacio_id, accion, clave, datos, creado_por) values (p_espacio, p_accion, p_clave, d, auth.uid()) returning * into pr;
   return pr;
 end $$;
 revoke execute on function pedir_estilo(uuid, text, text, jsonb) from public, anon;
 grant execute on function pedir_estilo(uuid, text, text, jsonb) to authenticated;
+revoke execute on function _estilo_md(estilos) from public, anon, authenticated;
+revoke execute on function _clave_estilo(uuid, text) from public, anon, authenticated;
 revoke execute on function _videos_ok(jsonb) from public, anon;
 grant execute on function _videos_ok(jsonb) to authenticated;

@@ -222,7 +222,7 @@ function metricasDemo(esp, piezas, canales) {
 // Estilos de prueba (0.11.0): INVENTADOS (los de verdad son archivos de la bóveda y no van a este repositorio, que es público)
 function estilosDemo(esp) {
   const e = (clave, formato, nombre, descripcion, cuando, montaje, reglas) => ({ id: 'est-' + clave, espacio_id: esp, clave, formato, nombre, descripcion, cuando,
-    contenido_md: '', secciones: { montaje, reglas }, n_reglas: reglas.length, hash: clave, origen_ruta: '', estado: 'activo', actualizado: new Date().toISOString() });
+    contenido_md: '', secciones: { montaje, reglas }, n_reglas: reglas.length, hash: clave, origen_ruta: '', estado: 'activo', origen: 'boveda', compartido: false, actualizado: new Date().toISOString() });
   const regla = (texto, fecha, origen, cita) => ({ texto, fecha, origen, cita });
   return [
     e('natural', 'vertical', 'Natural', 'Hablar a cámara con una edición que casi no se nota: subtítulos limpios, algún texto clave y la llamada a la acción.', '',
@@ -450,7 +450,9 @@ function motorDemo() {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño gestiona los estilos.');
       const d = validarPeticionEstilo(esp, accion, clave, datos || {});
       const pr = { id: uid(), espacio_id: esp, accion, clave: accion === 'crear' ? null : clave, datos: d, estado: 'pendiente', pasos: [], resultado: {}, error: '', creado: new Date().toISOString(), _t: Date.now() };
-      db.estilos_peticiones.push(pr); guardar(); return JSON.parse(JSON.stringify(pr));
+      const est = db.estilos.find(x => x.espacio_id === esp && x.clave === clave);
+      if (est && est.origen === 'estudio' && !['crear', 'mejorar'].includes(accion)) pr._t = -Infinity;   // del Estudio: al momento, sobre la fila (como pedir_estilo)
+      db.estilos_peticiones.push(pr); if (pr._t < 0) avanzarPeticionesDemo(false); guardar(); return JSON.parse(JSON.stringify(pr));
     },
     hacerPeticionesDemo() { avanzarPeticionesDemo(true); },
     async estiloPorDefecto(canalId, formato, clave) {
