@@ -58,7 +58,7 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
   }
   if (u === 'u-moha') {
     const cal = await ver('#/calendario');
-    ok(!/class="eq"/.test(cal) && /class="eav" title="Edita /.test(cal), 'semana: en la tarjeta solo el avatar, con el nombre en el title');
+    ok(!/class="eq"/.test(cal) && /class="eav" title="(La edita |Todavía no la edita nadie)/.test(cal), 'semana: en la tarjeta solo el avatar, con el nombre en el title');
     const deAyman = p.find(x => x.asignado_a === 'u-ayman' && x.fase === 'editando');
     const h = await ver('#/pieza/' + deAyman.id);
     ok(/La edita Ayman/.test(h) && !/Lista para editar/.test(h), '«Qué toca»: una pieza de Ayman dice «La edita Ayman», no lo del Mac');
@@ -84,15 +84,20 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   // Ayman SIN «ver todas las piezas»: la pestaña Editor no enseña ni enlaza lo que no es suyo
   await entra('u-moha');
   const ma = S.miembros.find(x => x.usuario_id === 'u-ayman');
-  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false });
+  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false, editar_calendario: false });
   const enEd = (await datos.editorEstado(S.esp.id)).estado;
   const titEd = S.piezas.find(x => x.id === enEd.pieza_id).titulo;
   const pa = await entra('u-ayman');
   ok(!pa.some(x => x.id === enEd.pieza_id), 'Ayman sin «ver todas» no tiene la pieza que se está editando');
   const ed = await ver('#/editor');
-  ok(!errores.length && /Editando ahora/.test(ed) && /Una pieza del espacio/.test(ed), 'Editor (Ayman sin «ver todas»): «Editando ahora» sin título');
-  ok(!ed.includes(`href="#/pieza/${enEd.pieza_id}"`) && !/Abrir la ficha/.test(ed), 'Editor (Ayman sin «ver todas»): sin «Abrir la ficha» ni enlaces a lo que no es suyo');
-  ok(!ed.includes(titEd), 'Editor (Ayman sin «ver todas»): el título no sale ni en la actividad');
+  ok(!errores.length && /Editando ahora/.test(ed) && /Una pieza del espacio/.test(ed), 'Editor (Ayman sin «ver todas» ni calendario): «Editando ahora» sin título');
+  ok(!ed.includes(`href="#/pieza/${enEd.pieza_id}"`) && !/Abrir la ficha/.test(ed), 'Editor (Ayman sin «ver todas» ni calendario): sin «Abrir la ficha» ni enlaces a lo que no es suyo');
+  ok(!ed.includes(titEd), 'Editor (Ayman sin «ver todas» ni calendario): el título no sale ni en la actividad');
+  // 0.5.5 (9): con «Editar el calendario», el título que ve en el calendario también sale en el Editor, sin abrir la ficha
+  await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { editar_calendario: true });
+  await entra('u-ayman');
+  const ed2 = await ver('#/editor');
+  ok(ed2.includes(titEd) && !ed2.includes(`href="#/pieza/${enEd.pieza_id}"`) && !/Abrir la ficha/.test(ed2), 'Editor (Ayman sin «ver todas» con calendario): ve el título, sin abrir la ficha');
   await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
 }
 {
@@ -176,7 +181,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   for (; semanas < 8 && !/data-abre="0" data-mueve="1"/.test(cal); semanas++) { cal = await ver('#/calendario'); S.cal.ref = new Date(Date.parse(S.cal.ref + 'T12:00') + 7 * 864e5).toISOString().slice(0, 10); }
   const cerr = (cal.match(/<button class="evs[^>]*data-abre="0" data-mueve="1"[^>]*>/) || [''])[0];
   ok(!!cerr && /data-f="\d{4}-\d\d-\d\d"/.test(cerr) && /data-h="/.test(cerr) && /data-quien="[^"]+"/.test(cerr), '«Mover pieza» (Ayman, una que no abre): lleva su fecha, su hora y quién la edita');
-  ok(/abrirMover\(\{ id: b\.dataset\.id, f: b\.dataset\.f \|\| '', h: b\.dataset\.h \|\| ''/.test(fuente053) && /solo puedes cambiarla de día/.test(fuente053), '«Mover pieza»: rellena la fecha y la hora y dice «solo puedes cambiarla de día»');
+  ok(/abrirMover\(\{ id: b\.dataset\.id, f: b\.dataset\.f \|\| '', h: b\.dataset\.h \|\| ''/.test(fuente053) && /solo puedes cambiar su día y su hora/.test(fuente053), '«Mover pieza»: rellena la fecha y la hora y dice «solo puedes cambiar su día y su hora»');
   await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
   // 2. Publicada antes de su día
   const p = await entra('u-moha');
@@ -203,6 +208,58 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   // 10. con correcciones abiertas, sin «Mandar a revisar la versión N (ya subida)»
   const conAb = S.piezas.find(x => x.asignado_a === 'u-ayman' && x.correcciones_abiertas);
   if (conAb) ok(!/ya subida\)/.test(await ver('#/pieza/' + conAb.id)), 'Ayman con correcciones abiertas: sin «Mandar a revisar la versión N (ya subida)»');
+}
+// ---------- 0.5.5
+{
+  const css = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
+  // 1. «Ver los pasos» escondido si la ficha se abre ya en Edición (la pestaña de verdad), y [hidden] gana a los estilos de botón
+  const p = await entra('u-moha');
+  const enEd = (await datos.editorEstado(S.esp.id)).estado;
+  localStorage.removeItem('estudio:tab:' + enEd.pieza_id); for (const k of Object.keys(mem)) if (k.includes('tab:' + enEd.pieza_id)) delete mem[k];
+  const hE = await ver('#/pieza/' + enEd.pieza_id);
+  ok(/class="ftab on"[^>]*data-t="edicion"/.test(hE) && /data-t="edicion" data-solo="1" hidden>Ver los pasos/.test(hE), '«Ver los pasos» escondido al abrir la ficha ya en Edición');
+  ok(/\[hidden\]\{display:none!important\}/.test(css), '[hidden] gana a los estilos de los botones');
+  await entra('u-ayman');
+  const deA = S.piezas.find(x => x.asignado_a === 'u-ayman' && ['grabado', 'editando'].includes(x.fase) && !x.correcciones_abiertas) || S.piezas.find(x => x.asignado_a === 'u-ayman' && ['grabado', 'editando'].includes(x.fase));
+  const hA = await ver('#/pieza/' + deA.id);
+  ok(!/data-t="edicion" data-solo="1">Editar/.test(hA), 'Ayman: «Editar» escondido si ya está en Edición');
+  // 3. Tablero: rejilla que reparte el ancho, y los títulos de columna caben en 158 px (cálculo aproximado, 13 px)
+  ok(/grid-template-columns:repeat\(7,minmax\(158px,1fr\)\)/.test(css) && /\.col\[open\]>summary \.col-fl\{display:none\}/.test(css), 'Tablero: 7 columnas que reparten el ancho (mín. 158 px)');
+  const COLS = ['Ideas y guion', 'Por grabar', 'Grabado', 'Editando', 'Para revisar', 'Listo', 'Publicado'];
+  const ancho = t => t.length * 13 * 0.56 + 12 + 5 + 22 + 16;   // texto + punto + hueco + contador + relleno
+  ok(COLS.every(t => ancho(t) <= 158), `Tablero: el título más largo («Ideas y guion») cabe sin cortarse (≈${Math.round(ancho('Ideas y guion'))} de 158 px)`);
+  // 6. Aprobar con correcciones sin marcar: quedan cerradas («no hizo falta») y nada sale como pendiente
+  await entra('u-moha');
+  const pz = S.piezas.find(x => x.asignado_a === 'u-ayman' && x.fase === 'editando');
+  await entra('u-ayman'); await datos.subirEditado(pz.id, 'https://drive.google.com/file/d/v9', ''); await datos.listoParaRevisar(pz.id);
+  await entra('u-moha'); await datos.corregir(pz.id, [{ texto: 'Sube la música', minuto: '0:05' }]);
+  await entra('u-ayman'); await datos.subirEditado(pz.id, 'https://drive.google.com/file/d/v10', ''); await datos.listoParaRevisar(pz.id);
+  await entra('u-moha'); await datos.aprobar(pz.id);
+  const ap = await datos.pieza(pz.id);
+  ok(ap.fase === 'listo' && ap.correcciones.every(c => c.hecha && c.hecha_en), 'aprobar: las correcciones sin marcar quedan cerradas, con fecha');
+  const hAp = await ver('#/pieza/' + pz.id);
+  ok(!/por hacer<\/span>/.test(hAp) && /no hizo falta: cerrada al aprobar/.test(hAp), 'ficha aprobada: sin «por hacer», y «no hizo falta: cerrada al aprobar»');
+  await entra('u-ayman');
+  ok(!/por corregir/.test(await ver('#/')), 'Mis piezas de Ayman: en «Terminadas» nada «por corregir»');
+  // 13. Mis piezas: lo de «Te toca» no se repite en «Asignadas a ti» (le damos una grabada con bruto)
+  await entra('u-moha');
+  const gr = S.piezas.find(x => x.fase === 'guion');
+  await datos.asignar(gr.id, 'u-ayman'); await datos.actualizarPieza(gr.id, { fase: 'grabado' }); await datos.subirBruto(gr.id, 'https://drive.google.com/file/d/bruto');
+  await entra('u-ayman');
+  const ini = await ver('#/');
+  const tt = (ini.split('Te toca</h2>')[1] || '').split('</section>')[0], asig = (ini.split('Asignadas a ti</h2>')[1] || '').split('</section>')[0];
+  const ids = h => new Set([...h.matchAll(/href="#\/pieza\/([^"]+)"/g)].map(m => m[1]));
+  const repe = [...ids(tt)].filter(x => ids(asig).has(x));
+  // 8 y 10: asignada a una persona, lo del editor automático plegado; carrusel, sin editor automático ni bruto
+  await entra('u-moha');
+  const hP = await ver('#/pieza/' + gr.id);
+  ok(/<details class="blk plegable auto"><summary class="bhd"><h2>[^<]*(<[^>]+>)*Pasarla al editor automático/.test(hP) || /<details class="blk plegable auto">[\s\S]{0,300}Pasarla al editor automático/.test(hP), 'asignada a una persona: «Pasarla al editor automático», plegado');
+  const car = S.piezas.find(x => x.formato === 'carrusel');
+  const hC = await ver('#/pieza/' + car.id);
+  const edC = (hC.split('data-panel="edicion"')[1] || '').split('data-panel="chat"')[0];
+  ok(!/Edición automática|Pasarla al editor automático|data-act="subir-bruto"|>Bruto</.test(edC) && /Subir el diseño/.test(edC), 'carrusel: en Edición solo «Subir el diseño» y las correcciones');
+  await entra('u-ayman');
+  ok(ids(tt).size > 0 && !repe.length, `Mis piezas: ninguna pieza a la vez en «Te toca» y en «Asignadas a ti» (${ids(tt).size} en Te toca)`);
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';

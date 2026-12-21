@@ -113,7 +113,7 @@ function editorDemo(E, piezas) {
         pasos: pasos([14, 'Empieza la edición'], [13, 'Plan del director'], [11, 'Revisando el bruto'], [6, 'Corte hecho'], [5, 'Ya puedes ver el corte (sin acabar)'], [1, 'Subtítulos']),
         previa: 'demo/muestra.mp4', previa_tipo: 'corte', previa_hora: hace(5), previa_seg: 30 },
       { pieza_id: piezas[0].id, espacio_id: E, inicio: hace(60 * 27), version: 'v1', terminado: true, resultado: 'hecho', actualizado: hace(60 * 26),
-        pasos: pasos([60 * 27, 'Empieza la edición'], [60 * 26.5, 'Exportado'], [60 * 26, 'Listo para revisar']),
+        pasos: pasos([60 * 27, 'Empieza la edición'], [60 * 26.5, 'Exportado'], [60 * 26, 'Mandado a revisar']),
         previa: 'demo/muestra.mp4', previa_tipo: 'final', previa_hora: hace(60 * 26), previa_seg: 30 },
     ],
   };
@@ -430,7 +430,10 @@ function motorDemo() {
     async aprobar(id) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño aprueba.');
       exigir(p.fase === 'para_revisar', 'Solo se aprueba lo que está «Para revisar».');
-      p.fase = 'listo'; if (p.editar) p.editar = 'aprobado'; tocar(p); guardar();
+      p.fase = 'listo'; if (p.editar) p.editar = 'aprobado';
+      // Lo que quedaba sin marcar se cierra al aprobar («no hizo falta»), con su fecha
+      db.correcciones.filter(c => c.pieza_id === id && !c.hecha).forEach(c => { c.hecha = true; c.hecha_por = yo(); c.hecha_en = ahora(); });
+      tocar(p); guardar();
     },
     // «Mandar a editar» (fase 2b): solo el dueño; la pieza pasa a Claude y entra en la cola del Mac
     async mandarAEditar(id, { estilo, indicaciones } = {}) {
@@ -600,7 +603,12 @@ function motorSupabase(cfg) {
     async listoParaRevisar(id) { ok(await sb.rpc('listo_para_revisar', { p_pieza: id })); },
     async corregir(id, lista) { ok(await sb.rpc('corregir', { p_pieza: id, p_lista: lista })); },
     async marcarCorreccion(corrId, hecha) { ok(await sb.rpc('marcar_correccion', { p_correccion: corrId, p_hecha: !!hecha })); },
-    async aprobar(id) { ok(await sb.rpc('aprobar', { p_pieza: id })); },
+    async aprobar(id) {
+      const abiertas = ok(await sb.from('correcciones').select('id').eq('pieza_id', id).eq('hecha', false)) || [];
+      ok(await sb.rpc('aprobar', { p_pieza: id }));
+      // Lo que quedaba sin marcar se cierra al aprobar («no hizo falta»): marcar_correccion apunta quién y cuándo
+      for (const c of abiertas) ok(await sb.rpc('marcar_correccion', { p_correccion: c.id, p_hecha: true }));
+    },
     async mandarAEditar(id, { estilo, indicaciones } = {}) { ok(await sb.rpc('mandar_a_editar', { p_pieza: id, p_estilo: estilo || null, p_indicaciones: indicaciones == null ? null : indicaciones })); },
     async cancelarEdicion(id) { ok(await sb.rpc('cancelar_edicion', { p_pieza: id })); },
     async ordenarCola(esp, ids) { ok(await sb.rpc('ordenar_cola', { p_espacio: esp, p_orden: ids })); },

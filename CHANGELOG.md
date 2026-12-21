@@ -1,5 +1,25 @@
 # Cambios
 
+## 0.5.5 · 21-12-2026 · Última ronda antes de publicar
+
+Tercera pasada del `revisor-estudio` (0.5.4: 12 de 16 bien, nada que rompa datos). Solo la app: ni SQL ni trabajador (al aprobar se usa `marcar_correccion`, que ya existía).
+
+- **Botones que sobraban**: «Ver los pasos» y el «Editar» de Ayman ya no salen si la ficha está en Edición, también cuando se abre directamente ahí (se mira la pestaña abierta, no la guardada); `[hidden]` gana a los estilos de botón.
+- **Menú lateral**: tampoco tapa el contenido al elegir usuario en la pantalla de inicio (se quita la animación justo cuando aparece el menú).
+- **Tablero a 1440**: las 7 columnas reparten el ancho (mínimo 158 px, también con el menú plegado); contador pegado al título y más pequeño; la flecha solo en las columnas plegadas. Nada se corta.
+- **Revisión en el ordenador**: el vídeo tiene un alto máximo para que «Corregir aquí» y «Aprobar» se vean sin bajar.
+- **Equipo en el móvil**: el selector de rol va debajo; el correo no queda tapado.
+- **Aprobar con correcciones sin marcar**: quedan cerradas al aprobar («no hizo falta: cerrada al aprobar el…»); en Listo y Publicado nada sale «por hacer» ni «por corregir».
+- **«Mover pieza»**: «Esta pieza la edita X: solo puedes cambiar su día y su hora».
+- **Asignada a una persona**: en Edición, lo del editor automático va plegado en «Pasarla al editor automático».
+- **Ayman sin «ver todas» pero con «Editar el calendario»**: en el Editor ve los títulos que ya ve en el calendario, sin botón para abrir la ficha; sin calendario ni «ver todas», ningún título.
+- **Carrusel**: en Edición, solo «Subir el diseño» y las correcciones (sin editor automático ni bruto).
+- **Textos**: «Queda 1 corrección sin marcar»; «Todavía no la edita nadie»; «Enviar a Claude» en una línea en el móvil; al abrir Claude sin mensajes, el icono ya no queda bajo la cabecera.
+- **Calendario, mes y semana igual**: el borde es el color de la fase y el avatar quién la edita (el mes usaba el color de la persona).
+- **Mis piezas de Ayman**: lo que está en «Te toca» no se repite en «Asignadas a ti».
+- **Demo del editor**: el último paso dice «Mandado a revisar».
+- Pruebas: 11 comprobaciones nuevas en `vistas-humo` (1, 3, 6, 8, 9, 10 y 13) y 4 puestas al día.
+
 ## 0.5.4 · 21-12-2026 · Segunda revisión: lo que quedó a medias de la 0.5.3
 
 El `revisor-estudio` repasó la 0.5.3: de 18, 12 bien, 5 a medias, 1 sin hacer y 1 fallo nuevo. Solo la app: ni SQL ni trabajador.
