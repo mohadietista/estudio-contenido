@@ -1,10 +1,10 @@
-/* ConteniOS · estilos. Paleta «Noche y lima» (MZ1, 0.14.0): noche violeta #130E1F, lavanda clara #EFEBF7, lima #C8F031 (solo el play,
+/* ConteniOS · estilos. Paleta «Noche y lima» (MZ1, 0.13.0): noche violeta #130E1F, lavanda clara #EFEBF7, lima #C8F031 (solo el play,
    la caja «OS» y el botón principal en oscuro; nunca de fondo grande) y lavanda #A895DB para detalles. Contraste AA medido: docs/MARCA.md. */
 @font-face{font-family:"Inter";font-style:normal;font-weight:400 800;font-display:swap;src:url(vendor/fuentes/inter-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:"Inter";font-style:normal;font-weight:400 800;font-display:swap;src:url(vendor/fuentes/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{
   --bg:#FAF9FC; --bg-blur:rgba(250,249,252,.86); --card:#FFFFFF; --card2:#F3F0F9; --colbg:#F3F0F9; --text:#130E1F; --muted:#5D5570; --faint:#6B6380; --line:#E4DFEE; --line2:#EEEAF5;
-  --accent:#5A3FA6; --btn:#130E1F; --btn-h:#2A1D45; --on-accent:#FFFFFF; --on-btn:#FFFFFF; --accent-soft:rgba(90,63,166,.09); --ring:rgba(90,63,166,.45);
+  --accent:#5A3FA6; --btn:#130E1F; --btn-h:#2A1D45; --on-accent:#FFFFFF; --on-btn:#FFFFFF; --accent-soft:rgba(90,63,166,.09); --ring:#5A3FA6;
   --marca-noche:#130E1F; --marca-lavanda:#EFEBF7; --marca-lima:#C8F031; --marca-detalle:#A895DB; --tab-on:#130E1F; --lateral:#F3F0F9;
   --ok:#276C44; --ok-bg:rgba(39,108,68,.10); --danger:#C2362B; --danger-bg:rgba(194,54,43,.08); --warn:#9A4B17; --warn-bg:rgba(154,75,23,.10); --rosa:#C44471;
   --shadow:0 1px 2px rgba(20,20,18,.04),0 1px 1px rgba(20,20,18,.03); --shadow-lg:0 14px 36px rgba(20,20,18,.14); --lift:0 4px 14px rgba(20,20,18,.08);

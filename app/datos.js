@@ -22,7 +22,7 @@ export const REDES = [
 export const PLATAFORMAS = [
   { id: 'youtube', nombre: 'YouTube' }, { id: 'instagram', nombre: 'Instagram' }, { id: 'tiktok', nombre: 'TikTok' }, { id: 'otra', nombre: 'Otra' },
 ];
-export const COLORES_CANAL = ['#0077B6', '#E1306C', '#FF0000', '#7C3AED', '#0F9D58', '#F59E0B', '#111827'];
+export const COLORES_CANAL = ['#A895DB', '#E1306C', '#FF0000', '#7C3AED', '#0F9D58', '#F59E0B', '#111827'];
 // Estilos de edición de los reels (skill editar-reel); los largos usan el del perfil del canal
 export const ESTILOS = [['', 'Que lo decida el editor'], ['natural', 'Natural'], ['lista', 'Lista'], ['clon', 'Clon'], ['testimonio', 'Testimonio'], ['pizarra', 'Pizarra']];
 // Orden de la cola del editor (como el trabajador del Mac): flechas del dueño, luego fecha de salida y orden de pedido
@@ -134,7 +134,7 @@ function semillaDemo() {
   const hoy = hoyIso(), L = lunesDe(hoy), E = 'esp-moha';
   // Tres canales de prueba en el espacio de Moha. El reparto L/X/V para Ayman va en el Instagram.
   const C_YT = 'can-yt-mohadietista', C_ZOURI = 'can-yt-moha-zouri', C_IG = 'can-ig-mohadietista';
-  const canal = (o) => ({ espacio_id: E, cuenta: '', color: '#0077B6', estilo: '', reparto: {}, activo: true, creado: ahora(), ...o });
+  const canal = (o) => ({ espacio_id: E, cuenta: '', color: '#A895DB', estilo: '', reparto: {}, activo: true, creado: ahora(), ...o });
   const canales = [
     canal({ id: C_YT, plataforma: 'youtube', nombre: '@mohadietista', cuenta: '@mohadietista', color: '#FF0000', orden: 0, estilo: 'Divulgativo: cortes y cambios de plano, poco texto, un gráfico cada minuto o minuto y medio.' }),
     canal({ id: C_ZOURI, plataforma: 'youtube', nombre: 'Moha Zouri', cuenta: '@mohazouri', color: '#7C3AED', orden: 1 }),
@@ -512,7 +512,7 @@ function motorDemo() {
     },
     async crearCanal(esp, datos) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño crea canales.');
-      const c = { id: uid(), espacio_id: esp, plataforma: 'otra', nombre: '', cuenta: '', color: '#0077B6', estilo: '', reparto: {}, activo: true, creado: ahora(),
+      const c = { id: uid(), espacio_id: esp, plataforma: 'otra', nombre: '', cuenta: '', color: '#A895DB', estilo: '', reparto: {}, activo: true, creado: ahora(),
         orden: Math.max(-1, ...db.canales.filter(c => c.espacio_id === esp).map(c => c.orden)) + 1 };
       datosCanal({ nombre: '', ...datos }, c); db.canales.push(c); guardar(); return { ...c };
     },
