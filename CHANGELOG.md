@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.9.2 · 21-12-2026 · El conector también escribe
+
+Las herramientas de escribir del diseño (`docs/CONECTOR.md` §5.2), con la identidad de quien conecta: cada una usa la misma función (RPC) o la misma tabla que la app, así que la base comprueba el rol, el permiso y el guardián, y el filtro de la parte 12 corta lo que un conector nunca hace. Solo cambian `index.ts` y `herramientas.js`.
+
+- **13 herramientas nuevas**: `crear_pieza`, `actualizar_pieza`, `cambiar_fase` (solo entre idea, guion, por grabar y grabado, y no si está en la cola), `mover_pieza`, `asignar`, `mandar_a_editar`, `quitar_de_la_cola`, `subir_editado` (solo enlaces https), `mandar_a_revisar`, `corregir` (lista de minuto y texto; «1:23» o segundos), `marcar_correccion`, `escribir_en_el_chat` (nunca «a Claude») y `a_la_papelera` (nunca borra del todo).
+- **Anotaciones**: las de escribir llevan `readOnlyHint: false` (Claude y ChatGPT piden permiso); solo `a_la_papelera` es destructiva; las que se pueden repetir sin efecto doble, `idempotentHint`.
+- Las instrucciones del servidor piden a la IA decir qué va a cambiar antes de hacerlo y no borrar nunca.
+- Los errores de la base llegan claros («Sin permiso para eso con tu cuenta…», «El conector no puede…»).
+- Pruebas: `conector_prueba.mjs` 84 (el Supabase de juguete ya escribe, con las reglas de cada rol), `conector_mcp_prueba.ts` 10 (con Deno: el esquema de la lista de correcciones, el minuto en segundos, la hora imposible). Arranca en local con Deno.
+
 ## 0.9.1 · 21-12-2026 · El conector arranca
 
 La función `mcp` desplegada daba `BOOT_ERROR`: importaba `withOAuthProtectedResource` de `@supabase/middleware`, donde no está. Ahora cada importación está comprobada en los paquetes publicados (no de memoria):

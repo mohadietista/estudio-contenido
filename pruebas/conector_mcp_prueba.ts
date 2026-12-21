@@ -8,7 +8,8 @@ let n = 0, fallos = 0;
 const ok = (c: unknown, m: string) => { n++; if (c) console.log('  ok  ', m); else { fallos++; console.log('  FALLA', m); } };
 const E = '11111111-1111-1111-1111-111111111111', U = '00000000-0000-0000-0000-0000000000d1';
 const piezas = [{ id: '33333333-3333-3333-3333-000000000001', espacio_id: E, titulo: 'Creatina en 30 segundos', fase: 'guion', fecha: '2026-12-23', hora: '20:00', formato: 'reel', borrado: null }];
-const apuntes: string[] = [];
+const apuntes: string[] = [], corregidas: any[] = [];
+piezas.push({ id: '33333333-3333-3333-3333-000000000002', espacio_id: E, titulo: 'Para revisar', fase: 'para_revisar', fecha: null, hora: null, formato: 'reel', borrado: null } as any);
 const fake: any = {
   from(tabla: string) {
     let filas: any[] = tabla === 'miembros' ? [{ rol: 'dueno', usuario_id: U, espacios: { id: E, nombre: 'Moha' } }] : tabla === 'piezas' ? piezas.map(p => ({ ...p })) : [];
@@ -18,7 +19,11 @@ const fake: any = {
       then: (res: any, rej: any) => Promise.resolve({ data: uno ? filas[0] ?? null : filas, error: null }).then(res, rej) };
     return b;
   },
-  async rpc(nombre: string) { if (nombre === 'conector_apuntar') apuntes.push('x'); return { data: nombre === 'mi_rol' ? 'dueno' : nombre === 'mis_permisos' ? { ver_todas_las_piezas: true } : null, error: null }; },
+  async rpc(nombre: string, a: any) {
+    if (nombre === 'conector_apuntar') apuntes.push('x');
+    if (nombre === 'corregir') corregidas.push(...a.p_lista);
+    return { data: nombre === 'mi_rol' ? 'dueno' : nombre === 'mis_permisos' ? { ver_todas_las_piezas: true } : null, error: null };
+  },
 };
 const h = createMcpHandler(() => servidor(fake, { sub: U, client_id: 'c' }));
 const rpc = async (id: number, method: string, params: any = {}) => {
@@ -32,7 +37,7 @@ const ini = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabili
 ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'estudio' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «estudio» con sus instrucciones (${ini.status})`);
 const lista = await rpc(2, 'tools/list');
 const nombres = (lista.json.result?.tools || []).map((t: any) => t.name);
-ok(nombres.length === 7 && nombres.includes('metricas') && nombres.includes('calendario'), `tools/list: las 7 herramientas (${nombres.join(', ')})`);
+ok(nombres.length === 20 && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera'), `tools/list: las 20 herramientas (7 de leer y 13 de escribir)`);
 const piezasT = (lista.json.result?.tools || []).find((t: any) => t.name === 'piezas');
 ok(piezasT?.annotations?.readOnlyHint === true && piezasT?.inputSchema?.properties?.espacio_id && (piezasT?.inputSchema?.required || []).includes('espacio_id'), 'cada herramienta con su esquema (espacio_id obligatorio) y marcada de solo leer');
 const esp = await rpc(3, 'tools/call', { name: 'mis_espacios', arguments: {} });
@@ -41,6 +46,13 @@ const pz = await rpc(4, 'tools/call', { name: 'piezas', arguments: { espacio_id:
 ok(/Creatina en 30 segundos/.test(pz.json.result?.content?.[0]?.text || '') && pz.json.result?.content?.length === 2, 'tools/call piezas: texto y los datos en JSON');
 const malo = await rpc(5, 'tools/call', { name: 'piezas', arguments: { espacio_id: 'no-es-un-id' } });
 ok(malo.json.error || malo.json.result?.isError, 'un id mal escrito lo para el esquema (error, sin llamar a la base)');
-ok(apuntes.length >= 2, 'cada llamada queda apuntada');
+const pap = (lista.json.result?.tools || []).find((t: any) => t.name === 'a_la_papelera');
+const cor = (lista.json.result?.tools || []).find((t: any) => t.name === 'corregir');
+ok(pap?.annotations?.readOnlyHint === false && pap?.annotations?.destructiveHint === true && cor?.inputSchema?.properties?.correcciones?.type === 'array', 'las de escribir piden permiso (papelera, destructiva) y «corregir» lleva una lista');
+const c1 = await rpc(6, 'tools/call', { name: 'corregir', arguments: { pieza_id: '33333333-3333-3333-3333-000000000002', correcciones: [{ minuto: '1:05', texto: 'Sube la música' }] } });
+ok(!c1.json.result?.isError && corregidas[0]?.minuto === 65 && /1 corrección mandada/.test(c1.json.result?.content?.[0]?.text || ''), 'tools/call corregir: la lista pasa el esquema y el minuto llega en segundos');
+const c2 = await rpc(7, 'tools/call', { name: 'mover_pieza', arguments: { pieza_id: '33333333-3333-3333-3333-000000000001', hora: '25:00' } });
+ok(c2.json.error || c2.json.result?.isError, 'una hora imposible la para el esquema');
+ok(apuntes.length >= 3, 'cada llamada queda apuntada');
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 Deno.exit(fallos ? 1 : 0);

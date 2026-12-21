@@ -24,7 +24,7 @@ const BD = {
     pieza(5, { titulo: 'En cola', editar: 'pedido', orden_edicion: 1, fecha: '2026-12-24', bruto_ruta: 'x' }),
     pieza(6, { titulo: 'Del otro espacio', espacio_id: E2, creado_por: U.otro })],
   versiones: [{ pieza_id: P(2), n: 1, url: 'https://drive.google.com/x', nota: '', creado: '2026-12-20' }],
-  correcciones: [{ id: 'c1', pieza_id: P(2), version: 1, minuto: 12, texto: 'Sube los subtítulos', hecha: false, creado: '2026-12-20' }],
+  correcciones: [{ id: '55555555-5555-5555-5555-000000000001', pieza_id: P(2), version: 1, minuto: 12, texto: 'Sube los subtítulos', hecha: false, creado: '2026-12-20' }],
   mensajes: [{ pieza_id: P(1), texto: 'Hola', autor_id: U.moha, de_claude: false, creado: '2026-12-20' }],
   canales: [{ id: '44444444-4444-4444-4444-444444444444', espacio_id: E, nombre: '@mohadietista', cuenta: '@mohadietista', plataforma: 'instagram', activo: true, orden: 0, reparto: {} }],
   editor_estado: [{ espacio_id: E, que: 'editando', detalle: 'Subtítulos', pieza_id: P(5), actualizado: '2026-12-21' }],
@@ -49,7 +49,24 @@ function supabaseDe(uid) {
   const desde = tabla => {
     llamadas.push(['from', tabla]);
     if (!RLS[tabla]) throw new Error('tabla no prevista en la prueba: ' + tabla);
-    let filas = BD[tabla].filter(RLS[tabla]).map(f => ({ ...f })), uno = false;
+    let filas = BD[tabla].filter(RLS[tabla]).map(f => ({ ...f })), uno = false, modo = null;
+    const escribir = () => {   // RLS + guardián (resumen): el dueño cambia textos y fase; el colaborador, sus ideas; el editor, nada por la tabla
+      if (!modo) return { data: uno ? (filas[0] || null) : filas, error: null };
+      if (modo[0] === 'delete') return { data: null, error: { message: 'permission denied', code: '42501' } };
+      if (modo[0] === 'insert') {
+        const f = modo[1];
+        if (tabla !== 'mensajes' || f.autor_id !== uid || !veoPieza(BD.piezas.find(p => p.id === f.pieza_id)) || f.a_claude) return { data: null, error: { message: 'new row violates row-level security', code: '42501' } };
+        BD.mensajes.push({ ...f, creado: 'ahora' }); return { data: null, error: null };
+      }
+      if (tabla !== 'piezas') return { data: [], error: null };
+      const hechas = [];
+      for (const f of filas) {
+        const real = BD.piezas.find(p => p.id === f.id), r0 = rol(real.espacio_id);
+        if (!(r0 === 'dueno' || (real.creado_por === uid && r0 === 'colaborador'))) continue;
+        Object.assign(real, modo[1]); hechas.push({ id: real.id });
+      }
+      return { data: hechas, error: null };
+    };
     const b = {
       select(cols) { if (tabla === 'miembros' && /espacios\(/.test(cols)) filas = filas.map(f => ({ ...f, espacios: BD.espacios.find(e => e.id === f.espacio_id) })); return b; },
       eq(k, v) { filas = filas.filter(f => String(f[k]) === String(v)); return b; },
@@ -61,8 +78,10 @@ function supabaseDe(uid) {
       order(k, o = {}) { filas.sort((x, y) => (x[k] == null) - (y[k] == null) || String(x[k] ?? '').localeCompare(String(y[k] ?? '')) * (o.ascending === false ? -1 : 1)); return b; },
       limit(n) { filas = filas.slice(0, n); return b; },
       maybeSingle() { uno = true; return b; },
-      insert() { llamadas.push(['ESCRIBE', tabla]); return b; }, update() { llamadas.push(['ESCRIBE', tabla]); return b; }, delete() { llamadas.push(['ESCRIBE', tabla]); return b; },
-      then(res, rej) { return Promise.resolve({ data: uno ? (filas[0] || null) : filas, error: null }).then(res, rej); },
+      insert(fila) { llamadas.push(['ESCRIBE', tabla]); modo = ['insert', fila]; return b; },
+      update(c) { llamadas.push(['ESCRIBE', tabla]); modo = ['update', c]; return b; },
+      delete() { llamadas.push(['ESCRIBE', tabla]); modo = ['delete']; return b; },
+      then(res, rej) { return Promise.resolve(escribir()).then(res, rej); },
     };
     return b;
   };
@@ -72,6 +91,22 @@ function supabaseDe(uid) {
     if (nombre === 'mis_permisos') return { data: rol(a.p_espacio) ? { ver_todas_las_piezas: permiso(a.p_espacio, 'ver_todas_las_piezas') } : null, error: null };
     if (nombre === 'puede_ver_metricas') return { data: RLS.metricas_piezas({ espacio_id: a.e }), error: null };
     if (nombre === 'conector_apuntar') return { data: null, error: null };
+    const NO = { data: null, error: { message: 'Sin permiso: ' + nombre, code: '42501' } };
+    const pz = a.p_pieza && BD.piezas.find(p => p.id === a.p_pieza);
+    const esDueno = pz ? rol(pz.espacio_id) === 'dueno' : false, edita = pz && (esDueno || pz.asignado_a === uid);
+    if (nombre === 'crear_pieza') {
+      const r0 = rol(a.p_espacio); if (!r0 || r0 === 'editor' || (r0 === 'colaborador' && (a.p_datos.fase !== 'idea' || a.p_datos.fecha))) return NO;
+      const nueva = pieza(100 + BD.piezas.length, { espacio_id: a.p_espacio, creado_por: uid, ...a.p_datos }); BD.piezas.push(nueva); return { data: nueva, error: null };
+    }
+    if (nombre === 'mover_pieza') { if (!pz || !permiso(pz.espacio_id, 'editar_calendario')) return NO; if (a.p_cambiar_fecha) pz.fecha = a.p_fecha; if (a.p_cambiar_hora) pz.hora = a.p_hora; return { data: null, error: null }; }
+    if (nombre === 'asignar') { if (!esDueno) return NO; Object.assign(pz, { asignado_a: a.p_usuario, asignado_claude: a.p_claude }); return { data: null, error: null }; }
+    if (nombre === 'mandar_a_editar') { if (!esDueno) return NO; Object.assign(pz, { editar: 'pedido', asignado_claude: true, asignado_a: null, estilo: a.p_estilo || pz.estilo }); return { data: null, error: null }; }
+    if (nombre === 'cancelar_edicion') { if (!esDueno) return NO; pz.editar = null; return { data: null, error: null }; }
+    if (nombre === 'subir_editado') { if (!edita) return NO; pz.version_actual = (pz.version_actual || 0) + 1; BD.versiones.push({ pieza_id: pz.id, n: pz.version_actual, url: a.p_url, nota: a.p_nota }); pz.fase = 'editando'; return { data: null, error: null }; }
+    if (nombre === 'listo_para_revisar') { if (!edita) return NO; pz.fase = 'para_revisar'; return { data: null, error: null }; }
+    if (nombre === 'corregir') { if (!esDueno || pz.fase !== 'para_revisar') return NO; for (const c of a.p_lista) BD.correcciones.push({ id: `55555555-5555-5555-5555-${String(900 + BD.correcciones.length).padStart(12, '0')}`, pieza_id: pz.id, version: pz.version_actual, minuto: c.minuto === '' ? null : c.minuto, texto: c.texto, hecha: false }); pz.fase = 'editando'; return { data: null, error: null }; }
+    if (nombre === 'marcar_correccion') { const c = BD.correcciones.find(x => x.id === a.p_correccion); const p2 = c && BD.piezas.find(p => p.id === c.pieza_id); if (!p2 || !(rol(p2.espacio_id) === 'dueno' || p2.asignado_a === uid)) return NO; c.hecha = a.p_hecha; return { data: null, error: null }; }
+    if (nombre === 'a_la_papelera') { if (!esDueno) return NO; pz.borrado = 'ahora'; return { data: null, error: null }; }
     if (nombre === 'calendario') {
       if (!rol(a.p_espacio)) return { data: null, error: { message: 'Sin permiso', code: '42501' } };
       return { data: BD.piezas.filter(p => p.espacio_id === a.p_espacio && !p.borrado && p.fecha && p.fecha >= a.p_desde && p.fecha <= a.p_hasta)
@@ -85,8 +120,12 @@ const como = async (quien, herr, args) => { const sb = supabaseDe(U[quien]); con
 
 console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
-ok(JSON.stringify(nombres) === JSON.stringify(['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas']), `las 7 de solo lectura (${nombres.join(', ')})`);
-ok(HERRAMIENTAS.every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'todas marcadas como de solo leer (Claude y ChatGPT no piden permiso para leer)');
+const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
+const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
+ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR]), `las 7 de leer y las 13 de escribir (${nombres.length})`);
+ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
+ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
+   && HERRAMIENTAS.filter(h => h.anotaciones.destructiveHint).length === 1, 'las de escribir, marcadas para pedir permiso; solo «a_la_papelera» como destructiva');
 ok(HERRAMIENTAS.every(h => h.descripcion.length > 60 && h.titulo), 'cada una con título y una descripción que dice qué hace y qué comprueba');
 ok(!/\bel Mac\b|\bMac\b/.test(HERRAMIENTAS.map(h => h.descripcion + h.titulo).join(' ')), 'ningún texto dice «el Mac» (también para Windows)');
 
@@ -156,7 +195,7 @@ for (const q of [['moha', 'mis_espacios', {}], ['moha', 'piezas', { espacio_id: 
   ['moha', 'canales', { espacio_id: E }], ['moha', 'cola_edicion', { espacio_id: E }], ['moha', 'metricas', { espacio_id: E }]]) {
   const { sb } = await como(...q); todas.push(...sb.llamadas);
 }
-ok(!todas.some(([t]) => t === 'ESCRIBE'), 'ninguna herramienta escribe (0.9.0 es de solo lectura)');
+ok(!todas.some(([t]) => t === 'ESCRIBE'), 'las de leer no escriben nada');
 ok(!todas.some(([t, x]) => t === 'rpc' && PROHIBIDAS.includes(x)), 'ninguna llama a las funciones prohibidas (equipo, permisos, papelera, aprobar…)');
 ok(todas.filter(([t, x]) => t === 'rpc' && x === 'conector_apuntar').length === 7, 'cada llamada queda apuntada (conector_apuntar)');
 const carpeta = new URL('../supabase/functions/mcp/', import.meta.url);
@@ -169,6 +208,52 @@ ok(!/\bel Mac\b/.test(codigo), 'el código no dice «el Mac»');
 ok(uuid(P(1).toUpperCase(), 'x') === P(1), 'ids: da igual mayúsculas o minúsculas');
 let err = null; try { fecha('2026-02-29', 'f'); } catch (e) { err = e; }
 ok(err && fecha('2028-02-29', 'f') === '2028-02-29', 'fechas: 29 de febrero solo en bisiesto');
+
+console.log('Escribir (0.9.2)');
+const nuevaId = async (quien, args) => { const { r } = await como(quien, 'crear_pieza', args); return r; };
+let w = await nuevaId('moha', { espacio_id: E, titulo: 'Hidratos el día del pesaje', fase: 'guion', fecha: '2026-12-28', hora: '20:00', gancho: 'El error típico' });
+const idN = w.datos && w.datos.id;
+ok(!w.error && /^✓ Pieza nueva «Hidratos el día del pesaje» para el 2026-12-28/.test(w.texto) && BD.piezas.find(p => p.id === idN).guion_gancho === 'El error típico', 'crear_pieza: el dueño crea con guion, fecha y hora');
+w = await nuevaId('moha', { espacio_id: E, titulo: 'Mala', fase: 'publicado' }); ok(w.error && /empieza en idea/.test(w.texto), 'crear_pieza: nada nace publicado');
+w = await nuevaId('moha', { espacio_id: E, titulo: 'Mala', hora: '25:00' }); ok(w.error && /HH:MM/.test(w.texto), 'crear_pieza: hora imposible');
+w = await nuevaId('ayman', { espacio_id: E, titulo: 'Del editor' }); ok(w.error && /Sin permiso/.test(w.texto), 'crear_pieza: el editor no crea (lo dice la base)');
+w = await nuevaId('sara', { espacio_id: E, titulo: 'Idea nueva de Sara' }); ok(!w.error, 'crear_pieza: la colaboradora crea ideas');
+w = await nuevaId('sara', { espacio_id: E, titulo: 'Con fecha', fecha: '2026-12-30' }); ok(w.error, 'crear_pieza: la colaboradora no pone fecha');
+w = await nuevaId('otro', { espacio_id: E, titulo: 'Intruso' }); ok(w.error && /no es tuyo/.test(w.texto), 'crear_pieza: en un espacio ajeno, no');
+({ r: w } = await como('moha', 'actualizar_pieza', { pieza_id: idN, desarrollo: '1. Qué comer\n2. Cuándo', titulo: 'Hidratos tras el pesaje' }));
+ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.') && BD.piezas.find(p => p.id === idN).titulo === 'Hidratos tras el pesaje', 'actualizar_pieza: guion y título');
+({ r: w } = await como('moha', 'actualizar_pieza', { pieza_id: idN })); ok(w.error && /qué cambiar/.test(w.texto), 'actualizar_pieza: sin cambios, lo dice');
+({ r: w } = await como('ayman', 'actualizar_pieza', { pieza_id: P(2), titulo: 'Otro título' })); ok(w.error && BD.piezas.find(p => p.id === P(2)).titulo === 'Corte de peso seguro', 'actualizar_pieza: el editor no cambia textos (guardián)');
+({ r: w } = await como('moha', 'cambiar_fase', { pieza_id: idN, fase: 'por_grabar' })); ok(!w.error && BD.piezas.find(p => p.id === idN).fase === 'por_grabar', 'cambiar_fase: guion → por grabar');
+({ r: w } = await como('moha', 'cambiar_fase', { pieza_id: P(2), fase: 'idea' })); ok(w.error && /no se cambia a mano/.test(w.texto), 'cambiar_fase: lo que ya se edita no vuelve a idea');
+({ r: w } = await como('moha', 'cambiar_fase', { pieza_id: P(5), fase: 'grabado' })); ok(w.error && /cola del editor/.test(w.texto), 'cambiar_fase: no si está en la cola');
+({ r: w } = await como('moha', 'mover_pieza', { pieza_id: idN, fecha: '2026-12-29', hora: '19:30' })); ok(!w.error && BD.piezas.find(p => p.id === idN).fecha === '2026-12-29' && BD.piezas.find(p => p.id === idN).hora === '19:30', 'mover_pieza');
+({ r: w } = await como('moha', 'mover_pieza', { pieza_id: idN })); ok(w.error && /ni fecha ni hora/.test(w.texto), 'mover_pieza: sin nada, lo dice');
+({ r: w } = await como('sara', 'mover_pieza', { pieza_id: P(3), fecha: '2026-12-29' })); ok(w.error && /Sin permiso/.test(w.texto), 'mover_pieza: sin «editar el calendario», no');
+({ r: w } = await como('moha', 'asignar', { pieza_id: idN, persona_id: U.ayman })); ok(!w.error && BD.piezas.find(p => p.id === idN).asignado_a === U.ayman, 'asignar: a una persona');
+({ r: w } = await como('moha', 'asignar', { pieza_id: idN, persona_id: U.ayman, editor_automatico: true })); ok(w.error && /no las dos/.test(w.texto), 'asignar: o persona o editor automático');
+({ r: w } = await como('ayman', 'asignar', { pieza_id: P(2), editor_automatico: true })); ok(w.error, 'asignar: el editor no asigna');
+({ r: w } = await como('moha', 'mandar_a_editar', { pieza_id: P(1), estilo: 'natural', indicaciones: 'Subtítulos grandes' })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === 'pedido', 'mandar_a_editar (dueño)');
+({ r: w } = await como('moha', 'quitar_de_la_cola', { pieza_id: P(1) })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === null, 'quitar_de_la_cola');
+({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'http://inseguro.test/v.mp4' })); ok(w.error && /https/.test(w.texto), 'subir_editado: solo enlaces https');
+({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'https://drive.google.com/file/d/v2', nota: 'v2' })); ok(!w.error && /versión 1 subida/.test(w.texto) && BD.versiones.some(v => v.url === 'https://drive.google.com/file/d/v2'), 'subir_editado: quien edita la pieza');
+({ r: w } = await como('ayman', 'mandar_a_revisar', { pieza_id: P(2) })); ok(!w.error && BD.piezas.find(p => p.id === P(2)).fase === 'para_revisar', 'mandar_a_revisar');
+({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ minuto: '0:12', texto: 'Sube la música' }, { texto: 'Cambia el final' }] }));
+ok(!w.error && BD.correcciones.filter(c => c.pieza_id === P(2) && !c.hecha).length === 3 && BD.correcciones.some(c => c.minuto === 12), 'corregir: con el minuto (0:12 → 12 s) y sin minuto');
+({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ texto: 'otra' }] })); ok(w.error && /Para revisar/.test(w.texto), 'corregir: solo lo que está para revisar');
+({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ minuto: '99:99', texto: 'x' }] })); ok(w.error, 'corregir: minuto imposible');
+const cid = BD.correcciones.find(c => c.pieza_id === P(2) && !c.hecha).id;
+({ r: w } = await como('sara', 'marcar_correccion', { correccion_id: cid, hecha: true })); ok(w.error && !BD.correcciones.find(c => c.id === cid).hecha, 'marcar_correccion: quien no edita la pieza, no');
+({ r: w } = await como('ayman', 'marcar_correccion', { correccion_id: cid, hecha: true })); ok(!w.error && BD.correcciones.find(c => c.id === cid).hecha === true, 'marcar_correccion: quien la edita, sí');
+({ r: w } = await como('ayman', 'marcar_correccion', { correccion_id: cid })); ok(w.error && /Falta «hecha»/.test(w.texto), 'marcar_correccion: hay que decir hecha o no');
+({ r: w } = await como('moha', 'escribir_en_el_chat', { pieza_id: P(2), texto: 'Muy bien la v2' })); ok(!w.error && BD.mensajes.some(m => m.texto === 'Muy bien la v2' && m.autor_id === U.moha && m.a_claude === false), 'escribir_en_el_chat: con su nombre y nunca «a Claude»');
+({ r: w } = await como('sara', 'escribir_en_el_chat', { pieza_id: P(2), texto: 'Hola' })); ok(w.error, 'escribir_en_el_chat: no en una pieza que no ve');
+({ r: w } = await como('ayman', 'a_la_papelera', { pieza_id: P(2) })); ok(w.error && !BD.piezas.find(p => p.id === P(2)).borrado, 'a_la_papelera: el editor no');
+({ r: w } = await como('moha', 'a_la_papelera', { pieza_id: idN })); ok(!w.error && BD.piezas.find(p => p.id === idN).borrado && /30 días/.test(w.texto), 'a_la_papelera: el dueño, y dice cómo recuperarla');
+const escr = [];
+for (const [quien, h, a] of [['moha', 'crear_pieza', { espacio_id: E, titulo: 'x' }], ['moha', 'mover_pieza', { pieza_id: P(1), hora: '10:00' }], ['moha', 'a_la_papelera', { pieza_id: P(3) }]]) { const { sb } = await como(quien, h, a); escr.push(...sb.llamadas); }
+ok(!escr.some(([t, x]) => t === 'rpc' && PROHIBIDAS.includes(x)), 'las de escribir tampoco llaman a nada prohibido');
+ok(!/\.delete\(|borrar_filas|DELETE/.test(readFileSync(new URL('../supabase/functions/mcp/herramientas.js', import.meta.url), 'utf8')), 'el conector no tiene cómo borrar de verdad');
 
 console.log('Página de consentimiento (app/conectar.html)');
 const pg = paginaConsentimiento({ paso: 'pedir', demo: true, cliente: { name: 'Claude' }, usuario: { email: 'moha@demo.test' }, espacios: [{ nombre: '@mohadietista', rol: 'dueno' }, { nombre: 'Amal', rol: 'editor' }] });

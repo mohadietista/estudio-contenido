@@ -1,4 +1,4 @@
-// Conector del Estudio (fase 3, 0.9.1) · Edge Function «mcp» de Supabase.
+// Conector del Estudio (fase 3, 0.9.2: leer y escribir) · Edge Function «mcp» de Supabase.
 // Servidor MCP remoto (HTTP «streamable», sin estado) para que cada persona use el Estudio desde su propia IA (Claude,
 // ChatGPT…), entrando con su cuenta por el servidor OAuth 2.1 de Supabase Auth. Diseño: docs/CONECTOR.md.
 //
@@ -32,6 +32,9 @@ function esquema(parametros: Record<string, any>) {
     else if (p.tipo === 'fecha') t = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
     else if (p.tipo === 'enum') t = z.enum(p.valores);
     else if (p.tipo === 'entero') t = z.number().int().min(p.min ?? 0).max(p.max ?? 1000);
+    else if (p.tipo === 'hora') t = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+    else if (p.tipo === 'booleano') t = z.boolean();
+    else if (p.tipo === 'correcciones') t = z.array(z.object({ minuto: z.union([z.string().max(12), z.number().int().min(0)]).optional(), texto: z.string().min(1).max(4000) })).min(1).max(50);
     else t = z.string().max(p.max ?? 2000);
     forma[k] = p.opcional ? t.optional() : t;
   }
@@ -41,7 +44,8 @@ function esquema(parametros: Record<string, any>) {
 export function servidor(sb: any, claims: any) {
   const s = new McpServer({ name: 'estudio', version: VERSION_CONECTOR }, {
     instructions: 'Herramientas del Estudio de contenido con la cuenta de quien te ha conectado. Empieza por «mis_espacios». '
-      + 'Solo ves lo que su rol permite. Nunca inventes cifras: si una herramienta dice «todavía sin datos», dilo.',
+      + 'Solo ves y cambias lo que su rol permite. Antes de cambiar algo, dile qué vas a hacer; nunca borres (como mucho, a la papelera si te lo pide). '
+      + 'Nunca inventes cifras: si una herramienta dice «todavía sin datos», dilo.',
   });
   for (const h of HERRAMIENTAS) {
     s.registerTool(h.nombre, { title: h.titulo, description: h.descripcion, inputSchema: esquema(h.parametros), annotations: h.anotaciones },

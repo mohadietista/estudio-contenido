@@ -95,7 +95,7 @@ confirmación); las que escriben, no (las dos piden permiso). Cada una dice en s
 | `cola_edicion` | Qué hace el editor automático y la cola | `editor_estado` + `piezas` (RLS: «ver todas») |
 | `metricas` | Cifras de una pieza o del periodo, frente a su mediana | `metricas_piezas` / `metricas_cuenta` (RLS: `puede_ver_metricas`) |
 
-### 5.2 Después, escribir (0.9.1)
+### 5.2 Después, escribir (0.9.2, hecho)
 
 | Herramienta | Qué hace | Con qué (comprobaciones) |
 |---|---|---|

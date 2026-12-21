@@ -2,9 +2,9 @@
 // JavaScript sin nada de Deno: lo usa index.ts (Edge Function) y lo prueba Node (pruebas/conector_prueba.mjs).
 // Cada herramienta recibe `sb`, un cliente de Supabase QUE ACTÚA COMO LA PERSONA (su token): todo pasa por la RLS y por las
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
-// 0.9.0: solo lectura. Escribir llega en la 0.9.1 (ver docs/CONECTOR.md §5.2).
+// 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.9.1';
+export const VERSION_CONECTOR = '0.9.2';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -34,8 +34,9 @@ async function q(promesa) {   // { data, error } de supabase-js → datos o erro
   const { data, error } = await promesa;
   if (error) {
     const m = String(error.message || error);
-    if (/permission|sin permiso|42501|row-level/i.test(m) || error.code === '42501') mal('Sin permiso para eso con tu cuenta.');
-    mal('No se ha podido leer: ' + m.slice(0, 200));
+    if (/conector no puede/i.test(m)) mal(m.replace(/^.*?(El conector)/, '$1').slice(0, 200));
+    if (/permission|sin permiso|42501|row-level/i.test(m) || error.code === '42501') mal('Sin permiso para eso con tu cuenta' + (/Sin permiso: (.+)/i.test(m) ? ': ' + m.match(/Sin permiso: (.+)/i)[1].slice(0, 160) : '.'));
+    mal('No se ha podido: ' + m.slice(0, 200));
   }
   return data;
 }
@@ -185,6 +186,199 @@ export const HERRAMIENTAS = [
   },
 ];
 
+// ---------- 0.9.2: escribir. Cada una, con la RPC o la tabla que usa la app: la base comprueba el rol y el permiso.
+const ESCRIBE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const FASES_A_MANO = ['idea', 'guion', 'por_grabar', 'grabado'];
+const FORMATOS = ['reel', 'largo', 'carrusel', 'clip'];
+const ESTILOS = ['natural', 'lista', 'clon', 'testimonio', 'pizarra'];
+export function hora(v, nombre) { if (v == null || v === '') return null; if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) mal(`«${nombre}» tiene que ser una hora HH:MM.`); return String(v); }
+export function enlace(v, nombre) { const u = String(v || '').trim(); if (!/^https:\/\/\S+$/i.test(u) || u.length > 1000) mal(`«${nombre}» tiene que ser un enlace https://.`); return u; }
+export function minuto(v) {   // «1:23», «83» o «83 s» → segundos; vacío → sin minuto
+  if (v == null || v === '') return null;
+  const s = String(v).trim().replace(/\s*s$/, '');
+  const m = /^(\d{1,3}):([0-5]\d)$/.exec(s); if (m) return +m[1] * 60 + +m[2];
+  if (/^\d{1,5}$/.test(s)) return +s;
+  mal(`Minuto no válido: «${v}» (usa 1:23 o los segundos).`);
+}
+const texto = (v, max) => (v == null ? v : String(v).slice(0, max));
+async function piezaVisible(sb, id, cols = 'id,espacio_id,titulo,fase,editar,creado_por,asignado_a') {
+  const p = await q(sb.from('piezas').select(cols).eq('id', uuid(id, 'pieza_id')).is('borrado', null).maybeSingle());
+  if (!p) mal('No existe esa pieza o no la puedes ver con tu rol.');
+  return p;
+}
+const hecho = (txt, datos) => ({ texto: '✓ ' + txt, datos });
+
+const HERRAMIENTAS_ESCRIBIR = [
+  {
+    nombre: 'crear_pieza', titulo: 'Crear una pieza',
+    descripcion: 'Crea una pieza nueva en un espacio, en idea, guion o por grabar. El canal es obligatorio si el espacio tiene canales (ver «canales»). Solo el dueño (el colaborador, solo ideas sin fecha). Devuelve su id.',
+    parametros: { espacio_id: { tipo: 'uuid' }, titulo: { tipo: 'texto', max: 200 }, canal_id: { tipo: 'uuid', opcional: true }, formato: { tipo: 'enum', valores: FORMATOS, opcional: true },
+      fase: { tipo: 'enum', valores: ['idea', 'guion', 'por_grabar'], opcional: true }, fecha: { tipo: 'fecha', opcional: true }, hora: { tipo: 'hora', opcional: true },
+      idea: { tipo: 'texto', opcional: true, max: 8000 }, gancho: { tipo: 'texto', opcional: true, max: 8000 }, desarrollo: { tipo: 'texto', opcional: true, max: 8000 },
+      cta: { tipo: 'texto', opcional: true, max: 8000 }, indicaciones: { tipo: 'texto', opcional: true, max: 8000 } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const e = await espacioMio(sb, a.espacio_id);
+      const titulo = String(a.titulo || '').trim(); if (!titulo) mal('Falta el título.');
+      if (a.formato && !FORMATOS.includes(a.formato)) mal(`Formato desconocido: ${a.formato}.`);
+      if (a.fase && !['idea', 'guion', 'por_grabar'].includes(a.fase)) mal('Una pieza nueva empieza en idea, guion o por grabar.');
+      const d = { titulo: titulo.slice(0, 200), formato: a.formato || 'reel', fase: a.fase || 'idea', fecha: fecha(a.fecha, 'fecha'), hora: hora(a.hora, 'hora'),
+        ...(a.canal_id ? { canal_id: uuid(a.canal_id, 'canal_id') } : {}), idea: texto(a.idea, 8000) || '', guion_gancho: texto(a.gancho, 8000) || '',
+        guion_desarrollo: texto(a.desarrollo, 8000) || '', guion_cta: texto(a.cta, 8000) || '', indicaciones: texto(a.indicaciones, 8000) || '' };
+      const p = await q(sb.rpc('crear_pieza', { p_espacio: e.id, p_datos: d }));
+      return hecho(`Pieza nueva «${titulo}»${d.fecha ? ' para el ' + d.fecha : ''} (id ${p && p.id})`, p);
+    },
+  },
+  {
+    nombre: 'actualizar_pieza', titulo: 'Cambiar el texto de una pieza',
+    descripcion: 'Cambia el título, el formato, la idea, el guion (gancho, desarrollo, CTA) o las indicaciones de una pieza. Lo que no se pasa no cambia. Cada rol, lo suyo (el colaborador, sus ideas).',
+    parametros: { pieza_id: { tipo: 'uuid' }, titulo: { tipo: 'texto', opcional: true, max: 200 }, formato: { tipo: 'enum', valores: FORMATOS, opcional: true },
+      idea: { tipo: 'texto', opcional: true, max: 8000 }, gancho: { tipo: 'texto', opcional: true, max: 8000 }, desarrollo: { tipo: 'texto', opcional: true, max: 8000 },
+      cta: { tipo: 'texto', opcional: true, max: 8000 }, indicaciones: { tipo: 'texto', opcional: true, max: 8000 } },
+    anotaciones: { ...ESCRIBE, idempotentHint: true },
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id);
+      const c = {};
+      for (const [k, col] of [['titulo', 'titulo'], ['formato', 'formato'], ['idea', 'idea'], ['gancho', 'guion_gancho'], ['desarrollo', 'guion_desarrollo'], ['cta', 'guion_cta'], ['indicaciones', 'indicaciones']]) {
+        if (a[k] != null) c[col] = texto(a[k], k === 'titulo' ? 200 : 8000);
+      }
+      if (!Object.keys(c).length) mal('No dice qué cambiar.');
+      if ('titulo' in c && !String(c.titulo).trim()) mal('El título no puede quedar vacío.');
+      if (c.formato && !FORMATOS.includes(c.formato)) mal(`Formato desconocido: ${c.formato}.`);
+      const filas = await q(sb.from('piezas').update(c).eq('id', p.id).select('id'));
+      if (!(filas || []).length) mal('Sin permiso para cambiar esa pieza con tu rol.');
+      return hecho(`«${p.titulo}»: ${Object.keys(c).map(k => k.replace('guion_', '')).join(', ')} cambiado`);
+    },
+  },
+  {
+    nombre: 'cambiar_fase', titulo: 'Cambiar la fase (antes de editar)',
+    descripcion: 'Mueve una pieza entre idea, guion, por grabar y grabado. Lo de después (editar, revisar, aprobar, publicar) va por sus herramientas o por la app. No si está en la cola del editor automático.',
+    parametros: { pieza_id: { tipo: 'uuid' }, fase: { tipo: 'enum', valores: FASES_A_MANO } },
+    anotaciones: { ...ESCRIBE, idempotentHint: true },
+    async ejecutar(sb, a) {
+      if (!FASES_A_MANO.includes(a.fase)) mal(`A mano solo se pone ${FASES_A_MANO.join(', ')}.`);
+      const p = await piezaVisible(sb, a.pieza_id);
+      if (!FASES_A_MANO.includes(p.fase)) mal(`Ya está en «${FASE_TXT[p.fase] || p.fase}»: eso no se cambia a mano.`);
+      if (['pedido', 'corregir', 'editando'].includes(p.editar)) mal('Está en la cola del editor automático: quítala antes («quitar_de_la_cola»).');
+      const filas = await q(sb.from('piezas').update({ fase: a.fase }).eq('id', p.id).select('id'));
+      if (!(filas || []).length) mal('Sin permiso para cambiar esa pieza con tu rol.');
+      return hecho(`«${p.titulo}»: ${FASE_TXT[p.fase]} → ${FASE_TXT[a.fase]}`);
+    },
+  },
+  {
+    nombre: 'mover_pieza', titulo: 'Mover de día u hora',
+    descripcion: 'Cambia la fecha o la hora de una pieza (o la deja sin fecha). Con el permiso «editar el calendario».',
+    parametros: { pieza_id: { tipo: 'uuid' }, fecha: { tipo: 'fecha', opcional: true }, hora: { tipo: 'hora', opcional: true }, sin_fecha: { tipo: 'booleano', opcional: true } },
+    anotaciones: { ...ESCRIBE, idempotentHint: true },
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
+      const f = a.sin_fecha ? null : fecha(a.fecha, 'fecha'), h = hora(a.hora, 'hora');
+      if (!a.sin_fecha && a.fecha == null && a.hora == null) mal('No dice ni fecha ni hora.');
+      await q(sb.rpc('mover_pieza', { p_pieza: p.id, p_fecha: f, p_hora: h, p_cambiar_fecha: !!a.sin_fecha || a.fecha != null, p_cambiar_hora: a.hora != null }));
+      return hecho(`«${p.titulo}» ${a.sin_fecha ? 'sin fecha' : f ? 'al ' + f : ''}${h ? ' a las ' + h : ''}`);
+    },
+  },
+  {
+    nombre: 'asignar', titulo: 'Quién edita la pieza',
+    descripcion: 'Asigna quién edita: una persona del equipo (persona_id, editor o dueño del espacio), el editor automático (editor_automatico: true) o nadie (los dos vacíos). Con el permiso «asignar piezas».',
+    parametros: { pieza_id: { tipo: 'uuid' }, persona_id: { tipo: 'uuid', opcional: true }, editor_automatico: { tipo: 'booleano', opcional: true } },
+    anotaciones: { ...ESCRIBE, idempotentHint: true },
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
+      if (a.persona_id && a.editor_automatico) mal('O una persona o el editor automático, no las dos.');
+      await q(sb.rpc('asignar', { p_pieza: p.id, p_usuario: a.persona_id ? uuid(a.persona_id, 'persona_id') : null, p_claude: !!a.editor_automatico }));
+      return hecho(`«${p.titulo}»: ${a.editor_automatico ? 'la edita el editor automático' : a.persona_id ? 'asignada a esa persona' : 'sin asignar'}`);
+    },
+  },
+  {
+    nombre: 'mandar_a_editar', titulo: 'Mandar al editor automático',
+    descripcion: 'Manda la pieza a la cola del editor automático, con estilo (natural, lista, clon, testimonio, pizarra) e indicaciones. Solo el dueño. Si falta el bruto, espera a que se suba.',
+    parametros: { pieza_id: { tipo: 'uuid' }, estilo: { tipo: 'enum', valores: ESTILOS, opcional: true }, indicaciones: { tipo: 'texto', opcional: true, max: 8000 } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id);
+      await q(sb.rpc('mandar_a_editar', { p_pieza: p.id, p_estilo: a.estilo || null, p_indicaciones: a.indicaciones == null ? null : texto(a.indicaciones, 8000) }));
+      return hecho(`«${p.titulo}» en la cola del editor automático${a.estilo ? ' (estilo ' + a.estilo + ')' : ''}`);
+    },
+  },
+  {
+    nombre: 'quitar_de_la_cola', titulo: 'Quitar de la cola del editor',
+    descripcion: 'Quita la pieza de la cola del editor automático si aún no ha empezado (o se quedó con dudas, en espera o con error). Solo el dueño.',
+    parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
+      await q(sb.rpc('cancelar_edicion', { p_pieza: p.id }));
+      return hecho(`«${p.titulo}» fuera de la cola`);
+    },
+  },
+  {
+    nombre: 'subir_editado', titulo: 'Subir una versión editada',
+    descripcion: 'Apunta el enlace (https, p. ej. de Drive) de una versión nueva del editado, con una nota opcional. El dueño o quien edita la pieza. Después, «mandar_a_revisar».',
+    parametros: { pieza_id: { tipo: 'uuid' }, url: { tipo: 'texto', max: 1000 }, nota: { tipo: 'texto', opcional: true, max: 2000 } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,version_actual');
+      await q(sb.rpc('subir_editado', { p_pieza: p.id, p_url: enlace(a.url, 'url'), p_nota: texto(a.nota, 2000) || '' }));
+      return hecho(`«${p.titulo}»: versión ${(p.version_actual || 0) + 1} subida`);
+    },
+  },
+  {
+    nombre: 'mandar_a_revisar', titulo: 'Mandar a revisar',
+    descripcion: 'Pasa la pieza a «Para revisar» (la última versión subida). El dueño o quien la edita.',
+    parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
+      await q(sb.rpc('listo_para_revisar', { p_pieza: p.id }));
+      return hecho(`«${p.titulo}» para revisar`);
+    },
+  },
+  {
+    nombre: 'corregir', titulo: 'Mandar correcciones',
+    descripcion: 'Manda correcciones sobre lo que está «Para revisar»: una lista de {minuto (1:23 o segundos, opcional), texto}. Solo el dueño. La pieza vuelve a «Editando».',
+    parametros: { pieza_id: { tipo: 'uuid' }, correcciones: { tipo: 'correcciones' } }, anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id);
+      if (p.fase !== 'para_revisar') mal('Solo se corrige lo que está «Para revisar».');
+      const lista = (Array.isArray(a.correcciones) ? a.correcciones : []).slice(0, 50).map(c => ({ minuto: minuto(c && c.minuto), texto: String((c && c.texto) || '').trim().slice(0, 4000) }));
+      if (!lista.length || lista.some(c => !c.texto)) mal('Cada corrección necesita su texto.');
+      await q(sb.rpc('corregir', { p_pieza: p.id, p_lista: lista.map(c => ({ minuto: c.minuto == null ? '' : c.minuto, texto: c.texto })) }));
+      return hecho(`${lista.length} ${lista.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} («${p.titulo}»)`);
+    },
+  },
+  {
+    nombre: 'marcar_correccion', titulo: 'Marcar una corrección',
+    descripcion: 'Marca una corrección como hecha (o la vuelve a abrir). El dueño o quien edita la pieza. El id de cada corrección sale en «pieza».',
+    parametros: { correccion_id: { tipo: 'uuid' }, hecha: { tipo: 'booleano' } }, anotaciones: { ...ESCRIBE, idempotentHint: true },
+    async ejecutar(sb, a) {
+      await q(sb.rpc('marcar_correccion', { p_correccion: uuid(a.correccion_id, 'correccion_id'), p_hecha: !!a.hecha }));
+      return hecho(`Corrección ${a.hecha ? 'hecha' : 'abierta otra vez'}`);
+    },
+  },
+  {
+    nombre: 'escribir_en_el_chat', titulo: 'Escribir en el chat de la pieza',
+    descripcion: 'Deja un mensaje en el chat de la pieza, con tu nombre, para el equipo. No es para el editor automático ni manda nada fuera del Estudio.',
+    parametros: { pieza_id: { tipo: 'uuid' }, texto: { tipo: 'texto', max: 4000 } }, anotaciones: ESCRIBE,
+    async ejecutar(sb, a, ctx) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
+      const t = String(a.texto || '').trim(); if (!t) mal('El mensaje está vacío.');
+      await q(sb.from('mensajes').insert({ pieza_id: p.id, autor_id: ctx.uid, texto: t.slice(0, 4000), a_claude: false }));
+      return hecho(`Mensaje en el chat de «${p.titulo}»`);
+    },
+  },
+  {
+    nombre: 'a_la_papelera', titulo: 'Mandar a la papelera',
+    descripcion: 'Manda una pieza a la papelera (se puede recuperar 30 días desde la app). Nunca borra del todo. Solo el dueño.',
+    parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: { ...ESCRIBE, destructiveHint: true, idempotentHint: true },
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,editar');
+      if (p.editar === 'editando') mal('Se está editando ahora mismo: espera a que termine.');
+      await q(sb.rpc('a_la_papelera', { p_pieza: p.id }));
+      return hecho(`«${p.titulo}» a la papelera (se recupera en la app, Ajustes → Papelera, durante 30 días)`);
+    },
+  },
+];
+HERRAMIENTAS.push(...HERRAMIENTAS_ESCRIBIR);
+
 // Lo que el conector nunca llama (también lo bloquea la parte 12 si el token es de un conector). Una prueba lo comprueba.
 export const PROHIBIDAS = ['invitar', 'cambiar_rol', 'cambiar_permisos', 'quitar_miembro', 'crear_espacio', 'guardar_espacio', 'crear_canal', 'guardar_canal',
   'archivar_canal', 'sacar_de_papelera', 'reintentar_claude', 'aceptar_invitacion', 'rechazar_invitacion', 'aprobar', 'rellenar_semana', 'ordenar_cola', 'metricas_limpiar'];
@@ -199,7 +393,7 @@ export async function llamar(sb, nombre, args, ctx) {
     r = await h.ejecutar(sb, args || {}, ctx || {});
   } catch (e) {
     ok = false;
-    r = { error: true, texto: e instanceof ErrorHerramienta ? e.message : 'Algo ha fallado al leer el Estudio.' };
+    r = { error: true, texto: e instanceof ErrorHerramienta ? e.message : 'Algo ha fallado en el Estudio.' };
   }
   try { await sb.rpc('conector_apuntar', { p_herramienta: nombre, p_ok: ok }); } catch (e) { /* apuntar nunca rompe */ }
   return r;
