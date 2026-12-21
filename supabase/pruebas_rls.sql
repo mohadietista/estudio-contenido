@@ -395,9 +395,7 @@ insert into estilos (espacio_id, clave, formato, nombre, descripcion, secciones,
   values ((select v from ids where k='esp'), 'natural', 'vertical', 'Natural', 'A cámara', '{"montaje": "Subtítulos", "reglas": []}', 0),
          ((select v from ids where k='esp'), 'divulgativo', 'largo', 'Divulgativo', 'Enseñar con pruebas', '{}', 0)
   on conflict (espacio_id, clave) do nothing;
-insert into ids select 'canal', (select id from canales where espacio_id = (select v from ids where k='esp') limit 1) where exists (select 1 from canales where espacio_id = (select v from ids where k='esp'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
-insert into ids select 'canal', (crear_canal((select v from ids where k='esp'), '{"plataforma":"instagram","nombre":"@prueba"}')).id where not exists (select 1 from ids where k='canal');
 insert into resultado values ('estilos: el dueño los ve', (select count(*) from estilos) = 2);
 insert into resultado values ('estilos: nadie de la app los escribe', pg_temp.falla(format('insert into estilos (espacio_id, clave, formato, nombre) values (%L, %L, %L, %L)', (select v from ids where k='esp'), 'otro', 'vertical', 'Otro'))
   and pg_temp.filas('update estilos set nombre = ''x''') = 0 and pg_temp.filas('delete from estilos') = 0);

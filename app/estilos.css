@@ -755,3 +755,57 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 /* 0.10.1 · revisión: el largo usa todo el ancho de su columna; el vertical de Drive en proporción 9:16 */
 .fv.hor iframe{max-width:none}
 .fvideo-res .fv.vert iframe{width:auto;height:56vh;max-width:100%;aspect-ratio:9/16}
+
+/* ---------------------------------------------------------------- 0.11.0 · estilos de edición */
+/* En el móvil la barra no crece: «Estilos» se abre desde Ajustes; en el ordenador va en el menú lateral */
+@media (max-width:999px){.tabbar .tb-ancho{display:none}}
+@media (min-width:1000px){.ajustes-estilos{display:none}}
+.estilos .est-sec{margin-bottom:26px}
+.estilos .est-sec h2 .muted{font-weight:500}
+.est-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.est-sec.largo .est-grid{grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
+@media (max-width:520px){.est-grid,.est-sec.largo .est-grid{grid-template-columns:1fr}}
+.est-card{display:flex;flex-direction:column;gap:8px;padding:16px 16px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);text-decoration:none;transition:border-color .15s,box-shadow .15s}
+.est-card:hover{border-color:var(--accent);box-shadow:0 2px 14px rgba(0,0,0,.06)}
+.est-card:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.est-card.vertical{border-left:3px solid var(--accent)}
+.est-card.largo{border-top:3px solid var(--accent)}
+.est-h{display:flex;align-items:center;gap:10px}
+.est-h b{font-size:16.5px;letter-spacing:-.2px}
+.est-ic{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent-soft);color:var(--accent);flex:none}
+.est-ic.grande{width:46px;height:46px;border-radius:12px}
+.est-ic svg{width:19px;height:19px}.est-ic.grande svg{width:24px;height:24px}
+.est-d{margin:0;font-size:14px;line-height:1.5;color:var(--text);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.est-c{margin:0;font-size:13px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.est-c span{font-weight:650;color:var(--text)}
+.est-pie{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px}
+.est-det .est-d,.est-det .est-c{display:block;-webkit-line-clamp:unset;overflow:visible}
+.est-det .est-intro .est-h{align-items:flex-start;gap:14px}
+.est-det .est-intro .est-d{font-size:15px;margin-bottom:6px}
+.est-def{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line2)}
+.est-cols{display:grid;gap:16px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;margin-top:16px}
+@media (max-width:899px){.est-cols{grid-template-columns:1fr}}
+.md{font-size:14.5px;line-height:1.6;color:var(--text)}
+.md p{margin:0 0 10px}
+.md .md-h{margin:16px 0 6px;font-size:14px;font-weight:700;letter-spacing:.1px;color:var(--text)}
+.md .md-h:first-child{margin-top:2px}
+.md ul,.md ol{margin:0 0 10px;padding-left:20px}
+.md li{margin:3px 0}
+.md li.sub{margin-left:18px;color:var(--muted)}
+.md code{font-size:13px;padding:1px 5px;border-radius:5px;background:var(--card2)}
+.md blockquote{margin:6px 0 10px;padding:4px 12px;border-left:3px solid var(--line);color:var(--muted)}
+.est-reglas{list-style:none;margin:0;padding:0;counter-reset:r}
+.est-reglas>li{position:relative;padding:12px 0 12px 34px;border-top:1px solid var(--line2);counter-increment:r}
+.est-reglas>li:first-child{border-top:0;padding-top:4px}
+.est-reglas>li::before{content:counter(r);position:absolute;left:0;top:12px;width:22px;height:22px;border-radius:6px;background:var(--card2);color:var(--muted);font-size:12px;font-weight:700;display:grid;place-items:center}
+.est-reglas>li:first-child::before{top:4px}
+.est-reglas .md{font-size:14px}.est-reglas .md p:last-child{margin-bottom:0}
+.er-h{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.er-f{font-size:12px;font-weight:650;color:var(--accent)}
+.er-o{font-size:12px;color:var(--faint)}
+.er-c{margin:8px 0 0;padding:6px 12px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;font-size:13.5px;font-style:italic;color:var(--text)}
+.vacio-t{color:var(--faint);font-style:italic;margin:0}
+.sel-estilo{margin-top:10px}
+.sel-estilo .est-ayuda{margin-top:4px}
+.est-elegido{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:14.5px}
+.est-elegido svg{width:17px;height:17px;color:var(--accent)}

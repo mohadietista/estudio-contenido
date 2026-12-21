@@ -295,6 +295,27 @@ Lo ven la propia persona y quien comparte un espacio con ella. Nadie lo escribe 
 
 **En `piezas` (parte 13):** `editor_auto_de`, de quién es el editor automático que edita la pieza (si `asignado_claude`). Lo mantiene un disparador: si no se dice, el del dueño del espacio. Se elige con `asignar_editor(pieza, 'nadie'|'persona'|'auto', persona)` (con «asignar piezas»); `editores_auto_del_espacio(espacio)` da los que se pueden elegir.
 
+### estilos (parte 14)
+
+Los **estilos de edición** de cada espacio. La fuente es el archivo de estilo de las skills; el editor automático lo sube aquí cuando cambia (por su huella) y archiva el que desaparece.
+
+| Campo | Tipo | Qué es |
+|---|---|---|
+| `espacio_id` | id | El espacio |
+| `clave` | texto | La que lleva `piezas.estilo` (el nombre del archivo; `caso-real` → `testimonio`). Única por espacio |
+| `formato` | texto | `vertical` (reel, clip, Short) o `largo` |
+| `nombre`, `descripcion`, `cuando` | texto | Del título, de «Qué es» y de «Cuándo elegirlo» |
+| `contenido_md` | texto | El archivo entero |
+| `secciones` | json | `montaje` (texto) y `reglas` (lista de `texto`, `fecha`, `origen`, `cita`) |
+| `n_reglas` | número | Cuántas reglas ha aprendido |
+| `hash`, `origen_ruta` | texto | Huella del archivo y su ruta dentro de las skills |
+| `estado` | texto | `activo`, `borrador` o `archivado` |
+| `actualizado` | fecha y hora | Última subida |
+
+La ven los miembros del espacio. Nadie la escribe desde la app ni desde el conector. Lo de E2 (vídeos de ejemplo y «afinado» de cada estilo) irá en tablas aparte colgadas de `estilos.id`.
+
+**En `canales` (parte 14):** `estilo_vertical` y `estilo_largo`, el estilo por defecto de cada canal. Solo el dueño, con `estilo_por_defecto(canal, formato, clave)`; la clave vacía lo quita.
+
 ## 3. Roles y permisos
 
 Hay tres roles por espacio:

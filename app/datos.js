@@ -47,7 +47,7 @@ const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
 
 // Campos de una pieza que puede cambiar el dueño directamente (lo demás va por acciones: subir, corregir, aprobar…)
-const CAMPOS_DUENO = ['titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
+const CAMPOS_DUENO = ['titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url', 'estilo'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
 // Lo que puede cambiar un colaborador en una idea suya mientras sigue en «Idea»
 const CAMPOS_IDEA = ['titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
 
@@ -219,6 +219,26 @@ function metricasDemo(esp, piezas, canales) {
   return { metricas_piezas: filas, metricas_cuenta: [cuenta] };
 }
 
+// Estilos de prueba (0.11.0): INVENTADOS (los de verdad son archivos de la bóveda y no van a este repositorio, que es público)
+function estilosDemo(esp) {
+  const e = (clave, formato, nombre, descripcion, cuando, montaje, reglas) => ({ id: 'est-' + clave, espacio_id: esp, clave, formato, nombre, descripcion, cuando,
+    contenido_md: '', secciones: { montaje, reglas }, n_reglas: reglas.length, hash: clave, origen_ruta: '', estado: 'activo', actualizado: new Date().toISOString() });
+  const regla = (texto, fecha, origen, cita) => ({ texto, fecha, origen, cita });
+  return [
+    e('natural', 'vertical', 'Natural', 'Hablar a cámara con una edición que casi no se nota: subtítulos limpios, algún texto clave y la llamada a la acción.', '',
+      '- **Subtítulos:** pequeños, blancos, con sombra suave y sin caja.\n- **Gancho:** una frase escrita solo si refuerza lo que se dice.\n- **Cortes:** se quitan los silencios largos, sin comerse palabras.\n\n### Cierre\nLa llamada a la acción, abajo y discreta.',
+      [regla('Subtítulos un poco más grandes, sin tapar la cara.', '2026-12-18', 'Reel de prueba, 18-12-2026', 'se ven demasiado pequeños'), regla('La música por debajo de la voz.', '2026-12-20', 'Reel de prueba, 20-12-2026', null)]),
+    e('lista', 'vertical', 'Lista', 'Una lista o una comparación en la que la pantalla lleva la cuenta: título fijo arriba y cada punto con su imagen.', '', '- Título fijo arriba.\n- Cada punto entra cuando se nombra.\n- Imagen grande del punto durante un segundo.', [regla('Los números siempre visibles.', '2026-12-10', 'Reel de prueba', null)]),
+    e('clon', 'vertical', 'Clon', 'Dos tomas de la misma persona haciendo de dos personajes que conversan en un solo plano.', '', '1. Grabar las dos tomas con el móvil quieto.\n2. Unirlas con la línea de corte difuminada.', []),
+    e('testimonio', 'vertical', 'Testimonio', 'Un caso contado de cerca, con lo que cuenta en pantalla.', '', '- Selfie cerca de la cámara.\n- Lo que se cuenta, en pantalla.', []),
+    e('pizarra', 'vertical', 'Pizarra', 'Una clase corta delante de una pizarra: el dibujo hace de gráfico.', '', '- Planos fijos.\n- Zoom suave al señalar.', []),
+    e('divulgativo', 'largo', 'Divulgativo', 'Enseñar algo con pruebas: estudios en pantalla, recursos que apoyan y cortinillas entre bloques.', 'Vídeos que explican, comparan o recomiendan con evidencia.',
+      '### Ritmo\n- Cambio de plano cada pocos segundos.\n- Una cortinilla al empezar cada bloque.\n\n### Recursos\n- El estudio en pantalla cuando se cita.\n- Gráficos sencillos, uno cada minuto o minuto y medio.',
+      [regla('La intro, con un solo texto.', null, 'V03', null), regla('Los recursos, en un lado y cortos.', '2026-11-12', 'V06, 12-11-2026', 'me quitaba el vídeo')]),
+    e('documental', 'largo', 'Documental', 'Contar una historia con planos de recurso, música y voz en off.', 'Vlogs y historias.', '- Planos de recurso entre las frases.\n- Música que acompaña.', []),
+  ];
+}
+
 const ESPERA_CLAUDE = { pensar: 500, contestar: 1200 };
 export const esperaClaudeDemo = ESPERA_CLAUDE;
 
@@ -231,6 +251,11 @@ function motorDemo() {
   if (!db.metricas_piezas) Object.assign(db, metricasDemo((db.espacios[0] || {}).id, db.piezas, db.canales));   // 0.7.0
   const oyentes = new Set();
   // 0.10.0: quién tiene editor automático (uno por persona) y de quién es el que edita cada pieza (como la parte 13)
+  const completarEstilos = () => {   // 0.11.0
+    if (!db.estilos) db.estilos = estilosDemo((db.espacios[0] || {}).id);
+    (db.canales || []).forEach(c => { if (c.plataforma === 'instagram' && c.estilo_vertical === undefined) c.estilo_vertical = 'natural'; if (c.plataforma === 'youtube' && c.nombre === '@mohadietista' && c.estilo_largo === undefined) c.estilo_largo = 'divulgativo'; });
+  };
+  completarEstilos();
   if (!db.editores_auto) db.editores_auto = [{ usuario_id: 'u-moha', nombre: 'Editor automático', activo: true }];
   const editorPorDefecto = esp => (db.miembros.filter(m => m.espacio_id === esp && m.rol === 'dueno' && db.editores_auto.some(e => e.usuario_id === m.usuario_id && e.activo))[0] || {}).usuario_id || null;
   const normalizarEditores = () => db.piezas.forEach(p => { if (!p.asignado_claude) p.editor_auto_de = null; else if (!p.editor_auto_de) p.editor_auto_de = editorPorDefecto(p.espacio_id); });
@@ -304,7 +329,7 @@ function motorDemo() {
     async invitacionesPendientes() { return []; },   // en el modo de prueba no hay invitaciones de verdad
     async aceptarInvitacion() { throw new Error('En el modo de prueba no hay invitaciones.'); },
     async rechazarInvitacion() { throw new Error('En el modo de prueba no hay invitaciones.'); },
-    reiniciarDemo() { db = semillaDemo(); Object.assign(db, metricasDemo((db.espacios[0] || {}).id, db.piezas, db.canales)); guardar(); },
+    reiniciarDemo() { db = semillaDemo(); Object.assign(db, metricasDemo((db.espacios[0] || {}).id, db.piezas, db.canales)); completarEstilos(); guardar(); },
     escuchar(_esp, f) { oyentes.add(f); return () => oyentes.delete(f); },
 
     async espacios() {
@@ -348,6 +373,12 @@ function motorDemo() {
     async misPermisos(esp) { const m = yoEn(esp); if (!m) return {}; return m.rol === 'dueno' ? { ...PERMISOS_DEFECTO.dueno } : { ...PERMISOS_DEFECTO[m.rol], ...(m.permisos || {}) }; },
     // Editor del Mac (fase 2a): lo leen los miembros del espacio; lo escribe solo el trabajador del Mac (aquí, la semilla).
     // En el modo de prueba el Mac está siempre «encendido» (el latido es ahora).
+    async estilos(esp) { if (!rolEn(esp)) return []; return JSON.parse(JSON.stringify(db.estilos.filter(e => e.espacio_id === esp && e.estado !== 'archivado'))); },
+    async estiloPorDefecto(canalId, formato, clave) {
+      const c = db.canales.find(x => x.id === canalId); exigir(c && rolEn(c.espacio_id) === 'dueno', 'Solo el dueño elige el estilo por defecto de un canal.');
+      if (clave) exigir(db.estilos.some(e => e.espacio_id === c.espacio_id && e.clave === clave && e.formato === formato && e.estado === 'activo'), 'Ese estilo no existe en el espacio (o no es de ese formato).');
+      c[formato === 'largo' ? 'estilo_largo' : 'estilo_vertical'] = clave || null; guardar();
+    },
     async editoresAuto(esp) {   // los editores automáticos que se pueden elegir en un espacio
       if (!rolEn(esp)) return [];
       return db.editores_auto.filter(e => e.activo && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === e.usuario_id))
@@ -711,6 +742,11 @@ function motorSupabase(cfg) {
       if (String(quien || '').startsWith('auto:')) return ok(await sb.rpc('asignar_editor', { p_pieza: id, p_tipo: 'auto', p_usuario: quien.slice(5) }));
       ok(await sb.rpc('asignar', { p_pieza: id, p_usuario: quien === 'claude' ? null : quien, p_claude: quien === 'claude' }));
     },
+    async estilos(esp) {   // parte 14; si aún no está, ninguno (la app sigue con la lista de siempre)
+      const { data, error } = await sb.from('estilos').select('*').eq('espacio_id', esp).neq('estado', 'archivado').order('nombre');
+      return error ? [] : (data || []);
+    },
+    async estiloPorDefecto(canalId, formato, clave) { ok(await sb.rpc('estilo_por_defecto', { p_canal: canalId, p_formato: formato, p_clave: clave || '' })); },
     async editoresAuto(esp) {   // parte 13; si aún no está, ninguno (la app sigue con «Editor automático»)
       const { data, error } = await sb.rpc('editores_auto_del_espacio', { p_espacio: esp });
       return error ? [] : (data || []);

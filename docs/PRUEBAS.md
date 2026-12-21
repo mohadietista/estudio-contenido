@@ -117,6 +117,14 @@ La **orden `estudio`** (`trabajador/estudio_cli.py`) y la **copia de las piezas 
 - Actualizar, mover y mandar a editar; la papelera nunca borra.
 - Copia a Obsidian: escribe donde toca, no toca las notas que no son suyas, y un título raro (`../../..`) no saca la nota de su carpeta.
 
+### `pruebas/estilos_prueba.py` · 21 comprobaciones
+
+```sh
+python3 pruebas/estilos_prueba.py
+```
+
+Los **estilos de edición**: leer cada archivo (nombre, descripción, cuándo, montaje y reglas con fecha y frase), subirlos solo si cambian y archivar los que faltan. Usa copias de los archivos reales en una carpeta temporal (o unos de muestra si no están) y comprueba que los originales no se tocan y que ningún texto de estilo entra en el repositorio.
+
 ### `pruebas/metricas_prueba.py` · 37 comprobaciones
 
 ```sh
@@ -207,7 +215,8 @@ Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera sa
   ```sh
   node pruebas/recorrido-demo.mjs && node pruebas/vistas-humo.mjs && node pruebas/app_seguridad.mjs && node pruebas/app_seguridad.mjs --marco \
   && python3 pruebas/trabajador_prueba.py && python3 pruebas/trabajador_edicion_prueba.py && python3 pruebas/trabajador_chat_prueba.py \
-  && python3 pruebas/fuente_prueba.py && python3 pruebas/metricas_prueba.py && python3 pruebas/respaldo_prueba.py && python3 pruebas/salida_prueba.py
+  && python3 pruebas/fuente_prueba.py && python3 pruebas/metricas_prueba.py && python3 pruebas/respaldo_prueba.py && python3 pruebas/salida_prueba.py \
+  && python3 pruebas/estilos_prueba.py
   ```
 - [ ] Si ha cambiado algo de `supabase/`: ejecutada la parte nueva y `supabase/pruebas_rls.sql` sin ninguna `FALLA` (y con comprobaciones nuevas para lo nuevo).
 - [ ] Si han cambiado los límites del Claude del chat: `python3 pruebas/chat_limites_real.py` (gasta una llamada).

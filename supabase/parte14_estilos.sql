@@ -33,6 +33,7 @@ create policy estilos_ver on estilos for select using (coalesce(mi_rol(espacio_i
 revoke all on estilos from anon;
 revoke insert, update, delete, truncate on estilos from authenticated;
 grant select on estilos to authenticated;
+grant all on estilos to service_role;   -- el editor automático (clave secreta)
 
 -- ================================================================== 2. el estilo por defecto de cada canal (uno vertical y uno largo)
 alter table canales add column if not exists estilo_vertical text check (estilo_vertical is null or estilo_vertical ~ '^[a-z0-9][a-z0-9-]{0,39}$');

@@ -35,6 +35,8 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 12. `parte12_conector.sql` (el conector por persona, desde la 0.9.0) y, después, `pruebas_conector.sql`.
 13. `parte13_editores.sql` (quién edita cada pieza y los editores automáticos por persona, desde la 0.10.0).
     Después, `parte13b_editores.sql` (cambiar quién edita saca la pieza de la cola).
+14. `parte14_estilos.sql` (los estilos de edición y el de por defecto de cada canal, desde la 0.11.0). Sin pasos aparte:
+    los sube el editor automático desde los archivos de estilo de las skills.
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

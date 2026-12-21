@@ -89,7 +89,7 @@ const fuente053 = _rf(new URL('../app/app.js', import.meta.url), 'utf8') + _rf(n
 // ---------- 0.5.3
 const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
-  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', editoresAuto: await datos.editoresAuto(S.esp.id) }); return p; };
+  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', editoresAuto: await datos.editoresAuto(S.esp.id), estilos: await datos.estilos(S.esp.id) }); return p; };
 {
   // Ayman SIN «ver todas las piezas»: la pestaña Editor no enseña ni enlaza lo que no es suyo
   await entra('u-moha');
@@ -447,10 +447,67 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const fs = (idx.match(/frame-src ([^;]+);/) || [])[1] || '';
   ok(fs.trim() === 'https://drive.google.com https://www.youtube-nocookie.com' && /script-src 'self';/.test(idx), 'CSP: frame-src solo Drive y YouTube sin cookies; ningún script de fuera');
 }
+// ---------- 0.11.0 · estilos de edición (E1): pestaña, ficha del estilo y selector en cada pieza
+{
+  const p = await entra('u-moha');
+  ok(S.estilos.length >= 7 && S.estilos.every(e => ['vertical', 'largo'].includes(e.formato)), `los estilos del espacio (${S.estilos.length}, de prueba e inventados)`);
+  const claves = S.estilos.filter(e => e.formato === 'vertical').map(e => e.clave);
+  ok(['natural', 'lista', 'clon', 'testimonio', 'pizarra'].every(k => claves.includes(k)), 'los verticales conservan las claves de siempre (natural, lista, clon, testimonio, pizarra)');
+  let h = await ver('#/estilos');
+  ok(/<h1>Estilos de edición<\/h1>/.test(h) && /class="sec est-sec vertical"/.test(h) && /class="sec est-sec largo"/.test(h), 'la pestaña «Estilos»: dos apartados, Vertical y Largo');
+  ok((h.match(/class="est-card vertical"/g) || []).length === claves.length && /class="est-card largo"/.test(h), 'cada estilo es una tarjeta, con su aspecto según el formato');
+  ok(/Por defecto en @mohadietista/.test(h) && /reglas aprendidas/.test(h), 'la tarjeta dice cuántas reglas ha aprendido y de qué canal es el de por defecto');
+  ok(/class="tb[^"]*tb-ancho"[^>]*title="Estilos"/.test(h), 'en el menú lateral del ordenador (en el móvil, desde Ajustes)');
+  ok(/class="sec ajustes-estilos"/.test(await ver('#/ajustes')), 'en Ajustes, la entrada «Estilos de edición» (la que se ve en el móvil)');
+  h = await ver('#/estilos/natural');
+  ok(/<h1>Natural<\/h1>/.test(h) && /Cómo se edita/.test(h) && /<div class="md">/.test(h) && /<b>Subtítulos:<\/b>/.test(h), 'la ficha del estilo: «Cómo se edita», con el markdown pintado');
+  ok(/Reglas aprendidas/.test(h) && /class="er-f"/.test(h) && /class="blk?[^"]*"|er-c/.test(h) && /«se ven demasiado pequeños»/.test(h), 'y «Reglas aprendidas», con su fecha y la frase de Moha');
+  ok(/data-act="estilo-defecto"/.test(h), 'el dueño elige ahí de qué canal es el estilo por defecto');
+  ok(/No existe ese estilo/.test(await ver('#/estilos/inventado')), 'un estilo que no existe no rompe nada');
+  // el markdown no deja pasar HTML
+  S.estilos = S.estilos.map(e => e.clave === 'pizarra' ? { ...e, secciones: { montaje: '<img src=x onerror=alert(1)> **ok**', reglas: [{ texto: '<script>x</script>', fecha: null, origen: '', cita: null }] } } : e);
+  h = await ver('#/estilos/pizarra');
+  ok(!/<img src=x/.test(h) && !/<script>x/.test(h) && /&lt;img/.test(h), 'el markdown escapa el HTML del archivo');
+  await entra('u-moha');
+  // el selector de cada pieza: solo los de su tipo, con el del canal elegido y «Ver estilo»
+  const reel = p.find(x => x.formato === 'reel' && !x.estilo && S.canales.find(c => c.id === x.canal_id && c.estilo_vertical === 'natural'));
+  h = await ver('#/pieza/' + reel.id);
+  const sel = (h.match(/<select class="inp" data-campo="estilo" data-estilos="vertical">([\s\S]*?)<\/select>/) || [])[1] || '';
+  ok(sel && /value="natural" selected/.test(sel) && /\(el del canal\)/.test(sel) && !/divulgativo/.test(sel), 'en un reel: solo los verticales, con el del canal ya elegido');
+  ok(/Ver estilo<\/a>/.test(h) && /class="help est-ayuda"/.test(h), 'con su descripción en pequeño y «Ver estilo»');
+  const largo = p.find(x => x.formato === 'largo');
+  h = await ver('#/pieza/' + largo.id);
+  ok(/data-estilos="largo"/.test(h) && !/value="natural"/.test((h.match(/data-estilos="largo">([\s\S]*?)<\/select>/) || [])[1] || ''), 'en un largo: solo los largos');
+  const car = p.find(x => x.formato === 'carrusel');
+  ok(!/data-estilos=/.test(await ver('#/pieza/' + car.id)), 'en un carrusel: ninguno');
+  // guardar el estilo (lo hace el dueño) y mandar a editar con él
+  await datos.actualizarPieza(reel.id, { estilo: 'lista' }); await entra('u-moha');
+  h = await ver('#/pieza/' + reel.id);
+  ok(/data-campo="estilo"[^>]*>[\s\S]*?value="lista" selected/.test(h), 'el dueño cambia el estilo de la pieza y se queda guardado');
+  await datos.actualizarPieza(reel.id, { estilo: '' });
+  // el estilo por defecto de un canal
+  const ig = S.canales.find(c => c.plataforma === 'instagram');
+  await datos.estiloPorDefecto(ig.id, 'vertical', 'lista'); await entra('u-moha');
+  ok(S.canales.find(c => c.id === ig.id).estilo_vertical === 'lista', 'el dueño cambia el estilo por defecto del canal');
+  let fallo = ''; try { await datos.estiloPorDefecto(ig.id, 'vertical', 'divulgativo'); } catch (e) { fallo = e.message; }
+  ok(/no es de ese formato/.test(fallo), 'no deja poner un estilo largo como vertical');
+  await datos.estiloPorDefecto(ig.id, 'vertical', 'natural');
+  // roles: el editor con «ver todas» la ve; el colaborador no (ve el estilo de la pieza, sin enlace)
+  await entra('u-ayman');
+  ok(/<h1>Estilos de edición<\/h1>/.test(await ver('#/estilos')), 'el editor con «ver todas» ve la pestaña');
+  fallo = ''; try { await datos.estiloPorDefecto(ig.id, 'vertical', 'lista'); } catch (e) { fallo = e.message; }
+  ok(/Solo el dueño/.test(fallo), 'y no elige el estilo de un canal');
+  await entra('u-sara');
+  h = await ver('#/estilos');
+  ok(!/<h1>Estilos de edición<\/h1>/.test(h) && !/title="Estilos"/.test(h), 'el colaborador no tiene la pestaña');
+  await entra('u-moha');
+  const fuenteApp = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
+  ok(!/ESTILOS\.map\(/.test(fuenteApp), 'ya no se usa la lista fija de estilos (solo de reserva, si aún no hay ninguno)');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
-const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'equipo', 'ajustes', 'pieza']);
+const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'estilos', 'equipo', 'ajustes', 'pieza']);
 const ruta = h => h.replace(/^#\/?/, '').split(/[/?]/)[0];
 // 1. Cada href="#/…" pintado y cada go('#/…') del código lleva a una vista que existe; y, para ese rol, no cae en el inicio
 const enCodigo = [...fuente.matchAll(/go\('(#\/[^']*)'/g)].map(m => m[1]);
@@ -460,7 +517,7 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
   await datos.entrarComo(u);
   S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
   const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
-  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '' });
+  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', estilos: await datos.estilos(S.esp.id) });
   const hrefs = new Set(pintadas.filter(x => x.u === u).flatMap(x => [...x.html.matchAll(/href="(#\/[^"]*)"/g)].map(m => m[1])));
   const malos = [];
   for (const h of hrefs) {
