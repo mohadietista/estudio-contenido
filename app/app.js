@@ -967,8 +967,10 @@ const origenSinFecha = (o, f) => f ? String(o || '').replace(/,?\s*\d{1,2}-\d{1,
 // ---- 0.12.0 · diseño «Galería» (Moha eligió la A: «me lo esperaba más bonito y mejor organizado, incluso algún video de
 // ejemplo… que la información de dentro esté mejor estructurada e incluso oculta y que sea como desplegable»)
 // Una línea, cuándo y rasgos: de la ficha corta (estilos.ficha) o, si no hay, de lo que dice el archivo.
-const lineaDe = e => ((e.ficha || {}).linea || String(e.descripcion || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 200);
-const cuandoDe = e => e.cuando || (e.ficha || {}).cuando || '';
+// 0.13.4 · los textos de los estilos vienen de sus archivos (markdown): sin «**», «_», «#», «`» ni enlaces en crudo
+const sinMd = t => String(t || '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(\*\*|__)(.+?)\1/g, '$2').replace(/(^|[\s(«])[*_]([^*_\n]+)[*_](?=[\s).,;:!?»]|$)/g, '$1$2').replace(/`([^`]*)`/g, '$1').replace(/^\s{0,3}(#{1,6}|[-*+]|>)\s+/gm, '').replace(/\*\*|__/g, '').trim();
+const lineaDe = e => sinMd((e.ficha || {}).linea || String(e.descripcion || '').split(/(?<=[.!?])\s/)[0] || '').slice(0, 200);
+const cuandoDe = e => sinMd(e.cuando || (e.ficha || {}).cuando || '');
 const rasgosDe = e => ((e.ficha || {}).rasgos || []).slice(0, 6);
 const ejemplosDe = clave => (S.ejemplos || {})[clave] || [];
 const ultimaRegla = e => (((e.secciones || {}).reglas || []).map(r => r.fecha).filter(Boolean).sort().pop()) || '';
@@ -1072,7 +1074,7 @@ function acordeon(e, id, icono, titulo, resumen, cuerpo) {
 }
 function desplegables(e) {
   const bl = bloquesDe((e.secciones || {}).montaje), reglas = [...((e.secciones || {}).reglas || [])].reverse(), ejs = ejemplosDe(e.clave);
-  const desc = e.descripcion && e.descripcion !== lineaDe(e) ? `<p class="desc-larga">${esc(e.descripcion)}</p>` : '';
+  const desc = e.descripcion && sinMd(e.descripcion) !== lineaDe(e) ? `<p class="desc-larga">${esc(sinMd(e.descripcion))}</p>` : '';
   const m = desc + (bl.length ? `<div class="bloques">${bl.map(b => `<div class="bloque"><h5>${esc(b.t)}</h5>${b.r ? `<p class="r">${esc(b.r)}</p>` : ''}<ul>${b.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`
     : '<p class="vacio-t">Sin descripción del montaje.</p>');
   const rg = reglas.length ? `<ol class="reglas-tl">${reglas.map(r => { const o = origenSinFecha(r.origen, r.fecha);
@@ -1286,7 +1288,7 @@ function bloqueEstiloPieza(p, dueno) {
   if (!e && publicada) return '';   // publicada: solo si se guardó, nunca heredado del canal
   const href = e ? enlaceEstilo(e.clave) : '';
   return `<section class="blk est-pieza ${fmt}"><div class="bhd"><h2>${ico('paleta')}Estilo de edición</h2></div><div class="est-elegido">${ico(fmt === 'largo' ? 'pantalla' : 'movil')}<b>${esc(e ? e.nombre : 'Lo decide el editor')}</b>${!publicada && e && e.clave !== p.estilo ? '<span class="muted small">(el del canal)</span>' : ''}${href ? ` <a href="${href}">Ver estilo</a>` : ''}</div>
-    ${e ? `<p class="help est-ayuda">${esc(e.descripcion)}</p>` : ''}</section>`;
+    ${e ? `<p class="help est-ayuda">${esc(sinMd(e.descripcion))}</p>` : ''}</section>`;
 }
 // El selector de estilo (Edición y «Nueva pieza»): solo los de su tipo. Vacío = el del canal; «auto» = que lo decida el editor.
 function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', etiqueta = 'Estilo de edición', enlace = true } = {}) {
@@ -1302,7 +1304,7 @@ function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', eti
   const href = e && enlace ? enlaceEstilo(e.clave) : '';
   return `<div class="sel-estilo"><label class="f">${esc(etiqueta)}<select class="inp"${id ? ` id="${id}"` : ''}${campo ? ` data-campo="${campo}"` : ''} data-estilos="${fmt}">
       ${[...base, ...opciones].map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-    <p class="help est-ayuda">${e ? esc(e.descripcion) + (href ? ` <a href="${href}">Ver estilo</a>` : '') : 'El editor elige el que mejor encaje con el bruto.'}</p></div>`;
+    <p class="help est-ayuda">${e ? esc(sinMd(e.descripcion)) + (href ? ` <a href="${href}">Ver estilo</a>` : '') : 'El editor elige el que mejor encaje con el bruto.'}</p></div>`;
 }
 
 // ------------------------------------------------------------------ ajustes

@@ -9,8 +9,10 @@ Moha: «prefiero que salga debajo del vídeo, pero ya una vez editado y yo le ha
 - **Aprobada** («Listo» o «Programado»): sin «Corregir aquí»; en su lugar, **«Editar»**, que pregunta «Vuelve a edición. ¿Seguir?» y la vuelve a «Para revisar». **Publicada**: nada.
 - «Mandar a editar» también en «Para revisar» (pregunta antes): la vuelve a «Editando».
 - Fuera **«Indicar aquí»** (0.13.2); las indicaciones al lado de «Mandar a editar» se quedan.
+- En el ordenador, «Corregir aquí» y sus cajitas van en la columna del vídeo, debajo de «Versión N» y antes de «Abrir el editado»; la columna de la derecha (estilo, edición automática, indicaciones, «Actualizar el pedido») sigue igual.
+- La descripción y el «cuándo» de los estilos ya no enseñan el markdown en crudo («**enseñar algo**» → «enseñar algo»): en el selector, la Galería y la ficha del estilo.
 - **SQL parte 18** (`parte18_corregir_hasta_publicar.sql`): `corregir` y `mandar_a_editar` hasta que se publica (no mientras se edita; corregir, solo si ya hay una versión editada) y `volver_a_editar` nueva (de «Listo» o «Programado» a «Para revisar»; el conector no la puede llamar). El chat de la app con Claude y el **conector 0.13.4** siguen las mismas reglas.
-- **Pruebas**: `pruebas_rls.sql` 199 (9 nuevas), `vistas-humo` 288 (12 nuevas), `conector_prueba` 121; `sql_prueba.mjs` (PGlite) llega a esta rama.
+- **Pruebas**: `pruebas_rls.sql` 199 (9 nuevas), `vistas-humo` 289 (13 nuevas), `conector_prueba` 121; `sql_prueba.mjs` (PGlite) llega a esta rama.
 
 ## 0.13.3 · 21-12-2026 · Calendario semanal más compacto
 

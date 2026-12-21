@@ -789,6 +789,9 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   err = ''; try { await datos.volverAEditar(r.id); } catch (e) { err = e.message; }
   ok(pub.fase !== 'publicado' || /publicada/.test(err), 'publicada: no se vuelve a abrir');
   ok(!/indicar-aqui|Indicar aquí/.test(fuenteApp), '«Indicar aquí» (0.13.2) ya no está');
+  { const l = fuenteApp.split('\n').find(x => x.startsWith('const sinMd')); const sinMd = new Function('return ' + l.replace(/^const sinMd = /, '').replace(/;$/, ''))();
+    ok(sinMd('Para **enseñar algo** con _pruebas_ y [guía](https://x).') === 'Para enseñar algo con pruebas y guía.' && /esc\(sinMd\(e\.descripcion\)\)/.test(fuenteApp) && /const cuandoDe = e => sinMd\(/.test(fuenteApp),
+      'la descripción y el «cuándo» de los estilos, sin markdown en crudo («**enseñar algo**» → «enseñar algo»)'); }
   await entra('u-sara'); h = await ver('#/pieza/' + g.id).catch(() => '');
   ok(!/btn-corr/.test(h), 'quien no es el dueño no ve «Corregir aquí»');
   await entra('u-moha');
