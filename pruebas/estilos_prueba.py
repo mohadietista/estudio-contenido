@@ -88,8 +88,8 @@ archivos = T.archivos_estilo()
 print(f"Datos: {'copias de los estilos reales' if reales else 'muestra'} · {len(archivos)} archivos de estilo")
 
 print("Leer cada archivo")
-ok(archivos and not any(f.name.startswith("_") for _, f in archivos), "los archivos de estilo, sin la plantilla")
-est = {e["clave"]: e for e in (T.parsear_estilo(f.read_text(), f.name, fmt) for fmt, f in archivos)}
+ok(archivos and not any(f.name.startswith("_") for _, f, _ in archivos), "los archivos de estilo, sin la plantilla")
+est = {e["clave"]: e for e in (T.parsear_estilo(f.read_text(), f.name, fmt) for fmt, f, _ in archivos)}
 ok("testimonio" in est and "caso-real" not in est and est["testimonio"]["formato"] == "vertical", "«caso-real.md» se queda con la clave de siempre, «testimonio»")
 ok(all(e["nombre"] and len(e["nombre"]) < 60 and "«" not in e["nombre"] for e in est.values()), "cada uno con su nombre, sacado del título")
 ok(all(e["descripcion"] for e in est.values()), "cada uno con su descripción («Qué es» o la primera línea)")
@@ -111,13 +111,13 @@ ok(len(F.t["estilos"]) == len(archivos) and all(x["espacio_id"] == "E1" and x["e
 ok(all(x["origen_ruta"].startswith(("editar-reel/estilos/", "editar-video-youtube/estilos/")) for x in F.t["estilos"]), "con la ruta de su archivo dentro de las skills")
 F.escrituras.clear()
 ok(T.sincronizar_estilos(sb) == f"estilos: 0 subidos, 0 archivados ({len(archivos)} archivos)" and not F.escrituras, "si nada cambia, no se sube nada")
-f_nat = next(f for _, f in archivos if f.stem == "natural")
+f_nat = next(f for _, f, _ in archivos if f.stem == "natural")
 f_nat.write_text(f_nat.read_text() + "\n- (IMG_9, 21-12-2026) Regla de prueba — Moha: «esto es una prueba de regla»\n")
 F.escrituras.clear()
 T.sincronizar_estilos(sb)
 nat2 = next(x for x in F.t["estilos"] if x["clave"] == "natural")
 ok(len([e for e in F.escrituras if e[0] == "POST"]) == 1 and nat2["n_reglas"] == nat["n_reglas"] + 1, "al cambiar un archivo, solo sube ese (con su regla nueva)")
-f_piz = next((f for _, f in archivos if f.stem == "pizarra"), None) or next(f for _, f in archivos if f.stem == "divulgativo")
+f_piz = next((f for _, f, _ in archivos if f.stem == "pizarra"), None) or next(f for _, f, _ in archivos if f.stem == "divulgativo")
 clave_quitada = T.ALIAS_ESTILO.get(f_piz.stem, f_piz.stem)
 f_piz.unlink()
 T.sincronizar_estilos(sb)
@@ -146,7 +146,7 @@ ok("write_text" not in codigo and "open(" not in codigo and ".unlink" not in cod
 ok("estilos" in T.TABLAS_RESPALDO, "los estilos entran en la copia de seguridad")
 repo = Path(__file__).resolve().parent.parent
 ok(not any("Reglas de gusto aprendidas" in p.read_text(errors="ignore") for p in repo.rglob("*") if p.is_file() and p.suffix in (".md", ".js", ".json", ".py") and ".git" not in p.parts
-           and p.name not in ("estilos_prueba.py", "estudio_trabajador.py")), "ningún texto de estilo real en el repositorio (solo la muestra de esta prueba)")
+           and p.name not in ("estilos_prueba.py", "estilos_gestion_prueba.py", "estudio_trabajador.py")), "ningún texto de estilo real en el repositorio (solo la muestra de esta prueba)")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))

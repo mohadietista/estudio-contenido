@@ -22,6 +22,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py metricas [--forzar|--probar] sube lo publicado y las métricas de los JSON de la Panel (vuelta, si cambian)
   python3 estudio_trabajador.py copia [--forzar|--probar]  copia de solo lectura de las piezas en Obsidian (si copia_obsidian=si)
   python3 estudio_trabajador.py estilos [--forzar|--probar] sube los estilos de edición de la bóveda (vuelta, cada 5 min si cambian)
+  python3 estudio_trabajador.py estilos-peticiones [--probar] hace lo que se pide desde «Estilos» (crear, mejorar, renombrar…)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -37,9 +38,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -457,7 +460,7 @@ def limpiar_previas(sb, espacio):
     return len(viejas)
 
 
-def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None):
+def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanzar_peticiones=lambda: None):
     """Lo que hace el LaunchAgent cada 15 s: latido (como mucho cada 100 s), la cola en el estado del editor, limpieza (una
     vez por hora) y, aparte y cada uno con su cerrojo: el `chat` si hay preguntas a Claude (primero: así una edición de
     horas no lo retrasa) y el `trabajo` si hay algo que recoger o editar."""
@@ -494,6 +497,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None):
             sincronizar_estilos(sb)
         except Exception as e:   # noqa: BLE001  los estilos nunca paran la vuelta
             log_una_vez(f"estilos:{type(e).__name__}:{str(e)[:80]}", f"estilos: {e!r}")
+    try:   # 0.12.0: gestionar estilos desde el Estudio (cada petición, aparte y con su cerrojo)
+        if hay_peticiones(sb) and not peticiones_en_marcha():
+            (lanzar_peticiones or (lambda: _lanzar("estilos-peticiones")))()
+    except Exception as e:   # noqa: BLE001  nunca para la vuelta (p. ej., parte 15 aún sin pasar)
+        log_una_vez(f"estilos-peticiones:{type(e).__name__}", f"peticiones de estilos: {e!r}", 86400)
     if _toca(CACHE / "respaldo.marca", 24 * 3600, marcar=False) and not respaldo_en_marcha():
         (lanzar_respaldo or (lambda: _lanzar("respaldo")))()
 
@@ -1867,7 +1875,7 @@ def _seccion(texto, empieza):
 
 def _campo(texto, nombre):
     """«**Nombre:** texto» (el párrafo, hasta la línea en blanco)."""
-    m = re.search(rf"^\*\*{nombre}:?\*\*:?\s*(.+?)(?:\n\s*\n|\Z)", texto, re.M | re.S)
+    m = re.search(rf"^\*\*{nombre}:?\*\*:?\s*(.+?)(?=\n\s*\n|\n\*\*[^*\n]+\*\*|\Z)", texto, re.M | re.S)
     return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
 
 
@@ -1924,12 +1932,15 @@ def parsear_estilo(texto, nombre_archivo, formato):
 
 
 def archivos_estilo():
+    """(formato, archivo, estado) de cada estilo: los de `estilos/` (activos), `estilos/_borradores/` y `estilos/_archivados/`
+    (0.12.0). La plantilla y `_historial/` (copias de antes de cada cambio) no son estilos."""
     out = []
     for formato, carpeta in CARPETAS_ESTILOS:
-        d = SKILLS / carpeta
-        for f in sorted(d.glob("*.md")) if d.is_dir() else []:
-            if not f.name.startswith("_"):   # _plantilla.md no es un estilo
-                out.append((formato, f))
+        for sub, estado in (("", "activo"), ("_borradores", "borrador"), ("_archivados", "archivado")):
+            d = SKILLS / carpeta / sub if sub else SKILLS / carpeta
+            for f in sorted(d.glob("*.md")) if d.is_dir() else []:
+                if not f.name.startswith(("_", ".")):   # _plantilla.md no es un estilo
+                    out.append((formato, f, estado))
     return out
 
 
@@ -1943,16 +1954,19 @@ def sincronizar_estilos(sb, forzar=False, probar=False):
         return "sin espacio para los estilos"
     hay = {r["clave"]: r for r in sb.consulta("estilos", f"select=clave,hash,estado&espacio_id=eq.{esp}")}
     nuevos, vistos = [], set()
-    for formato, f in archivos:
+    orden = {"activo": 0, "borrador": 1, "archivado": 2}
+    for formato, f, estado in sorted(archivos, key=lambda x: orden[x[2]]):
         try:
             e = parsear_estilo(f.read_text(encoding="utf-8"), f.name, formato)
         except (OSError, UnicodeDecodeError) as err:
             log_una_vez(f"estilos:{f.name}", f"estilos: no se puede leer {f.name}: {err}", 86400)
             continue
+        if e["clave"] in vistos:   # la misma clave en dos sitios: manda el activo (luego el borrador)
+            continue
         vistos.add(e["clave"])
         viejo = hay.get(e["clave"])
-        if forzar or not viejo or viejo.get("hash") != e["hash"] or viejo.get("estado") == "archivado":
-            nuevos.append({**e, "espacio_id": esp, "origen_ruta": str(f.relative_to(SKILLS)), "estado": "activo", "actualizado": ahora()})
+        if forzar or not viejo or viejo.get("hash") != e["hash"] or viejo.get("estado") != estado:
+            nuevos.append({**e, "espacio_id": esp, "origen_ruta": str(f.relative_to(SKILLS)), "estado": estado, "actualizado": ahora()})
     fuera = [k for k, r in hay.items() if k not in vistos and r.get("estado") != "archivado"]
     if probar:
         return f"PRUEBA (no se ha escrito nada): {len(archivos)} archivos; {len(nuevos)} se subirían y {len(fuera)} se archivarían"
@@ -1967,12 +1981,15 @@ def sincronizar_estilos(sb, forzar=False, probar=False):
 
 
 def estilo_para_editar(sb, p):
-    """El estilo con el que se edita la pieza (revisión de la 0.11.0). Vacío = el del canal (`estilo_vertical` para reel, clip
-    y Short; `estilo_largo` para el largo); «auto» = que lo decida el editor. Devuelve "" cuando lo tiene que deducir."""
+    """El estilo con el que se edita la pieza (revisión de la 0.11.0 y 0.12.0). Vacío = el del canal (`estilo_vertical` para
+    reel, clip y Short; `estilo_largo` para el largo); «auto» = que lo decida el editor. Si el suyo ya no está activo
+    (archivado, o borrador sin aprobar), el del canal. Devuelve "" cuando lo tiene que deducir. Sin archivos de estilos en
+    este ordenador, no se comprueba si está activo."""
     estilo = (p.get("estilo") or "").strip()
     if estilo == "auto":
         return ""
-    if estilo:
+    hay_archivos = bool(archivos_estilo())
+    if estilo and (not hay_archivos or estilo_activo(estilo)):
         return estilo
     if p.get("formato") == "carrusel" or not p.get("canal_id"):
         return ""
@@ -1980,7 +1997,8 @@ def estilo_para_editar(sb, p):
         c = sb.uno("canales", "estilo_vertical,estilo_largo", id=p["canal_id"])
     except Exception:   # noqa: BLE001  sin la parte 14 o sin red: lo deduce, como antes
         c = None
-    return (c or {}).get("estilo_largo" if p.get("formato") == "largo" else "estilo_vertical") or ""
+    defecto = (c or {}).get("estilo_largo" if p.get("formato") == "largo" else "estilo_vertical") or ""
+    return defecto if defecto and (not hay_archivos or estilo_activo(defecto)) else ""
 
 
 def claves_estilos(sb, esp):
@@ -1991,13 +2009,503 @@ def claves_estilos(sb, esp):
         return set()
 
 
+# ================================================================== gestionar los estilos desde el Estudio, paso E-G (0.12.0)
+# Moha: «habría que tener un apartado de "Crear estilo" donde se le pasa uno o varios vídeos de referencia para que haga el
+# análisis y se cree un nuevo estilo de edición. Además que se pueda modificar los nombres o eliminar los estilos actuales o
+# mejorarlos o modificarlos con nuevos vídeos».
+# Cada acción es una petición (tabla `estilos_peticiones`, parte 15) que se hace AQUÍ, sobre el archivo del estilo, que sigue
+# siendo la única fuente; luego se suben los estilos como siempre. Nunca se borra nada: antes de cambiar un archivo se guarda
+# su copia en `_historial/`, archivar lo mueve a `_archivados/` y los borradores viven en `_borradores/`.
+# Claude (solo al crear y al mejorar) va con el lanzador restringido del chat: lee, y escribe ÚNICAMENTE en su carpeta
+# temporal; lo que deja allí lo revisa y lo coloca este código.
+REFERENCIAS = Path(os.environ.get("ESTUDIO_REFERENCIAS", HOME / "Proyectos/Contenido/Youtube/_Biblioteca común/Referencias de estilo"))
+TABLA_ESTILOS = Path(os.environ.get("ESTUDIO_TABLA_ESTILOS", PKM / "07 Sistema/YouTube/Estilos de edición.md"))
+DRIVE_REFERENCIAS = Path(os.environ.get("ESTUDIO_DRIVE_REFERENCIAS", DRIVE / "Estilos · referencias"))
+YTDLP = Path(os.environ.get("ESTUDIO_YTDLP", HOME / "Proyectos/Herramientas/yt-analisis/.venv/bin/python3"))
+CARPETA_DE = dict(CARPETAS_ESTILOS)
+URL_REFERENCIA = re.compile(r"^https://([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com)/\S*$")
+EXT_VIDEO = (".mp4", ".mov", ".m4v", ".webm", ".mkv")
+NO_MONTAJE = r"##\s+(Reglas de gusto|Qué NO se copia|Lo que quedó superado)"
+
+
+def _dir_estilos(formato):
+    return SKILLS / CARPETA_DE[formato]
+
+
+def ubicar_estilo(clave):
+    """(formato, archivo, estado) del estilo con esa clave, o None. Si estuviera en dos sitios, manda el activo."""
+    hallados = [(fmt, f, est) for fmt, f, est in archivos_estilo() if ALIAS_ESTILO.get(f.stem, f.stem) == clave]
+    orden = {"activo": 0, "borrador": 1, "archivado": 2}
+    return sorted(hallados, key=lambda x: orden[x[2]])[0] if hallados else None
+
+
+def estilo_activo(clave):
+    u = ubicar_estilo(clave) if clave else None
+    return bool(u and u[2] == "activo")
+
+
+def _clave_nueva(nombre):
+    """Del nombre, una clave libre (minúsculas, sin tildes, con guiones) que no use ningún estilo, ni archivado ni borrador."""
+    import unicodedata   # noqa: PLC0415
+    base = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().lower()
+    base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")[:34].strip("-") or "estilo"
+    if not base[0].isalnum():
+        base = "e" + base
+    usadas = {ALIAS_ESTILO.get(f.stem, f.stem) for _, f, _ in archivos_estilo()} | set(ALIAS_ESTILO) | set(ALIAS_ESTILO.values()) | {"plantilla"}
+    clave, n = base, 2
+    while clave in usadas:
+        clave, n = f"{base}-{n}", n + 1
+    return clave
+
+
+def _escribir(ruta_, texto):
+    ruta_.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ruta_.with_name("." + ruta_.name + ".tmp")
+    tmp.write_text(texto, encoding="utf-8")
+    os.replace(tmp, ruta_)
+
+
+def _copia_antes(archivo, formato):
+    """Copia del archivo antes de cambiarlo: `estilos/_historial/<nombre>.antes-<fecha-hora>.md`."""
+    destino = _dir_estilos(formato) / "_historial" / f"{archivo.stem}.antes-{time.strftime('%Y-%m-%d-%H%M%S')}.md"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(archivo, destino)
+    return destino
+
+
+def _mover(archivo, carpeta):
+    """Mueve el archivo a `carpeta` sin pisar nada (si ya hay uno con ese nombre, al otro se le añade la fecha)."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    destino = carpeta / archivo.name
+    if destino.exists():
+        destino = carpeta / f"{archivo.stem}.{time.strftime('%Y-%m-%d-%H%M%S')}.md"
+    shutil.move(str(archivo), str(destino))
+    return destino
+
+
+def poner_nombre(texto, nombre):
+    """Cambia solo el nombre visible del título («# Estilo de reel: «Natural» (…)» o «# Estilo de edición: Divulgativo (…)»)."""
+    lineas = texto.split("\n")
+    i = next((k for k, l in enumerate(lineas) if l.startswith("# ")), None)
+    if i is None:
+        return f"# Estilo de edición: {nombre}\n\n" + texto
+    t = lineas[i]
+    if re.search(r"«[^»]+»", t):
+        t = re.sub(r"«[^»]+»", "«" + nombre.replace("\\", "") + "»", t, count=1)
+    else:
+        m = re.match(r"^(#\s+[^:]*:\s*)(.*?)(\s+\(.*\))?\s*$", t)
+        t = (m.group(1) + nombre + (m.group(3) or "")) if m else f"# Estilo de edición: {nombre}"
+    lineas[i] = t
+    return "\n".join(lineas)
+
+
+def _limpiar_montaje(m):
+    """El texto de «Cómo se edita» no puede abrir apartados nuevos del archivo: sus títulos # y ## bajan a ###."""
+    return "\n".join(re.sub(r"^#{1,2}\s+", "### ", l) for l in m.replace("\r", "").strip().split("\n"))
+
+
+def poner_textos(texto, descripcion, montaje):
+    """Cambia la descripción («Qué es») y «Cómo se edita» («## Montaje» o, si el archivo no lo tiene, los apartados que hacían
+    de montaje). Lo demás (título, otros campos, reglas aprendidas, qué no se copia) se queda como está."""
+    descripcion = re.sub(r"\s+", " ", descripcion).strip()
+    m = re.search(r"^\*\*Qué es:?\*\*:?\s*(.+?)(?=\n\s*\n|\n\*\*[^*\n]+\*\*|\Z)", texto, re.M | re.S)
+    if m:
+        texto = texto[:m.start(1)] + descripcion + texto[m.end(1):]
+    else:
+        lineas = texto.split("\n")
+        i = next((k for k, l in enumerate(lineas) if l.startswith("# ")), -1)
+        lineas.insert(i + 1, f"\n**Qué es:** {descripcion}")
+        texto = "\n".join(lineas)
+    bloque = "## Montaje\n" + _limpiar_montaje(montaje) + "\n\n"
+    trozos = re.split(r"^(?=##\s)", texto, flags=re.M)
+    cabeza, resto = trozos[0], trozos[1:]
+    if any(re.match(r"##\s+Montaje", t) for t in resto):
+        resto = [bloque if re.match(r"##\s+Montaje", t) else t for t in resto]
+    else:   # sin «## Montaje»: el texto nuevo ocupa el sitio de los apartados que hacían de montaje
+        nuevos, puesto = [], False
+        for t in resto:
+            if re.match(NO_MONTAJE, t):
+                if not puesto:
+                    nuevos.append(bloque)
+                    puesto = True
+                nuevos.append(t)
+            elif not puesto:
+                nuevos.append(bloque)
+                puesto = True
+        resto = nuevos if puesto else resto + [bloque]
+    if not cabeza.endswith("\n\n"):
+        cabeza = cabeza.rstrip("\n") + "\n\n"
+    return cabeza + "".join(resto)
+
+
+def _fila_tabla(fila):
+    """Añade la fila del estilo nuevo a la tabla «## Estilos» de la nota «Estilos de edición» (solo largos, como dice la skill)."""
+    if not TABLA_ESTILOS.exists():
+        return False
+    fila = " ".join(fila.strip().split("\n")[0].split())
+    if not (fila.startswith("|") and fila.endswith("|")) or fila.count("|") < 4:
+        return False
+    txt = TABLA_ESTILOS.read_text(encoding="utf-8")
+    m = re.search(r"^##\s+Estilos\s*\n(.*?)(?=^##\s|\Z)", txt, re.M | re.S)
+    if not m:
+        return False
+    ultimas = [x for x in re.finditer(r"^\|.*\|\s*$", m.group(1), re.M)]
+    if not ultimas:
+        return False
+    pos = m.start(1) + ultimas[-1].end()
+    _escribir(TABLA_ESTILOS, txt[:pos] + "\n" + fila + txt[pos:])
+    return True
+
+
+# ---- vídeos de referencia: bajarlos, sacar fotogramas y hojas de contacto, y transcribir
+def bajar_video(url, destino):
+    """yt_dlp del entorno de yt-analisis (como dice la skill), sin shell y con el enlace después de «--»."""
+    import subprocess   # noqa: PLC0415
+    if not URL_REFERENCIA.match(url):
+        raise ValueError("enlace no permitido")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    r_ = subprocess.run([str(YTDLP), "-m", "yt_dlp", "--no-playlist", "--no-progress", "-f", "mp4/bv*+ba/b", "--max-filesize", "600M",
+                         "--merge-output-format", "mp4", "-o", str(destino) + ".%(ext)s", "--", url], capture_output=True, text=True, timeout=900)
+    hechos = sorted(destino.parent.glob(destino.name + ".*"))
+    if r_.returncode or not hechos:
+        raise RuntimeError("no se ha podido bajar (" + (r_.stderr or r_.stdout or "").strip().splitlines()[-1][:160] + ")" if (r_.stderr or r_.stdout) else "no se ha podido bajar")
+    return hechos[0]
+
+
+def sacar_fotogramas(video, carpeta, nombre):
+    """Un fotograma cada 0,5 s (los 3 primeros minutos) y sus hojas de contacto de 6×5 (15 s cada una)."""
+    import subprocess   # noqa: PLC0415
+    fot = carpeta / "fotogramas" / nombre
+    hojas = carpeta / "hojas"
+    fot.mkdir(parents=True, exist_ok=True)
+    hojas.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-t", "180", "-i", str(video), "-vf", "fps=2,scale=480:-2", str(fot / "%04d.jpg")], check=True, timeout=900)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-t", "180", "-i", str(video), "-vf", "fps=2,scale=320:-2,tile=6x5", str(hojas / f"{nombre}_%02d.jpg")], check=True, timeout=900)
+    return sorted(hojas.glob(f"{nombre}_*.jpg"))
+
+
+def transcribir_ref(video, carpeta):
+    """Lo que se dice (los 5 primeros minutos), con el transcriptor del editor de siempre; vacío si no hay voz o falla."""
+    try:
+        R_ = editor_de_siempre()
+        tr = R_.transcribir(video, carpeta, 300, carpeta / f"{video.stem}.transcripcion.json")
+        texto = tr.get("text") if isinstance(tr, dict) else ""
+        if not texto and isinstance(tr, dict):
+            texto = " ".join(s.get("text", "") for s in tr.get("segments", []))
+        return (texto or "").strip()
+    except Exception as e:   # noqa: BLE001  sin transcripción se analiza igual (muchas referencias son música)
+        log_una_vez(f"estilos-transcribir:{type(e).__name__}", f"estilos: no se ha podido transcribir una referencia: {e!r}", 86400)
+        return ""
+
+
+HERRAMIENTAS_ESTILOS = {"bajar": bajar_video, "fotogramas": sacar_fotogramas, "transcribir": transcribir_ref, "lanzar": None}
+
+
+def preparar_referencias(datos, td, h, pasar):
+    """Baja o coge los vídeos (de 1 a 5), saca fotogramas y hojas, y transcribe. Devuelve la lista de referencias."""
+    videos = []
+    for url in (datos.get("videos") or [])[:5]:
+        if not isinstance(url, str) or not URL_REFERENCIA.match(url):
+            raise ValueError("Hay un enlace que no es de YouTube, Instagram ni TikTok.")
+        pasar(f"Bajando el vídeo de referencia {len(videos) + 1}")
+        try:
+            videos.append((url, h["bajar"](url, td / "videos" / f"ref{len(videos) + 1}")))
+        except Exception as e:   # noqa: BLE001
+            raise RuntimeError(f"No he podido bajar {url}: si es de Instagram, súbelo a la carpeta de Drive «Estilos · referencias». ({e})") from None
+    carpeta = (datos.get("carpeta") or "").strip()
+    if carpeta:
+        if "/" in carpeta or "\\" in carpeta or carpeta.startswith("."):
+            raise ValueError("La carpeta de Drive no es válida.")
+        d = (DRIVE_REFERENCIAS / carpeta).resolve()
+        if d.parent != DRIVE_REFERENCIAS.resolve() or not d.is_dir():
+            raise RuntimeError(f"No encuentro la carpeta «{carpeta}» en Drive (EDITOR DE VIDEOS/Estilos · referencias).")
+        for f in sorted(d.iterdir()):
+            if f.suffix.lower() in EXT_VIDEO and len(videos) < 5:
+                videos.append((f"Drive: {carpeta}/{f.name}", f))
+    if not videos:
+        raise RuntimeError("No hay ningún vídeo que analizar.")
+    refs = []
+    for i, (origen, v) in enumerate(videos, 1):
+        pasar(f"Fotogramas y hojas de contacto del vídeo {i}")
+        hojas = h["fotogramas"](v, td, f"ref{i}")
+        pasar(f"Escuchando el vídeo {i}")
+        texto = h["transcribir"](v, td / "transcripciones")
+        tr = None
+        if texto:
+            tr = td / "transcripciones" / f"ref{i}.txt"
+            tr.parent.mkdir(parents=True, exist_ok=True)
+            tr.write_text(texto, encoding="utf-8")
+        refs.append({"origen": origen, "video": v, "hojas": hojas, "transcripcion": tr})
+    return refs
+
+
+PROMPT_ESTILO = """Eres el analista de estilos de edición de Moha (@mohadietista). Trabajas SOLO con archivos: lee lo que se te indica y escribe
+ÚNICAMENTE en la carpeta {salida}. No tienes que preguntar nada: si algo no se puede saber de los vídeos, dilo en el texto.
+
+TAREA: {tarea}
+
+Vídeos de referencia ({n}), ya preparados: un fotograma cada 0,5 s en {td}/fotogramas/refN/ (los 3 primeros minutos) y hojas de
+contacto de 6×5 (15 s por hoja, de izquierda a derecha y de arriba abajo) en {td}/hojas/. Mira TODAS las hojas y, donde haga
+falta precisión (cortes, entradas de texto), los fotogramas sueltos.
+{lista}
+
+Qué analizar (como manda la skill editar-video-youtube, «Referencia de estilo nueva»; nunca de memoria): duración de los planos y
+ritmo de cortes, encuadre y zooms, movimiento de cámara, subtítulos (letra, tamaño, color, posición, cómo entran y salen), textos
+en pantalla, recursos y cuándo entran, transiciones, paleta y textura o grano, gancho de los primeros segundos, cierre, y el sonido
+de cada entrada y la música (si no se oye, dedúcelo con prudencia de lo que se ve y dilo).
+REGLA: se toma la GRAMÁTICA de la edición, nunca el contenido, los logotipos, las personas ni la marca de la referencia; se traduce
+a la marca del canal que lo use (los colores y la letra los pone el perfil del canal, no el estilo).
+
+{nota}
+
+Lee antes: la plantilla {plantilla} y, como ejemplo de cómo escribe Moha sus estilos, {ejemplo}.
+
+ESCRIBE en {salida}:
+{escribir}
+Español de España, frases cortas, sin emojis. No escribas en ningún otro sitio."""
+
+
+def _lista_refs(refs):
+    out = []
+    for i, r in enumerate(refs, 1):
+        hojas = ", ".join(str(x) for x in r["hojas"]) or "(sin hojas)"
+        tr = f"; lo que se dice, en {r['transcripcion']}" if r["transcripcion"] else "; sin voz (o no se ha podido transcribir)"
+        out.append(f"- ref{i}: {ajeno('origen', r['origen'], 300)}; hojas: {hojas}{tr}")
+    return "\n".join(out)
+
+
+def _analizar(sb, pet, td, h, pasar, mejorar=None):
+    """Prepara las referencias y lanza a Claude. Devuelve la carpeta de salida con lo que ha escrito."""
+    datos = pet.get("datos") or {}
+    formato = mejorar[0] if mejorar else datos["formato"]
+    refs = preparar_referencias(datos, td, h, pasar)
+    salida = td / "salida"
+    salida.mkdir(parents=True, exist_ok=True)
+    ejemplo = next((f for fmt, f, est in archivos_estilo() if fmt == formato and est == "activo"), None)
+    plantilla = SKILLS / CARPETA_DE["largo"] / "_plantilla.md"
+    if mejorar:
+        tarea = (f"MEJORAR el estilo de {formato} que está en {mejorar[1]} con lo que aportan estos vídeos. No lo reescribas entero: "
+                 "conserva su título, sus campos y TODAS sus «Reglas de gusto aprendidas» tal cual (no se borran sin permiso de Moha); "
+                 "cambia o añade solo lo que los vídeos justifiquen, sobre todo en «Montaje».")
+        escribir = (f"1. {salida}/estilo.md: el archivo ENTERO del estilo, ya mejorado (es la propuesta que Moha aceptará o descartará).\n"
+                    f"2. {salida}/resumen.md: qué cambia y por qué, en 3-8 puntos.\n"
+                    f"3. {salida}/referencias/<Autor o cuenta - vídeo>.md: una ficha por vídeo, como las de {REFERENCIAS}.")
+    else:
+        tipo = "vertical (reel, clip o Short de 9:16)" if formato == "vertical" else "largo (vídeo de YouTube de 16:9)"
+        tarea = (f"CREAR un estilo de edición nuevo, de tipo {tipo}, llamado «{datos.get('nombre', '')}», a partir de los vídeos de referencia. "
+                 "Queda como borrador: Moha lo revisa y lo aprueba.")
+        escribir = (f"1. {salida}/estilo.md: el estilo, desde la plantilla, con el título «# Estilo de edición: {datos.get('nombre', '')} (…)», "
+                    "«**Qué es:**», «**Canal por defecto:** ninguno», «**Cuándo elegirlo:**», «**De dónde sale:**» (las fichas de referencia), "
+                    "«## Montaje» (lo importante: concreto y medible), «## Qué NO se copia» y «## Reglas de gusto aprendidas (de este estilo)» "
+                    "vacía con su línea de formato.\n"
+                    f"2. {salida}/referencias/<Autor o cuenta - vídeo>.md: una ficha por vídeo, como las de {REFERENCIAS}: paleta, letra, "
+                    "duración de los planos, transiciones, movimiento de cámara, textura, cómo entra y sale el texto, sonido de cada entrada, "
+                    "y para qué canal encaja y qué no.\n"
+                    + (f"3. {salida}/fila.md: UNA línea de la tabla de estilos, con este formato exacto: "
+                       "«| **Nombre** (`<clave>.md`) | Qué lo define | Canal por defecto | Plantillas propias | De dónde sale |»." if formato == "largo" else ""))
+    nota = ajeno("nota de Moha sobre qué tomar de cada vídeo", datos.get("nota") or "", 2000) if datos.get("nota") else "Moha no ha dejado nota."
+    prompt = PROMPT_ESTILO.format(salida=salida, tarea=tarea, n=len(refs), td=td, lista=_lista_refs(refs), nota=nota,
+                                  plantilla=plantilla, ejemplo=ejemplo or "cualquiera de los estilos de la misma carpeta", escribir=escribir)
+    pasar("Claude está analizando los vídeos (unos minutos)")
+    codigo, out = (h["lanzar"] or lanzar_chat)(prompt, td, PKM, 0.75)
+    if codigo != 0 or not (salida / "estilo.md").exists():
+        raise RuntimeError("El análisis no ha terminado bien" + (f": {str(out).strip()[-200:]}" if out else "."))
+    return salida, refs
+
+
+def _estilo_valido(texto):
+    if len(texto) > 190000 or not re.search(r"^# ", texto, re.M) or not re.search(r"^##\s", texto, re.M):
+        raise RuntimeError("El estilo que ha salido no tiene la forma de un estilo (título y apartados).")
+    return texto
+
+
+def _guardar_referencias(salida):
+    """Las fichas de referencia, a la biblioteca común, sin pisar ninguna que ya exista."""
+    hechas = []
+    for f in sorted((salida / "referencias").glob("*.md"))[:5] if (salida / "referencias").is_dir() else []:
+        nombre = re.sub(r"[\\/:*?\"<>|]", "-", f.stem).strip(" .")[:120] or "Referencia"
+        destino = REFERENCIAS / f"{nombre}.md"
+        n = 2
+        while destino.exists():
+            destino, n = REFERENCIAS / f"{nombre} ({n}).md", n + 1
+        texto = f.read_text(encoding="utf-8", errors="replace")[:60000]
+        _escribir(destino, texto)
+        hechas.append(destino.name)
+    return hechas
+
+
+def _accion_crear(sb, pet, td, h, pasar):
+    datos = pet["datos"]
+    salida, refs = _analizar(sb, pet, td, h, pasar)
+    texto = _estilo_valido((salida / "estilo.md").read_text(encoding="utf-8", errors="replace"))
+    clave = _clave_nueva(datos["nombre"])
+    texto = poner_nombre(texto, datos["nombre"])
+    destino = _dir_estilos(datos["formato"]) / "_borradores" / f"{clave}.md"
+    _escribir(destino, texto)
+    fichas = _guardar_referencias(salida)
+    fila = False
+    if datos["formato"] == "largo" and (salida / "fila.md").exists():
+        fila = _fila_tabla((salida / "fila.md").read_text(encoding="utf-8", errors="replace").replace("<clave>", clave))
+    pasar(f"Borrador creado: {datos['nombre']}")
+    return {"clave": clave, "fichas": fichas, "fila_en_la_tabla": fila, "videos": len(refs)}
+
+
+def _accion_mejorar(sb, pet, td, h, pasar):
+    fmt, archivo, estado = pet["_u"]
+    antes = archivo.read_text(encoding="utf-8")
+    salida, refs = _analizar(sb, pet, td, h, pasar, mejorar=(fmt, archivo))
+    propuesta = _estilo_valido((salida / "estilo.md").read_text(encoding="utf-8", errors="replace"))
+    nombre = parsear_estilo(antes, archivo.name, fmt)["nombre"]
+    propuesta = poner_nombre(propuesta, nombre)   # mejorar no cambia el nombre
+    resumen = (salida / "resumen.md").read_text(encoding="utf-8", errors="replace")[:6000] if (salida / "resumen.md").exists() else ""
+    fichas = _guardar_referencias(salida)
+    pasar("Propuesta lista: acéptala o descártala")
+    return {"antes": antes[:190000], "propuesta": propuesta, "resumen": resumen, "hash_antes": hashlib.sha256(antes.encode()).hexdigest(),
+            "fichas": fichas, "videos": len(refs)}
+
+
+def _accion_rapida(sb, pet, esp, pasar):
+    """Renombrar, editar, archivar, recuperar, aprobar, duplicar, aceptar y descartar: sin Claude, sobre el archivo."""
+    acc, datos = pet["accion"], pet.get("datos") or {}
+    fmt, archivo, estado = pet["_u"]
+    base = _dir_estilos(fmt)
+    if acc in ("renombrar", "editar"):
+        texto = archivo.read_text(encoding="utf-8")
+        nuevo = poner_nombre(texto, datos["nombre"].strip()[:60]) if acc == "renombrar" else poner_textos(texto, datos["descripcion"][:2000], datos["montaje"][:30000])
+        copia = _copia_antes(archivo, fmt)
+        _escribir(archivo, nuevo)
+        pasar("Hecho (copia de antes guardada)")
+        return {"copia": copia.name}
+    if acc == "archivar":
+        destino = _mover(archivo, base / "_archivados")
+        for campo in ("estilo_vertical", "estilo_largo"):   # el canal que lo tenía por defecto se queda sin él (sus piezas, con el del canal o el que decida el editor)
+            sb.cambiar_q("canales", {campo: None}, f"espacio_id=eq.{esp}&{campo}=eq.{urllib.parse.quote(pet['clave'])}")
+        pasar("Archivado: se puede recuperar")
+        return {"archivo": destino.name}
+    if acc in ("recuperar", "aprobar"):
+        if (base / archivo.name).exists():
+            raise RuntimeError("Ya hay un estilo activo con ese archivo.")
+        _mover(archivo, base)
+        pasar("Recuperado" if acc == "recuperar" else "Aprobado: ya se puede elegir")
+        return {}
+    if acc == "duplicar":
+        nombre = datos["nombre"].strip()[:60]
+        clave = _clave_nueva(nombre)
+        _escribir(base / f"{clave}.md", poner_nombre(archivo.read_text(encoding="utf-8"), nombre))
+        pasar(f"Copia creada: {nombre}")
+        return {"clave": clave}
+    if acc in ("aceptar", "descartar"):
+        orig = sb.uno("estilos_peticiones", "id,clave,resultado,estado,accion", id=datos.get("peticion"))
+        if not orig or orig.get("accion") != "mejorar" or orig.get("clave") != pet["clave"] or not (orig.get("resultado") or {}).get("propuesta"):
+            raise RuntimeError("No encuentro la propuesta.")
+        res = dict(orig["resultado"])
+        if res.get("decision"):
+            raise RuntimeError("Esa propuesta ya está decidida.")
+        if acc == "aceptar":
+            actual = archivo.read_text(encoding="utf-8")
+            if hashlib.sha256(actual.encode()).hexdigest() != res.get("hash_antes"):
+                raise RuntimeError("El estilo ha cambiado desde la propuesta: pide otra mejora con los mismos vídeos.")
+            copia = _copia_antes(archivo, fmt)
+            _escribir(archivo, res["propuesta"])
+        res["decision"] = "aceptada" if acc == "aceptar" else "descartada"
+        sb.cambiar("estilos_peticiones", {"resultado": res, "actualizado": ahora()}, id=orig["id"])
+        pasar("Propuesta aceptada (copia de antes guardada)" if acc == "aceptar" else "Propuesta descartada")
+        return {"copia": copia.name} if acc == "aceptar" else {}
+    raise RuntimeError("No conozco esa acción.")
+
+
+def _cerrojo_peticiones():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    return open(CACHE / "estilos-peticiones.lock", "w")
+
+
+def peticiones_en_marcha():
+    f = _cerrojo_peticiones()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True
+    finally:
+        f.close()
+
+
+def hay_peticiones(sb):
+    return bool(sb.consulta("estilos_peticiones", "select=id&estado=eq.pendiente&limit=1"))
+
+
+def _paso_peticion(sb, pet, texto):
+    pet["pasos"] = (pet.get("pasos") or []) + [{"t": ahora(), "texto": texto[:300]}]
+    sb.cambiar("estilos_peticiones", {"pasos": pet["pasos"], "actualizado": ahora()}, id=pet["id"])
+
+
+def hacer_peticion(sb, pet, esp, h=None):
+    """Hace una petición y la deja «hecha» o «error» (con el porqué en palabras de la app)."""
+    h = {**HERRAMIENTAS_ESTILOS, **(h or {})}
+    pasar = lambda t: _paso_peticion(sb, pet, t)   # noqa: E731
+    sb.cambiar("estilos_peticiones", {"estado": "en_marcha", "actualizado": ahora()}, id=pet["id"])
+    try:
+        if pet["espacio_id"] != esp:
+            raise RuntimeError("Los estilos de este espacio no están en este ordenador.")
+        if pet["accion"] != "crear":
+            pet["_u"] = ubicar_estilo(pet.get("clave") or "")
+            if not pet["_u"]:
+                raise RuntimeError("No encuentro el archivo de ese estilo.")
+            if pet["accion"] == "recuperar" and pet["_u"][2] != "archivado":
+                raise RuntimeError("Ese estilo no está archivado.")
+            if pet["accion"] == "aprobar" and pet["_u"][2] != "borrador":
+                raise RuntimeError("Ese estilo no es un borrador.")
+            if pet["accion"] in ("mejorar", "renombrar", "editar", "archivar", "duplicar", "aceptar") and pet["_u"][2] == "archivado":
+                raise RuntimeError("Ese estilo está archivado: recupéralo antes.")
+        pasar("Empezando")
+        if pet["accion"] in ("crear", "mejorar"):
+            with tempfile.TemporaryDirectory(prefix="estudio-estilo-") as td:
+                res = (_accion_crear if pet["accion"] == "crear" else _accion_mejorar)(sb, pet, Path(td), h, pasar)
+        else:
+            res = _accion_rapida(sb, pet, esp, pasar)
+        sb.cambiar("estilos_peticiones", {"estado": "hecha", "resultado": res, "error": "", "actualizado": ahora()}, id=pet["id"])
+        try:
+            sincronizar_estilos(sb)
+        except Exception as e:   # noqa: BLE001  la petición está hecha; la próxima vuelta sube los estilos
+            log_una_vez(f"estilos:{type(e).__name__}", f"estilos: {e!r}")
+        return "hecha"
+    except Exception as e:   # noqa: BLE001  cada petición falla sola y lo dice
+        msg = str(e) if isinstance(e, (RuntimeError, ValueError)) else "Algo ha fallado en el ordenador al hacerlo."
+        log(f"estilos: petición {pet['id']} ({pet['accion']}): {e!r}")
+        sb.cambiar("estilos_peticiones", {"estado": "error", "error": msg[:2000], "actualizado": ahora()}, id=pet["id"])
+        return "error"
+
+
+def peticiones_estilos(sb, probar=False, h=None):
+    """Lo lanza `vuelta` aparte (con su cerrojo): hace, en orden, las peticiones pendientes de gestionar estilos."""
+    f = _cerrojo_peticiones()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return "ocupado"
+    try:
+        esp = metricas_espacio(sb)
+        colgadas = sb.consulta("estilos_peticiones", "select=id&estado=eq.en_marcha")   # se cortó (ordenador dormido): vuelven a la cola
+        if colgadas and not probar:
+            sb.cambiar_q("estilos_peticiones", {"estado": "pendiente"}, f"id=in.({','.join(x['id'] for x in colgadas)})")
+        pendientes = sb.consulta("estilos_peticiones", "select=*&estado=eq.pendiente&order=creado.asc&limit=20")
+        if probar:
+            return f"PRUEBA (no se ha hecho nada): {len(pendientes)} peticiones pendientes"
+        return ", ".join(hacer_peticion(sb, p, esp, h) for p in pendientes) or "nada"
+    finally:
+        fcntl.flock(f, fcntl.LOCK_UN)
+        f.close()
+
+
 RESPALDOS = Path(os.environ.get("ESTUDIO_RESPALDOS", HOME / "Library/Application Support/estudio-respaldos"))
 # En Drive, en «Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido» (la carpeta «2. ÁREAS» ya existe; el resto se crea)
 DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / "COPIAS DE SEGURIDAD" / "Estudio de contenido"))
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
     "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
-    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id"}
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id"}
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}
 
@@ -2230,7 +2738,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos", "estilos-peticiones"):
         print(__doc__)
         return 0
     try:
@@ -2281,6 +2789,8 @@ def main(a, transporte=None):
                 print(respaldo(sb))
         elif orden == "docs":
             print(f"documentación a la bóveda: {copiar_documentacion()} archivo(s) escritos en {DOCS_BOVEDA}")
+        elif orden == "estilos-peticiones":
+            print(peticiones_estilos(sb, probar="--probar" in a))
         elif orden == "estilos":
             print(sincronizar_estilos(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "copia":
@@ -2296,7 +2806,7 @@ def main(a, transporte=None):
             log_una_vez(f"vuelta:{type(e).__name__}:{str(e)[:80]}", f"{orden}: {e!r}")
         else:
             log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos", "estilos-peticiones"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0
