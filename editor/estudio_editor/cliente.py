@@ -1,0 +1,95 @@
+"""El cliente de la función «editor» de Supabase (la única puerta del programa). Sin clave maestra: solo el token."""
+import json
+import urllib.error
+import urllib.request
+
+URL_FUNCION = "https://wewmxwjcamoeidnjggwn.supabase.co/functions/v1/editor"   # el proyecto del Estudio (público, como la app)
+
+
+class ErrorEstudio(RuntimeError):
+    def __init__(self, mensaje, estado=0):
+        super().__init__(mensaje)
+        self.estado = estado
+
+
+class TokenNoVale(ErrorEstudio):
+    """Este ordenador ya no tiene permiso (se quitó en la app o el token no es bueno): hay que volver a instalarlo."""
+
+
+class SinRed(ErrorEstudio):
+    pass
+
+
+def _red(metodo, url, cuerpo=None, cabeceras=None, tiempo=60):
+    req = urllib.request.Request(url, data=cuerpo, method=metodo, headers=cabeceras or {})
+    try:
+        with urllib.request.urlopen(req, timeout=tiempo) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except (urllib.error.URLError, OSError) as e:
+        raise SinRed(f"Sin conexión con el Estudio ({e.__class__.__name__}).") from None
+
+
+class Cliente:
+    def __init__(self, url=URL_FUNCION, token=None, transporte=None):
+        self.url, self.token, self._t = url, token, transporte or _red
+
+    def _pedir(self, cuerpo, con_token=True):
+        cab = {"content-type": "application/json"}
+        if con_token:
+            if not self.token:
+                raise TokenNoVale("Este ordenador no tiene token: instálalo con el código de la app.", 401)
+            cab["authorization"] = "Bearer " + self.token
+        estado, crudo = self._t("POST", self.url, json.dumps(cuerpo).encode(), cab)
+        try:
+            j = json.loads(crudo.decode() or "{}")
+        except ValueError:
+            j = {}
+        if estado == 401:
+            raise TokenNoVale(j.get("error") or "Este ordenador ya no tiene permiso: vuelve a instalarlo desde la app.", 401)
+        if estado >= 400 or not j.get("ok"):
+            raise ErrorEstudio(j.get("error") or f"El Estudio ha contestado {estado}.", estado)
+        return j.get("datos")
+
+    # el alta (sin token)
+    def canjear(self, codigo, nombre, sistema):
+        return self._pedir({"accion": "canjear", "codigo": codigo, "nombre": nombre, "sistema": sistema}, con_token=False)
+
+    # lo que hace el editor, vuelta a vuelta
+    def latido(self, sistema):
+        return self._pedir({"accion": "latido", "sistema": sistema})
+
+    def cola(self):
+        return self._pedir({"accion": "cola"}) or []
+
+    def candidatas(self):
+        return self._pedir({"accion": "candidatas"}) or []
+
+    def recoger(self, pieza, ruta):
+        return self._pedir({"accion": "recoger", "pieza": pieza, "ruta": str(ruta)})
+
+    def empezar(self, pieza, version):
+        return self._pedir({"accion": "empezar", "pieza": pieza, "version": version})
+
+    def paso(self, pieza, texto):
+        return self._pedir({"accion": "paso", "pieza": pieza, "texto": str(texto)[:300]})
+
+    def estilo(self, pieza):
+        return self._pedir({"accion": "estilo", "pieza": pieza}) or {}
+
+    def fin(self, pieza, resultado, dudas="", url=None, nota=""):
+        return self._pedir({"accion": "fin", "pieza": pieza, "resultado": resultado, "dudas": str(dudas or "")[:4000], "url": url, "nota": str(nota or "")[:300]})
+
+    def previa(self, pieza):
+        return self._pedir({"accion": "previa", "pieza": pieza})
+
+    def previa_lista(self, pieza, ruta, tipo="final", seg=None):
+        return self._pedir({"accion": "previa_lista", "pieza": pieza, "ruta": ruta, "tipo": tipo, "seg": seg})
+
+    def subir(self, url_subida, archivo):
+        """La vista previa, a la subida firmada que da la función (solo vale para esa ruta y durante 2 h)."""
+        datos = open(archivo, "rb").read()
+        estado, crudo = self._t("PUT", url_subida, datos, {"content-type": "video/mp4", "x-upsert": "true"})
+        if estado >= 400:
+            raise ErrorEstudio(f"No se ha podido subir la vista previa ({estado}).", estado)
