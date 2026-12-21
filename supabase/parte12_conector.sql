@@ -36,8 +36,8 @@ begin
 end $$;
 -- PostgREST lo ejecuta con el rol de la petición: por eso lo pueden ejecutar anon y authenticated (solo lee el token).
 revoke execute on function conector_filtro() from public;
-grant execute on function conector_filtro() to anon, authenticated;
-grant execute on function es_conector() to anon, authenticated;
+grant execute on function conector_filtro() to anon, authenticated, service_role;   -- también la clave del trabajador (21-12-2026)
+grant execute on function es_conector() to anon, authenticated, service_role;
 -- Activarlo para la API (si ya hubiera otro db_pre_request, juntarlos en una sola función antes de pasar esto)
 alter role authenticator set pgrst.db_pre_request = 'public.conector_filtro';
 notify pgrst, 'reload config';
