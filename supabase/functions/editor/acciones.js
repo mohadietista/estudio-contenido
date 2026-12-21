@@ -1,0 +1,90 @@
+// Función «editor» (editor automático instalable, fase A, 0.13.0): la única puerta del programa que cada persona instala en
+// su ordenador. JS sencillo (sin TypeScript) para probarlo sin red con Node: pruebas/editor_funcion_prueba.mjs.
+//
+// Cómo habla el editor con ella: POST con JSON { accion, ... } y su token de editor en «Authorization: Bearer ested_…».
+// Solo «canjear» va sin token: cambia el código de un solo uso de la app por el token de ese ordenador (sale una vez).
+// Aquí se usa la clave de servicio, que se queda en Supabase: el editor nunca la ve. Cada acción llama a una función de la
+// parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
+// La función no guarda ni enseña el token en ningún registro.
+
+export const VERSION_EDITOR_FUNCION = '0.13.0';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN = /^ested_[0-9a-f]{64}$/;
+const SISTEMAS = ['mac', 'windows', 'linux'];
+const CUBO_PREVIAS = 'previas';
+
+class Mal extends Error { constructor(m, estado = 400) { super(m); this.estado = estado; } }
+const texto = (v, max, nombre, { opcional = false } = {}) => {
+  if (v == null || v === '') { if (opcional) return null; throw new Mal(`Falta «${nombre}».`); }
+  if (typeof v !== 'string' || v.length > max) throw new Mal(`«${nombre}» no vale.`);
+  return v;
+};
+const pieza = v => { if (!UUID.test(String(v || ''))) throw new Mal('«pieza» tiene que ser un id.'); return v; };
+
+// Cada acción: qué función de la parte 17 llama y con qué
+export const ACCIONES = {
+  latido: a => ['editor_latido', { p_sistema: SISTEMAS.includes(a.sistema) ? a.sistema : null }],
+  cola: () => ['editor_cola', {}],
+  candidatas: () => ['editor_candidatas', {}],
+  recoger: a => ['editor_recoger', { p_pieza: pieza(a.pieza), p_ruta: texto(a.ruta, 500, 'ruta') }],
+  empezar: a => ['editor_empezar', { p_pieza: pieza(a.pieza), p_version: texto(a.version, 10, 'version', { opcional: true }) }],
+  paso: a => ['editor_paso', { p_pieza: pieza(a.pieza), p_texto: texto(a.texto, 300, 'texto') }],
+  fin: a => {
+    if (!['hecho', 'dudas', 'espera', 'error'].includes(a.resultado)) throw new Mal('«resultado»: hecho, dudas, espera o error.');
+    const url = texto(a.url, 2000, 'url', { opcional: true });
+    if (url && !/^https:\/\//i.test(url)) throw new Mal('El enlace del editado tiene que empezar por https://');
+    return ['editor_fin', { p_pieza: pieza(a.pieza), p_resultado: a.resultado, p_dudas: texto(a.dudas, 4000, 'dudas', { opcional: true }) || '', p_url: url, p_nota: texto(a.nota, 300, 'nota', { opcional: true }) || '' }];
+  },
+  previa: a => ['editor_previa', { p_pieza: pieza(a.pieza) }],
+  previa_lista: a => {
+    if (!['corte', 'montaje', 'final'].includes(a.tipo || 'final')) throw new Mal('«tipo»: corte, montaje o final.');
+    const seg = a.seg == null ? null : Number(a.seg);
+    if (seg != null && !(seg >= 0 && seg < 86400)) throw new Mal('«seg» no vale.');
+    return ['editor_previa_lista', { p_pieza: pieza(a.pieza), p_ruta: texto(a.ruta, 300, 'ruta'), p_tipo: a.tipo || 'final', p_seg: seg }];
+  },
+};
+
+const respuesta = (estado, cuerpo) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+// Los errores de la base: el texto de la función (en castellano y sin datos internos); el token que no vale, 401
+function deBase(error) {
+  const m = String((error && error.message) || error || '');
+  if (error && (error.code === '28000' || /Token de editor no válido|ya no tiene permiso/.test(m))) return new Mal(m.replace(/^.*?(Token|Este ordenador)/, '$1').slice(0, 200), 401);
+  if (/Sin permiso|42501|permission denied/i.test(m) || (error && error.code === '42501')) return new Mal(/Sin permiso: (.+)/.test(m) ? 'Sin permiso: ' + m.match(/Sin permiso: (.+)/)[1].slice(0, 160) : 'Sin permiso.', 403);
+  return new Mal(/^[A-ZÁÉÍÓÚÑ¿][^\n]{3,200}$/.test(m) ? m : 'No se ha podido.', 400);
+}
+
+// La petición entera. `sb` es un cliente de Supabase con la clave de servicio (en la función) o uno de mentira (en las pruebas).
+export async function manejar(req, sb) {
+  try {
+    if (req.method !== 'POST') return respuesta(405, { error: 'Solo POST.' });
+    const crudo = await req.text();
+    if (crudo.length > 64000) throw new Mal('Demasiado grande.', 413);
+    let a; try { a = JSON.parse(crudo || '{}'); } catch (e) { throw new Mal('El cuerpo tiene que ser JSON.'); }
+    if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Mal('El cuerpo tiene que ser un objeto JSON.');
+    if (a.accion === 'canjear') {
+      const codigo = texto(a.codigo, 20, 'codigo');
+      const { data, error } = await sb.rpc('editor_canjear', { p_codigo: codigo, p_nombre: texto(a.nombre, 80, 'nombre', { opcional: true }) || 'Mi ordenador', p_sistema: SISTEMAS.includes(a.sistema) ? a.sistema : 'mac' });
+      if (error) throw deBase(error);
+      return respuesta(200, { ok: true, datos: data });
+    }
+    const token = String(req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!TOKEN.test(token)) throw new Mal('Falta el token de este ordenador (o no vale): vuelve a instalarlo desde la app.', 401);
+    const fn = ACCIONES[a.accion];
+    if (!fn) throw new Mal(`No conozco la acción «${String(a.accion || '').slice(0, 30)}».`);
+    const [rpc, args] = fn(a);
+    const { data, error } = await sb.rpc(rpc, { p_token: token, ...args });
+    if (error) throw deBase(error);
+    if (a.accion === 'previa') {   // la subida firmada a esa ruta del cubo de previas (solo esa ruta, durante 2 h)
+      const { data: s, error: e2 } = await sb.storage.from(CUBO_PREVIAS).createSignedUploadUrl(data.ruta);
+      if (e2 || !s) throw new Mal('No se ha podido preparar la subida de la vista previa.', 500);
+      return respuesta(200, { ok: true, datos: { ruta: data.ruta, subida: s.signedUrl, token_subida: s.token } });
+    }
+    if (a.accion === 'previa_lista' && data && data.anterior) {   // solo la última previa de cada pieza
+      await sb.storage.from(CUBO_PREVIAS).remove([data.anterior]).catch(() => {});
+    }
+    return respuesta(200, { ok: true, datos: data ?? null });
+  } catch (e) {
+    if (e instanceof Mal) return respuesta(e.estado, { error: e.message });
+    return respuesta(500, { error: 'Algo ha fallado en el Estudio.' });
+  }
+}
