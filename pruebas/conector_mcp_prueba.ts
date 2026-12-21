@@ -35,7 +35,7 @@ const rpc = async (id: number, method: string, params: any = {}) => {
   return { status: r.status, json: JSON.parse(linea ? linea.slice(5) : t) };
 };
 const ini = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'prueba', version: '1' } });
-ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'estudio' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «estudio» con sus instrucciones (${ini.status})`);
+ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'conteniOS' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «conteniOS» con sus instrucciones (${ini.status})`);
 const ins = ini.json.result?.instructions || '';
 ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio»/.test(ins) && /Publicar ni programar nada en redes/.test(ins) && ini.json.result?.serverInfo?.version === '0.13.4',
   'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.13.4');
