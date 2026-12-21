@@ -74,6 +74,95 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
   const nTar = (html.match(/class="nc"/g) || []).length;
   ok(nTar === S.piezas.filter(x => x.canal_id === ig.id).length, `${u} tablero filtrado por el Instagram: ${nTar} tarjetas`);
 }
+import { readFileSync as _rf } from 'node:fs';
+const fuente053 = _rf(new URL('../app/app.js', import.meta.url), 'utf8') + _rf(new URL('../app/iconos.js', import.meta.url), 'utf8');
+// ---------- 0.5.3
+const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
+  const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
+  Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '' }); return p; };
+{
+  // Ayman SIN «ver todas las piezas»: la pestaña Editor no enseña ni enlaza lo que no es suyo
+  await entra('u-moha');
+  const ma = S.miembros.find(x => x.usuario_id === 'u-ayman');
+  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false });
+  const enEd = (await datos.editorEstado(S.esp.id)).estado;
+  const titEd = S.piezas.find(x => x.id === enEd.pieza_id).titulo;
+  const pa = await entra('u-ayman');
+  ok(!pa.some(x => x.id === enEd.pieza_id), 'Ayman sin «ver todas» no tiene la pieza que se está editando');
+  const ed = await ver('#/editor');
+  ok(!errores.length && /Editando ahora/.test(ed) && /Una pieza del espacio/.test(ed), 'Editor (Ayman sin «ver todas»): «Editando ahora» sin título');
+  ok(!ed.includes(`href="#/pieza/${enEd.pieza_id}"`) && !/Abrir la ficha/.test(ed), 'Editor (Ayman sin «ver todas»): sin «Abrir la ficha» ni enlaces a lo que no es suyo');
+  ok(!ed.includes(titEd), 'Editor (Ayman sin «ver todas»): el título no sale ni en la actividad');
+  await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
+}
+{
+  const p = await entra('u-moha');
+  // el mes: «Diciembre de 2026», con versión corta para el móvil
+  S.cal = { modo: 'mes', ref: '2026-12-15' }; const cal = await ver('#/calendario'); S.cal = { modo: 'semana', ref: '2026-12-15' };
+  ok(/<span class="tl">Diciembre de 2026<\/span><span class="tc">Dic\.? 2026<\/span>/.test(cal), 'mes: «Diciembre de 2026» y, en el móvil, «Dic 2026»');
+  // la pieza que se edita sola sale como «Editándose», no como «Grabado»
+  const enEd = (await datos.editorEstado(S.esp.id)).estado;
+  const tb = await ver('#/tablero');
+  const tarj = tb.split('class="nc"').find(x => x.includes(`#/pieza/${enEd.pieza_id}`)) || tb.split('<a class="nc" href="#/pieza/' + enEd.pieza_id)[1] || '';
+  ok(!/f-grabado">Grabado</.test(tarj.slice(0, 400)) && /f-editando/.test(tarj.slice(0, 400)), 'Tablero: la que edita el editor automático no sale como «Grabado»');
+  ok(/class="col-fl"/.test(tb) && /<main class="ancho">/.test(tb), 'Tablero: columnas con flecha y a todo el ancho');
+  const edH = await ver('#/editor');
+  ok(/Por editar|Esperando el bruto/.test(edH) && /Subiéndose a Drive/.test(edH) && /subiéndose a Drive/.test(edH), 'Editor: «Subiéndose a Drive» aparte, y su número arriba');
+  ok(/class="ahora activo editando"/.test(edH) && /class="dot prog"/.test(edH), 'Editor: «Editando ahora» con el color de en marcha, no el verde');
+  // Te toca: la idea de Sara
+  const ini = await ver('#/');
+  ok(/Nueva idea de Sara/.test(ini), 'Te toca del dueño: «Nueva idea de Sara»');
+  const idea = p.find(x => x.creado_por === 'u-sara' && x.fase === 'idea');
+  await ver('#/pieza/' + idea.id);
+  ok(!/Nueva idea de Sara/.test(await ver('#/')), 'al abrirla, sale de «Te toca»');
+  // revisión: un solo «Aprobar»
+  // (Ayman sube la v1 de su pieza y la manda a revisar)
+  const deA = p.find(x => x.asignado_a === 'u-ayman' && x.fase === 'editando');
+  await entra('u-ayman'); await datos.subirEditado(deA.id, 'https://drive.google.com/file/d/v1', ''); await datos.listoParaRevisar(deA.id);
+  await entra('u-moha');
+  const hr = await ver('#/pieza/' + deA.id);
+  ok(/Te toca revisar/.test(hr) && (hr.match(/data-act="aprobar"/g) || []).length === 1, 'revisión: un solo «Aprobar»');
+  // Moha manda una corrección: «Ayman está corrigiendo (1 corrección)»
+  await datos.corregir(deA.id, [{ texto: 'Quita el silencio del principio', minuto: '0:02' }]);
+  await entra('u-moha');
+  ok(/Ayman está corrigiendo \(1 corrección\)/.test(await ver('#/pieza/' + deA.id)), '«Ayman está corrigiendo (1 corrección)», no «falta que pulse Listo»');
+  // Listo: «Marcar como publicada»
+  const gl = p.find(x => x.fase === 'guion'); await datos.actualizarPieza(gl.id, { fase: 'listo' }); await entra('u-moha');
+  const hl = await ver('#/pieza/' + gl.id);
+  ok(/data-act="publicada"/.test(hl), 'Listo: «Marcar como publicada»');
+  await datos.actualizarPieza(gl.id, { fase: 'guion' }); await entra('u-moha');
+  const pub = p.find(x => x.fase === 'publicado' && x.fecha);
+  ok(!!pub, 'hay una publicada con fecha en la demo');
+  if (pub) { const h = await ver('#/pieza/' + pub.id); ok(/Salió el/.test(h) && !/Sale el/.test(h), 'publicada: «Salió el…»'); }
+  // Idea/Guion asignada a una persona: lleva al guion
+  const g = p.find(x => x.fase === 'guion');
+  await datos.asignar(g.id, 'u-ayman');
+  await entra('u-moha');
+  const hg = await ver('#/pieza/' + g.id);
+  ok(/En guion/.test(hg) && /Escribir el guion/.test(hg) && /la edita Ayman/.test(hg), 'Idea/Guion asignada a Ayman: «Escribir el guion»');
+  ok(!/sube el bruto/.test(hg) && (hg.match(/Escribir el guion|Editar el guion/g) || []).length === 1, 'Idea/Guion: sin «sube el bruto» y un solo botón de guion');
+  // textos internos
+  const eq = await ver('#/equipo');
+  ok(!/Sin reparto:/.test(eq) && !/director → montador/.test(fuente053) && /ico-archive|archive/.test(fuente053), 'Equipo: sin doble «:» y archivar con su icono');
+  const cl = await ver('#/claude');
+  ok(/«Guardar nota» lo deja apuntado aquí/.test(cl), 'Claude: «Guardar nota» explicado a la vista');
+  // un carrusel no enseña el estilo de los reels
+  const car = p.find(x => x.formato === 'carrusel');
+  await datos.actualizarPieza(car.id, { canal_id: S.canales.find(c => c.estilo).id }).catch(() => {});
+  ok(!!S.canales.find(c => c.estilo), 'hay un canal con estilo en la demo');
+  if (car) ok(!/Estilo del canal/.test(await ver('#/pieza/' + car.id)), 'carrusel: sin «Estilo del canal»');
+}
+{
+  // Ayman: «Subir y mandar a revisar» y «Solo subir»; Sara: «Nueva idea» con la idea a la vista y el nombre del dueño
+  await entra('u-ayman');
+  const deA = S.piezas.find(x => x.asignado_a === 'u-ayman' && ['grabado', 'editando'].includes(x.fase));
+  const h = await ver('#/pieza/' + deA.id);
+  ok(/data-act="subir-y-mandar"/.test(h) && /Solo subir/.test(h), 'Ayman: «Subir y mandar a revisar» y «Solo subir»');
+  ok(!/>Fichas</.test(await ver('#/')), 'pestaña «Tablero» para todos (sin «Fichas»)');
+  await entra('u-sara');
+  ok(!/>Fichas</.test(await ver('#/')), 'Sara: «Tablero», no «Fichas»');
+  ok(/para que Moha la vea/.test(fuente053) || /para que \$\{/.test(fuente053), '«Nueva idea»: con el nombre del dueño');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

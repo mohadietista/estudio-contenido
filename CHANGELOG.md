@@ -1,5 +1,25 @@
 # Cambios
 
+## 0.5.3 · 21-12-2026 · Arreglos de la revisión de la 0.5.2
+
+El agente `revisor-estudio` recorrió la 0.5.2 en el navegador (tres roles, móvil y ordenador). Esto arregla lo que encontró. Solo la app: ni SQL ni el trabajador.
+
+- **Editor sin «ver todas las piezas»** (Ayman con el permiso quitado): «Editando ahora», la actividad y «Ediciones de estos días» ya no enseñan títulos ni botones de piezas que no son suyas («Una pieza del espacio»). Antes, «Abrir la ficha» llevaba a «No se puede abrir».
+- **Calendario**: el mes dice «Diciembre de 2026» (solo la primera en mayúscula) y, en el móvil, «Dic 2026» para no pisar «›» y «Hoy». El subtítulo del móvil y la leyenda ya no se cortan.
+- **Móvil**: la pestaña Editor ya no se sale de la pantalla; la línea de datos de la ficha pasa a dos líneas en vez de moverse de lado; en Equipo, «Invitación pendiente» no queda tapada por el selector; en Claude, la caja de escribir se queda abajo.
+- **Tablero**: a todo el ancho, con las 7 columnas a la vista en 1440, y flecha en cada columna («Publicado» plegada se ve que se abre).
+- **«Qué toca ahora»**: si Ayman está corrigiendo, «Ayman está corrigiendo (N correcciones)»; en Idea y Guion, aunque esté asignada a alguien, lleva al guion; en Listo, botón **«Marcar como publicada»**; lo publicado, en pasado («Salió el…»).
+- **Pieza que edita el editor automático**: en la tarjeta y el tablero sale «Grabado · editándose» (la demo, ya en Editando); y «Editando ahora» usa el color de en marcha, no el verde de terminado.
+- **Nombres**: «Editor automático» siempre que se habla de quién edita (Claude, solo en su chat); pestaña «Tablero» para todos (antes «Fichas» para el colaborador); sin «Colaboradora».
+- **«Rellenar con el reparto»**: el aviso trae **«Deshacer»** (manda a borrar las piezas que acaba de crear).
+- **Nueva idea (colaborador)**: el campo Idea, a la vista; el texto dice «para que Moha la vea» (el nombre del dueño); y al dueño le sale en «Te toca» como **«Nueva idea de Sara»** hasta que la abre.
+- **Botones repetidos**: «Escribir el guion» desde «qué toca» lleva al primer campo vacío; el Resumen ya no repite el botón del guion; en la revisión, un solo «Aprobar» (el de junto al vídeo).
+- **Editor (persona)**: «Subir» y «Listo para revisar» pasan a **«Subir y mandar a revisar»**, con «Solo subir» al lado por si aún no quiere mandarla.
+- **Pestaña Claude**: «Guardar nota» explicado a la vista y la nota rotulada «Nota».
+- **Textos**: «lo edita, lo revisa y lo corrige solo» en vez de «(director → montador → revisión)»; «Reparto: ninguno («Rellenar» no crea piezas…)» sin el doble «:»; archivar un canal con icono de archivar; un carrusel ya no enseña el estilo de los reels.
+- **Editor → En cola**: tres grupos, **Por editar**, **Esperando el bruto** y **Subiéndose a Drive** (más «Por recoger»), y los números de arriba cuadran con ellos.
+- Pruebas: 26 comprobaciones nuevas en `vistas-humo` (entre ellas, Ayman sin «ver todas»).
+
 ## 0.5.2 · 21-12-2026 · Usabilidad: que no resulte liosa
 
 Moha pidió revisar toda la app para que sea fácil de usar; la sesión principal la recorrió con los tres roles en ordenador y móvil.

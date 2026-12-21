@@ -78,9 +78,10 @@ export function teToca(piezas, rol, yo) {
     // Bruto recogido por el Mac (a menudo en una pieza nueva, sin fecha ni editor): que no se quede escondida (21-12-2026)
     if (rol === 'dueno' && p.bruto_ruta && !p.editar && faseAntes(p.fase, 'para_revisar')) out.push({ pieza: p, tipo: 'mandar', texto: 'Tiene el bruto: mándala a editar' });
     if (rol === 'dueno' && ['dudas', 'error'].includes(p.editar)) out.push({ pieza: p, tipo: 'dudas', texto: p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó' });
+    if (rol === 'dueno' && p.fase === 'idea' && p.creado_por && p.creado_por !== yo) out.push({ pieza: p, tipo: 'idea', texto: 'Nueva idea' });
     if (rol === 'colaborador' && p.fase === 'por_grabar' && !p.bruto_url) out.push({ pieza: p, tipo: 'bruto', texto: 'Subir el bruto cuando esté grabado' });
   }
-  const peso = { revisar: 0, dudas: 1, mandar: 2, corregir: 3, editar: 4, asignar: 5, bruto: 6 };
+  const peso = { revisar: 0, dudas: 1, mandar: 2, corregir: 3, editar: 4, asignar: 5, idea: 6, bruto: 7 };
   return out.sort((a, b) => (peso[a.tipo] - peso[b.tipo]) || String(a.pieza.fecha || '9').localeCompare(String(b.pieza.fecha || '9')));
 }
 
@@ -90,13 +91,13 @@ const CLAVE_SESION = 'estudio-demo-sesion';
 export const USUARIOS_DEMO = [
   { id: 'u-moha', nombre: 'Moha', email: 'moha@demo.test', descripcion: 'Dueño del espacio' },
   { id: 'u-ayman', nombre: 'Ayman', email: 'ayman@demo.test', descripcion: 'Editor' },
-  { id: 'u-sara', nombre: 'Sara', email: 'sara@demo.test', descripcion: 'Colaboradora (persona de prueba)' },
+  { id: 'u-sara', nombre: 'Sara', email: 'sara@demo.test', descripcion: 'Colabora (persona de prueba)' },
 ];
 
 // Editor del Mac de prueba (fase 2a): lo que en Supabase escribe el trabajador (trabajador/estudio_trabajador.py)
 function editorDemo(E, piezas) {
   const hace = min => new Date(Date.now() - min * 60000).toISOString();
-  Object.assign(piezas[1], { editar: 'editando', estilo: 'natural', editar_pedido: hace(30), bruto_ruta: 'demo/bruto' });
+  Object.assign(piezas[1], { fase: 'editando', editar: 'editando', estilo: 'natural', editar_pedido: hace(30), bruto_ruta: 'demo/bruto' });
   Object.assign(piezas[5], { editar: 'pedido', editar_pedido: hace(20), asignado_claude: true });
   const pasos = (...xs) => xs.map(([m, paso]) => ({ hora: hace(m), paso }));
   return {

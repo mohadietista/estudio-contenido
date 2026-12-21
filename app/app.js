@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.5.2';
+export const VERSION = '0.5.3';
 const datos = crearDatos();
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
@@ -16,6 +16,7 @@ const fecha = (iso, o = { weekday: 'short', day: 'numeric', month: 'short' }) =>
 const fechaHora = ts => ts ? new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ts)).replace(/\./g, '') : '';
 const mmss = s => { if (s == null || !isFinite(s)) return '—'; s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const leerMin = t => { t = String(t || '').trim(); if (!t) return null; const m = t.match(/^(\d+)(?::(\d{1,2}))?$/); if (!m) return null; return m[2] != null ? (+m[1]) * 60 + (+m[2]) : +m[1]; };
+const cap = t => { t = String(t || ''); return t.charAt(0).toUpperCase() + t.slice(1); };
 const faseNombre = id => (FASES.find(f => f.id === id) || {}).nombre || id;
 const formatoNombre = id => (FORMATOS.find(f => f.id === id) || {}).nombre || id;
 const rol = () => S.esp && S.esp.rol;
@@ -27,14 +28,16 @@ const colorDe = id => { let h = 0; for (const c of String(id || '')) h = (h * 31
 const persona = id => S.miembros.find(m => m.usuario_id === id);
 const iniciales = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
 const avatar = (id, extra = '') => { const m = persona(id); return `<span class="av ${extra}" style="--c:${colorDe(id)}" title="${esc(m ? m.nombre : '')}">${esc(iniciales(m ? m.nombre : '?'))}</span>`; };
-const avClaude = (extra = '') => `<span class="av claude ${extra}" title="Claude">C</span>`;
+const avClaude = (extra = '', titulo = 'Editor automático') => `<span class="av claude ${extra}" title="${titulo}">C</span>`;
 function quienEdita(p, corto) {
-  if (p.asignado_claude) return `<span class="quien">${avClaude()}<span>${corto ? 'Claude' : 'Editor automático'}</span></span>`;
+  if (p.asignado_claude) return `<span class="quien">${avClaude()}<span>Editor automático</span></span>`;
   if (p.asignado_a) { const m = persona(p.asignado_a); return `<span class="quien">${avatar(p.asignado_a)}<span>${esc(m ? m.nombre : 'Sin acceso')}</span></span>`; }
   return `<span class="quien"><span class="av" style="--c:var(--line)">–</span><span>Sin asignar</span></span>`;
 }
-const nombreEditor = p => p.asignado_claude ? 'Claude' : p.asignado_a ? ((persona(p.asignado_a) || {}).nombre || 'alguien sin acceso') : 'nadie todavía';
+const nombreEditor = p => p.asignado_claude ? 'el editor automático' : p.asignado_a ? ((persona(p.asignado_a) || {}).nombre || 'alguien sin acceso') : 'nadie todavía';
 const fasePill = f => `<span class="fase f-${esc(f)}">${esc(faseNombre(f))}</span>`;
+// La fase de una pieza, y si el editor automático la está editando ya (aunque su fase aún diga otra cosa)
+const pillPieza = p => p.editar === 'editando' && p.fase !== 'editando' ? `<span class="fase f-editando">${esc(faseNombre(p.fase))} · editándose</span>` : fasePill(p.fase);
 const redesHtml = rs => `<span class="ics">${(rs || []).map(redIco).join('')}</span>`;
 // ---- canales (0.2.0): cada pieza va a un canal del espacio; filtro «Todos» por defecto, recordado por espacio
 const canalDe = id => S.canales.find(c => c.id === id) || null;
@@ -54,7 +57,11 @@ function barraCanales() {
 }
 const tecleando = () => { const a = document.activeElement; return a && $('#app').contains(a) && (a.matches('input,textarea,select') || a.isContentEditable); };
 
-function toast(msg, err) { $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 5000 : 2400); }
+function toast(msg, err, accionT) {   // accionT: { txt, fn } → un botón en el aviso (p. ej. «Deshacer»), 8 s
+  $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : '') + (accionT ? ' con-accion' : ''); t.setAttribute('role', 'status'); t.textContent = msg;
+  if (accionT) { const b = document.createElement('button'); b.className = 'toast-bt'; b.textContent = accionT.txt; b.onclick = () => { t.remove(); accionT.fn(); }; t.appendChild(b); }
+  document.body.appendChild(t); setTimeout(() => t.remove(), accionT ? 8000 : err ? 5000 : 2400);
+}
 function hoja(html, clase = '') {
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet${clase ? ' ' + clase : ''}" role="dialog" aria-modal="true">${html}</div>`;
   const cerrar = () => { bg.remove(); document.removeEventListener('keydown', tecla); };
@@ -112,10 +119,10 @@ setInterval(() => { if (vistaActual() === 'editor' && document.visibilityState =
 
 // ------------------------------------------------------------------ marco: pestañas por rol
 function tabs() {
-  const n = teToca(S.piezas, rol(), S.yo.id).length;
+  const n = teTocaYo(S.piezas).length;
   const T = esDueno() ? [['inicio', '#/', 'Te toca', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ['claude', '#/claude', 'Claude', 'spark'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ...(puede('ver_todas_las_piezas') ? [['tablero', '#/tablero', 'Tablero', 'board']] : []), ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
-    : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Fichas', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
+    : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
   const on = vistaActual() === 'equipo' ? 'ajustes' : vistaActual();
   return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
     <div class="tb-menu"><button class="iconbtn" data-act="menu" data-m="${store.get('menu', 'abierta') === 'iconos' ? 'abierta' : 'iconos'}" aria-label="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú a iconos'}" title="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú'}">${ico(store.get('menu', 'abierta') === 'iconos' ? 'right' : 'left')}</button><button class="iconbtn" data-act="menu" data-m="oculta" aria-label="Ocultar el menú" title="Ocultar el menú">${ico('x')}</button></div>
@@ -186,19 +193,23 @@ function vistaSinEspacio() {
 }
 
 // ------------------------------------------------------------------ inicio (Te toca / Mis piezas)
-function filaTeToca(t) {
-  const p = t.pieza; const i = { revisar: 'eye', dudas: 'info', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload', mandar: 'spark' }[t.tipo];
+// «Te toca» de esta persona: las ideas nuevas de otros salen al dueño hasta que las abre (se recuerda en este navegador)
+const ideasVistas = () => new Set(store.get('ideas-vistas:' + (S.esp && S.esp.id), []));
+const teTocaYo = ps => { const v = ideasVistas(); return teToca(ps, rol(), S.yo.id).filter(t => t.tipo !== 'idea' || !v.has(t.pieza.id)); };
+function filaTeToca(t0) {
+  const t = t0.tipo === 'idea' ? { ...t0, texto: `Nueva idea de ${(persona(t0.pieza.creado_por) || {}).nombre || 'alguien del equipo'}` } : t0;
+  const p = t.pieza; const i = { revisar: 'eye', dudas: 'info', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload', mandar: 'spark', idea: 'bulb' }[t.tipo];
   return `<a class="fila" href="#/pieza/${p.id}"><span class="tt-ico ${t.tipo}">${ico(i)}</span><div class="grow"><div class="t">${esc(p.titulo)}</div>
     <div class="s">${chipCanal(p.canal_id)}<span>${esc(t.texto)}</span>${p.fecha ? `<span class="tt-f">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}</div></div>${ico('right')}</a>`;
 }
 function filaPieza(p) {
   return `<a class="fila" href="#/pieza/${p.id}"><div class="fecha">${p.fecha ? `<b>${new Date(p.fecha + 'T12:00').getDate()}</b><span>${esc(fecha(p.fecha, { weekday: 'short' }))}</span>` : '<span>sin fecha</span>'}</div>
-    <div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${fasePill(p.fase)}${chipCanal(p.canal_id)}<span>${esc(formatoNombre(p.formato))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${quienEdita(p, true)}</div></div>${ico('right')}</a>`;
+    <div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s">${pillPieza(p)}${chipCanal(p.canal_id)}<span>${esc(formatoNombre(p.formato))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${quienEdita(p, true)}</div></div>${ico('right')}</a>`;
 }
 const porFecha = (a, b) => String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')) || String(a.hora || '').localeCompare(String(b.hora || ''));
 function vistaInicio() {
   const piezas = conFiltro(S.piezas);
-  const tt = teToca(piezas, rol(), S.yo.id);
+  const tt = teTocaYo(piezas);
   const bloqueTt = `<section class="sec"><h2>${ico('flag')}Te toca</h2>${tt.length ? `<div class="lista">${tt.map(filaTeToca).join('')}</div>` : `<div class="lista"><p class="vacio">Nada pendiente por tu parte. Buen trabajo.</p></div>`}</section>`;
   if (rol() === 'editor') {
     const mias = piezas.filter(p => p.asignado_a === S.yo.id).sort(porFecha);
@@ -228,13 +239,13 @@ const COLUMNAS = [
   { t: 'Para revisar', f: ['para_revisar'] }, { t: 'Listo', f: ['listo', 'programado'] }, { t: 'Publicado', f: ['publicado'] },
 ];
 function tarjeta(p) {
-  return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${fasePill(p.fase)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
+  return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
     <div class="nt">${esc(p.titulo)}</div><div class="nm">${quienEdita(p, true)}<span>${p.fecha ? esc(fecha(p.fecha)) : ''}${p.hora ? ' · ' + esc(p.hora) : ''}</span></div></a>`;
 }
 function vistaTablero() {
   const cols = COLUMNAS.map(c => { const ps = conFiltro(S.piezas).filter(p => c.f.includes(p.fase)).sort(porFecha); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
-    return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span>${esc(c.t)}<span class="count">${ps.length}</span></summary><div class="cards">${ps.map(tarjeta).join('') || '<p class="vacio small">Vacío</p>'}</div></details>`; }).join('');
-  return cabecera(esDueno() ? 'Tablero' : rol() === 'editor' ? 'Tablero' : 'Fichas', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main>${barraCanales()}<div class="board">${cols}</div></main>`;
+    return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span>${esc(c.t)}<span class="count">${ps.length}</span><span class="col-fl">${ico('down')}</span></summary><div class="cards">${ps.map(tarjeta).join('') || '<p class="vacio small">Vacío</p>'}</div></details>`; }).join('');
+  return cabecera('Tablero', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main class="ancho">${barraCanales()}<div class="board">${cols}</div></main>`;
 }
 
 // ------------------------------------------------------------------ calendario (mes y semana, con quién edita)
@@ -251,8 +262,8 @@ function reglaDia(i) {
 }
 async function vistaCalendario() {
   const { modo, ref } = S.cal; const hoy = hoyIso();
-  let desde, hasta, titulo;
-  if (modo === 'mes') { const d = new Date(ref + 'T12:00'); const primero = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; desde = lunesDe(primero); hasta = sumarDias(desde, 41); titulo = fecha(primero, { month: 'long', year: 'numeric' }); }
+  let desde, hasta, titulo, corto = '';
+  if (modo === 'mes') { const d = new Date(ref + 'T12:00'); const primero = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; desde = lunesDe(primero); hasta = sumarDias(desde, 41); titulo = cap(fecha(primero, { month: 'long', year: 'numeric' })); corto = cap(fecha(primero, { month: 'short' })) + ' ' + d.getFullYear(); }
   else { desde = lunesDe(ref); hasta = sumarDias(desde, 6); const mesDe = f => fecha(f, { month: 'short' });
     titulo = mesDe(desde) === mesDe(hasta) ? `${+desde.slice(8)}–${+hasta.slice(8)} ${mesDe(hasta)}` : `${+desde.slice(8)} ${mesDe(desde)} – ${+hasta.slice(8)} ${mesDe(hasta)}`; }
   const evs = conFiltro(await datos.calendario(S.esp.id, desde, hasta)).sort(porFecha);
@@ -277,11 +288,11 @@ async function vistaCalendario() {
   }
   const personas = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
   return cabecera('Calendario', `${esc(S.esp.nombre)} · quién edita cada pieza${puede('editar_calendario') ? (esDueno() ? '' : ' · puedes moverlas') : ' · lectura'}`, botonNueva()) + `<main>${barraCanales()}
-    <div class="calbar"><div class="calnav"><button class="iconbtn" data-act="cal-mover" data-n="-1" aria-label="Anterior">${ico('left')}</button><h2>${esc(titulo)}</h2><button class="iconbtn" data-act="cal-mover" data-n="1" aria-label="Siguiente">${ico('right')}</button>
+    <div class="calbar"><div class="calnav"><button class="iconbtn" data-act="cal-mover" data-n="-1" aria-label="Anterior">${ico('left')}</button><h2><span class="tl">${esc(titulo)}</span>${corto ? `<span class="tc">${esc(corto)}</span>` : ''}</h2><button class="iconbtn" data-act="cal-mover" data-n="1" aria-label="Siguiente">${ico('right')}</button>
       <button class="btn sm ghost" data-act="cal-hoy">Hoy</button></div>
       <div class="vsw" role="tablist"><button class="${modo === 'semana' ? 'on' : ''}" data-act="cal-modo" data-m="semana">Semana</button><button class="${modo === 'mes' ? 'on' : ''}" data-act="cal-modo" data-m="mes">Mes</button></div>${esDueno() && modo === 'semana' ? `<button class="btn sm" data-act="rellenar" data-lunes="${desde}" title="${S.filtro ? 'Solo en el canal elegido' : 'En todos los canales con reparto'}">${ico('spark')}Rellenar con el reparto${S.filtro && canalDe(S.filtro) ? ' · ' + esc(canalDe(S.filtro).nombre) : ''}</button>` : ''}</div>
     ${cuerpo}
-    <details class="leyenda"><summary>${ico('info')}Leyenda${puede('editar_calendario') ? ' · arrastra una pieza a otro día para moverla' : ' · calendario en lectura'}</summary><div class="ley">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Claude</span></span>${activos().map(c => chipCanal(c.id, true)).join('')}${FASES.map(f => fasePill(f.id)).join('')}</div></details></main>`;
+    <details class="leyenda"><summary>${ico('info')}Leyenda${puede('editar_calendario') ? ' · arrastra una pieza a otro día para moverla' : ' · calendario en lectura'}</summary><div class="ley">${personas.map(m => `<span class="quien">${avatar(m.usuario_id)}<span>${esc(m.nombre)}</span></span>`).join('')}<span class="quien">${avClaude()}<span>Editor automático</span></span>${activos().map(c => chipCanal(c.id, true)).join('')}${FASES.map(f => fasePill(f.id)).join('')}</div></details></main>`;
 }
 
 // ------------------------------------------------------------------ ficha de la pieza
@@ -298,6 +309,7 @@ function textoBloque(campo, titulo, valor, editable, ph) {
 }
 async function vistaPieza(id) {
   const p = await datos.pieza(id); S.pieza = p;
+  if (rol() === 'dueno' && p.creado_por && p.creado_por !== S.yo.id && p.fase === 'idea') { const v = ideasVistas(); if (!v.has(id)) { v.add(id); store.set('ideas-vistas:' + S.esp.id, [...v].slice(-300)); } }
   const ed = await datos.edicion(id).catch(() => null);
   const pvUrl = ed && ed.previa ? await datos.previaUrl(ed.previa).catch(() => null) : null;
   // En revisión, si el editado es un enlace de Drive (no se puede leer el minuto), se usa la previa ligera del Mac
@@ -315,18 +327,26 @@ async function vistaPieza(id) {
   const ultimoPaso = ed && (ed.pasos || []).length ? ed.pasos[ed.pasos.length - 1].paso : '';
   const bTab = (t, txt, prim = true) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${t}">${txt}</button>`;
   let toca = null; // [icono, título, detalle, botones, tono]
-  if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar') + `<button class="btn sm ok" data-act="aprobar">${ico('check')}Aprobar</button>`, ''];
+  if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar'), ''];
   else if (dueno && ['dudas', 'error'].includes(p.editar)) toca = ['info', p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó', p.editor_dudas || '', bTab('edicion', 'Ver y volver a mandar'), 'warn'];
   else if (p.editar === 'editando') toca = ['film', 'Editándose', ultimoPaso, bTab('edicion', 'Ver los pasos', false), 'acc'];
   else if (['pedido', 'corregir'].includes(p.editar)) toca = ['clock', p.editar === 'corregir' ? 'Corrección en cola del editor automático' : 'En cola del editor automático', p.bruto_ruta ? 'Empieza en cuanto le toque.' : 'Falta el bruto: súbelo a «1 · Brutos ESTUDIO» en Drive.', bTab('edicion', 'Ver', false), ''];
   else if (r === 'editor' && mia && p.fase === 'editando' && abiertas.length) toca = ['edit', `Te toca corregir: ${abiertas.length} ${abiertas.length === 1 ? 'corrección' : 'correcciones'}`, 'Márcalas como hechas, sube la versión nueva y pulsa «Listo para revisar».', bTab('edicion', 'Corregir'), ''];
   else if (r === 'editor' && mia && ['grabado', 'editando'].includes(p.fase)) toca = ['film', 'Te toca editar', p.bruto_url ? 'Descarga el bruto, edítalo, sube el editado y pulsa «Listo para revisar».' : 'Falta el bruto: avisa por el chat de la pieza.', bTab('edicion', 'Editar'), ''];
   else if (r === 'editor' && mia && p.fase === 'para_revisar') toca = ['clock', 'En revisión', 'Moha lo está revisando: aquí te llegarán las correcciones o la aprobación.', '', ''];
-  else if (['listo', 'programado', 'publicado'].includes(p.fase) && p.version_actual) toca = ['check', `${faseNombre(p.fase)} · aprobada en la versión ${p.version_actual}`, p.fecha ? `Sale el ${fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' })}${p.hora ? ' a las ' + p.hora : ''}.` : 'Sin fecha de salida todavía.', p.publicado_url ? `<a class="btn sm" href="${esc(p.publicado_url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver la publicación</a>` : '', 'ok'];
+  else if (['listo', 'programado', 'publicado'].includes(p.fase)) {
+    const pub = p.fase === 'publicado', yaPaso = p.fecha && p.fecha < hoyIso();
+    const cuando = p.fecha ? `${pub || yaPaso ? 'Salió' : 'Sale'} el ${fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' })}${p.hora ? ' a las ' + p.hora : ''}.` : pub ? 'Publicada.' : 'Sin fecha de salida todavía.';
+    toca = ['check', `${faseNombre(p.fase)}${p.version_actual ? ` · aprobada en la versión ${p.version_actual}` : ''}`, cuando,
+      (p.publicado_url ? `<a class="btn sm" href="${esc(p.publicado_url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver la publicación</a>` : '')
+      + (dueno && !pub ? `<button class="btn sm primary" data-act="publicada">${ico('check')}Marcar como publicada</button>` : ''), 'ok'];
+  }
   else if (p.asignado_a && !p.asignado_claude && faseAntes(p.fase, 'para_revisar')) {
     const quien = nombreEditor(p), conBruto = p.bruto_ruta || p.bruto_url;
-    toca = ['user', mia ? 'La editas tú' : `La edita ${quien}`, faseAntes(p.fase, 'grabado') ? (mia ? 'Cuando esté grabada y tengas el bruto, te tocará editarla.' : `Cuando esté grabada, sube el bruto y ${quien} la editará.`)
-      : p.editado_url ? `Ha subido la versión ${p.version_actual}: falta que pulse «Listo para revisar».` : conBruto ? `Tiene el bruto: le toca editarla y subir el editado.` : `Falta el bruto para que ${quien} pueda editarla.`,
+    if (['idea', 'guion'].includes(p.fase) && editaFicha) toca = ['file', p.fase === 'idea' ? 'Es una idea: toca el guion' : 'En guion', `Cuando esté escrita y grabada, la edita ${quien}.`, bTab('guion', 'Escribir el guion'), ''];
+    else toca = ['user', mia ? 'La editas tú' : `La edita ${quien}`, faseAntes(p.fase, 'grabado') ? (mia ? 'Cuando esté grabada y tengas el bruto, te tocará editarla.' : `Cuando esté grabada, sube el bruto y ${quien} la editará.`)
+      : p.fase === 'editando' && abiertas.length ? `${mia ? 'Estás corrigiendo' : quien + ' está corrigiendo'} (${abiertas.length} ${abiertas.length === 1 ? 'corrección' : 'correcciones'}).`
+      : p.editado_url ? `Ha subido la versión ${p.version_actual}: falta que la mande a revisar.` : conBruto ? `Tiene el bruto: le toca editarla y subir el editado.` : `Falta el bruto para que ${quien} pueda editarla.`,
       mia ? '' : bTab('chat', `Escribir a ${quien}`, false), ''];
   }
   else if (puedeMandarA(p, dueno) && !p.editar && !p.asignado_a && (p.bruto_ruta || p.bruto_url || !faseAntes(p.fase, 'grabado'))) toca = ['film', 'Lista para editar', 'Escribe las indicaciones y mándala al editor automático.', bTab('edicion', 'Mandar a editar'), ''];
@@ -355,9 +375,10 @@ async function vistaPieza(id) {
     ${subeBruto ? `<div class="subida"><input class="inp" id="bruto" type="url" placeholder="Pega el enlace de Drive del bruto" value=""><button class="btn" data-act="subir-bruto">${ico('upload')}${p.bruto_url ? 'Cambiar' : 'Guardar'}</button></div>` : ''}
     ${subeEditado ? `<label class="f">Subir el editado ${p.version_actual ? `(será la versión ${p.version_actual + 1})` : ''}</label>
       ${S.esp.drive_editados ? `<p class="help">Súbelo a la carpeta compartida y pega aquí su enlace: ${enlace(S.esp.drive_editados, 'Carpeta «Editados» del espacio')}</p>` : ''}
-      <div class="subida"><input class="inp" id="editado" type="url" placeholder="https://drive.google.com/file/d/…"><input class="inp" id="nota-ed" placeholder="Nota (opcional): qué has cambiado"><button class="btn primary" data-act="subir-editado">${ico('upload')}Subir</button></div>
+      <div class="subida"><input class="inp" id="editado" type="url" placeholder="https://drive.google.com/file/d/…"><input class="inp" id="nota-ed" placeholder="Nota (opcional): qué has cambiado"></div>
+      <div class="botonera">${['grabado', 'editando'].includes(p.fase) || !p.version_actual ? `<button class="btn primary" data-act="subir-y-mandar">${ico('send')}Subir y mandar a revisar</button>` : ''}<button class="btn ghost" data-act="subir-editado">${ico('upload')}Solo subir</button></div>
       ${datos.modo === 'demo' ? `<button class="btn sm ghost" data-act="usar-muestra">${ico('play')}Usar el vídeo de muestra (prueba)</button>` : ''}` : ''}
-    ${marcaListo || (cierraCorr && p.fase === 'editando' && !p.editado_url) ? `<div class="botonera"><button class="btn primary" data-act="listo" ${p.editado_url ? '' : 'disabled'}>${ico('check')}Listo para revisar</button>${abiertas.length ? `<span class="pill rosa">${abiertas.length} sin marcar</span>` : ''}</div>` : ''}
+    ${marcaListo ? `<div class="botonera"><button class="btn" data-act="listo">${ico('check')}Mandar a revisar la versión ${p.version_actual} (ya subida)</button>${abiertas.length ? `<span class="pill rosa">${abiertas.length} sin marcar</span>` : ''}</div>` : ''}
   </details>`;
 
   // Correcciones agrupadas por versión
@@ -378,7 +399,7 @@ async function vistaPieza(id) {
     <dt>${ico('film')}Formato</dt><dd>${editaFicha ? sel('formato', FORMATOS.map(f => [f.id, f.nombre]), p.formato) : esc(formatoNombre(p.formato))}</dd>
     <dt>${ico('cal')}Fecha</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="date" data-campo="fecha" value="${esc(p.fecha || '')}">` : esc(p.fecha ? fecha(p.fecha, { weekday: 'long', day: 'numeric', month: 'long' }) : 'Sin fecha')}</dd>
     <dt>${ico('clock')}Hora</dt><dd>${puede('editar_calendario') ? `<input class="inp" type="time" data-campo="hora" value="${esc(p.hora || '')}">` : esc(p.hora || '—')}</dd>
-    <dt>${ico('user')}Edita</dt><dd>${puede('asignar_piezas') ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Editor automático (Claude)</option></select>` : quienEdita(p)}</dd>
+    <dt>${ico('user')}Edita</dt><dd>${puede('asignar_piezas') ? `<select class="inp" data-act-change="asignar"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}" ${p.asignado_a === m.usuario_id ? 'selected' : ''}>${esc(m.nombre)} (${esc(ROLES[m.rol])})</option>`).join('')}<option value="claude" ${p.asignado_claude ? 'selected' : ''}>Editor automático</option></select>` : quienEdita(p)}</dd>
     ${p.publicado_url ? `<dt>${ico('link')}Publicado</dt><dd>${enlace(p.publicado_url, 'Ver la publicación')}</dd>` : ''}
     ${p.origen && dueno ? `<dt>${ico('file')}Ficha</dt><dd class="small muted" title="Importada de la ficha «${esc(p.origen.split('/').pop().replace(/\.md$/, ''))}»: si se vuelve a importar, se actualiza desde allí">Importada</dd>` : ''}
     <dt>${ico('link')}Redes</dt><dd>${editaFicha ? `<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" data-red="${x.id}" ${(p.redes || []).includes(x.id) ? 'checked' : ''}>${esc(x.nombre)}</label>`).join('')}</div>` : (redesHtml(p.redes) || '—')}</dd>
@@ -393,7 +414,7 @@ async function vistaPieza(id) {
     ${tb('guion_desarrollo', 'Desarrollo', p.guion_desarrollo, editaFicha, 'Los puntos, en orden')}
     ${tb('guion_cta', 'Llamada a la acción', p.guion_cta, editaFicha, 'Cómo cierra')}
     ${puedeMandarA(p, dueno) ? '' : tb('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
-    ${canalDe(p.canal_id) && canalDe(p.canal_id).estilo ? `<label class="f">Estilo del canal ${esc(canalDe(p.canal_id).nombre)}<div class="texto" style="margin-top:4px;color:var(--text);font-weight:400">${esc(canalDe(p.canal_id).estilo)}</div></label>` : ''}</section>`;
+    ${canalDe(p.canal_id) && canalDe(p.canal_id).estilo && p.formato !== 'carrusel' ? `<label class="f">Estilo del canal ${esc(canalDe(p.canal_id).nombre)}<div class="texto" style="margin-top:4px;color:var(--text);font-weight:400">${esc(canalDe(p.canal_id).estilo)}</div></label>` : ''}</section>`;
 
   const macOn = await macEncendido();
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
@@ -411,7 +432,7 @@ async function vistaPieza(id) {
   const uv = p.versiones.at(-1);
   const redesTxt = (p.redes || []).map(x => `<span class="rd">${redIco(x)}${esc((REDES.find(y => y.id === x) || {}).nombre || x)}</span>`).join('');
   const fila = (icono, titulo, html, extra = '') => `<div class="rfila${extra}"><span class="ric">${ico(icono)}</span><div class="grow"><span class="rt">${titulo}</span>${html}</div></div>`;
-  const esencial = `<section class="blk resumen"><div class="bhd"><h2>${ico('status')}Lo esencial</h2><span class="grow"></span>${editaFicha ? bTab('guion', 'Editar el guion', false) : ''}</div>
+  const esencial = `<section class="blk resumen"><div class="bhd"><h2>${ico('status')}Lo esencial</h2><span class="grow"></span>${editaFicha && !['idea', 'guion'].includes(p.fase) ? bTab('guion', 'Ver el guion', false) : ''}</div>
     ${fila('bulb', 'Idea', p.idea ? `<p class="rtx clamp4">${esc(p.idea)}</p>` : `<p class="rtx vacio-t">Sin idea escrita</p>`)}
     ${p.guion_gancho ? fila('flag', 'Gancho', `<p class="rtx una">${esc(p.guion_gancho)}</p>`) : ''}
     ${fila('film', 'Última versión', uv ? `<p class="rtx">v${uv.n}${uv.creado ? ' · ' + esc(fechaHora(uv.creado)) : ''}${uv.nota ? ' · «' + esc(uv.nota) + '»' : ''}</p>` : `<p class="rtx vacio-t">${p.bruto_ruta || p.bruto_url ? 'Con bruto, sin editar todavía' : 'Sin editar todavía'}</p>`)}
@@ -442,21 +463,22 @@ function burbujas(ms, macOn) {
     const yo = !m.de_claude && m.autor_id === S.yo.id;
     const quien = m.de_claude ? 'Claude' : yo ? 'Tú' : ((persona(m.autor_id) || {}).nombre || 'Alguien');
     let estado = '';
-    if (m.a_claude && m.claude_estado === 'pendiente') estado = `<div class="msg cl esc"><span class="mh">${avClaude()}Claude</span><div class="bur"><span class="dots"><i></i><i></i><i></i></span>${macOn ? 'Enviado: Claude contesta en un minuto o dos' : 'Tu ordenador no responde: Claude contestará cuando se encienda'}</div></div>`;
-    else if (m.a_claude && m.claude_estado === 'pensando') estado = `<div class="msg cl esc"><span class="mh">${avClaude()}Claude</span><div class="bur"><span class="dots"><i></i><i></i><i></i></span>Claude está escribiendo…</div></div>`;
-    else if (m.a_claude && m.claude_estado === 'error') estado = `<div class="msg cl err"><span class="mh">${avClaude()}Claude</span><div class="bur">No he podido responder (algo ha fallado en tu ordenador).<button class="btn sm" data-act="reintentar-claude" data-id="${esc(m.id)}">${ico('refresh')}Reintentar</button></div></div>`;
-    return `<div class="msg ${m.de_claude ? 'cl' : yo ? 'yo' : ''}${m.a_claude ? ' aclaude' : ''}">${m.de_claude ? `<span class="mh">${avClaude()}Claude · ${esc(fechaHora(m.creado))}</span>` : ''}<div class="bur">${esc(m.texto)}</div>
-      ${m.de_claude ? '' : `<span class="mh">${m.a_claude ? ico('spark') : ''}${esc(quien)}${m.a_claude ? ' → Claude' : ''} · ${esc(fechaHora(m.creado))}</span>`}</div>${estado}`;
+    if (m.a_claude && m.claude_estado === 'pendiente') estado = `<div class="msg cl esc"><span class="mh">${avClaude('', 'Claude')}Claude</span><div class="bur"><span class="dots"><i></i><i></i><i></i></span>${macOn ? 'Enviado: Claude contesta en un minuto o dos' : 'Tu ordenador no responde: Claude contestará cuando se encienda'}</div></div>`;
+    else if (m.a_claude && m.claude_estado === 'pensando') estado = `<div class="msg cl esc"><span class="mh">${avClaude('', 'Claude')}Claude</span><div class="bur"><span class="dots"><i></i><i></i><i></i></span>Claude está escribiendo…</div></div>`;
+    else if (m.a_claude && m.claude_estado === 'error') estado = `<div class="msg cl err"><span class="mh">${avClaude('', 'Claude')}Claude</span><div class="bur">No he podido responder (algo ha fallado en tu ordenador).<button class="btn sm" data-act="reintentar-claude" data-id="${esc(m.id)}">${ico('refresh')}Reintentar</button></div></div>`;
+    return `<div class="msg ${m.de_claude ? 'cl' : yo ? 'yo' : ''}${m.a_claude ? ' aclaude' : ''}">${m.de_claude ? `<span class="mh">${avClaude('', 'Claude')}Claude · ${esc(fechaHora(m.creado))}</span>` : ''}<div class="bur">${esc(m.texto)}</div>
+      ${m.de_claude ? '' : `<span class="mh">${m.a_claude ? ico('spark') : !m.pieza_id ? '<span class="pill nota">Nota</span>' : ''}${esc(quien)}${m.a_claude ? ' → Claude' : ''} · ${esc(fechaHora(m.creado))}</span>`}</div>${estado}`;
   }).join('');
 }
 async function vistaClaude() {
   const [ms, macOn] = await Promise.all([datos.chatGeneral(S.esp.id), macEncendido()]);
   const k = 'chat:general:' + S.esp.id;
   return cabecera('Claude', `${esc(S.esp.nombre)} · calendario, cola de edición, ideas y varias piezas a la vez`) + `<main><section class="blk claude-gen">
-    <div class="chl alto" id="chl">${burbujas(ms, macOn) || `<div class="vacio-claude">${avClaude('lg')}<p><b>Pregúntale a Claude por tu contenido.</b> Ve el calendario de las próximas dos semanas, la cola de edición y cada pieza, y puede actuar: mover fechas, ordenar la cola, crear piezas, añadir correcciones, mandar a editar…</p>
+    <div class="chl alto" id="chl">${burbujas(ms, macOn) || `<div class="vacio-claude">${avClaude('lg', 'Claude')}<p><b>Pregúntale a Claude por tu contenido.</b> Ve el calendario de las próximas dos semanas, la cola de edición y cada pieza, y puede actuar: mover fechas, ordenar la cola, crear piezas, añadir correcciones, mandar a editar…</p>
       <p class="help">Por ejemplo: «¿Qué tengo esta semana?», «Pasa el reel de la creatina al jueves a las 20:00», «Dame 3 ideas para el lunes y créalas».</p></div>`}</div>
     <div class="chin"><textarea class="inp" id="chtx" data-k="${esc(k)}" rows="2" placeholder="Escribe a Claude…">${esc(store.get(k, ''))}</textarea>
       <div class="chbt"><button class="btn primary" data-act="enviar-general" data-claude="1">${ico('spark')}Enviar a Claude</button><button class="btn ghost" data-act="enviar-general" title="Se guarda en este chat como nota tuya; no se lo manda a Claude">Guardar nota</button></div></div>
+    <p class="help">«Enviar a Claude» le pide que conteste (y que actúe). «Guardar nota» lo deja apuntado aquí, sin mandárselo.</p>
     <p class="help">Claude contesta desde tu ordenador en un minuto o dos. Lo que haga, lo verás aquí en una línea por cosa. No publica ni escribe a nadie.</p></section></main>`;
 }
 
@@ -480,7 +502,7 @@ function pasosHtml(e, max = 8) {
   const ps = (e && e.pasos) || []; const xs = ps.slice(-max);
   return `<ol class="pasos">${ps.length > max ? `<li class="ya"><span class="h"></span><span class="muted">${ps.length - max} pasos antes</span></li>` : ''}${xs.map((p, i) => `<li class="${!e.terminado && i === xs.length - 1 ? 'cur' : 'ya'}"><span class="h">${esc(horaTxt(p.hora))}</span><span>${esc(p.paso)}</span></li>`).join('')}</ol>`;
 }
-const estadoEd = e => !e.terminado ? ['Editando', 'ok'] : e.resultado === 'hecho' ? ['Para revisar', 'acc'] : e.resultado === 'espera' ? ['En espera', ''] : e.resultado === 'dudas' ? ['Tiene dudas', 'warn'] : ['No terminó', 'warn'];
+const estadoEd = e => !e.terminado ? ['Editando', 'acc'] : e.resultado === 'hecho' ? ['Para revisar', 'acc'] : e.resultado === 'espera' ? ['En espera', ''] : e.resultado === 'dudas' ? ['Tiene dudas', 'warn'] : ['No terminó', 'warn'];
 const TIPO_PREVIA = { corte: 'El corte, sin acabar (sin subtítulos ni recursos)', montaje: 'El montaje, mientras lo revisa el director', anterior: 'La versión anterior (la que se está corrigiendo)', final: 'El editado, en calidad baja para verlo rápido' };
 
 // En la ficha: pasos de su edición en el Mac y la vista previa (si no se usa ya arriba, en la revisión)
@@ -496,7 +518,7 @@ function bloqueMac(p, e, pvUrl) {
 }
 
 // En la ficha (fase 2b): «Mandar a editar» al editor del Mac, con el estilo; en qué punto está la edición automática
-const EDITAR_TXT = { pedido: ['En cola del editor automático', ''], editando: ['Editándose', 'ok'], corregir: ['Corrección en cola', ''], hecho: ['Editada', 'acc'],
+const EDITAR_TXT = { pedido: ['En cola del editor automático', ''], editando: ['Editándose', 'acc'], corregir: ['Corrección en cola', ''], hecho: ['Editada', 'acc'],
   dudas: ['El editor tiene dudas', 'warn'], error: ['La edición no terminó', 'warn'], espera: ['En espera', ''], aprobado: ['Aprobada', 'ok'] };
 const puedeMandarA = (p, dueno) => dueno && faseAntes(p.fase, 'para_revisar') && p.editar !== 'editando';
 function bloqueAuto(p, dueno) {
@@ -515,45 +537,51 @@ function bloqueAuto(p, dueno) {
   const ctl = puedeMandar ? `${ind}<div class="subida">${largo ? '' : `<select class="inp" id="estilo-ed" aria-label="Estilo de edición">${ESTILOS.map(([k, n]) => `<option value="${k}" ${k === (p.estilo || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`}
       <button class="btn primary" data-act="mandar-editar">${ico('film')}${p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
-    <p class="help">${largo ? 'Estilo: el del perfil del canal. ' : ''}La edita el editor automático (director → montador → revisión) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
+    <p class="help">${largo ? 'Estilo: el del perfil del canal. ' : ''}La edita el editor automático (lo edita, lo revisa y lo corrige solo) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
   return `<section class="blk auto"><div class="bhd"><h2>${ico('spark')}Edición automática</h2><span class="grow"></span><span class="est ${c}">${esc(t)}</span></div>${info}${ctl}</section>`;
 }
 
 async function vistaEditor() {
-  const { estado: E, ediciones } = await datos.editorEstado(S.esp.id);
+  let { estado: E, ediciones } = await datos.editorEstado(S.esp.id);
   const cab = cabecera('Editor', `${esc(S.esp.nombre)} · qué hace el editor automático con tus vídeos · se actualiza solo`);
   if (!E) return cab + `<main><section class="ahora quieto"><span class="ah-ic">${ico('info')}</span><div class="ah-tx"><div class="eyebrow">Sin noticias</div><h2>El editor automático aún no ha mandado nada</h2>
     <p class="muted">Cuando el editor automático esté en marcha en tu ordenador, aquí verás si está encendido, qué edita, la cola y lo que ha hecho.</p></div></section></main>`;
   const vivo = macVivo(E); const k = !vivo ? 'mudo' : E.que && E.que !== 'esperando' ? 'activo' : 'quieto';
+  const veo = id => !!id && S.piezas.some(x => x.id === id);   // sin «ver todas», solo lo suyo (el resto, sin título ni enlace)
+  const tit = id => veo(id) ? tituloPieza(id) : 'una pieza del espacio';
+  ediciones = ediciones.filter(x => veo(x.pieza_id));
   const pedidas = ordenCola(S.piezas).filter(x => !(E.que === 'editando' && x.id === E.pieza_id));
   const P = pedidas.filter(x => x.bruto_ruta).map(x => ({ pieza_id: x.id, titulo: x.titulo, tipo: x.editar === 'corregir' ? 'corrección' : 'edición' }));
   const sinBruto = pedidas.filter(x => !x.bruto_ruta); const C = E.en_cola || [], Dr = E.en_drive || [];
   const mueve = puede('editar_calendario') && P.length > 1;
   const hoyN = ediciones.filter(e => e.terminado && e.resultado === 'hecho' && new Date(e.actualizado).toDateString() === new Date().toDateString()).length;
   let h = `<div class="estrip"><span class="echip ${k}"><span class="dot ${k}"></span>${k === 'mudo' ? 'Ordenador sin señal' : 'Ordenador encendido'}<em>${k === 'mudo' ? esc(E.latido ? 'desde las ' + horaTxt(E.latido) : '') : 'comprobado ' + esc(haceTxt(E.latido))}</em></span>
-    <span class="echip"><b>${P.length}</b> por editar</span><span class="echip"><b>${C.length + Dr.length}</b> por recoger</span><span class="echip"><b>${hoyN}</b> hecha${hoyN === 1 ? '' : 's'} hoy</span></div>`;
+    <span class="echip"><b>${P.length}</b> por editar</span>${sinBruto.length ? `<span class="echip"><b>${sinBruto.length}</b> esperando el bruto</span>` : ''}<span class="echip"><b>${C.length + Dr.filter(x => x.motivo !== 'subiendo').length}</b> por recoger</span>${Dr.some(x => x.motivo === 'subiendo') ? `<span class="echip"><b>${Dr.filter(x => x.motivo === 'subiendo').length}</b> subiéndose a Drive</span>` : ''}<span class="echip"><b>${hoyN}</b> hecha${hoyN === 1 ? '' : 's'} hoy</span></div>`;
   const e = E.que === 'editando' && E.pieza_id ? ediciones.find(x => x.pieza_id === E.pieza_id) : null;
   if (k === 'mudo') h += `<section class="ahora mudo"><span class="ah-ic">${ico('info')}</span><div class="ah-tx"><div class="eyebrow">El ordenador no responde</div><h2>Puede estar apagado o dormido</h2>
-    <p class="muted">Última señal: ${esc(horaTxt(E.latido) || '—')}. Al encenderlo sigue donde lo dejó${E.que && E.que !== 'esperando' ? `: estaba ${esc((QUE_TXT[E.que] || E.que).toLowerCase())}${E.pieza_id ? ' «' + esc(tituloPieza(E.pieza_id)) + '»' : ''}` : ''}.</p></div></section>`;
+    <p class="muted">Última señal: ${esc(horaTxt(E.latido) || '—')}. Al encenderlo sigue donde lo dejó${E.que && E.que !== 'esperando' ? `: estaba ${esc((QUE_TXT[E.que] || E.que).toLowerCase())}${E.pieza_id ? ' «' + esc(tit(E.pieza_id)) + '»' : ''}` : ''}.</p></div></section>`;
   else if (E.que === 'editando' && E.pieza_id) {
     const u = e && (e.pasos || []).at(-1);
-    h += `<section class="ahora activo"><span class="ah-ic">${ico('film')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>Editando ahora${e && e.version && e.version !== 'v1' ? ' · corrección ' + esc(e.version) : ''}</div>
-      <h2>${linkPieza(E.pieza_id)}</h2><p class="muted">${u ? esc(u.paso) + ' · ' : ''}lleva ${esc(llevaTxt((e && e.inicio) || E.desde))}</p>
+    h += `<section class="ahora activo editando"><span class="ah-ic">${ico('film')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot prog"></span>Editando ahora${e && e.version && e.version !== 'v1' ? ' · corrección ' + esc(e.version) : ''}</div>
+      <h2>${veo(E.pieza_id) ? linkPieza(E.pieza_id) : 'Una pieza del espacio'}</h2><p class="muted">${u ? esc(u.paso) + ' · ' : ''}lleva ${esc(llevaTxt((e && e.inicio) || E.desde))}</p>
       ${e && (e.pasos || []).length > 1 ? stepper(e) : ''}
-      <div class="botonera"><a class="btn" href="#/pieza/${esc(E.pieza_id)}">${ico('file')}Abrir la ficha</a>${e && e.previa ? `<a class="btn primary" href="#/pieza/${esc(E.pieza_id)}">${ico('play')}Ver ${e.previa_tipo === 'corte' ? 'el corte' : 'la vista previa'}</a>` : ''}</div></div></section>`;
+      ${veo(E.pieza_id) ? `<div class="botonera"><a class="btn" href="#/pieza/${esc(E.pieza_id)}">${ico('file')}Abrir la ficha</a>${e && e.previa ? `<a class="btn primary" href="#/pieza/${esc(E.pieza_id)}">${ico('play')}Ver ${e.previa_tipo === 'corte' ? 'el corte' : 'la vista previa'}</a>` : ''}</div>` : ''}</div></section>`;
   } else if (E.que === 'recogiendo' || E.que === 'identificando') {
     const pc = +((String(E.detalle || '').match(/\((\d+) %\)/) || [])[1] || NaN);
     h += `<section class="ahora activo"><span class="ah-ic">${ico(E.que === 'recogiendo' ? 'download' : 'search')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>${esc(QUE_TXT[E.que])}${E.desde ? ' · desde las ' + esc(horaTxt(E.desde)) : ''}</div>
       <h2>${esc(String(E.detalle || '').replace(/:.*$/, '').replace(/ \(\d+ %\)$/, '') || QUE_TXT[E.que])}</h2>${isNaN(pc) ? '' : `<div class="pbar"><i style="width:${pc}%"></i></div>`}</div></section>`;
   } else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length ? 'Empieza en un momento.' : 'Cuando pidas una edición en el Estudio, la verás aquí.')}</p></div></section>`;
-  const cola = P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
+  const cola = (P.length && (sinBruto.length || C.length || Dr.length) ? `<div class="qgrp">Por editar<span>con el bruto, en este orden</span></div>` : '') + P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
       ${mueve ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-i="${i}" data-d="-1" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-i="${i}" data-d="1" aria-label="Bajar en la cola"${i < P.length - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : ''}</div>`).join('')
     + (sinBruto.length ? `<div class="qgrp">Esperando el bruto<span>súbelo a «1 · Brutos ESTUDIO» en Drive</span></div>` + sinBruto.map(x => `<a class="qrow" href="#/pieza/${esc(x.id)}"><span class="qn">${ico('upload')}</span><span class="grow"><span class="qt">${esc(x.titulo)}</span><span class="qs">Edición pedida · falta el vídeo</span></span>${ico('right')}</a>`).join('') : '')
+    + (C.length || Dr.some(x => x.motivo !== 'subiendo') ? `<div class="qgrp">Por recoger<span>ya en Drive: el editor automático los recoge</span></div>` : '')
     + C.map(x => `<div class="qrow"><span class="qn">${ico('search')}</span><span class="grow"><span class="qt">${esc(x.nombre || x)}</span><span class="qs">Recogido · falta saber de qué pieza es</span></span></div>`).join('')
-    + Dr.map(x => `<div class="qrow"><span class="qn">${ico('download')}</span><span class="grow"><span class="qt">${esc(x.nombre)}</span><span class="qs">${x.motivo === 'subiendo' ? 'Aún se está subiendo a Drive' : 'En Drive, para recoger'}${x.tipo === 'largo' ? ' · YouTube' : ''}</span></span></div>`).join('');
-  const H = E.hecho || [];
+    + Dr.filter(x => x.motivo !== 'subiendo').map(x => `<div class="qrow"><span class="qn">${ico('download')}</span><span class="grow"><span class="qt">${esc(x.nombre)}</span><span class="qs">En Drive, para recoger${x.tipo === 'largo' ? ' · YouTube' : ''}</span></span></div>`).join('')
+    + (Dr.some(x => x.motivo === 'subiendo') ? `<div class="qgrp">Subiéndose a Drive<span>se recogen cuando terminen de subir</span></div>` : '')
+    + Dr.filter(x => x.motivo === 'subiendo').map(x => `<div class="qrow"><span class="qn">${ico('upload')}</span><span class="grow"><span class="qt">${esc(x.nombre)}</span><span class="qs">Aún se está subiendo${x.tipo === 'largo' ? ' · YouTube' : ''}</span></span></div>`).join('');
+  const H = (E.hecho || []).map(x => x.pieza_id && !veo(x.pieza_id) ? { ...x, texto: String(x.texto).replace(/«[^»]*»/g, '«una pieza»') } : x);
   const evIco = t => /editad|corregid/i.test(t) ? ['check', 'ok'] : /dudas|falló|no terminó|problema/i.test(t) ? ['info', 'warn'] : /recogido/i.test(t) ? ['download', 'acc'] : ['clock', ''];
-  const act = H.map(x => { const [ic, c] = evIco(x.texto); return `<li><span class="tl-ic ${c}">${ico(ic)}</span><span class="grow">${x.pieza_id && S.piezas.some(p => p.id === x.pieza_id) ? `<a href="#/pieza/${esc(x.pieza_id)}">${esc(x.texto)}</a>` : esc(x.texto)}</span><span class="tl-h">${esc(horaTxt(x.hora))}</span></li>`; }).join('');
+  const act = H.map(x0 => { const x = x0.pieza_id && !veo(x0.pieza_id) ? { ...x0, texto: String(x0.texto).replace(/«[^»]*»/g, '«una pieza»') } : x0; const [ic, c] = evIco(x.texto); return `<li><span class="tl-ic ${c}">${ico(ic)}</span><span class="grow">${x.pieza_id && S.piezas.some(p => p.id === x.pieza_id) ? `<a href="#/pieza/${esc(x.pieza_id)}">${esc(x.texto)}</a>` : esc(x.texto)}</span><span class="tl-h">${esc(horaTxt(x.hora))}</span></li>`; }).join('');
   const abierta = store.get('actAbierta', false);
   h += `<div class="egrid"><section class="ecard"><div class="ech"><h3>En cola</h3><span class="cnt">${P.length + C.length + Dr.length}</span></div>${cola || '<p class="vacio">Nada en cola.</p>'}${mueve ? '<p class="help">Ordénala con las flechas: el editor automático sigue tu orden al empezar la siguiente edición (la que está en marcha no se para). Lo que no ordenes va por fecha de salida.</p>' : ''}</section>
     <details class="ecard eact" ${abierta ? 'open' : ''}><summary class="ech"><h3>Actividad</h3><span class="cnt">${H.length}</span><span class="grow eult">${H.length && !abierta ? esc(horaTxt(H[0].hora) + ' · ' + H[0].texto) : ''}</span>${ico('down')}</summary>${act ? `<ol class="tl">${act}</ol>` : '<p class="vacio">Aún nada.</p>'}</details></div>`;
@@ -567,16 +595,16 @@ async function vistaEditor() {
 // ------------------------------------------------------------------ equipo y reparto
 // Resumen de un reparto: «lunes Ayman · miércoles Ayman · viernes Ayman · el resto Claude»
 function resumenReparto(rep) {
-  const q = r => !r ? '' : r.tipo === 'claude' ? 'Claude' : r.tipo === 'nadie' ? 'sin asignar' : ((persona(r.usuario_id) || {}).nombre || 'alguien sin acceso');
+  const q = r => !r ? '' : r.tipo === 'claude' ? 'editor automático' : r.tipo === 'nadie' ? 'sin asignar' : ((persona(r.usuario_id) || {}).nombre || 'alguien sin acceso');
   const partes = DIAS.map((d, i) => rep[i + 1] ? `${d} ${q(rep[i + 1])}` : '').filter(Boolean);
   if (rep.defecto) partes.push(`${partes.length ? 'el resto' : 'todos los días'} ${q(rep.defecto)}`);
-  return partes.length ? partes.join(' · ') : 'Sin reparto: «Rellenar» no crea piezas en este canal';
+  return partes.length ? partes.join(' · ') : 'ninguno («Rellenar» no crea piezas en este canal)';
 }
 function filaCanal(c, dueno) {
   return `<div class="miembro canal${c.activo ? '' : ' arch'}"><span class="csw" style="--cc:${esc(c.color)}">${platIco(c.plataforma)}</span>
     <div class="grow"><b>${esc(c.nombre)}</b>${c.activo ? '' : ' <span class="pill warn">Archivado</span>'}<div class="small muted">${esc(platNombre(c.plataforma))}${c.cuenta ? ' · ' + esc(c.cuenta) : ''}</div>
     ${dueno ? `<div class="small muted">Reparto: ${esc(resumenReparto(c.reparto || {}))}</div>` : ''}</div>
-    ${dueno ? `<button class="btn sm" data-act="canal-editar" data-id="${c.id}">${ico('edit')}Cambiar</button><button class="iconbtn" data-act="canal-archivar" data-id="${c.id}" data-activo="${c.activo ? 0 : 1}" aria-label="${c.activo ? 'Archivar' : 'Recuperar'} ${esc(c.nombre)}" title="${c.activo ? 'Archivar' : 'Recuperar'}">${ico(c.activo ? 'trash' : 'refresh')}</button>` : ''}</div>`;
+    ${dueno ? `<button class="btn sm" data-act="canal-editar" data-id="${c.id}">${ico('edit')}Cambiar</button><button class="iconbtn" data-act="canal-archivar" data-id="${c.id}" data-activo="${c.activo ? 0 : 1}" aria-label="${c.activo ? 'Archivar' : 'Recuperar'} ${esc(c.nombre)}" title="${c.activo ? 'Archivar' : 'Recuperar'}">${ico(c.activo ? 'archive' : 'refresh')}</button>` : ''}</div>`;
 }
 function vistaEquipo() {
   if (!esDueno()) return cabecera('Equipo', esc(S.esp.nombre)) + `<main><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : '<span class="av lg">?</span>'}<div class="grow"><b>${esc(m.nombre)}</b><div class="small muted">${esc(ROLES[m.rol])}</div></div></div>`).join('')}</div>
@@ -584,7 +612,7 @@ function vistaEquipo() {
   const opRol = (m) => `<select class="inp" data-act-change="rol" data-id="${m.id}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${m.rol === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
   const rep = S.esp.reparto || {};
   const opReparto = i => { const r = rep[i] || { tipo: 'defecto' }; const v = r.tipo === 'persona' ? r.usuario_id : r.tipo;
-    const ops = [['defecto', 'Como el resto'], ['claude', 'Editor automático (Claude)'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])];
+    const ops = [['defecto', 'Como el resto'], ['claude', 'Editor automático'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])];
     return `<select class="inp" data-reparto="${i}">${ops.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
   const def = rep.defecto || { tipo: 'claude' }; const vDef = def.tipo === 'persona' ? def.usuario_id : def.tipo;
   return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`, '', true) + `<main>
@@ -604,7 +632,7 @@ function vistaEquipo() {
     ${S.canales.some(c => c.activo) ? '' : `<section class="sec"><h2>${ico('cal')}Reparto de la semana</h2><div class="blk" style="margin-top:0">
       <p class="help" style="margin-top:0">Quién edita la pieza principal de cada día. Se usa al crear una pieza con fecha y con «Rellenar con el reparto» en el calendario. Cuando añadas canales, el reparto pasa a ser de cada canal.</p>
       <div class="reparto" style="margin-top:10px">${DIAS.map((d, i) => `<label>${d}</label>${opReparto(i + 1)}`).join('')}
-        <label>El resto</label><select class="inp" data-reparto="defecto">${[['claude', 'Editor automático (Claude)'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])].map(([k, t]) => `<option value="${esc(k)}" ${k === vDef ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+        <label>El resto</label><select class="inp" data-reparto="defecto">${[['claude', 'Editor automático'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])].map(([k, t]) => `<option value="${esc(k)}" ${k === vDef ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="botonera"><button class="btn primary" data-act="guardar-reparto">${ico('check')}Guardar reparto</button></div></div></section>`}
     <section class="sec"><h2>${ico('folder')}Carpetas de Drive</h2><div class="blk" style="margin-top:0">
       <label class="f">Para editar (brutos)<input class="inp" id="drive-brutos" type="url" value="${esc(S.esp.drive_brutos || '')}" placeholder="https://drive.google.com/drive/folders/…"></label>
@@ -632,7 +660,7 @@ function abrirCanal(c) {
   const rep = c.reparto || {};
   const editores = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
   const opRep = (k, conDefecto) => { const r = rep[k]; const v = !r ? (conDefecto ? 'defecto' : 'ninguno') : r.tipo === 'persona' ? r.usuario_id : r.tipo;
-    const ops = [...(conDefecto ? [['defecto', 'Como el resto']] : [['ninguno', 'No crear pieza']]), ['claude', 'Editor automático (Claude)'], ['nadie', 'Pieza sin asignar'], ...editores.map(m => [m.usuario_id, m.nombre])];
+    const ops = [...(conDefecto ? [['defecto', 'Como el resto']] : [['ninguno', 'No crear pieza']]), ['claude', 'Editor automático'], ['nadie', 'Pieza sin asignar'], ...editores.map(m => [m.usuario_id, m.nombre])];
     return `<select class="inp" data-crep="${k}">${ops.map(([x, t]) => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
   const h = hoja(`<h2>${nuevo ? 'Añadir canal' : 'Cambiar canal'}</h2>
     <div class="f2"><label class="f">Plataforma<select class="inp" id="c-plat">${PLATAFORMAS.map(x => `<option value="${x.id}" ${x.id === c.plataforma ? 'selected' : ''}>${x.nombre}</option>`).join('')}</select></label>
@@ -662,16 +690,17 @@ function abrirNueva() {
   const dueno = esDueno();
   const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
   // 0.5.2: a la vista, lo justo (canal, título, formato, fecha y hora); lo demás, en «Más opciones». Empieza como Idea.
-  const h = hojaFija(dueno ? 'Nueva pieza' : 'Nueva idea', dueno ? 'Al poner la fecha, se asigna sola según el reparto (puedes cambiarlo en «Más opciones»).' : 'Queda como «Idea» para que el dueño la vea.', `
+  const h = hojaFija(dueno ? 'Nueva pieza' : 'Nueva idea', dueno ? 'Al poner la fecha, se asigna sola según el reparto (puedes cambiarlo en «Más opciones»).' : `Queda como «Idea» para que ${(S.miembros.find(m => m.rol === 'dueno' && m.usuario_id) || {}).nombre || 'el dueño'} la vea.`, `
     ${activos().length ? `<label class="f">Canal<select class="inp" id="n-canal">${activos().length > 1 && !S.filtro ? '<option value="">Elige el canal…</option>' : ''}${activos().map(c => `<option value="${c.id}" ${c.id === S.filtro ? 'selected' : ''}>${esc(c.nombre)} · ${esc(platNombre(c.plataforma))}</option>`).join('')}</select></label>` : ''}
     <label class="f">Título<input class="inp" id="n-titulo" placeholder="De qué va" autofocus></label>
+    ${dueno ? '' : `<label class="f">Idea<textarea class="inp" id="n-idea" placeholder="De qué va y por qué ahora"></textarea></label>`}
     <label class="f">Formato<select class="inp" id="n-formato">${FORMATOS.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('')}</select></label>
     ${dueno ? `<div class="f2"><label class="f">Fecha<input class="inp" id="n-fecha" type="date"></label><label class="f">Hora<input class="inp" id="n-hora" type="time" value="20:00"></label></div>` : ''}
     <details class="mas"><summary>${ico('down')}Más opciones</summary>
       ${dueno ? `<div class="f2"><label class="f">Fase<select class="inp" id="n-fase">${FASES.slice(0, 5).map(f => `<option value="${f.id}" ${f.id === 'idea' ? 'selected' : ''}>${f.nombre}</option>`).join('')}</select></label>
       <label class="f">Edita<select class="inp" id="n-asig"><option value="">Sin asignar</option>${asignables.map(m => `<option value="${m.usuario_id}">${esc(m.nombre)}</option>`).join('')}<option value="claude">Editor automático</option></select></label></div>` : ''}
       <label class="f">Redes<div class="redes">${REDES.map(x => `<label>${redIco(x.id)}<input type="checkbox" value="${x.id}" ${['instagram', 'shorts'].includes(x.id) ? 'checked' : ''}>${x.nombre}</label>`).join('')}</div></label>
-      <label class="f">Idea<textarea class="inp" id="n-idea" placeholder="De qué va y por qué ahora (opcional)"></textarea></label>
+      ${dueno ? `<label class="f">Idea<textarea class="inp" id="n-idea" placeholder="De qué va y por qué ahora (opcional)"></textarea></label>` : ''}
       ${dueno ? `<label class="f">Indicaciones para quien edita<textarea class="inp" id="n-ind" placeholder="Estilo, música, qué cortar… (opcional)"></textarea></label><label class="f">Bruto (enlace de Drive)<input class="inp" id="n-bruto" type="url" placeholder="Opcional"></label>` : ''}
     </details>`, `<button class="btn ghost" id="n-cancelar">Cancelar</button><button class="btn primary" id="n-crear">${ico('plus')}Crear</button>`);
   const el = h.el; let tocado = false, redesTocadas = false;
@@ -791,6 +820,7 @@ async function onClick(b) {
       $$('.fpanel').forEach(x => x.classList.toggle('on', x.dataset.panel === t));
       const nav = $('.ftabs'); if (nav && b.closest('.toca')) nav.scrollIntoView({ block: 'start', behavior: 'smooth' });
       if (t === 'chat') { const l = $('#chl'); if (l) l.scrollTop = l.scrollHeight; }
+      if (t === 'guion' && !b.classList.contains('ftab')) { const vacio = $$('[data-panel=guion] textarea[data-campo]').find(x => !x.value.trim()) || $('[data-panel=guion] textarea[data-campo]'); if (vacio) setTimeout(() => vacio.focus(), 60); }
       return;
     }
     case 'menu': store.set('menu', b.dataset.m); return render(true);
@@ -801,11 +831,20 @@ async function onClick(b) {
     case 'abrir-ev': if (b.dataset.abre === '1') return go('#/pieza/' + b.dataset.id); if (b.dataset.mueve === '1') return abrirMover({ id: b.dataset.id, f: '', h: '', t: b.title.split(' · ')[0] }); return toast(`Solo lectura: esta pieza la edita ${b.dataset.quien}.`);
     case 'mover': return abrirMover(b.dataset);
     case 'permiso': return accion(null, () => datos.cambiarPermisos(S.esp.id, b.dataset.id, { [b.dataset.k]: b.checked }), 'Permiso cambiado');
-    case 'rellenar': return accion(b, async () => { const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes, S.filtro || null); toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
+    case 'rellenar': return accion(b, async () => { const antes = new Set(S.piezas.map(x => x.id)); const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes, S.filtro || null);
+      if (n) { await recargar(); const nuevas = S.piezas.filter(x => !antes.has(x.id)).map(x => x.id);
+        setTimeout(() => toast(`${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto`, 0, { txt: 'Deshacer', fn: () => accion(null, async () => { for (const pid of nuevas) await datos.borrarPieza(pid); }, 'Deshecho') }), 50); return; } toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
     // ficha
     case 'borrar': if (await preguntar('¿Borrar esta pieza con sus versiones, correcciones y chat? No se puede deshacer.', 'Borrar', true)) { await accion(null, () => datos.borrarPieza(id), 'Pieza borrada'); go('#/tablero'); } return;
     case 'subir-bruto': return accion(b, () => datos.subirBruto(id, $('#bruto').value), 'Bruto guardado');
     case 'usar-muestra': $('#editado').value = 'demo/muestra.mp4'; $('#nota-ed').focus(); return;
+    case 'publicada': return accion(b, () => datos.actualizarPieza(id, { fase: 'publicado' }), 'Marcada como publicada');
+    case 'subir-y-mandar': {
+      const url = $('#editado').value.trim(); if (!url) { toast('Pega el enlace del editado', 1); return; }
+      const abiertas = S.pieza.correcciones.filter(c => !c.hecha).length;
+      if (abiertas && !(await preguntar(`Quedan ${abiertas} ${abiertas === 1 ? 'corrección' : 'correcciones'} sin marcar como hechas. ¿Subir y mandar a revisar igualmente?`, 'Subir y mandar'))) return;
+      return accion(b, async () => { await datos.subirEditado(id, url, $('#nota-ed').value); await datos.listoParaRevisar(id); }, 'Subido y mandado a revisar');
+    }
     case 'subir-editado': return accion(b, () => datos.subirEditado(id, $('#editado').value, $('#nota-ed').value), 'Editado subido');
     case 'listo': {
       const abiertas = S.pieza.correcciones.filter(c => !c.hecha).length;
@@ -826,7 +865,7 @@ async function onClick(b) {
     case 'mandar-corr': {
       const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());
       if (!bo.length) { toast('Escribe qué cambiarías en cada corrección', 1); return; }
-      return accion(b, async () => { await datos.corregir(id, bo); store.del('corr:' + id); }, `${bo.length} ${bo.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} a ${nombreEditor(S.pieza)}`);
+      return accion(b, async () => { await datos.corregir(id, bo); store.del('corr:' + id); }, `${bo.length} ${bo.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} ${S.pieza.asignado_claude ? 'al editor automático' : 'a ' + nombreEditor(S.pieza)}`);
     }
     case 'aprobar': {
       const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());

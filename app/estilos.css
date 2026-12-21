@@ -155,7 +155,8 @@ div.resumen span{font-size:12.5px;color:var(--muted);font-weight:600}
 
 /* ---------- Calendario ---------- */
 .calbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.calbar h2{font-size:18px;margin:0 6px;font-weight:700;letter-spacing:-.3px;text-transform:capitalize;min-width:150px}
+.calbar h2{font-size:18px;margin:0 6px;font-weight:700;letter-spacing:-.3px;min-width:150px}
+.calbar h2 .tc{display:none}
 .mes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .mes .dn{font-size:11.5px;font-weight:700;color:var(--faint);text-transform:uppercase;text-align:center;padding:2px 0}
 .cd{min-height:92px;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -355,8 +356,9 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .pasos li{display:flex;gap:10px;font-size:13.5px;padding:3px 0;color:var(--muted)}
 .pasos li .h{flex:none;width:68px;font-variant-numeric:tabular-nums;color:var(--faint,var(--muted));font-size:12.5px}
 .pasos li.cur{color:var(--text);font-weight:650}
-.egrid{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px}
-@media (min-width:1000px){.egrid{grid-template-columns:1.2fr 1fr;align-items:start}}
+.egrid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:14px}
+.egrid>*{min-width:0;overflow-wrap:anywhere}
+@media (min-width:1000px){.egrid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}}
 .ecard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow);margin-bottom:14px}
 .egrid .ecard{margin-bottom:0}
 .ech{display:flex;align-items:center;gap:8px;margin-bottom:6px;list-style:none;cursor:default}
@@ -515,7 +517,7 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .ficha-top h1.ptitle{font-size:22px;line-height:1.2;margin:0;letter-spacing:-.4px;font-weight:720;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:1px 4px;margin-left:-4px}
 .ficha-top h1.ptitle:focus{display:block;-webkit-line-clamp:unset}
 @media (min-width:1000px){.ficha-top h1.ptitle{font-size:26px}}
-.pmeta{display:flex;align-items:center;gap:6px 12px;margin-top:6px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.pmeta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-top:6px}
 .pmeta::-webkit-scrollbar{display:none}
 .pmeta .pm{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--muted);flex:none}
 .pmeta .pm svg.ui{width:15px;height:15px}
@@ -537,7 +539,7 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .toca.ok .toca-ic{background:var(--ok-bg);color:var(--ok)}
 .toca.warn{border-color:color-mix(in srgb,var(--warn) 35%,var(--line))}
 .toca.warn .toca-ic{background:var(--warn-bg);color:var(--warn)}
-.toca.acc .toca-ic{background:var(--ok-bg);color:var(--ok)}
+.toca.acc .toca-ic{background:var(--accent-soft);color:var(--accent)}
 .toca-bt{display:flex;gap:6px;flex:none}
 @media (max-width:560px){.toca{flex-wrap:wrap}.toca-bt{width:100%}.toca-bt .btn{flex:1}}
 .ftabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:2px 0 0;overflow-x:auto;scrollbar-width:none}
@@ -627,7 +629,27 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .calnav{display:flex;align-items:center;gap:2px;flex-wrap:nowrap;min-width:0}
 .calnav h2{margin:0 2px;min-width:0;white-space:nowrap;text-align:center}
 @media (min-width:700px){.calnav h2{min-width:150px}}
-@media (max-width:520px){.calbar{gap:6px}.calnav{flex:1}.calnav h2{font-size:16px;flex:1}.calbar .btn[data-act=rellenar]{width:100%}}
+@media (max-width:520px){.calbar{gap:6px}.calnav{flex:1}.calnav h2{font-size:16px;flex:1;min-width:0}.calbar .btn[data-act=rellenar]{width:100%}
+  .calbar h2 .tc{display:inline}.calbar h2:has(.tc) .tl{display:none}
+  .htit .hsub{white-space:normal}
+  .miembro{flex-wrap:wrap}.miembro select.inp{margin-left:42px}}
 /* Te toca: la fecha con su icono */
 .tt-f{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .tt-f svg.ui{width:13px;height:13px}
+
+/* 0.5.3 */
+main.ancho{max-width:none}
+@media (min-width:1000px){.col{flex:1 0 150px;min-width:150px}}
+.col>summary .col-fl{margin-left:auto;display:inline-flex;color:var(--faint);transition:transform .15s}
+.col>summary .col-fl svg.ui{width:15px;height:15px}
+.col[open]>summary .col-fl{transform:rotate(180deg)}
+.col>summary .count+.col-fl{margin-left:6px}
+.leyenda .ley .cch{max-width:none}
+.toast.con-accion{display:flex;align-items:center;gap:14px}
+.toast-bt{background:none;border:0;color:#fff;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:2px 4px}
+.pill.nota{background:var(--warn-bg);color:var(--warn);font-size:10.5px;padding:0 6px}
+.dot.prog{background:var(--accent);animation:latir 1.8s infinite}
+@media (prefers-reduced-motion:reduce){.dot.prog{animation:none}}
+.ahora.activo.editando{border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.ahora.activo.editando .ah-ic{color:var(--accent);background:var(--accent-soft)}
+@media (max-width:999px){.claude-gen .chin{position:sticky;bottom:calc(var(--tab-h) + var(--safe-b));z-index:5;background:var(--bg);padding-top:8px}}
