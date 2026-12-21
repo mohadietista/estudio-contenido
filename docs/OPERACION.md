@@ -149,3 +149,64 @@ Mirarlo en Supabase → Usage. Si un mes se acerca al límite, lo primero es mir
 | Cada 5 min (si se enciende) | Copia a Obsidian | Trabajador |
 | Domingos | Controles de 7 y 28 días y estadísticas (genera los JSON) | Tarea de los domingos en el Mac |
 | Varias veces al día | Lo publicado y programado (genera `Publicaciones.json`) | Rutina de la nube de la Panel |
+
+## 10. Guion: pasar a claves de firma asimétricas (para el conector)
+
+El servidor OAuth de Supabase (el del conector, `CONECTOR.md`) necesita que los tokens se firmen con claves asimétricas
+(ES256 o RS256) en vez del secreto compartido de siempre (HS256). **Se hace un día tranquilo, con la copia del día y sin
+prisa** (decidido: después de la semana de prueba de Moha). Afecta solo al proyecto de Supabase del Estudio: **Nutri OS es
+otro proyecto y no se toca** (comprobar el nombre del proyecto arriba a la izquierda antes de cada paso).
+
+### Qué usa cada cosa hoy (por eso es seguro si se sigue el orden)
+
+| Quién | Qué clave | ¿Le afecta cambiar la firma? |
+|---|---|---|
+| La app (`app/config.js`) | La clave pública **antigua** `anon` (un JWT firmado con el secreto de siempre) | Sigue valiendo **mientras el secreto antiguo no se revoque**. |
+| Las sesiones de quien ha entrado | Tokens de 1 h firmados con el secreto antiguo | Siguen valiendo hasta caducar; al renovarse salen ya con la clave nueva. No se cierra la sesión de nadie. |
+| El trabajador (editor automático) | Una clave secreta **nueva** (`sb_secret_…`) | No: las claves nuevas no dependen de la firma. |
+| La orden `estudio` | La misma del trabajador | No. |
+
+**Regla de oro:** no pulsar «Revoke» en la clave antigua (legacy) hasta que la app use la clave pública nueva
+(`sb_publishable_…`), que es otro paso, otro día (abajo, «Más adelante»).
+
+### Antes (10 min)
+1. Copia del día: `python3 trabajador/estudio_trabajador.py respaldo` (y ver que sale «copia hecha»).
+2. Comprobar que todo va: la app entra (Moha) y carga piezas; `python3 trabajador/estudio_trabajador.py comprobar` dice que
+   la clave y la conexión van; `estudio piezas --desde <hoy>` lista piezas.
+3. Apuntar la hora (por si hay que mirar los registros de Supabase).
+
+### El cambio (5 min) · Supabase → proyecto del Estudio → Project Settings → **JWT Keys**
+
+> Los nombres de los botones son los de la documentación de Supabase en diciembre de 2026 (*JWT Signing Keys*). Si el panel ha
+> cambiado, leer su guía de ese día antes de pulsar nada; la idea es la misma: crear la clave nueva, ponerla en uso y **no revocar** la antigua.
+1. Pestaña de las claves de firma (*JWT Signing Keys*): **Migrate JWT secret**. El secreto de siempre pasa a ser la clave
+   «Legacy HS256» (en uso) y Supabase crea una clave nueva en espera (*standby*, ECC P-256 = ES256). Aún no cambia nada.
+2. **Rotate keys**: la clave ES256 pasa a estar en uso (firma los tokens nuevos) y la «Legacy» queda como «previously used»
+   (sigue sirviendo para comprobar los tokens que ya existen y la clave `anon` de la app). **No revocarla.**
+
+### Después (10 min)
+1. La app: recargar y entrar; abrir una pieza, mover una fecha y volverla a dejar. En otro navegador o en el móvil, entrar
+   con el código del correo (sesión nueva, ya con la clave nueva).
+2. El trabajador: `… comprobar` y, en la app, pestaña Editor: «Ordenador encendido · comprobado hace …» al minuto.
+3. La orden `estudio`: `estudio piezas --desde <hoy>`.
+4. Supabase → Logs (Auth y API): sin errores nuevos de «invalid JWT» desde la hora apuntada.
+5. Nutri OS: abrirlo y ver que entra igual (no debería notar nada: es otro proyecto).
+
+### Si algo va mal: volver atrás
+- Mientras la clave «Legacy» no esté revocada, se vuelve en un minuto: JWT Keys → en la clave «Legacy HS256», **Move to
+  standby** (o el menú de la clave) y **Rotate keys** otra vez, para que vuelva a estar en uso. Los tokens ES256 que ya se
+  dieron dejan de valer al caducar (1 h como mucho); la gente vuelve a entrar con el código si hace falta.
+- Si la app no carga datos: casi seguro es la clave `anon` (no debería pasar si no se revocó nada). Volver atrás y avisar.
+- Si se revocó la «Legacy» por error: la app deja de entrar hasta cambiar `app/config.js` a la clave pública nueva
+  (Project Settings → API Keys → *Publishable key*) y publicar. Por eso no se revoca.
+
+### Después, el día del conector (paso 0 de `CONECTOR.md`)
+1. Authentication → **OAuth Server**: activar; *Authorization Path* = la ruta de `app/conectar.html` sobre la Site URL;
+   *Allow Dynamic OAuth Apps* = sí.
+2. SQL: `supabase/parte12_conector.sql` y luego `pruebas_rls.sql` y `pruebas_conector.sql` (sin FALLA). Después, comprobar
+   que la app sigue igual (la parte 12 pone un filtro antes de cada petición que solo actúa con tokens de un conector).
+3. Edge Functions: desplegar `mcp` sin comprobación de JWT de la pasarela (`npx supabase functions deploy mcp --no-verify-jwt`).
+
+### Más adelante (otro día): la app con la clave pública nueva
+1. API Keys → copiar la *Publishable key* (`sb_publishable_…`), ponerla en `app/config.js`, publicar y comprobar que entra.
+2. Solo entonces, si se quiere, revocar la clave «Legacy» (las claves antiguas `anon` y `service_role` dejan de valer).

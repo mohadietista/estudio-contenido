@@ -66,6 +66,14 @@ Arranca la app **en modo Supabase** con un cliente de Supabase de juguete que cu
 
 Imprime también cuántas consultas y bytes gasta cada caso. Tarda unos 2 segundos.
 
+### `pruebas/conector_prueba.mjs` · 46 comprobaciones
+
+```sh
+node pruebas/conector_prueba.mjs
+```
+
+El **conector** (fase 3) sin red: las 7 herramientas de lectura de `supabase/functions/mcp/herramientas.js` con un Supabase de juguete que aplica las reglas de cada rol (dueño, editor sin «ver todas», colaboradora, otra persona), sus validaciones y errores, que ninguna escribe ni llama a lo prohibido, que cada uso se apunta, que la función nunca nombra la clave maestra y solo acepta tokens de un conector, y la página de consentimiento (`app/conectar.js`, sin navegador). La parte 12 se comprueba en Supabase con `supabase/pruebas_conector.sql` (después de las partes 1 a 12).
+
 ## Pruebas del trabajador y de la orden `estudio` (Python)
 
 Necesitan Python 3 (sin paquetes extra). Ninguna toca la red, Supabase de verdad, Claude ni Drive. Todas preparan una carpeta temporal del sistema (prefijo `estudio-…-prueba-`) con una clave de mentira y apuntan ahí las variables `ESTUDIO_*` (clave, registro, caché, copias, entrada…), así que **no leen la clave real ni la configuración del Mac**. Cada una tarda menos de un segundo. Las carpetas temporales de `fuente_prueba.py` y `metricas_prueba.py` se borran al acabar; las de las demás se quedan en la carpeta temporal del sistema (las limpia el sistema).

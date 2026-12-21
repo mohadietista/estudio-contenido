@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.9.0 · 21-12-2026 · Conector por persona: lectura (fase 3, paso 1) · construido, SIN ACTIVAR
+
+Moha: «ella tiene que tener su propio contenido, su propio claude o chatGPT o donde ella lo quiera conectar». Diseño en `docs/CONECTOR.md`. Nada de esto está encendido: el servidor OAuth y las claves de firma se activan después de la semana de prueba de Moha (guion en `docs/OPERACION.md` §10). La app no cambia para nadie.
+
+- **Función `mcp`** (`supabase/functions/mcp/`): servidor MCP remoto para la IA de cada persona, con la entrada del servidor OAuth de Supabase y un cliente que actúa como esa persona (RLS y funciones de siempre; nunca la clave maestra). Solo acepta tokens de un conector de este proyecto. `index.ts` (envoltura, sin probar en Deno todavía) y `herramientas.js` (probado sin red).
+- **7 herramientas de solo lectura**: `mis_espacios`, `piezas`, `pieza`, `calendario`, `canales`, `cola_edicion` y `metricas`, con sus validaciones (ids, fechas, fases, como mucho 62 días o 200 piezas) y errores claros; «todavía sin datos» en vez de cifras inventadas. Cada uso se apunta.
+- **Página de consentimiento** (`app/conectar.html`): la persona entra con su correo y su código, ve qué IA pide entrar, con qué cuenta y en qué espacios, y dice Permitir o No. En el modo de prueba enseña una petición inventada.
+- **SQL parte 12** (`parte12_conector.sql`, sin ejecutar) y `pruebas_conector.sql`: con un token de conector no se toca el equipo, los permisos, los espacios ni los canales, no se saca de la papelera, no se aprueba ni se escribe «a Claude» (filtro de antes de cada petición y política restrictiva), y registro de uso `conector_uso` (90 días, cada persona ve el suyo). En `pruebas_rls.sql`, la comprobación de «anon» deja fuera ese filtro.
+- **Alternativa diseñada** (sin construir): token personal desde Ajustes, guardado solo como huella (`CONECTOR.md` §10b).
+- Pruebas: `pruebas/conector_prueba.mjs` (46, sin red).
+
 ## 0.8.1 · 21-12-2026 · Las skills escriben en el Estudio, y toda la documentación
 
 Moha, sobre cambiar las skills para que lo nuevo vaya directo al Estudio: «Perfecto, empiezo a usarlo». Y sobre la documentación: «deja absolutamente todo documentado».

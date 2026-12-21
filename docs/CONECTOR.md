@@ -1,6 +1,9 @@
 # Conector del Estudio (fase 3, paso 1) · diseño
 
-> **Estado: diseño para revisar, sin código.** Rama `conector-090`. Se construye cuando la sesión principal dé el visto bueno.
+> **Estado (21-12-2026): diseño aprobado; 0.9.0 construido y probado sin red, SIN ACTIVAR** (rama `conector-090`). Hecho:
+> la función `mcp` con las 7 herramientas de lectura, la página de consentimiento, la parte 12 y sus pruebas (sin ejecutar).
+> El servidor OAuth y las claves de firma se activan después de la semana de prueba de Moha (guion en `OPERACION.md` §10).
+> Moha también pidió que todo valga para Windows: aquí nunca se habla del ordenador de nadie (el conector vive en Supabase).
 > Encargo en la bóveda: «Fase 3 - Encargo». Moha, 21-12-2026: «ella tiene que tener su propio contenido, su propio claude o
 > chatGPT o donde ella lo quiera conectar».
 
@@ -71,7 +74,7 @@ Postgres (RLS)  ← nunca la clave maestra: la función no lee SUPABASE_SERVICE_
   - `es_conector()` = `auth.jwt() ->> 'client_id' is not null`.
   - Con un token de conector **no se puede**: equipo y permisos (`invitar`, `cambiar_rol`, `cambiar_permisos`,
     `quitar_miembro`), crear espacios, canales y reparto, sacar de la papelera, `reintentar_claude`, ni escribir mensajes
-    «a Claude» (el Claude del Mac de Moha solo lo usa Moha desde la app). Lo comprueban las propias funciones y la RLS.
+    «a Claude» (el Claude del editor automático de cada persona lo usa su dueño desde la app). Lo comprueban el filtro de antes de cada petición y la RLS (parte 12).
   - La función además comprueba `iss` (que es nuestro proyecto) y que haya `client_id`.
 - La función **no lee** la clave maestra aunque Supabase la ponga en sus variables; una prueba busca su nombre en el código.
 
@@ -115,7 +118,7 @@ Fuera de la primera versión (se valoran después, con Moha): `aprobar` (hoy sol
 
 - **Borrar** (como mucho, papelera) ni sacar de la papelera.
 - **Publicar** en redes ni programar nada fuera del Estudio.
-- **Escribir a nadie**: ni correos, ni invitaciones, ni mensajes a Claude del Mac de otro.
+- **Escribir a nadie**: ni correos, ni invitaciones, ni mensajes al Claude del editor automático.
 - **Tocar el equipo**: roles, permisos, invitaciones, espacios, canales.
 - **Usar la clave maestra** o actuar como otra persona.
 - **Aprobar** (en la primera versión).
@@ -138,7 +141,7 @@ Fuera de la primera versión (se valoran después, con Moha): `aprobar` (hoy sol
 4. **Con Claude y con ChatGPT de verdad**: conectar, leer, crear una pieza de prueba y mandarla a la papelera.
 5. `revisor-estudio` para la página de consentimiento y Ajustes → Conectores.
 
-No hay Deno ni la CLI de Supabase en el Mac: las pruebas 1 y 2 no los necesitan; para desplegar, `npx supabase` o el
+No hay Deno ni la CLI de Supabase en el ordenador de trabajo: las pruebas 1 y 2 no los necesitan; para desplegar, `npx supabase` o el
 editor de funciones del panel.
 
 ## 8. Cuotas (plan gratuito)
@@ -149,7 +152,7 @@ editor de funciones del panel.
 | CPU por petición | 2 s (sin contar la espera de la base) | Consultas pequeñas: holgado. |
 | Tiempo por petición | 150 s | Holgado. |
 | MAU de Auth | 50.000 | Unas pocas personas. |
-| Proyecto parado tras 1 semana sin uso | — | No pasa: el trabajador del Mac llama cada 15 s. |
+| Proyecto parado tras 1 semana sin uso | — | No pasa: el editor automático (en el ordenador de Moha) llama cada 15 s. |
 | Clientes OAuth registrados | Se acumulan (uno por conexión nueva) | Limpiar de vez en cuando los que no tienen permisos vivos. |
 
 ## 9. Lo que hay que hacer a mano en el panel de Supabase
@@ -174,6 +177,39 @@ editor de funciones del panel.
 - **Alternativa si OAuth no va**: **token personal**. En Ajustes del Estudio, «Crear token para mi IA» (se guarda solo su
   huella); en Claude, el conector con «cabecera de API» (todos los planes). La función busca la huella y actúa como esa
   persona con un JWT corto firmado para ella. Vale para Claude; ChatGPT solo admite OAuth o nada.
+
+## 10b. Alternativa diseñada: token personal (sin construir)
+
+Por si el servidor OAuth de Supabase no pasa el paso 0. Se decide entre los dos después de probarlo.
+
+**Cómo se crea**
+- En la app, Ajustes → «Conectar tu IA» → «Crear un token» (con un nombre: «Claude del portátil»). Sale **una sola vez**:
+  `est_` + 40 caracteres aleatorios (`crypto.getRandomValues`), para copiarlo en la IA.
+- La app lo manda a una función de la base, `crear_token_personal(nombre, caduca_en)`, que guarda solo su **huella**
+  (`sha256` del token) con la persona (`auth.uid()`), el nombre, la fecha de creación, la de caducidad (90 días por defecto;
+  como mucho 1 año) y el último uso. El token en claro no se guarda en ningún sitio.
+- Tabla `tokens_personales` (id, usuario_id, nombre, huella única, creado, caduca, ultimo_uso, revocado). RLS: cada persona
+  ve los suyos (sin la huella); nadie los escribe a mano; crear y revocar, solo con sus funciones. Como mucho 5 vivos por persona.
+
+**Cómo se usa**
+- En Claude: conector personalizado con la URL del conector y la cabecera `Authorization: Bearer est_…` (todos los planes
+  lo admiten). ChatGPT no: solo OAuth o nada.
+- La función `mcp` calcula la huella del token que llega, la busca con una función `token_de(huella)` (security definer,
+  solo para la función) que devuelve la persona si el token está vivo y apunta el último uso. Con la persona, la función
+  firma un **JWT corto (5 min) de esa persona** con una clave de firma propia del Estudio guardada como secreto de la función,
+  con `client_id = 'token:<id>'`, y llama a la base con él: RLS y parte 12 como con OAuth. La clave maestra, nunca.
+  (Alternativa sin firmar JWT: funciones `con_token(...)` que reciben la huella y comprueban todo dentro; más código por herramienta.)
+
+**Cómo se limita y se revoca**
+- Mismos límites que OAuth (parte 12: el `client_id` lo marca como conector), y además: caducidad, como mucho 5 por persona,
+  y bloqueo tras 20 intentos con un token que no existe desde la misma dirección en 10 min.
+- Revocar: Ajustes → «Conectar tu IA» → «Quitar» (marca `revocado`; deja de valer al momento). El dueño de un espacio no
+  ve ni revoca los tokens de otros (son de cada persona), pero si quita a alguien del equipo, sus tokens dejan de ver ese
+  espacio porque la RLS ya no le deja.
+- Si un token se ve en algún sitio: quitarlo y crear otro. Los usos quedan en `conector_uso`.
+
+**Comparado con OAuth**: más sencillo de poner en marcha (no hay que tocar las claves de firma ni el servidor OAuth en beta)
+y vale en todos los planes de Claude; peor experiencia (copiar y pegar un token) y no vale para ChatGPT.
 
 ## 11. Plan
 
