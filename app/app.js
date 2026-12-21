@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.13.1';
+export const VERSION = '0.13.2';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -659,7 +659,10 @@ function bloqueAuto(p, dueno) {
   else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola. El editor automático hace las ediciones de una en una.</p>`;
   if (['dudas', 'error', 'espera'].includes(p.editar) && p.editor_dudas) info += `<div class="aviso ${p.editar === 'espera' ? 'info' : 'warn'}">${ico('info')}<div><b>${esc(t)}</b>${esc(p.editor_dudas)}${p.editar === 'dudas' ? '<br>Contesta en las indicaciones y vuelve a mandarla.' : ''}</div></div>`;
   // Las indicaciones van aquí, al lado del botón (Moha, 21-12-2026: «pon las indicaciones al lado del botón»); se guardan al mandar
-  const ind = puedeMandar ? `<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
+  // 0.13.2: «Indicar aquí» al lado de las indicaciones, como «Corregir aquí» (Moha: «estar viendo el video, darle al botón y que se abriera la cajita con el minuto»)
+  const marca = puedeMandar ? `<div class="subida indicar"><input class="inp minuto" id="min-ind" placeholder="1:23" aria-label="Minuto" inputmode="numeric"><button class="btn" data-act="indicar-aqui">${ico('edit')}Indicar aquí</button></div>
+    <p class="help">Pausa el vídeo donde quieras cambiar algo y pulsa «Indicar aquí»: se añade el minuto a las indicaciones y escribes el cambio. Con la vista de Drive, escribe tú el minuto.</p>` : '';
+  const ind = puedeMandar ? `${marca}<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
   const ctl = puedeMandar ? `${ind}<div class="subida">
       <button class="btn primary" data-act="mandar-editar">${ico('film')}${p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
@@ -1562,6 +1565,16 @@ async function onClick(b) {
       if (sinVersionNueva && rol() === 'editor' && !(await preguntar('No has subido una versión nueva desde las correcciones. ¿Mandar a revisar la misma versión?', 'Mandar igualmente'))) return;
       if (abiertas && !(await preguntar(`${abiertas === 1 ? 'Queda 1 corrección sin marcar' : `Quedan ${abiertas} correcciones sin marcar`} como hecha${abiertas === 1 ? '' : 's'}. ¿Mandar a revisar igualmente?`, 'Mandar a revisar'))) return;
       return accion(b, () => datos.listoParaRevisar(id), 'Enviado a revisar');
+    }
+    case 'indicar-aqui': {
+      const v = $('#vv') || $('#vp'); if (v) v.pause();
+      const m = leerMin($('#min-ind').value) ?? (v ? Math.floor(v.currentTime) : null);
+      if (m == null) { toast('Escribe el minuto así: 1:23', 1); return; }
+      const ta = $('#ind-ed'); if (!ta) return;
+      ta.value += (ta.value && !ta.value.endsWith('\n') ? '\n' : '') + `(${mmss(m)}) `;
+      ta.dispatchEvent(new Event('input', { bubbles: true })); $('#min-ind').value = '';
+      ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
     }
     case 'corregir-aqui': case 'corr-sin-min': {
       const v = $('#vv'); if (v) v.pause();

@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.13.2 · 21-12-2026 · «Indicar aquí» al mandar a editar
+
+Moha: «me gustaba bastante la opción de estar viendo el video, y darle al botón y que se abriera la cajita con el minuto y ponerle los cambios que quiero… en indicaciones para el editor no estaba puesto».
+
+- Hasta ahora «Corregir aquí» solo aparecía con la pieza en «Para revisar». Ahora, en Edición, encima de «Indicaciones para el editor» también está **«Indicar aquí»**.
+- Pausas el vídeo, pulsas el botón y se añade el minuto «(m:ss)» en una línea nueva de las indicaciones, con el cursor listo para escribir el cambio.
+- Con la vista de Drive no se puede leer el minuto, así que lo escribes en la casilla.
+- Las indicaciones se guardan al mandar a editar o al actualizar el pedido, como siempre.
+
 ## 0.13.1 · 21-12-2026 · Tema oscuro «Grafito y lima»
 
 Al ver la app publicada, a Moha no le gustó el oscuro violeta: «ostras que feo el color oscuro no me ha gustado nada». Se le enseñaron cuatro versiones sobre la app real y eligió una: «el 2 con el botón lima».
