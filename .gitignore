@@ -1,3 +1,6 @@
 supabase/traspaso_generado.sql
 __pycache__/
 pruebas/.demo/
+docs/guia/app-demo/
+docs/guia/app-login/
+docs/guia/revision/
