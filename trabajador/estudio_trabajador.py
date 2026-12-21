@@ -446,6 +446,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None):
             copia_obsidian(sb)
         except Exception as e:   # noqa: BLE001  la copia nunca para la vuelta
             log_una_vez(f"copia:{type(e).__name__}:{str(e)[:80]}", f"copia a Obsidian: {e!r}")
+    if _toca(CACHE / "docs.mira", 3600):   # la documentación del Estudio, también en la bóveda (Moha, 21-12-2026)
+        try:
+            copiar_documentacion()
+        except Exception as e:   # noqa: BLE001  nunca para la vuelta
+            log_una_vez(f"docs:{type(e).__name__}", f"documentación a la bóveda: {e!r}")
     if _toca(CACHE / "respaldo.marca", 24 * 3600, marcar=False) and not respaldo_en_marcha():
         (lanzar_respaldo or (lambda: _lanzar("respaldo")))()
 
@@ -1704,6 +1709,37 @@ def ruta_copia(p):
     return r
 
 
+DOCS_BOVEDA = Path(os.environ.get("ESTUDIO_DOCS_BOVEDA", PKM / "04 Proyectos/Otros/Estudio de contenido/Documentación (copia)"))
+
+
+def copiar_documentacion():
+    """Copia de solo lectura de la documentación del repo (README, CHANGELOG, docs/*.md y la guía en PDF) en la bóveda, para que
+    Moha tenga en Obsidian cómo funciona todo (21-12-2026: «me gusta tener copia en mi obsidian de todo»). La fuente es el repo:
+    solo se escribe lo que ha cambiado y lo que ya no está en el repo se quita de la copia."""
+    import shutil   # noqa: PLC0415
+    origen = [REPO / "README.md", REPO / "CHANGELOG.md"] + sorted((REPO / "docs").glob("*.md")) + sorted((REPO / "docs").glob("*.pdf"))
+    DOCS_BOVEDA.mkdir(parents=True, exist_ok=True)
+    aviso = "> [!info] Copia de la documentación del Estudio · se edita en el repo `estudio-contenido`, no aquí\n\n"
+    hechos, nombres = 0, set()
+    for f in origen:
+        if not f.exists():
+            continue
+        nombres.add(f.name)
+        dest = DOCS_BOVEDA / f.name
+        if f.suffix == ".md":
+            nuevo = aviso + f.read_text()
+            if not dest.exists() or dest.read_text() != nuevo:
+                dest.write_text(nuevo)
+                hechos += 1
+        elif not dest.exists() or dest.stat().st_size != f.stat().st_size:
+            shutil.copy2(f, dest)
+            hechos += 1
+    for d in DOCS_BOVEDA.iterdir():
+        if d.is_file() and d.name not in nombres and d.suffix in (".md", ".pdf"):
+            d.unlink()
+    return hechos   # sin apuntarlo en el registro: es una copia, no un evento
+
+
 def copia_obsidian(sb, forzar=False, probar=False):
     """Escribe (o quita) las notas de las piezas que han cambiado desde la última copia. Devuelve un resumen."""
     if not copia_activa() and not probar:
@@ -2005,7 +2041,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs"):
         print(__doc__)
         return 0
     try:
@@ -2054,6 +2090,8 @@ def main(a, transporte=None):
                     print(f"SQL para restaurarlo todo: {sql_restaurar(a[2])}")
             else:
                 print(respaldo(sb))
+        elif orden == "docs":
+            print(f"documentación a la bóveda: {copiar_documentacion()} archivo(s) escritos en {DOCS_BOVEDA}")
         elif orden == "copia":
             print(copia_obsidian(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "metricas":
