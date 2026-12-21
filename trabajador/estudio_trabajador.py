@@ -485,7 +485,8 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
         (lanzar_chat or (lambda: _lanzar("chat")))()
     colas = {e: cola(sb, e) for e in mis_espacios(sb)}   # H3: una sola consulta de la cola por espacio y vuelta
     publicar_cola(sb, colas)
-    if (entradas() or any(p.get("bruto_ruta") for c in colas.values() for p in c)) and not trabajo_en_marcha():
+    por_buscar = any(sin_bruto(p) and not (CACHE / f".bruto-{p['id']}-{hashlib.sha1(str(p.get('editar_pedido')).encode()).hexdigest()[:8]}").exists() for c in colas.values() for p in c)
+    if (entradas() or por_buscar or any(p.get("bruto_ruta") for c in colas.values() for p in c)) and not trabajo_en_marcha():
         (lanzar_trabajo or _lanzar_trabajo)()
     if _toca(CACHE / "limpieza", 3600):
         n = sum(limpiar_previas(sb, e) for e in mis_espacios(sb))
@@ -920,6 +921,113 @@ def _previa_segura(sb, pieza, video, tipo):
         log(f"previa {tipo} de {pieza}: {e!r}")
 
 
+# ---------- el bruto no se pierde hasta que se publica (Moha, 21-12-2026: «que no pasen estas cosas de que se quita el bruto y
+# luego haga falta»). Este trabajador nunca quita `bruto_ruta` ni borra una carpeta de trabajo; el original va a «3 · Brutos
+# ya usados» y la pieza sigue con su carpeta. Si aun así llega a la cola una pieza ya editada SIN bruto (p. ej. una que vino
+# de la Panel solo con su editado), antes de nada se busca: 1) una carpeta de trabajo de ConteniOS con su nombre (sin otra
+# pieza); 2) la carpeta de trabajo de la Panel (largos o vertical), que se clona (APFS, sin ocupar disco) para corregir sobre
+# sus versiones; 3) el bruto en «3 · Brutos ya usados»; 4) su editado en «2 · Editados para revisar», y se corrige sobre él.
+# Si no hay nada, la pieza queda con dudas: «No encuentro el bruto: súbelo a 1 · Brutos ESTUDIO».
+VACIAS = {"de", "del", "la", "las", "el", "los", "en", "y", "a", "un", "una", "con", "para", "por", "que", "como", "cómo", "mi", "tu", "su", "lo", "al", "o"}
+PARECIDO = 0.6
+
+
+def _palabras(t):
+    import unicodedata   # noqa: PLC0415
+    t = unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"\.(mov|mp4|m4v|mkv|webm)$", "", t)
+    t = re.sub(r"^\d{4}-\d{2}-\d{2}\s*-\s*", "", t)
+    t = re.sub(r"^estudio - ", "", t)
+    t = re.sub(r"\bv\d+\b", "", t)
+    return {w for w in re.findall(r"[a-z0-9]+", t) if len(w) > 2 and w not in VACIAS}
+
+
+def parecido(titulo, nombre):
+    """Qué parte de las palabras del título de la pieza están en el nombre de la carpeta o del archivo (0 a 1)."""
+    a, b = _palabras(titulo), _palabras(nombre)
+    return len(a & b) / len(a) if a else 0.0
+
+
+def _clonar(origen, destino):
+    """Copia con clon de APFS (`cp -c`: no ocupa disco hasta que cambia algo); si no se puede (otro disco, Drive), copia normal."""
+    import subprocess   # noqa: PLC0415
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["cp", "-Rc" if origen.is_dir() else "-c", str(origen), str(destino)], capture_output=True, text=True)
+    if r.returncode != 0:
+        if origen.is_dir():
+            shutil.copytree(origen, destino, dirs_exist_ok=True)
+        else:
+            shutil.copy2(origen, destino)
+
+
+def _el_mejor(titulo, candidatos):
+    puntos = sorted(((parecido(titulo, c.name), c) for c in candidatos), key=lambda x: -x[0])
+    return puntos[0][1] if puntos and puntos[0][0] >= PARECIDO else None
+
+
+def sin_bruto(p):
+    """¿Pide edición, ya tiene una versión editada y no tiene bruto? (lo que el editor no puede coger)."""
+    return not p.get("bruto_ruta") and ((p.get("version_actual") or 0) > 0 or bool(p.get("editado_url")))
+
+
+def buscar_bruto(sb, p):
+    """Para una pieza en cola ya editada y sin bruto: lo busca y lo une a la pieza (o la deja con dudas). Una vez por pedido."""
+    marca = CACHE / f".bruto-{p['id']}-{hashlib.sha1(str(p.get('editar_pedido')).encode()).hexdigest()[:8]}"
+    if marca.exists():
+        return None
+    CACHE.mkdir(parents=True, exist_ok=True)
+    marca.write_text(ahora())
+    R_ = editor_de_siempre()
+    titulo = p.get("titulo") or ""
+    nuevo = lambda: R_.libre(TRABAJO_DIR / ("Estudio - " + R_.seguro(titulo or "Bruto")))   # noqa: E731
+    usadas = {str(Path(x["bruto_ruta"]).expanduser()) for x in sb.consulta("piezas", "select=id,bruto_ruta&borrado=is.null") if x.get("bruto_ruta") and x["id"] != p["id"]}
+    nota, trabajo = "", None
+    # 1. una carpeta de trabajo de ConteniOS con su nombre, que no sea de otra pieza
+    libres = [d for d in TRABAJO_DIR.glob("Estudio - *") if d.is_dir() and str(d) not in usadas and R_.video_en(d)] if TRABAJO_DIR.exists() else []
+    d = _el_mejor(titulo, libres)
+    if d:
+        trabajo, como = d, f"su carpeta de trabajo «{d.name}»"
+    # 2. la carpeta de trabajo de la Panel (largos o vertical): se clona entera, con sus versiones (export/)
+    if not trabajo:
+        panel = [x for base in (getattr(R_, "LARGOS", None), getattr(R_, "VERTICAL", None)) if base and Path(base).exists()
+                 for x in Path(base).iterdir() if x.is_dir() and R_.video_en(x)]
+        d = _el_mejor(titulo, panel)
+        if d:
+            trabajo = nuevo()
+            _clonar(d, trabajo)
+            como = f"la carpeta de trabajo de la Panel «{d.name}» (clonada)"
+            if (trabajo / "export").is_dir() and any((trabajo / "export").glob("*.mp4")):
+                nota = "Corrige sobre la última versión que hay en export/ (no la edites de cero)."
+    # 3. el bruto en «3 · Brutos ya usados»
+    exts = (".mov", ".mp4", ".m4v", ".mkv", ".webm")
+    if not trabajo and Path(R_.USADOS).exists():
+        f = _el_mejor(titulo, [x for x in Path(R_.USADOS).iterdir() if x.is_file() and x.suffix.lower() in exts])
+        if f:
+            trabajo = nuevo()
+            _clonar(f, trabajo / "bruto" / (nombre_limpio(f.stem) + f.suffix.lower()))
+            como = f"«3 · Brutos ya usados/{f.name}»"
+    # 4. su editado en «2 · Editados para revisar»: se corrige sobre él
+    if not trabajo and Path(R_.EDITADOS).exists():
+        eds = [x for x in Path(R_.EDITADOS).iterdir() if x.is_file() and x.suffix.lower() in exts]
+        f = _el_mejor(titulo, sorted(eds, key=lambda x: x.stat().st_mtime, reverse=True))
+        if f:
+            trabajo = nuevo()
+            _clonar(f, trabajo / "bruto" / (nombre_limpio(f.stem) + f.suffix.lower()))
+            como = f"su editado «{f.name}» (no hay bruto)"
+            nota = "No hay bruto: este vídeo es el editado. Corrige sobre él lo que se pide (cortes, repeticiones…), no lo edites de cero."
+    if not trabajo:
+        sb.cambiar("piezas", {"editar": "dudas", "editor_dudas": "No encuentro el bruto: súbelo a «1 · Brutos ESTUDIO» (mejor con el título de la pieza en el nombre)."}, id=p["id"])
+        log(f"«{titulo}»: sin bruto y sin nada parecido en las carpetas de trabajo, «3 · Brutos ya usados» ni «2 · Editados para revisar»")
+        return "dudas"
+    cambios = {"bruto_ruta": str(trabajo)}
+    if nota and nota not in (p.get("indicaciones") or ""):
+        cambios["indicaciones"] = (nota + "\n" + (p.get("indicaciones") or "")).strip()[:8000]
+    sb.cambiar("piezas", cambios, id=p["id"])
+    log(f"«{titulo}»: no tenía bruto; uso {como}")
+    editor(sb, {"que": "esperando", "detalle": "", "pieza_id": p["id"], "evento": f"«{titulo}» no tenía bruto: uso {como}"})
+    return str(trabajo)
+
+
 def siguiente(sb):
     """El siguiente pedido con bruto, por el orden de la cola, del primer espacio que tenga alguno."""
     for e in mis_espacios(sb):
@@ -944,6 +1052,13 @@ def trabajo(sb, probar=False):
         except Exception as e:   # noqa: BLE001
             log(f"recoger: {e!r}")
             editor(sb, {"que": "esperando", "detalle": "", "evento": f"No pude recoger un bruto: {str(e)[:150]}"})
+        for e in mis_espacios(sb):
+            for q in cola(sb, e):
+                if sin_bruto(q):
+                    try:
+                        buscar_bruto(sb, q)
+                    except Exception as ex:   # noqa: BLE001  nunca para el trabajo
+                        log(f"buscar el bruto de «{q.get('titulo')}»: {ex!r}")
         p = siguiente(sb)
         if not p:
             return "nada"

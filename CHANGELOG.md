@@ -1,5 +1,18 @@
 # Cambios
 
+## Trabajador · 21-12-2026 · El bruto no se pierde hasta que se publica
+
+Moha: «que no pasen estas cosas de que se quita el bruto y luego haga falta». Sin cambios en la app ni SQL: solo el trabajador del ordenador.
+
+- **La regla**: el trabajador nunca quita `bruto_ruta` de una pieza ni borra una carpeta de trabajo; el original pasa a «3 · Brutos ya usados» y la pieza sigue con su carpeta hasta después de publicarse. Una prueba lo vigila.
+- **Si aun así llega a la cola una pieza ya editada sin bruto** (como «Cómo ganar masa muscular…», que vino de la Panel solo con su editado), antes de nada se busca, por el parecido del título:
+  1. una carpeta de trabajo de ConteniOS con su nombre que no sea de otra pieza;
+  2. la carpeta de trabajo de la Panel (largos o vertical), que se **clona con APFS** (`cp -c`, sin ocupar disco) en una «Estudio - …», con sus versiones: las indicaciones dicen que corrija sobre la última de `export/`;
+  3. el bruto en «3 · Brutos ya usados» (el original se queda donde está);
+  4. su editado en «2 · Editados para revisar»: se corrige sobre él, y las indicaciones lo dicen.
+  Si no hay nada: «No encuentro el bruto: súbelo a 1 · Brutos ESTUDIO» (la pieza queda con dudas). Se busca una vez por pedido; lo que aún no tiene ninguna versión editada sigue esperando su bruto como siempre.
+- **Pruebas**: `bruto_prueba.py` nueva (13).
+
 ## 0.13.3 · 21-12-2026 · Calendario semanal más compacto
 
 Moha: «El calendario semanal se ve como demasiado grande». En la vista de lista por días (pantallas de menos de 900 px), cada día dejaba un hueco grande debajo. La cabecera del día ocupaba 20 tramos de la rejilla y se sumaba la separación de todos ellos. Ahora la separación va entre piezas y las tarjetas son un poco más bajas.
