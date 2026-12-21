@@ -77,7 +77,7 @@ export function teToca(piezas, rol, yo) {
     }
     // Bruto recogido por el Mac (a menudo en una pieza nueva, sin fecha ni editor): que no se quede escondida (21-12-2026)
     if (rol === 'dueno' && p.bruto_ruta && !p.editar && faseAntes(p.fase, 'para_revisar')) out.push({ pieza: p, tipo: 'mandar', texto: 'Tiene el bruto: mándala a editar' });
-    if (rol === 'dueno' && ['dudas', 'error'].includes(p.editar)) out.push({ pieza: p, tipo: 'dudas', texto: p.editar === 'dudas' ? 'El editor del Mac tiene dudas' : 'La edición del Mac no terminó' });
+    if (rol === 'dueno' && ['dudas', 'error'].includes(p.editar)) out.push({ pieza: p, tipo: 'dudas', texto: p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó' });
     if (rol === 'colaborador' && p.fase === 'por_grabar' && !p.bruto_url) out.push({ pieza: p, tipo: 'bruto', texto: 'Subir el bruto cuando esté grabado' });
   }
   const peso = { revisar: 0, dudas: 1, mandar: 2, corregir: 3, editar: 4, asignar: 5, bruto: 6 };
@@ -189,7 +189,7 @@ function motorDemo() {
       if (/falla/i.test(m.texto) && !m.reintento) { m.claude_estado = 'error'; guardar(); return; }
       const p = m.pieza_id && db.piezas.find(x => x.id === m.pieza_id);
       db.mensajes.push({ id: uid(), espacio_id: m.espacio_id, pieza_id: m.pieza_id, autor_id: null, de_claude: true, a_claude: false, claude_estado: null, creado: ahora(),
-        texto: `Modo de prueba: aquí te contestaría Claude desde el Mac${p ? `, con la ficha de «${p.titulo}»` : ''}, la cola y el calendario delante. `
+        texto: `Modo de prueba: aquí te contestaría Claude desde tu ordenador${p ? `, con la ficha de «${p.titulo}»` : ''}, la cola y el calendario delante. `
           + `Puede actuar: correcciones con minuto, indicaciones, mandar a editar, mover fechas, ordenar la cola o crear piezas.\n\nMe has escrito: «${m.texto.slice(0, 200)}»` });
       m.claude_estado = 'hecho'; guardar();
     }, ESPERA_CLAUDE.pensar + ESPERA_CLAUDE.contestar);

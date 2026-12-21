@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.5.2 · 21-12-2026 · Usabilidad: que no resulte liosa
+
+Moha pidió revisar toda la app para que sea fácil de usar; la sesión principal la recorrió con los tres roles en ordenador y móvil.
+
+- **Sin nombres internos en pantalla** (la usarán Ayman y Amal, y algún día se venderá): fuera «Panel», «el Mac» y «fase 2». Ahora dice «el editor automático», «tu ordenador» («Ordenador encendido / sin señal»), «Editándose», «Corrección en cola»… La ficha que vino importada sale al dueño como «Importada» (con la ficha de origen al pasar por encima).
+- **Pestaña Claude**: «Solo apuntar» pasa a **«Guardar nota»** (con su explicación: no se lo manda a Claude). Cmd/Ctrl+Enter envía.
+- **«Nueva pieza»**: la ventana cabe siempre en la pantalla (cabecera y botones fijos, el cuerpo con su scroll, también en el móvil). A la vista solo canal, título, formato, fecha y hora; fase, quién edita, redes, idea, indicaciones y bruto, en **«Más opciones»**. La fase de partida es **Idea** (antes, Grabado).
+- **Editor → «Ediciones de estos días»**: enseña la fase de la pieza ahora (Publicada, Lista…), no solo el resultado de la edición.
+- **Calendario en el móvil**: «‹ 21–27 dic › Hoy» en una sola fila y Semana/Mes aparte; el título de la semana, más corto.
+- **Te toca**: sin el «·» suelto delante de la fecha (ahora con su icono).
+- **`vistas-humo.mjs`** comprueba además, para los tres roles: que cada enlace y cada `go('#/…')` lleva a una vista que existe y que ese rol puede ver; que cada `data-act` tiene su `case` (y al revés) y cada `data-act-change` su manejador; que ninguna vista pinta «undefined», «null» ni «NaN»; y que ningún texto visible menciona «Panel» ni «Mac» (72/72).
+
 ## 0.5.1 · 21-12-2026 · Diseño: calendario, fichas y barra lateral
 
 Moha: «El calendario semanal se ve mal. Las fichas de los videos se ven raras tambien, no ocupan todo el espacio. El menu de la barra lateral me gustaria que pudiera econderse […] que no sea como ahi mucha información de golpe y ya está sino que esté más organizado y más bonito». Decisiones del apartado «0.5.1 · Diseño» de `Fase 2 - Encargo.md` y de la revisión en el navegador de la sesión principal.
