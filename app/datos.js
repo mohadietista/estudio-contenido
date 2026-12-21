@@ -73,7 +73,7 @@ export function teToca(piezas, rol, yo) {
     }
     if ((rol === 'editor' || rol === 'dueno') && mia) {
       if (p.correcciones_abiertas > 0 && p.fase === 'editando') out.push({ pieza: p, tipo: 'corregir', texto: `${p.correcciones_abiertas} ${p.correcciones_abiertas === 1 ? 'corrección' : 'correcciones'} por hacer` });
-      else if (['grabado', 'editando'].includes(p.fase)) out.push({ pieza: p, tipo: 'editar', texto: p.bruto_url ? (p.editado_url ? 'Terminar y marcar «Listo para revisar»' : 'Editar y subir el editado') : 'Editar (falta el bruto)' });
+      else if (['grabado', 'editando'].includes(p.fase)) out.push({ pieza: p, tipo: 'editar', texto: p.bruto_url ? (p.editado_url ? 'Terminar: «Subir y mandar a revisar»' : 'Editar y subir el editado') : 'Editar (falta el bruto)' });
     }
     // Bruto recogido por el Mac (a menudo en una pieza nueva, sin fecha ni editor): que no se quede escondida (21-12-2026)
     if (rol === 'dueno' && p.bruto_ruta && !p.editar && faseAntes(p.fase, 'para_revisar')) out.push({ pieza: p, tipo: 'mandar', texto: 'Tiene el bruto: mándala a editar' });

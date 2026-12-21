@@ -1,5 +1,25 @@
 # Cambios
 
+## 0.5.4 · 21-12-2026 · Segunda revisión: lo que quedó a medias de la 0.5.3
+
+El `revisor-estudio` repasó la 0.5.3: de 18, 12 bien, 5 a medias, 1 sin hacer y 1 fallo nuevo. Solo la app: ni SQL ni trabajador.
+
+- **«Mover pieza» desde el calendario** (Ayman, una pieza que mueve pero no abre): ya viene con su fecha y su hora, y dice «Esta pieza la edita X: solo puedes cambiarla de día».
+- **«Marcar como publicada» antes de su día**: la ficha dice «Publicada antes de su día (estaba para el…)», no «Salió el…»; el aviso, «Publicada hoy (estaba para el…)», con **«Deshacer»**.
+- **Claude en el móvil**: al enviar, baja al último mensaje (no salta arriba); la explicación de «Guardar nota» va en una línea corta entre la caja y los botones.
+- **Equipo en el móvil**: «Invitación pendiente» en su propia línea, bajo el nombre y el correo (en la 0.5.3 seguía tapada por el selector).
+- **Tablero**: la tarjeta lleva solo el avatar y la fecha corta («jue 24 · 20:00»); la fase solo sale si la columna tiene varias (Ideas y guion, Listo) o si se está editando sola; los títulos de columna no parten en dos líneas.
+- **Calendario semanal**: cada tarjeta vuelve a tener el color de su fase (una regla posterior las dejaba todas grises). El título del mes tiene ancho fijo: «›» y «Hoy» ya no bailan.
+- **Ficha en el móvil**: al bajar, la cabecera se encoge al título y el punto de la fase.
+- **Al entrar en el ordenador**, el menú lateral ya no tapa el contenido un momento (sin animación en la primera pintada).
+- **Ayman**: «Subir y mandar a revisar» en vez de «pulsa «Listo para revisar»» (3 sitios); con correcciones sin marcar no sale «Mandar a revisar la versión N (ya subida)»; «Corregir» lleva a la lista de correcciones.
+- **Pieza que se edita sola**: una sola caja (la del editor automático, con los pasos); «Ver los pasos» solo si no estás ya en Edición.
+- **«Revisar»** lleva directamente a «Corregir aquí» (también si ya estabas en Edición).
+- **Carrusel**: sin el hueco de vídeo «Sin grabar»; Portada, Diapositivas y Última diapositiva en vez de Gancho/Desarrollo/Llamada; «Idea de Sara» en la línea de datos cuando la creó un colaborador.
+- **Inicio de Sara**: «Ninguna idea tuya con fecha esta semana».
+- **Editor**: el número de «En cola» cuenta todas sus filas.
+- Pruebas: 8 comprobaciones nuevas en `vistas-humo` (1, 2, 4, 6, 9 y 10) y 3 de la 0.5.3 puestas al día.
+
 ## 0.5.3 · 21-12-2026 · Arreglos de la revisión de la 0.5.2
 
 El agente `revisor-estudio` recorrió la 0.5.2 en el navegador (tres roles, móvil y ordenador). Esto arregla lo que encontró. Solo la app: ni SQL ni el trabajador.

@@ -38,7 +38,7 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
     if (h === '#/ajustes' && u === 'u-moha') ok(/href="#\/equipo"/.test(html), 'Ajustes del dueño lleva a Equipo y canales');
     if (h === '#/equipo' && u === 'u-moha') ok(/Canales y cuentas/.test(html) && /Moha Zouri/.test(html) && /data-act="atras"/.test(html), 'Equipo: canales y botón de volver');
     if (h.startsWith('#/pieza/')) ok(u === 'u-moha' ? /data-act="enviar" data-claude="1"/.test(html) : !/data-claude="1"/.test(html), `${u} ${u === 'u-moha' ? 'tiene' : 'no tiene'} «Preguntar a Claude» en el chat de la pieza`);
-    if (h === '#/pieza/' + enEd.pieza_id) ok(/Editor automático/.test(html) && /class="pasos"/.test(html) && /Edición automática/.test(html), `${u} ficha en edición: pasos y estado de la edición automática`);
+    if (h === '#/pieza/' + enEd.pieza_id) ok(/Editor automático/.test(html) && /class="pasos"/.test(html) && !/Edición automática<\/h2>/.test(html), `${u} ficha en edición: una sola caja, con los pasos`);
   }
   if (u === 'u-moha') {
     const g = p.find(x => x.fase === 'guion');
@@ -104,7 +104,7 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   const enEd = (await datos.editorEstado(S.esp.id)).estado;
   const tb = await ver('#/tablero');
   const tarj = tb.split('class="nc"').find(x => x.includes(`#/pieza/${enEd.pieza_id}`)) || tb.split('<a class="nc" href="#/pieza/' + enEd.pieza_id)[1] || '';
-  ok(!/f-grabado">Grabado</.test(tarj.slice(0, 400)) && /f-editando/.test(tarj.slice(0, 400)), 'Tablero: la que edita el editor automático no sale como «Grabado»');
+  ok(!/f-grabado">Grabado</.test(tarj.slice(0, 400)), 'Tablero: la que edita el editor automático no sale como «Grabado»');
   ok(/class="col-fl"/.test(tb) && /<main class="ancho">/.test(tb), 'Tablero: columnas con flecha y a todo el ancho');
   const edH = await ver('#/editor');
   ok(/Por editar|Esperando el bruto/.test(edH) && /Subiéndose a Drive/.test(edH) && /subiéndose a Drive/.test(edH), 'Editor: «Subiéndose a Drive» aparte, y su número arriba');
@@ -145,7 +145,7 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   const eq = await ver('#/equipo');
   ok(!/Sin reparto:/.test(eq) && !/director → montador/.test(fuente053) && /ico-archive|archive/.test(fuente053), 'Equipo: sin doble «:» y archivar con su icono');
   const cl = await ver('#/claude');
-  ok(/«Guardar nota» lo deja apuntado aquí/.test(cl), 'Claude: «Guardar nota» explicado a la vista');
+  ok(/class="chnota">«Guardar nota» lo apunta aquí sin mandárselo a Claude/.test(cl), 'Claude: «Guardar nota» explicado en una línea entre la caja y los botones');
   // un carrusel no enseña el estilo de los reels
   const car = p.find(x => x.formato === 'carrusel');
   await datos.actualizarPieza(car.id, { canal_id: S.canales.find(c => c.estilo).id }).catch(() => {});
@@ -162,6 +162,47 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   await entra('u-sara');
   ok(!/>Fichas</.test(await ver('#/')), 'Sara: «Tablero», no «Fichas»');
   ok(/para que Moha la vea/.test(fuente053) || /para que \$\{/.test(fuente053), '«Nueva idea»: con el nombre del dueño');
+}
+// ---------- 0.5.4
+const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+{
+  const css = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
+  // 1. Ayman sin «ver todas»: «Mover pieza» de una que no abre, con su fecha y hora y quién la edita
+  await entra('u-moha');
+  const ma = S.miembros.find(x => x.usuario_id === 'u-ayman');
+  await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: false });
+  await entra('u-ayman'); S.cal = { modo: 'semana', ref: hoyIso() };
+  let cal = '', semanas = 0;
+  for (; semanas < 8 && !/data-abre="0" data-mueve="1"/.test(cal); semanas++) { cal = await ver('#/calendario'); S.cal.ref = new Date(Date.parse(S.cal.ref + 'T12:00') + 7 * 864e5).toISOString().slice(0, 10); }
+  const cerr = (cal.match(/<button class="evs[^>]*data-abre="0" data-mueve="1"[^>]*>/) || [''])[0];
+  ok(!!cerr && /data-f="\d{4}-\d\d-\d\d"/.test(cerr) && /data-h="/.test(cerr) && /data-quien="[^"]+"/.test(cerr), '«Mover pieza» (Ayman, una que no abre): lleva su fecha, su hora y quién la edita');
+  ok(/abrirMover\(\{ id: b\.dataset\.id, f: b\.dataset\.f \|\| '', h: b\.dataset\.h \|\| ''/.test(fuente053) && /solo puedes cambiarla de día/.test(fuente053), '«Mover pieza»: rellena la fecha y la hora y dice «solo puedes cambiarla de día»');
+  await entra('u-moha'); await datos.cambiarPermisos(S.esp.id, ma.id, { ver_todas_las_piezas: true });
+  // 2. Publicada antes de su día
+  const p = await entra('u-moha');
+  const g = p.find(x => x.fase === 'guion'); const fut = new Date(Date.now() + 4 * 864e5).toISOString().slice(0, 10);
+  await datos.moverPieza(g.id, fut); await datos.actualizarPieza(g.id, { fase: 'publicado' }); await entra('u-moha');
+  const hp = await ver('#/pieza/' + g.id);
+  ok(/Publicada antes de su día \(estaba para el/.test(hp) && !/Salió el/.test(hp), 'publicada antes de su fecha: «Publicada antes de su día (estaba para el…)», no «Salió»');
+  ok(/Publicada hoy \(estaba para el/.test(fuente053) && /case 'publicada'[\s\S]{0,600}Deshacer/.test(fuente053), '«Marcar como publicada»: aviso «Publicada hoy…» con «Deshacer»');
+  await datos.actualizarPieza(g.id, { fase: 'guion' });
+  // 4. Equipo: «Invitación pendiente» en su línea, debajo del correo
+  await datos.invitar(S.esp.id, 'nueva@demo.test', 'editor', 'Nueva Persona Con Nombre Largo');
+  await entra('u-moha');
+  const eq = await ver('#/equipo');
+  ok(/<div class="small muted">nueva@demo\.test<\/div><div class="inv-pend"><span class="pill warn">Invitación pendiente<\/span><\/div>/.test(eq), 'Equipo: «Invitación pendiente» en su propia línea, bajo el nombre y el correo');
+  // 6. Semana: cada tarjeta con el color de su fase (nada pisa --c después)
+  const reglaEvs = (css.match(/\n\.evs\{[^}]*\}/) || [''])[0];
+  S.cal = { modo: 'semana', ref: hoyIso() }; const sem = await ver('#/calendario');
+  ok(!/--c:/.test(reglaEvs) && /<button class="evs f-[a-z_]+"/.test(sem), 'semana: las tarjetas llevan f-<fase> y .evs ya no pisa su color');
+  // 9. Ayman ya no lee «Listo para revisar»
+  await entra('u-ayman');
+  const vistasAy = [await ver('#/'), ...(await Promise.all([]))];
+  for (const x of S.piezas.filter(x => x.asignado_a === 'u-ayman')) vistasAy.push(await ver('#/pieza/' + x.id));
+  ok(vistasAy.every(h => !/«Listo para revisar»/.test(h)) && !/«Listo para revisar»/.test(fuente053 + _rf(new URL('../app/datos.js', import.meta.url), 'utf8')), 'Ayman: en ningún sitio «pulsa «Listo para revisar»» (ahora «Subir y mandar a revisar»)');
+  // 10. con correcciones abiertas, sin «Mandar a revisar la versión N (ya subida)»
+  const conAb = S.piezas.find(x => x.asignado_a === 'u-ayman' && x.correcciones_abiertas);
+  if (conAb) ok(!/ya subida\)/.test(await ver('#/pieza/' + conAb.id)), 'Ayman con correcciones abiertas: sin «Mandar a revisar la versión N (ya subida)»');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
