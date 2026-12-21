@@ -497,6 +497,10 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
   .dia>.evs,.dia>.dvacio{grid-column:2}
   .dia{grid-auto-flow:row}
   .dia.libre{padding-block:8px}
+  /* 0.13.3: sin huecos al final del día (los 20 tramos de la cabecera sumaban su separación; Moha: «se ve como demasiado grande») */
+  .dia{row-gap:0}
+  .dia>.evs+.evs,.dia>.dvacio+.evs{margin-top:8px}
+  .dia>.evs{gap:4px;padding:7px 10px}
 }
 /* 7 columnas cuando hay sitio de verdad */
 @media (min-width:1380px){

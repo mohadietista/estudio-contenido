@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.13.3 · 21-12-2026 · Calendario semanal más compacto
+
+Moha: «El calendario semanal se ve como demasiado grande». En la vista de lista por días (pantallas de menos de 900 px), cada día dejaba un hueco grande debajo. La cabecera del día ocupaba 20 tramos de la rejilla y se sumaba la separación de todos ellos. Ahora la separación va entre piezas y las tarjetas son un poco más bajas.
+
 ## 0.13.2 · 21-12-2026 · «Indicar aquí» al mandar a editar
 
 Moha: «me gustaba bastante la opción de estar viendo el video, y darle al botón y que se abriera la cajita con el minuto y ponerle los cambios que quiero… en indicaciones para el editor no estaba puesto».
