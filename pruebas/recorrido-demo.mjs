@@ -1,7 +1,7 @@
 // Prueba del motor demo (sin navegador): recorrido completo de la fase 1 y permisos por rol y por miembro.
 // Uso: node pruebas/recorrido-demo.mjs
 const mem = {};
-globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, key: i => Object.keys(mem)[i] ?? null, get length() { return Object.keys(mem).length; } };
 globalThis.window = { addEventListener() {}, ESTUDIO_CONFIG: {} };
 const { crearDatos, teToca, hoyIso, lunesDe, sumarDias } = await import('../app/datos.js');
 const d = crearDatos();
@@ -155,7 +155,16 @@ ok((await d.editorEstado(E)).estado !== null, 'la colaboradora es miembro: lo pu
 ok(!['guardarEditor', 'pasoEdicion', 'subirPrevia'].some(f => typeof d[f] === 'function'), 'la app no tiene funciones para escribir el estado del editor');
 E = await como('u-moha');
 await d.borrarPieza(enCurso.pieza_id);
-ok(!(await d.editorEstado(E)).ediciones.some(x => x.pieza_id === enCurso.pieza_id), 'al borrar una pieza se va su edición');
+ok(!(await d.piezas(E)).some(x => x.id === enCurso.pieza_id) && (await d.papelera(E)).some(x => x.id === enCurso.pieza_id), 'al borrar, la pieza va a la papelera (0.6.0)');
+ok(!(await d.calendario(E, '2000-01-01', '2100-01-01')).some(x => x.id === enCurso.pieza_id), '…y no sale en el calendario');
+await prohibido(() => d.borrarPieza(enCurso.pieza_id), 'lo que ya está en la papelera no se vuelve a borrar (primero)');
+E = await como('u-ayman');
+await prohibido(() => d.papelera(E), 'Ayman no ve la papelera');
+await prohibido(() => d.pieza(enCurso.pieza_id), 'Ayman no abre lo que está en la papelera (no está asignada)');
+E = await como('u-moha');
+await d.sacarDePapelera(enCurso.pieza_id);
+ok((await d.piezas(E)).some(x => x.id === enCurso.pieza_id) && (await d.editorEstado(E)).ediciones.some(x => x.pieza_id === enCurso.pieza_id), 'al recuperarla vuelve con su edición');
+await d.borrarPieza(enCurso.pieza_id);
 
 console.log('Mandar a editar (fase 2b): solo el dueño; la cola la ordena quien puede editar el calendario');
 E = await como('u-moha');
@@ -224,6 +233,18 @@ console.log('Chat con Claude (0.5.0): solo el dueño; el modo de prueba simula l
   await prohibido(() => dc.enviarGeneral(Ea, 'hola'), 'Ayman no escribe en el chat general');
   await prohibido(() => dc.reintentarClaude(q.id), 'Ayman no reintenta preguntas a Claude');
   await dc.entrarComo('u-moha');
+}
+
+console.log('Seguridad de la app (0.6.0)');
+{ const { borrarLocal } = await import('../app/datos.js');
+  localStorage.setItem('estudio-tema', '"dark"'); localStorage.setItem('estudio-chat:x', '"borrador"'); localStorage.setItem('estudio-correo', '"a@b.test"'); localStorage.setItem('otra-app', '1');
+  borrarLocal();
+  ok(localStorage.getItem('estudio-tema') && !localStorage.getItem('estudio-chat:x') && !localStorage.getItem('estudio-correo') && localStorage.getItem('otra-app'), 'al salir no quedan claves estudio-* (salvo el tema) ni se tocan las de otras apps (L5)');
+  ok((await d.invitacionesPendientes()).length === 0, 'el modo de prueba no tiene invitaciones de verdad (M1)');
+  window.ESTUDIO_CONFIG = { url: 'https://x.supabase.co', clave_publica: 'k' };
+  let error = null; try { (await import('../app/datos.js')).crearDatos(); } catch (e) { error = e; }
+  ok(error && /servidor/.test(error.message), 'si hay servidor configurado pero no carga, error y no el modo de prueba (L6)');
+  window.ESTUDIO_CONFIG = {};
 }
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));

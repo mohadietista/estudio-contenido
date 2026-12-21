@@ -3,7 +3,8 @@ import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLOR
 import { ico, redIco } from './iconos.js';
 
 export const VERSION = '0.5.5';
-const datos = crearDatos();
+let datos = null, errorArranque = null;
+try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
 
@@ -98,6 +99,9 @@ async function recargar() {
   if (S.filtro && !activos().some(x => x.id === S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
 }
 async function arrancar() {
+  // L4: dentro del marco de otra página (clickjacking), la app no se pinta
+  if (window.top !== window.self) { $('#app').innerHTML = '<div class="entrar"><h1>Estudio de contenido</h1><p class="muted">Esta app no se puede abrir dentro de otra página.</p></div>'; return; }
+  if (errorArranque) throw errorArranque;
   S.yo = await datos.sesion();
   if (!S.yo) return render();
   S.espacios = await datos.espacios();
@@ -106,10 +110,36 @@ async function arrancar() {
   if (S.quitarOyente) S.quitarOyente();
   if (S.esp) {
     await recargar();
-    let t; S.quitarOyente = datos.escuchar(S.esp.id, () => { clearTimeout(t); t = setTimeout(async () => {
-      try { S.espacios = await datos.espacios(); S.esp = S.espacios.find(e => e.id === (S.esp && S.esp.id)) || S.espacios[0] || null; await recargar(); } catch (e) { console.warn(e); }
+    // 0.6.0 (H3): cada aviso dice qué tabla cambió; se aplica lo justo en vez de recargarlo todo, y lo que no se ve en la
+    // pantalla actual no vuelve a pintar nada. Sin tabla (modo de prueba, o al volver a la pestaña), se recarga todo.
+    let t, pendiente = { todo: false, piezas: false, canales: false, pintar: false };
+    const aplicar = async () => {
+      const q = pendiente; pendiente = { todo: false, piezas: false, canales: false, pintar: false };
+      try {
+        if (q.todo) { S.espacios = await datos.espacios(); S.esp = S.espacios.find(e => e.id === (S.esp && S.esp.id)) || S.espacios[0] || null; await recargar(); }
+        else {
+          if (q.piezas) S.piezas = await datos.piezas(S.esp.id);
+          if (q.canales) S.canales = await datos.canales(S.esp.id);
+        }
+      } catch (e) { console.warn(e); }
+      if (!(q.todo || q.piezas || q.canales || q.pintar)) return;
       if (tecleando()) S.pend = true; else render(true);
-    }, 150); });
+    };
+    S.quitarOyente = datos.escuchar(S.esp.id, (tabla, pl) => {
+      const v = vistaActual();
+      if (tabla === 'piezas' && pl && (pl.new || pl.old)) {   // la fila viene en el aviso: se aplica sin pedir nada
+        const nueva = pl.new && pl.new.id ? pl.new : null, id = (nueva || pl.old || {}).id;
+        const i = S.piezas.findIndex(x => x.id === id), vieja = i >= 0 ? S.piezas[i] : null;
+        if (nueva && !nueva.borrado) { const fila = { ...nueva, correcciones_abiertas: vieja ? vieja.correcciones_abiertas : 0 }; if (vieja) S.piezas[i] = fila; else S.piezas.push(fila); }
+        else if (i >= 0) S.piezas.splice(i, 1);
+        pendiente.pintar = true;
+      } else if (tabla === 'correcciones') pendiente.piezas = true;   // cambia el «por corregir» de las tarjetas
+      else if (tabla === 'canales') pendiente.canales = true;
+      else if (tabla === 'editor_estado' || tabla === 'ediciones') { if (v === 'editor' || v === 'pieza') pendiente.pintar = true; }
+      else if (tabla === 'mensajes' || tabla === 'versiones') { if (v === 'pieza' || v === 'claude') pendiente.pintar = true; }
+      else pendiente.todo = true;   // miembros, o sin tabla
+      clearTimeout(t); t = setTimeout(aplicar, 150);
+    });
   }
   render();
 }
@@ -147,14 +177,14 @@ async function render(conservarScroll) {
   try {
     let html;
     if (!S.yo) html = vistaEntrar();
-    else if (!S.esp) html = vistaSinEspacio();
+    else if (!S.esp) html = await vistaSinEspacio();
     else {
       const v = vistaActual();
       const cuerpo = v === 'pieza' ? await vistaPieza(location.hash.split('/')[2])
         : v === 'tablero' && (rol() !== 'editor' || puede('ver_todas_las_piezas')) ? vistaTablero()
         : v === 'calendario' ? await vistaCalendario()
         : v === 'equipo' ? vistaEquipo()
-        : v === 'ajustes' ? vistaAjustes()
+        : v === 'ajustes' ? await vistaAjustes()
         : v === 'editor' && rol() !== 'colaborador' ? await vistaEditor()
         : v === 'claude' && esDueno() ? await vistaClaude()
         : vistaInicio();
@@ -191,9 +221,18 @@ function vistaEntrar() {
     </div>
     <p class="help" id="enviado">${store.get('codigo-pedido', false) ? 'Escribe aquí el código que te ha llegado al correo.' : ''}</p></div>`;
 }
-function vistaSinEspacio() {
+// Invitaciones pendientes para este correo (0.6.0, M1): nadie entra en un espacio sin aceptarlo
+function bloqueInvitaciones(xs) {
+  if (!xs.length) return '';
+  return `<section class="sec"><h2>${ico('inbox')}Te han invitado</h2><div class="lista">${xs.map(x => `<div class="miembro"><span class="av lg" style="--c:${colorDe(x.espacio_id)}">${esc(iniciales(x.espacio))}</span>
+    <div class="grow"><b>${esc(x.espacio)}</b><div class="small muted">Como ${esc(ROLES[x.rol] || x.rol)}${x.invita ? ' · te invita ' + esc(x.invita) : ''}</div></div>
+    <button class="btn sm primary" data-act="aceptar-inv" data-id="${esc(x.miembro_id)}">${ico('check')}Aceptar</button><button class="btn sm ghost" data-act="rechazar-inv" data-id="${esc(x.miembro_id)}">Rechazar</button></div>`).join('')}</div></section>`;
+}
+async function vistaSinEspacio() {
+  const inv = await datos.invitacionesPendientes().catch(() => []);
   return `${bandaDemo()}<div class="entrar"><h1>Hola, ${esc(S.yo.nombre)}</h1>
-    <p class="muted">Todavía no estás en ningún espacio. Si alguien te ha invitado, entra con el mismo correo al que llegó la invitación.</p>
+    ${bloqueInvitaciones(inv)}
+    <p class="muted">${inv.length ? 'Acepta la invitación para entrar en ese espacio.' : 'Todavía no estás en ningún espacio. Si alguien te ha invitado, entra con el mismo correo al que llegó la invitación.'}</p>
     <label class="f">O crea tu propio espacio<input class="inp" id="nuevo-esp" placeholder="@tucuenta"></label>
     <div class="botonera"><button class="btn primary" data-act="crear-espacio">${ico('plus')}Crear espacio</button><button class="btn ghost" data-act="salir">${ico('logout')}Salir</button></div></div>`;
 }
@@ -335,8 +374,8 @@ async function vistaPieza(id) {
 
   // «Qué toca ahora»: una sola línea arriba con la acción principal (0.5.1; Moha: «que no sea como ahi mucha información de golpe»)
   const ultimoPaso = ed && (ed.pasos || []).length ? ed.pasos[ed.pasos.length - 1].paso : '';
-  // ir: a qué parte de la pestaña lleva; solo: se esconde si ya estás en esa pestaña (lo que enseña ya se ve)
-  const bTab = (t, txt, prim = true, ir = '', solo = false) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${t}"${ir ? ` data-ir="${ir}"` : ''}${solo ? ' data-solo="1"' : ''}>${txt}</button>`;
+  // ir: a qué parte de la pestaña lleva; solo: se esconde si ya estás en esa pestaña (lo que enseña ya se ve). M5: el texto puede llevar un nombre
+  const bTab = (t, txt, prim = true, ir = '', solo = false) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${esc(t)}"${ir ? ` data-ir="${esc(ir)}"` : ''}${solo ? ' data-solo="1"' : ''}>${esc(txt)}</button>`;
   let toca = null; // [icono, título, detalle, botones, tono]
   if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#minuto'), ''];
   else if (dueno && ['dudas', 'error'].includes(p.editar)) toca = ['info', p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó', p.editor_dudas || '', bTab('edicion', 'Ver y volver a mandar'), 'warn'];
@@ -663,12 +702,18 @@ function vistaEquipo() {
 }
 
 // ------------------------------------------------------------------ ajustes
-function vistaAjustes() {
+async function vistaAjustes() {
   const tema = store.get('tema', 'auto');
+  const [inv, pap] = await Promise.all([datos.invitacionesPendientes().catch(() => []), esDueno() ? datos.papelera(S.esp.id).catch(() => []) : []]);
+  const dias = b => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(b)) / 864e5));
+  const papelera = esDueno() ? `<section class="sec"><h2>${ico('trash')}Papelera</h2><div class="lista">${pap.map(x => `<div class="miembro"><span class="tt-ico">${ico('file')}</span><div class="grow"><b>${esc(x.titulo)}</b>
+      <div class="small muted">Borrada ${esc(fechaHora(x.borrado))} · se borra del todo en ${dias(x.borrado)} ${dias(x.borrado) === 1 ? 'día' : 'días'}</div></div>
+      <button class="btn sm" data-act="sacar-papelera" data-id="${esc(x.id)}">${ico('undo')}Recuperar</button></div>`).join('') || '<p class="vacio">La papelera está vacía. Lo que borres se queda aquí 30 días.</p>'}</div></section>` : '';
   return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main>
     <section class="sec"><h2>${ico('user')}Tu cuenta</h2><div class="lista"><div class="miembro">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div></div></section>
     ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
     ${esDueno() ? `<section class="sec"><h2>${ico('users')}Equipo y canales</h2><a class="fila" href="#/equipo"><span class="tt-ico">${ico('users')}</span><div class="grow"><div class="t">Equipo, canales y reparto</div><div class="s">Personas, permisos, invitaciones, canales y carpetas de Drive</div></div>${ico('right')}</a></section>` : ''}
+    ${bloqueInvitaciones(inv)}${papelera}
     <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
     <section class="sec"><h2>${ico('logout')}Sesión</h2><div class="botonera" style="margin-top:0">
       ${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Salir</button>`}</div></section>
@@ -858,7 +903,10 @@ async function onClick(b) {
       if (n) { await recargar(); const nuevas = S.piezas.filter(x => !antes.has(x.id)).map(x => x.id);
         setTimeout(() => toast(`${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto`, 0, { txt: 'Deshacer', fn: () => accion(null, async () => { for (const pid of nuevas) await datos.borrarPieza(pid); }, 'Deshecho') }), 50); return; } toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Todos los días ya tienen pieza'); });
     // ficha
-    case 'borrar': if (await preguntar('¿Borrar esta pieza con sus versiones, correcciones y chat? No se puede deshacer.', 'Borrar', true)) { await accion(null, () => datos.borrarPieza(id), 'Pieza borrada'); go('#/tablero'); } return;
+    case 'borrar': if (await preguntar('¿Mandar esta pieza a la papelera? Podrás recuperarla en Ajustes → Papelera durante 30 días.', 'A la papelera', true)) { await accion(null, () => datos.borrarPieza(id), 'En la papelera (30 días para recuperarla)'); go('#/tablero'); } return;
+    case 'sacar-papelera': return accion(b, () => datos.sacarDePapelera(b.dataset.id), 'Pieza recuperada');
+    case 'aceptar-inv': return accion(b, async () => { await datos.aceptarInvitacion(b.dataset.id); await arrancar(); }, 'Ya estás en el espacio');
+    case 'rechazar-inv': if (await preguntar('¿Rechazar esta invitación?', 'Rechazar', true)) return accion(b, () => datos.rechazarInvitacion(b.dataset.id), 'Invitación rechazada'); return;
     case 'subir-bruto': return accion(b, () => datos.subirBruto(id, $('#bruto').value), 'Bruto guardado');
     case 'usar-muestra': $('#editado').value = 'demo/muestra.mp4'; $('#nota-ed').focus(); return;
     case 'publicada': { const antes = S.pieza.fase, f0 = S.pieza.fecha; if (!(await accion(b, async () => { await datos.actualizarPieza(id, { fase: 'publicado' }); return true; }, null))) return;

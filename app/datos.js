@@ -85,6 +85,16 @@ export function teToca(piezas, rol, yo) {
   return out.sort((a, b) => (peso[a.tipo] - peso[b.tipo]) || String(a.pieza.fecha || '9').localeCompare(String(b.pieza.fecha || '9')));
 }
 
+// Tablas que se escuchan en tiempo real (todas llevan espacio_id desde la parte 10: filtro por espacio en el servidor)
+const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones'];
+// Al salir no queda nada de esta persona en el navegador (borradores, correo, espacio, filtros…), salvo el tema (L5)
+export function borrarLocal(guardar = []) {
+  try {
+    const ks = []; for (let i = 0; i < localStorage.length; i++) ks.push(localStorage.key(i));
+    ks.filter(k => k && k.startsWith('estudio-') && k !== 'estudio-tema' && !guardar.some(g => k.startsWith(g))).forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
 // ================================================================== motor DEMO
 const CLAVE = 'estudio-demo-v4'; // v3: con canales (0.2.0); v4: editor del Mac (0.4.0)
 const CLAVE_SESION = 'estudio-demo-sesion';
@@ -200,7 +210,7 @@ function motorDemo() {
   // Igual que tiene_permiso() en el SQL: el dueño todo; los demás, su interruptor
   const permiso = (esp, k) => { const m = yoEn(esp); return !!m && (m.rol === 'dueno' || !!(m.permisos || {})[k]); };
   const pieza = id => { const p = db.piezas.find(p => p.id === id); if (!p) throw new Error('Esa pieza ya no existe.'); return p; };
-  const puedeVer = p => !!rolEn(p.espacio_id) && (p.asignado_a === yo() || p.creado_por === yo() || permiso(p.espacio_id, 'ver_todas_las_piezas'));
+  const puedeVer = p => !p.borrado && !!rolEn(p.espacio_id) && (p.asignado_a === yo() || p.creado_por === yo() || permiso(p.espacio_id, 'ver_todas_las_piezas'));
   const exigir = (cond, msg) => { if (!cond) throw new SinPermiso(msg); };
   const conResumen = p => ({ ...p, correcciones_abiertas: db.correcciones.filter(c => c.pieza_id === p.id && !c.hecha).length });
   const tocar = p => { p.actualizado = ahora(); };
@@ -242,7 +252,10 @@ function motorDemo() {
     async entrarComo(id) { if (!db.usuarios.some(u => u.id === id)) throw new Error('Usuario de prueba desconocido'); localStorage.setItem(CLAVE_SESION, id); },
     async entrar() { throw new Error('En el modo de prueba se entra eligiendo un usuario.'); },
     async verificarCodigo() { throw new Error('En el modo de prueba se entra eligiendo un usuario.'); },
-    async salir() { localStorage.removeItem(CLAVE_SESION); },
+    async salir() { localStorage.removeItem(CLAVE_SESION); borrarLocal(['estudio-demo-']); },   // los datos de prueba se quedan
+    async invitacionesPendientes() { return []; },   // en el modo de prueba no hay invitaciones de verdad
+    async aceptarInvitacion() { throw new Error('En el modo de prueba no hay invitaciones.'); },
+    async rechazarInvitacion() { throw new Error('En el modo de prueba no hay invitaciones.'); },
     reiniciarDemo() { db = semillaDemo(); guardar(); },
     escuchar(_esp, f) { oyentes.add(f); return () => oyentes.delete(f); },
 
@@ -333,7 +346,7 @@ function motorDemo() {
     // El calendario lo ven todos los miembros, con lo justo de cada pieza (sin guion, enlaces ni chat)
     async calendario(esp, desde, hasta) {
       exigir(rolEn(esp), 'No eres de este espacio.');
-      return db.piezas.filter(p => p.espacio_id === esp && p.fecha && p.fecha >= desde && p.fecha <= hasta)
+      return db.piezas.filter(p => p.espacio_id === esp && !p.borrado && p.fecha && p.fecha >= desde && p.fecha <= hasta)
         .map(p => ({ id: p.id, titulo: p.titulo, formato: p.formato, fase: p.fase, fecha: p.fecha, hora: p.hora, redes: p.redes, asignado_a: p.asignado_a, asignado_claude: p.asignado_claude, canal_id: p.canal_id || null, puede_abrir: puedeVer(p), puede_mover: permiso(esp, 'editar_calendario') }));
     },
     async pieza(id) {
@@ -382,12 +395,19 @@ function motorDemo() {
       else { if (quien) exigir(db.miembros.some(m => m.espacio_id === p.espacio_id && m.usuario_id === quien && m.rol !== 'colaborador'), 'Solo se asigna a un editor o al dueño.'); p.asignado_a = quien || null; p.asignado_claude = false; }
       tocar(p); guardar();
     },
+    // Borrar es mandar a la papelera (0.6.0, H4): 30 días para recuperarla; luego la purga el trabajador
     async borrarPieza(id) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño borra.');
-      db.piezas = db.piezas.filter(x => x.id !== id);
-      for (const t of ['versiones', 'correcciones', 'mensajes', 'ediciones']) db[t] = db[t].filter(x => x.pieza_id !== id);
-      db.editor_estado.forEach(e => { if (e.pieza_id === id) e.pieza_id = null; }); // como «on delete set null»
-      guardar();
+      if (p.borrado) throw new Error('Esa pieza está en la papelera: sácala primero.');
+      p.borrado = ahora(); tocar(p); guardar();
+    },
+    async papelera(esp) {
+      exigir(rolEn(esp) === 'dueno', 'Solo el dueño ve la papelera.');
+      return db.piezas.filter(p => p.espacio_id === esp && p.borrado).sort((a, b) => b.borrado.localeCompare(a.borrado)).map(p => ({ ...p }));
+    },
+    async sacarDePapelera(id) {
+      const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño recupera piezas.');
+      p.borrado = null; tocar(p); guardar();
     },
     async subirBruto(id, url) {
       const p = pieza(id); const r = rolEn(p.espacio_id);
@@ -527,7 +547,6 @@ function motorSupabase(cfg) {
     modo: 'supabase', cliente: sb,
     async sesion() {
       const { data } = await sb.auth.getSession(); const u = data && data.session && data.session.user; if (!u) return null; yoId = u.id;
-      await sb.rpc('aceptar_invitaciones'); // une las invitaciones pendientes a este correo
       const perfil = ok(await sb.from('perfiles').select('id,nombre,email').eq('id', u.id).maybeSingle());
       return perfil || { id: u.id, nombre: u.email.split('@')[0], email: u.email };
     },
@@ -535,12 +554,24 @@ function motorSupabase(cfg) {
     // 0.2.1: entrar con el código del correo, dentro de la app (en el iPhone, el enlace abre Safari y la app de la pantalla
     // de inicio guarda su sesión aparte). Como en la app de clientes de Nutri OS.
     async verificarCodigo(email, codigo) { ok(await sb.auth.verifyOtp({ email: String(email).trim().toLowerCase(), token: String(codigo).replace(/\D/g, ''), type: 'email' })); },
-    async salir() { await sb.auth.signOut(); },
+    async salir() { await sb.auth.signOut(); borrarLocal(); },
+    // 0.6.0 (H3/L3): cada tabla, solo lo de este espacio (filtro en el servidor), y el aviso dice qué tabla cambió y la fila
+    // (la app la aplica sin recargarlo todo). Con la pestaña oculta, el canal se cierra; al volver, se recarga una vez.
     escuchar(esp, f) {
-      const ch = sb.channel('estudio-' + esp);
-      for (const t of ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones']) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => f());
-      ch.subscribe(); return () => sb.removeChannel(ch);
+      let ch = null;
+      const abrir = () => {
+        ch = sb.channel('estudio-' + esp);
+        for (const t of TABLAS_VIVO) ch.on('postgres_changes', { event: '*', schema: 'public', table: t, filter: `espacio_id=eq.${esp}` }, pl => f(t, pl));
+        ch.subscribe();
+      };
+      const cerrar = () => { if (ch) { sb.removeChannel(ch); ch = null; } };
+      const vis = () => { if (document.visibilityState === 'hidden') cerrar(); else if (!ch) { abrir(); f(); } };
+      abrir(); document.addEventListener('visibilitychange', vis);
+      return () => { document.removeEventListener('visibilitychange', vis); cerrar(); };
     },
+    async invitacionesPendientes() { return ok(await sb.rpc('invitaciones_pendientes')) || []; },
+    async aceptarInvitacion(id) { ok(await sb.rpc('aceptar_invitacion', { p_miembro: id })); },
+    async rechazarInvitacion(id) { ok(await sb.rpc('rechazar_invitacion', { p_miembro: id })); },
     async espacios() {
       const filas = ok(await sb.from('miembros').select('rol, espacios(*)').eq('usuario_id', yoId));
       return filas.filter(f => f.espacios).map(f => ({ ...f.espacios, rol: f.rol }));
@@ -557,11 +588,13 @@ function motorSupabase(cfg) {
     async misPermisos(esp) { return ok(await sb.rpc('mis_permisos', { p_espacio: esp })) || {}; },
     async editorEstado(esp) {
       const limite = new Date(Date.now() - 7 * 864e5).toISOString();
-      const [estado, ediciones] = await Promise.all([
+      const [estado, ediciones, lat] = await Promise.all([
         sb.from('editor_estado').select('*').eq('espacio_id', esp).maybeSingle(),
         sb.from('ediciones').select('*').eq('espacio_id', esp).gte('actualizado', limite).order('actualizado', { ascending: false }),
+        sb.from('editor_latido').select('latido').eq('espacio_id', esp).maybeSingle(),
       ].map(q => q.then(ok)));
-      return { estado, ediciones: ediciones || [] };
+      // el latido va en su tabla (0.6.0); si aún no hay, el de antes en editor_estado
+      return { estado: estado ? { ...estado, latido: (lat && lat.latido) || estado.latido || null } : null, ediciones: ediciones || [] };
     },
     async edicion(piezaId) { return ok(await sb.from('ediciones').select('*').eq('pieza_id', piezaId).maybeSingle()); },
     // Vista previa del cubo privado «previas»: enlace firmado de 1 h (solo lo consigue quien es miembro del espacio)
@@ -576,7 +609,11 @@ function motorSupabase(cfg) {
     async crearCanal(esp, datos) { return ok(await sb.rpc('crear_canal', { p_espacio: esp, p_datos: datos })); },
     async guardarCanal(canalId, datos) { return ok(await sb.rpc('guardar_canal', { p_canal: canalId, p_datos: datos })); },
     async archivarCanal(canalId, activo = false) { ok(await sb.rpc('archivar_canal', { p_canal: canalId, p_activo: !!activo })); },
-    async piezas(esp) { return conResumen(ok(await sb.from('piezas').select('*').eq('espacio_id', esp))); },
+    async piezas(esp) { return conResumen(ok(await sb.from('piezas').select('*').eq('espacio_id', esp).is('borrado', null))); },
+    // Una sola pieza, con su resumen (para aplicar un cambio del tiempo real sin recargarlas todas)
+    async resumenDe(p) { return (await conResumen([p]))[0]; },
+    async papelera(esp) { return ok(await sb.from('piezas').select('*').eq('espacio_id', esp).not('borrado', 'is', null).order('borrado', { ascending: false })); },
+    async sacarDePapelera(id) { ok(await sb.rpc('sacar_de_papelera', { p_pieza: id })); },
     async calendario(esp, desde, hasta) { return ok(await sb.rpc('calendario', { p_espacio: esp, p_desde: desde, p_hasta: hasta })); },
     async pieza(id) {
       const p = ok(await sb.from('piezas').select('*').eq('id', id).maybeSingle()); if (!p) throw new SinPermiso('Esta pieza no está asignada a ti.');
@@ -597,7 +634,7 @@ function motorSupabase(cfg) {
       if (!filas.length) throw new SinPermiso('No puedes cambiar esta ficha.'); return filas[0];
     },
     async asignar(id, quien) { ok(await sb.rpc('asignar', { p_pieza: id, p_usuario: quien === 'claude' ? null : quien, p_claude: quien === 'claude' })); },
-    async borrarPieza(id) { ok(await sb.from('piezas').delete().eq('id', id)); },
+    async borrarPieza(id) { ok(await sb.rpc('a_la_papelera', { p_pieza: id })); },
     async subirBruto(id, url) { ok(await sb.rpc('subir_bruto', { p_pieza: id, p_url: limpiarUrl(url) })); },
     async subirEditado(id, url, nota) { url = limpiarUrl(url); if (!url) throw new Error('Pega el enlace del editado.'); ok(await sb.rpc('subir_editado', { p_pieza: id, p_url: url, p_nota: nota || '' })); },
     async listoParaRevisar(id) { ok(await sb.rpc('listo_para_revisar', { p_pieza: id })); },
@@ -630,6 +667,9 @@ function motorSupabase(cfg) {
 
 export function crearDatos() {
   const cfg = window.ESTUDIO_CONFIG || {};
-  if (cfg.url && cfg.clave_publica && window.supabase) return motorSupabase(cfg);
+  if (cfg.url && cfg.clave_publica) {
+    if (!window.supabase) throw new Error('No se ha podido cargar la conexión con el servidor. Comprueba la conexión y vuelve a abrir la app.');
+    return motorSupabase(cfg);
+  }
   return motorDemo();
 }

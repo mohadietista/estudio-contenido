@@ -2,7 +2,7 @@
 // y comprueba que no falla y que sale lo que tiene que salir. No sustituye a mirarla en el navegador.
 // Uso: node pruebas/vistas-humo.mjs
 const mem = {};
-globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, key: i => Object.keys(mem)[i] ?? null, get length() { return Object.keys(mem).length; } };
 const app = { innerHTML: '', contains: () => false, querySelector: () => null, querySelectorAll: () => [], set onclick(f) {} };
 globalThis.location = { hash: '#/', origin: 'http://x', pathname: '/' };
 globalThis.window = { addEventListener() {}, ESTUDIO_CONFIG: {} };
@@ -64,6 +64,16 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
     ok(/La edita Ayman/.test(h) && !/Lista para editar/.test(h), '«Qué toca»: una pieza de Ayman dice «La edita Ayman», no lo del Mac');
     ok(/Lo esencial/.test(h) && /class="blk plegable datos"/.test(h) && /Editar datos/.test(h), 'Resumen: lo esencial y «Editar datos» plegado');
     ok(!/Instagram · Instagram/.test(h), 'la lista de canales no repite la plataforma');
+    // M5: un nombre con HTML se escapa (en el botón «Escribir a …»)
+    const mA = S.miembros.find(m => m.usuario_id === 'u-ayman'); const nombreReal = mA.nombre; mA.nombre = '<img src=x onerror=alert(1)>';
+    const hx = await ver('#/pieza/' + deAyman.id); mA.nombre = nombreReal;
+    ok(!/<img src=x/.test(hx) && /&lt;img src=x/.test(hx), 'un nombre con HTML se enseña escapado (M5)');
+    // H4: borrar manda a la papelera, que sale en Ajustes con «Recuperar»
+    const victima = p.find(x => x.fase === 'idea');
+    await datos.borrarPieza(victima.id);
+    const aj = await ver('#/ajustes');
+    ok(/Papelera/.test(aj) && /data-act="sacar-papelera"/.test(aj) && aj.includes(victima.titulo.replace(/&/g, '&amp;')), 'la pieza borrada sale en Ajustes → Papelera, con «Recuperar»');
+    await datos.sacarDePapelera(victima.id);
   }
   if (u === 'u-ayman') {
     const g = p.find(x => x.fase === 'guion');
