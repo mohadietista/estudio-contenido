@@ -17,7 +17,7 @@
 import { createMcpHandler, McpServer } from 'npm:@modelcontextprotocol/server@2.6.0';
 import { withOAuthProtectedResource, withSupabase } from 'npm:@supabase/server@1.10.0';
 import { z } from 'npm:zod@4';
-import { HERRAMIENTAS, VERSION_CONECTOR, llamar } from './herramientas.js';
+import { HERRAMIENTAS, INSTRUCCIONES, VERSION_CONECTOR, llamar } from './herramientas.js';
 
 const PROYECTO = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '');
 const EMISOR = `${PROYECTO}/auth/v1`;               // el servidor OAuth (Supabase Auth del proyecto)
@@ -42,11 +42,8 @@ function esquema(parametros: Record<string, any>) {
 }
 
 export function servidor(sb: any, claims: any) {
-  const s = new McpServer({ name: 'estudio', version: VERSION_CONECTOR }, {
-    instructions: 'Herramientas del Estudio de contenido con la cuenta de quien te ha conectado. Empieza por «mis_espacios». '
-      + 'Solo ves y cambias lo que su rol permite. Antes de cambiar algo, dile qué vas a hacer; nunca borres (como mucho, a la papelera si te lo pide). '
-      + 'Nunca inventes cifras: si una herramienta dice «todavía sin datos», dilo.',
-  });
+  // 0.12.1: las instrucciones generales (iguales para todos; lo de cada espacio, en la herramienta «instrucciones_del_espacio»)
+  const s = new McpServer({ name: 'estudio', version: VERSION_CONECTOR }, { instructions: INSTRUCCIONES });
   for (const h of HERRAMIENTAS) {
     s.registerTool(h.nombre, { title: h.titulo, description: h.descripcion, inputSchema: esquema(h.parametros), annotations: h.anotaciones },
       async (args: any) => {

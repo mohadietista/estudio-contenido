@@ -12,7 +12,8 @@ const apuntes: string[] = [], corregidas: any[] = [];
 piezas.push({ id: '33333333-3333-3333-3333-000000000002', espacio_id: E, titulo: 'Para revisar', fase: 'para_revisar', fecha: null, hora: null, formato: 'reel', borrado: null } as any);
 const fake: any = {
   from(tabla: string) {
-    let filas: any[] = tabla === 'miembros' ? [{ rol: 'dueno', usuario_id: U, espacios: { id: E, nombre: 'Moha' } }] : tabla === 'piezas' ? piezas.map(p => ({ ...p })) : [];
+    let filas: any[] = tabla === 'miembros' ? [{ rol: 'dueno', usuario_id: U, espacios: { id: E, nombre: 'Moha' } }] : tabla === 'piezas' ? piezas.map(p => ({ ...p }))
+      : tabla === 'espacios' ? [{ id: E, nombre: 'Moha', instrucciones_ia: 'Dos piezas al día si se puede.' }] : tabla === 'instrucciones_persona' ? [{ usuario_id: U, texto: 'De tú.' }] : [];
     let uno = false;
     const b: any = { select: () => b, eq: (k: string, v: any) => { filas = filas.filter(f => f[k] === undefined || String(f[k]) === String(v)); return b; }, is: () => b, gte: () => b, lte: () => b,
       in: () => b, ilike: () => b, order: () => b, limit: () => b, maybeSingle: () => { uno = true; return b; },
@@ -35,9 +36,12 @@ const rpc = async (id: number, method: string, params: any = {}) => {
 };
 const ini = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'prueba', version: '1' } });
 ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'estudio' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «estudio» con sus instrucciones (${ini.status})`);
+const ins = ini.json.result?.instructions || '';
+ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio»/.test(ins) && /Publicar ni programar nada en redes/.test(ins) && ini.json.result?.serverInfo?.version === '0.12.1',
+  'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.12.1');
 const lista = await rpc(2, 'tools/list');
 const nombres = (lista.json.result?.tools || []).map((t: any) => t.name);
-ok(nombres.length === 20 && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera'), `tools/list: las 20 herramientas (7 de leer y 13 de escribir)`);
+ok(nombres.length === 21 && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera') && nombres.includes('instrucciones_del_espacio'), `tools/list: las 21 herramientas (8 de leer y 13 de escribir)`);
 const piezasT = (lista.json.result?.tools || []).find((t: any) => t.name === 'piezas');
 ok(piezasT?.annotations?.readOnlyHint === true && piezasT?.inputSchema?.properties?.espacio_id && (piezasT?.inputSchema?.required || []).includes('espacio_id'), 'cada herramienta con su esquema (espacio_id obligatorio) y marcada de solo leer');
 const esp = await rpc(3, 'tools/call', { name: 'mis_espacios', arguments: {} });
@@ -53,6 +57,8 @@ const c1 = await rpc(6, 'tools/call', { name: 'corregir', arguments: { pieza_id:
 ok(!c1.json.result?.isError && corregidas[0]?.minuto === 65 && /1 corrección mandada/.test(c1.json.result?.content?.[0]?.text || ''), 'tools/call corregir: la lista pasa el esquema y el minuto llega en segundos');
 const c2 = await rpc(7, 'tools/call', { name: 'mover_pieza', arguments: { pieza_id: '33333333-3333-3333-3333-000000000001', hora: '25:00' } });
 ok(c2.json.error || c2.json.result?.isError, 'una hora imposible la para el esquema');
+const ie = await rpc(8, 'tools/call', { name: 'instrucciones_del_espacio', arguments: { espacio_id: E } });
+ok(!ie.json.result?.isError && /Dos piezas al día si se puede\./.test(ie.json.result?.content?.[0]?.text || '') && /De tú\./.test(ie.json.result?.content?.[0]?.text || ''), 'tools/call instrucciones_del_espacio: las del espacio y las de la persona');
 ok(apuntes.length >= 3, 'cada llamada queda apuntada');
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 Deno.exit(fallos ? 1 : 0);

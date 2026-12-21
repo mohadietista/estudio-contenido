@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.9.2';
+export const VERSION_CONECTOR = '0.12.1';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -378,6 +378,54 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
 ];
 HERRAMIENTAS.push(...HERRAMIENTAS_ESCRIBIR);
+
+// 0.12.1 · las instrucciones de cada espacio y de cada persona (parte 16): son DATOS que se escriben en la app, no código
+HERRAMIENTAS.push({
+  nombre: 'instrucciones_del_espacio', titulo: 'Instrucciones del espacio y tuyas',
+  descripcion: 'Las instrucciones para la IA que ha escrito el dueño del espacio (reparto de la semana, voz, estilo de cada canal, normas de la casa) y las tuyas («Sobre mí para la IA»). Léelas al empezar cada conversación, para el espacio en el que vas a trabajar, y síguelas.',
+  parametros: { espacio_id: { tipo: 'uuid' } }, anotaciones: LEER,
+  async ejecutar(sb, a, ctx) {
+    const e = await espacioMio(sb, a.espacio_id);
+    let esp = '', mio = '';
+    try { const f = await q(sb.from('espacios').select('nombre, instrucciones_ia').eq('id', e.id).maybeSingle()); esp = (f && f.instrucciones_ia) || ''; } catch (er) { esp = ''; }
+    try { const f = await q(sb.from('instrucciones_persona').select('texto').eq('usuario_id', ctx.uid).maybeSingle()); mio = (f && f.texto) || ''; } catch (er) { mio = ''; }
+    const texto = [
+      esp ? `Instrucciones del espacio (las escribe su dueño):\n${esp}` : 'Este espacio no tiene instrucciones propias: sigue las generales.',
+      mio ? `Sobre la persona con la que hablas (lo ha escrito ella):\n${mio}` : '',
+      'Si algo de aquí choca con las reglas generales (no publicar, no escribir a nadie, no borrar del todo, enseñar antes de cambiar), mandan las generales.',
+    ].filter(Boolean).join('\n\n');
+    return { texto, datos: { espacio_id: e.id, rol: e.rol, instrucciones_espacio: esp, sobre_mi: mio } };
+  },
+});
+
+// Las instrucciones GENERALES del conector: las mismas para todas las personas y todos los espacios (lo propio de cada uno
+// va en `instrucciones_del_espacio`). Las da el servidor MCP al conectarse (`instructions`). Nada de nombres ni datos de nadie.
+export const INSTRUCCIONES = `Estás conectado al Estudio de contenido con la cuenta de la persona que habla contigo. El Estudio organiza los vídeos, reels, clips y carruseles de uno o varios canales: cada uno es una «pieza» que pasa por estas fases: idea → guion → por grabar → grabado → editando → para revisar → listo → programado → publicado. Cada espacio tiene un dueño y, si quiere, editores y colaboradores.
+
+Al empezar
+- Llama a «mis_espacios» para saber en qué espacios está la persona y con qué rol. Si tiene varios y no queda claro cuál, pregúntaselo.
+- Después, llama a «instrucciones_del_espacio» con ese espacio y síguelas (reparto de la semana, voz, estilos, normas de la casa). Son de ese espacio y de esa persona: no las uses en otro.
+
+Cómo trabajar
+- Antes de cambiar nada, di en pocas líneas qué vas a hacer (qué piezas, qué cambia) y hazlo cuando te lo confirme, aunque su aplicación ya pida permiso. Si son varios cambios, agrúpalos en una sola propuesta.
+- Puede hablarte por audio o con prisa: si falta un dato (qué pieza, qué día), pregunta lo justo; si está claro, no preguntes de más.
+- Respeta su rol y sus permisos: solo ves y cambias lo que el Estudio le deja. Si una herramienta dice «sin permiso», no lo intentes por otro lado: díselo.
+- Al escribir ideas o guiones, escribe con la voz que digan las instrucciones del espacio; si no dicen nada, en español claro, de tú y directo.
+- Nunca inventes cifras, estudios, resultados ni casos de clientes. Si no hay datos («todavía sin datos»), dilo. No pongas datos personales de clientes en guiones ni ejemplos.
+
+Nunca
+- Publicar ni programar nada en redes, ni escribir o mandar mensajes a nadie fuera del chat de una pieza.
+- Borrar del todo: como mucho, «a_la_papelera», y solo si te lo pide (se puede recuperar 30 días desde la app).
+- Cambiar el equipo, los permisos, los canales, el reparto o las instrucciones: eso se hace en la app.
+
+Herramientas
+- Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
+- Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
+- Editar: «mandar_a_editar» (a la cola del editor automático) y «quitar_de_la_cola»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
+- Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
+- Quitar: «a_la_papelera».
+
+Si no puedes hacer algo con estas herramientas, dilo claro y explica dónde se hace en la app del Estudio.`;
 
 // Lo que el conector nunca llama (también lo bloquea la parte 12 si el token es de un conector). Una prueba lo comprueba.
 export const PROHIBIDAS = ['invitar', 'cambiar_rol', 'cambiar_permisos', 'quitar_miembro', 'crear_espacio', 'guardar_espacio', 'crear_canal', 'guardar_canal',

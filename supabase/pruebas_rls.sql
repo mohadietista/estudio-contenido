@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 15b.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 16 (15b incluida).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -481,6 +481,32 @@ insert into resultado values ('estilos del Estudio: mejorar con vídeos queda pe
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('estilos del Estudio: el editor no los cambia', pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'renombrar', 'cortes-de-ayman', '{"nombre":"Otro"}')));
 reset role; select set_config('request.jwt.claims', '', true);
+
+-- Parte 16 · instrucciones para la IA: las del espacio (leen los miembros, escribe el dueño) y las de cada persona (solo ella)
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select guardar_instrucciones_ia((select v from ids where k='esp'), 'Lunes, miércoles y viernes: piezas del editor.');
+select guardar_sobre_mi('Hablo de tú y voy al grano.');
+insert into resultado values ('instrucciones IA: el dueño escribe las del espacio y las suyas',
+  (select instrucciones_ia like 'Lunes%' from espacios where id = (select v from ids where k='esp')) and (select count(*) = 1 from instrucciones_persona));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('instrucciones IA: el editor lee las del espacio y no ve las del dueño',
+  (select instrucciones_ia like 'Lunes%' from espacios where id = (select v from ids where k='esp')) and (select count(*) = 0 from instrucciones_persona));
+insert into resultado values ('instrucciones IA: el editor no cambia las del espacio', pg_temp.falla(format('select guardar_instrucciones_ia(%L, %L)', (select v from ids where k='esp'), 'otra cosa'))
+  and pg_temp.filas(format('update espacios set instrucciones_ia = %L where id = %L', 'x', (select v from ids where k='esp'))) = 0);
+select guardar_sobre_mi('Edito en Premiere.');
+insert into resultado values ('instrucciones IA: cada persona escribe y ve solo las suyas', (select count(*) = 1 and min(texto) = 'Edito en Premiere.' from instrucciones_persona));
+insert into resultado values ('instrucciones IA: nadie escribe en la tabla a mano', pg_temp.falla('insert into instrucciones_persona (texto) values (''x'')')
+  and pg_temp.filas('update instrucciones_persona set texto = ''x''') = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('instrucciones IA: el colaborador lee las del espacio', (select instrucciones_ia like 'Lunes%' from espacios where id = (select v from ids where k='esp')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('instrucciones IA: quien no es del espacio no las ve', (select count(*) = 0 from espacios where id = (select v from ids where k='esp')));
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000d1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
+insert into resultado values ('instrucciones IA: un conector las lee pero no las cambia',
+  (select instrucciones_ia like 'Lunes%' from espacios where id = (select v from ids where k='esp'))
+  and pg_temp.falla(format('select guardar_instrucciones_ia(%L, %L)', (select v from ids where k='esp'), 'otra')) and pg_temp.falla('select guardar_sobre_mi(''otra'')'));
+reset role; select set_config('request.jwt.claims', '', true);
+insert into resultado values ('instrucciones IA: el tope de 8.000 caracteres está en la tabla', pg_temp.falla(format('update espacios set instrucciones_ia = repeat(''x'', 8001) where id = %L', (select v from ids where k='esp'))));
 
 -- Parte 11 · métricas: las escribe solo el trabajador; las ven el dueño y el editor con «ver todas»
 reset role; select set_config('request.jwt.claims', '', true);

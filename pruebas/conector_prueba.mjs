@@ -2,7 +2,7 @@
 // juguete que hace de PostgREST y de RPC y aplica las reglas de cada rol (como la RLS). Y que la función nunca nombra la
 // clave maestra. Uso: node pruebas/conector_prueba.mjs
 import { readFileSync, readdirSync } from 'node:fs';
-import { HERRAMIENTAS, PROHIBIDAS, llamar, uuid, fecha } from '../supabase/functions/mcp/herramientas.js';
+import { HERRAMIENTAS, INSTRUCCIONES, PROHIBIDAS, llamar, uuid, fecha } from '../supabase/functions/mcp/herramientas.js';
 import { paginaConsentimiento } from '../app/conectar.js';
 
 let n = 0, fallos = 0;
@@ -14,7 +14,8 @@ const pieza = (i, o) => ({ id: P(i), espacio_id: E, canal_id: null, titulo: `Pie
   asignado_claude: false, editar: null, estilo: '', publicado_url: null, version_actual: 0, creado_por: U.moha, actualizado: '2026-12-01', borrado: null,
   idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', orden_edicion: null, bruto_ruta: null, ...o });
 const BD = {
-  espacios: [{ id: E, nombre: 'Moha' }, { id: E2, nombre: 'Ajeno' }],
+  espacios: [{ id: E, nombre: 'Moha', instrucciones_ia: 'Lunes, miércoles y viernes: piezas del editor.' }, { id: E2, nombre: 'Ajeno', instrucciones_ia: 'Secreto del otro espacio' }],
+  instrucciones_persona: [{ usuario_id: U.moha, texto: 'Hablo de tú.' }, { usuario_id: U.ayman, texto: 'Edito en Premiere.' }],
   miembros: [{ espacio_id: E, usuario_id: U.moha, rol: 'dueno', permisos: {} }, { espacio_id: E, usuario_id: U.ayman, rol: 'editor', permisos: { ver_todas_las_piezas: false } },
     { espacio_id: E, usuario_id: U.sara, rol: 'colaborador', permisos: {} }, { espacio_id: E2, usuario_id: U.otro, rol: 'dueno', permisos: {} }],
   piezas: [pieza(1, { titulo: 'Creatina en 30 segundos', fecha: '2026-12-23', hora: '20:00', fase: 'guion', guion_gancho: '¿Creatina sí o no?' }),
@@ -41,7 +42,7 @@ function supabaseDe(uid) {
   const permiso = (e, k) => { const m = BD.miembros.find(x => x.espacio_id === e && x.usuario_id === uid); return !!m && (m.rol === 'dueno' || ((m.permisos || {})[k] ?? (DEF[m.rol] || {})[k] ?? false)); };
   const veoPieza = p => !!rol(p.espacio_id) && (p.asignado_a === uid || p.creado_por === uid || permiso(p.espacio_id, 'ver_todas_las_piezas'));
   const RLS = {   // lo que deja ver cada tabla (resumen de la RLS de las partes 1-11)
-    espacios: f => !!rol(f.id), miembros: f => !!rol(f.espacio_id), piezas: veoPieza, canales: f => !!rol(f.espacio_id),
+    espacios: f => !!rol(f.id), instrucciones_persona: f => f.usuario_id === uid, miembros: f => !!rol(f.espacio_id), piezas: veoPieza, canales: f => !!rol(f.espacio_id),
     versiones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), correcciones: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)),
     mensajes: f => veoPieza(BD.piezas.find(p => p.id === f.pieza_id)), editor_estado: f => permiso(f.espacio_id, 'ver_todas_las_piezas'),
     metricas_piezas: f => rol(f.espacio_id) === 'dueno' || (rol(f.espacio_id) === 'editor' && permiso(f.espacio_id, 'ver_todas_las_piezas')),
@@ -122,7 +123,7 @@ console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
 const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
-ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR]), `las 7 de leer y las 13 de escribir (${nombres.length})`);
+ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio']), `las 8 de leer (con «instrucciones_del_espacio», 0.12.1) y las 13 de escribir (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
    && HERRAMIENTAS.filter(h => h.anotaciones.destructiveHint).length === 1, 'las de escribir, marcadas para pedir permiso; solo «a_la_papelera» como destructiva');
@@ -268,6 +269,35 @@ const html = readFileSync(new URL('../app/conectar.html', import.meta.url), 'utf
 ok(/Content-Security-Policy/.test(html) && /script-src 'self'/.test(html), 'con la misma CSP estricta que la app');
 ok(/window\.top !== window\.self/.test(cjs) && /shouldCreateUser: false/.test(cjs), 'no se abre dentro de otra página y no crea cuentas nuevas');
 ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
+
+// ---------- 0.12.1 · instrucciones: las generales (iguales para todos) y las de cada espacio y persona (datos)
+{
+  const nombres = HERRAMIENTAS.map(h => h.nombre);
+  const citadas = [...INSTRUCCIONES.matchAll(/«([a-z_]+)»/g)].map(m => m[1]);
+  ok(nombres.every(x => citadas.includes(x)), `las instrucciones explican todas las herramientas (${nombres.length})${nombres.filter(x => !citadas.includes(x)).length ? ' · faltan: ' + nombres.filter(x => !citadas.includes(x)).join(', ') : ''}`);
+  ok(citadas.every(x => nombres.includes(x)), 'y no nombran ninguna que no exista');
+  ok(/Antes de cambiar nada, di/.test(INSTRUCCIONES) && /agrúpalos/.test(INSTRUCCIONES), 'piden decir qué se va a hacer antes de cambiar, y agrupar los cambios');
+  ok(/Publicar ni programar nada en redes/.test(INSTRUCCIONES) && /Borrar del todo/.test(INSTRUCCIONES) && /mandar mensajes a nadie/.test(INSTRUCCIONES), 'nunca publicar, escribir a nadie ni borrar del todo');
+  ok(/Nunca inventes cifras/.test(INSTRUCCIONES) && /rol y sus permisos/.test(INSTRUCCIONES) && /dónde se hace en la app/.test(INSTRUCCIONES), 'sin inventar, con el rol de cada uno, y si no se puede, a la app');
+  ok(/llama a «instrucciones_del_espacio»/.test(INSTRUCCIONES), 'piden leer las instrucciones del espacio al empezar');
+  ok(!/Moha|Ayman|Amal|mohadietista|@|lunes|martes|miércoles|jueves|viernes/i.test(INSTRUCCIONES), 'las generales no son de nadie: sin nombres, cuentas, correos ni el reparto de la semana');
+  ok(INSTRUCCIONES.length < 6000, `cortas (${INSTRUCCIONES.length} caracteres)`);
+  const idx = readFileSync(new URL('../supabase/functions/mcp/index.ts', import.meta.url), 'utf8');
+  ok(/\{ instructions: INSTRUCCIONES \}/.test(idx), 'el servidor MCP las da al conectarse (instructions)');
+  const h = HERRAMIENTAS.find(x => x.nombre === 'instrucciones_del_espacio');
+  ok(h && h.anotaciones.readOnlyHint === true, '«instrucciones_del_espacio» solo lee');
+  let r = await llamar(supabaseDe(U.moha), 'instrucciones_del_espacio', { espacio_id: E }, { uid: U.moha });
+  ok(!r.error && /Lunes, miércoles y viernes/.test(r.texto) && /Hablo de tú\./.test(r.texto) && !/Premiere/.test(r.texto), 'el dueño: las del espacio y las suyas (no las de otro)');
+  r = await llamar(supabaseDe(U.ayman), 'instrucciones_del_espacio', { espacio_id: E }, { uid: U.ayman });
+  ok(!r.error && /Lunes/.test(r.texto) && /Premiere/.test(r.texto) && !/Hablo de tú/.test(r.texto), 'el editor: las del espacio y las suyas');
+  r = await llamar(supabaseDe(U.moha), 'instrucciones_del_espacio', { espacio_id: E2 }, { uid: U.moha });
+  ok(r.error && !/Secreto/.test(r.texto), 'las de un espacio ajeno, no');
+  const sinCol = supabaseDe(U.sara); const orig = BD.espacios.map(x => ({ ...x })); BD.espacios.forEach(x => { delete x.instrucciones_ia; });
+  r = await llamar(sinCol, 'instrucciones_del_espacio', { espacio_id: E }, { uid: U.sara });
+  BD.espacios.splice(0, BD.espacios.length, ...orig);
+  ok(!r.error && /no tiene instrucciones propias/.test(r.texto), 'sin instrucciones (o sin la parte 16), sigue con las generales');
+  ok(!/guardar_instrucciones_ia|guardar_sobre_mi/.test(readFileSync(new URL('../supabase/functions/mcp/herramientas.js', import.meta.url), 'utf8')), 'el conector nunca cambia las instrucciones (solo la app)');
+}
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);
