@@ -212,13 +212,21 @@ npm install --prefix ~/.cache/estudio-pglite @electric-sql/pglite   # una vez (n
 node pruebas/sql_prueba.mjs
 ```
 
-Corre **todas las partes** y `supabase/pruebas_rls.sql` en PGlite (Postgres de verdad, en WebAssembly) con un remedo mínimo de Supabase (`auth.uid()`, los roles y `storage`). Da lo mismo que en Supabase (190/190 con la parte 16; 237/237 con la 17). Sin PGlite, se salta. **Cada parte nueva se prueba aquí antes de pasarla en Supabase.**
+Corre **todas las partes** y `supabase/pruebas_rls.sql` en PGlite (Postgres de verdad, en WebAssembly) con un remedo mínimo de Supabase (`auth.uid()`, los roles y `storage`). Da lo mismo que en Supabase (190/190 con la parte 16; 238/238 con la 17 y la 17b). Sin PGlite, se salta. **Cada parte nueva se prueba aquí antes de pasarla en Supabase.**
 
-### `pruebas/editor_funcion_prueba.mjs` · 28 comprobaciones
+### `pruebas/editor_funcion_prueba.mjs` · 31 comprobaciones
 
 La función `editor`: lo que no necesita base (método, JSON, token, acciones, datos) y, con PGlite, un recorrido entero contra la parte 17 de verdad (alta con el código, cola, recoger, empezar, pasos, vista previa firmada, fin, lo ajeno y quitar el ordenador).
 
-## Permisos en Supabase: `supabase/pruebas_rls.sql` · 237 comprobaciones
+### `pruebas/editor_programa_prueba.py` · 42 comprobaciones
+
+```sh
+python3 pruebas/editor_programa_prueba.py
+```
+
+El **programa del editor instalable**: brutos, Drive, Claude restringido, plan y subtítulos, arranque (solo el texto del LaunchAgent y de la tarea de Windows: no instala nada), cerrojos y llavero de prueba; y, con node y PGlite, un **recorrido entero** contra la función `editor` en un servidor local (`pruebas/editor_servidor_local.mjs`): instalar con el código, recoger un bruto de Drive, editarlo con **ffmpeg de verdad**, subir la vista previa, terminar, dudas y quitar el ordenador. Claude y la transcripción son de mentira. Nunca toca Supabase.
+
+## Permisos en Supabase: `supabase/pruebas_rls.sql` · 238 comprobaciones
 
 Comprueba las reglas de acceso (RLS) de la base de datos de verdad, haciendo de cada persona como hace Supabase con su sesión.
 

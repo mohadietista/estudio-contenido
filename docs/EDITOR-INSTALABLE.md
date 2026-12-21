@@ -1,7 +1,9 @@
 # Editor automático instalable (fase 3, paso 3) · diseño
 
-> **Estado (0.14.0): fase A hecha** (parte 17, función `editor`, «Mi editor automático» en Ajustes); fases B (el programa) y C
-> (el instalador), por hacer. Al hacerla cambió una cosa del diseño (§2): el token se comprueba en cada función de la parte 17,
+> **Estado (0.14.0): fases A y B hechas.** A: parte 17, función `editor`, «Mi editor automático» en Ajustes. B: el programa
+> (`editor/estudio_editor`, guía en `editor/LEEME.md`) y la parte 17b; probado en Mac, y para Windows el código y
+> `docs/EDITOR-WINDOWS-COMPROBAR.md`. **Fase C** (el instalador y la guía), por hacer. En la B, Claude no ejecuta nada:
+> decide el montaje en un plan y el programa lo monta con ffmpeg (así sigue restringido como el del trabajador). Al hacerla cambió una cosa del diseño (§2): el token se comprueba en cada función de la parte 17,
 > en vez de cambiarse por un JWT de la persona. Diseño original: rama `instalable-diseno`. Encargo en la bóveda: «Fase 3 - Encargo», sección «Mac y
 > Windows». Moha: «no es solo MAC también para Windows habría que quitar esos avisos de Mac».
 
