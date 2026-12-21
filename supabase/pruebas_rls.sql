@@ -198,16 +198,17 @@ insert into resultado values ('volver a mandar una corrección la deja como corr
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into resultado values ('dueño escribe en el chat general', not pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto) values (%L, %L, %L)',
   (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000d1', 'Organízame la semana')));
-insert into resultado values ('dueño pregunta a Claude en una pieza (queda pendiente y con su espacio)', not pg_temp.falla(format(
-  'insert into mensajes (pieza_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)', (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'Claude, ¿qué falta?', 'pendiente'))
-  and (select espacio_id from mensajes where texto = 'Claude, ¿qué falta?') = (select v from ids where k='esp'));
+-- (la comprobación va en otra sentencia: la misma sentencia no ve la fila que acaba de insertar falla())
+insert into resultado values ('dueño pregunta a Claude en una pieza', not pg_temp.falla(format(
+  'insert into mensajes (pieza_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)', (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'Claude, ¿qué falta?', 'pendiente')));
+insert into resultado values ('…queda pendiente y con el espacio de su pieza', coalesce((select espacio_id = (select v from ids where k='esp') and claude_estado = 'pendiente' from mensajes where texto = 'Claude, ¿qué falta?'), false));
 insert into resultado values ('nadie escribe como Claude desde la app', pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto, de_claude) values (%L, %L, %L, true)',
   (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'Soy Claude')));
 insert into resultado values ('una pregunta a Claude no nace ya contestada', pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)',
   (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'x', 'hecho')));
-insert into resultado values ('el espacio de un mensaje sale de su pieza (no se puede poner otro)', not pg_temp.falla(format('insert into mensajes (pieza_id, espacio_id, autor_id, texto) values (%L, %L, %L, %L)',
-  (select v from ids where k='p_claude'), (select v from ids where k='esp_inv'), '00000000-0000-0000-0000-0000000000d1', 'otro espacio'))
-  and (select espacio_id from mensajes where texto = 'otro espacio') = (select v from ids where k='esp'));
+insert into resultado values ('se escribe en una pieza aunque se pase otro espacio', not pg_temp.falla(format('insert into mensajes (pieza_id, espacio_id, autor_id, texto) values (%L, %L, %L, %L)',
+  (select v from ids where k='p_claude'), (select v from ids where k='esp_inv'), '00000000-0000-0000-0000-0000000000d1', 'otro espacio')));
+insert into resultado values ('el espacio de un mensaje sale de su pieza (no se puede poner otro)', coalesce((select espacio_id = (select v from ids where k='esp') from mensajes where texto = 'otro espacio'), false));
 insert into resultado values ('dueño no cambia el estado de Claude por la tabla', pg_temp.filas(format('update mensajes set claude_estado = %L where texto = %L', 'hecho', 'Claude, ¿qué falta?')) = 0);
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('editor no ve el chat general', (select count(*) from mensajes where pieza_id is null) = 0);
