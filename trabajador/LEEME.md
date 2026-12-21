@@ -93,7 +93,8 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
   3. sube el resumen de la cuenta a `metricas_cuenta`, sin las rutas de la bóveda.
 - **Solo lee** esos JSON: no los escribe, no llama a YouTube ni a Metricool y no gasta créditos de vidIQ.
 - El espacio: el de `metricas=<id>` en el archivo fijado; si no está y el Mac trabaja para un solo espacio, ese.
-- A mano: `python3 estudio_trabajador.py metricas` (o `--forzar` para subirlo aunque no haya cambiado).
+- A mano: `python3 estudio_trabajador.py metricas` (o `--forzar` para subirlo aunque no haya cambiado). **La primera vez,
+  `metricas --probar`**: dice qué cambiaría en cada pieza (fase, enlace, fecha, hora) y cuántas métricas subiría, sin escribir nada.
 - Prueba sin red: `python3 pruebas/metricas_prueba.py` (usa copias de los JSON reales en una carpeta temporal).
 
 ## Antes de instalarlo

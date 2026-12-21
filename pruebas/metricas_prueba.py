@@ -154,6 +154,12 @@ ok("P5" not in e, "una idea sin fecha ni enlace no se une a nada")
 claves = [k for r in e.values() for k in r["claves"]]
 ok(len(claves) == len(set(claves)), "ninguna publicación se une a dos piezas")
 
+# ---------- 2. Primero, la prueba: dice qué cambiaría y no escribe nada
+pr = T.sincronizar_metricas(sb, probar=True)
+ok(pr.startswith("PRUEBA") and "«Importada de la bóveda»: fase listo →" in pr and sb_f.t["piezas"] == P and not sb_f.t["metricas_piezas"]
+   and not [m for m, _ in sb_f.peticiones if m != "GET"], "con --probar dice qué cambiaría en cada pieza y no escribe nada")
+ok(not (Path(os.environ["ESTUDIO_CACHE"]) / "metricas.firma").exists(), "y tampoco se apunta como subido")
+
 # ---------- 2. Primera subida
 res = T.sincronizar_metricas(sb)
 pz = {p["id"]: p for p in sb_f.t["piezas"]}

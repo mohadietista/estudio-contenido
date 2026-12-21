@@ -19,7 +19,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py respaldo                    copia de seguridad de hoy (vuelta la lanza una vez al día)
   python3 estudio_trabajador.py respaldo restaurar <fecha>               escribe el SQL para restaurarlo todo (no lo ejecuta)
   python3 estudio_trabajador.py respaldo restaurar <fecha> --pieza <id>  devuelve una pieza con lo suyo, sin pisar lo que haya
-  python3 estudio_trabajador.py metricas [--forzar]       sube lo publicado y las métricas de los JSON de la Panel (vuelta, si cambian)
+  python3 estudio_trabajador.py metricas [--forzar|--probar] sube lo publicado y las métricas de los JSON de la Panel (vuelta, si cambian)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -1540,12 +1540,13 @@ def _in(valores):
     return "in.(" + ",".join('"' + str(v).replace('"', "") + '"' for v in valores) + ")"
 
 
-def sincronizar_metricas(sb, forzar=False):
-    """Sube a Supabase lo publicado y las métricas de los JSON de la Panel cuando cambian. Devuelve un resumen."""
+def sincronizar_metricas(sb, forzar=False, probar=False):
+    """Sube a Supabase lo publicado y las métricas de los JSON de la Panel cuando cambian. Devuelve un resumen.
+    Con `probar`, no escribe nada: devuelve qué cambiaría en cada pieza y cuántas métricas subiría."""
     firma = firma_metricas()
     marca = CACHE / "metricas.firma"
     try:
-        if not forzar and marca.read_text() == firma:
+        if not forzar and not probar and marca.read_text() == firma:
             return "sin cambios"
     except OSError:
         pass
@@ -1559,12 +1560,18 @@ def sincronizar_metricas(sb, forzar=False):
     canales = sb.leer("canales", "id,plataforma,activo", espacio_id=esp)
     # 1. Lo publicado y programado, a su pieza (fase hacia delante; enlace, fecha y hora si estaban vacíos)
     emp = emparejar_publicadas(piezas, pubs) if pubs else {}
-    n_cambios = 0
+    n_cambios, plan = 0, []
     for p in piezas:
         c = cambios_de_publicadas(p, emp[p["id"]]) if p["id"] in emp else {}
         if c:
-            sb.cambiar("piezas", c, id=p["id"])
+            plan.append(f"  «{p.get('titulo')}»: " + ", ".join(f"{k} {p.get(k) or '—'} → {v}" for k, v in c.items()))
+            if not probar:
+                sb.cambiar("piezas", c, id=p["id"])
             n_cambios += 1
+    if probar:
+        filas = filas_metricas(esp, metr, piezas, emp, canales) if metr else []
+        return (f"PRUEBA (no se ha escrito nada): {len(filas)} publicaciones medidas, {sum(1 for f in filas if f['pieza_id'])} unidas a una pieza; "
+                f"{n_cambios} piezas cambiarían" + (":\n" + "\n".join(plan) if plan else "."))
     # 2. Las métricas de cada pieza publicada (y fuera lo que ya no está en Metricas.json)
     n_filas = 0
     if metr:
@@ -1881,7 +1888,7 @@ def main(a, transporte=None):
             else:
                 print(respaldo(sb))
         elif orden == "metricas":
-            print(sincronizar_metricas(sb, forzar="--forzar" in a))
+            print(sincronizar_metricas(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "cola":
             for e in mis_espacios(sb):
                 for i, p in enumerate(cola(sb, e), 1):
