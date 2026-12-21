@@ -19,7 +19,7 @@ for d in ("entrada", "editados", "usados", "trabajo", "cache"):
 os.chmod(tmp / "clave", 0o600)
 (tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
 os.environ.update(ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
-                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "entrada"), ESTUDIO_TRABAJO=str(tmp / "trabajo"),
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_RESPALDOS=str(tmp / "respaldos"), ESTUDIO_DRIVE_RESPALDOS=str(tmp / "drive" / "x" / "y"), ESTUDIO_ENTRADA=str(tmp / "entrada"), ESTUDIO_TRABAJO=str(tmp / "trabajo"),
                   ESTUDIO_ESTABLE="0", ESTUDIO_PANEL_ESTADO=str(tmp / "panel-estado.json"))
 AQUI = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(AQUI / "trabajador"))
@@ -74,7 +74,7 @@ class Falso:
         self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"}], "espacios": [{"id": "E1", "nombre": "Moha"}],
                   "canales": [{"id": "C-IG", "espacio_id": "E1", "plataforma": "instagram", "activo": True, "orden": 2},
                               {"id": "C-YT", "espacio_id": "E1", "plataforma": "youtube", "activo": True, "orden": 0}],
-                  "piezas": [], "editor_estado": [], "ediciones": [], "versiones": [], "correcciones": []}
+                  "piezas": [], "editor_estado": [], "editor_latido": [], "ediciones": [], "versiones": [], "correcciones": []}
         self.objetos, self.ids = {}, 0
 
     def _f(self, filas, q):
@@ -86,6 +86,8 @@ class Falso:
             elif v.startswith("in."):
                 xs = v[4:-1].split(",")
                 filas = [f for f in filas if str(f.get(k)) in xs]
+            elif v.startswith("lt."):
+                filas = [f for f in filas if f.get(k) is not None and str(f.get(k)) < urllib.parse.unquote(v[3:])]
             elif v.startswith("is."):
                 want = {"null": None, "true": True, "false": False}[v[3:]]
                 filas = [f for f in filas if f.get(k) is want or (want is False and f.get(k) is False)]
@@ -116,6 +118,10 @@ class Falso:
                     self.ids += 1
                     self.t[tabla].append({"id": f"00000000-0000-0000-0000-{self.ids:012d}", **fila})
             return [self.t[tabla][-1]] if not k else cuerpo
+        if metodo == "DELETE":
+            for f in filas:
+                self.t[tabla].remove(f)
+            return None
         raise AssertionError(metodo)
 
 
@@ -182,6 +188,18 @@ nueva.update(editar="pedido")
 MODO["v"] = "limite"
 ok(T.trabajo(sb) == "espera" and nueva["editar"] == "pedido" and (tmp / "limite").exists(), "límite de uso: vuelve a la cola y apunta hasta cuándo")
 ok(T.trabajo(sb).startswith("límite hasta"), "dentro del límite no se lanza otra edición")
+
+print("Seguridad (H1 y L7, auditoría del 21-12-2026)")
+mala = dict(pieza, id="22222222-2222-2222-2222-222222222222", titulo="Ruta cambiada", editar="pedido", bruto_ruta="/etc")
+F.t["piezas"].append(mala)
+ok(T.editar_pieza(sb, mala) == "error" and mala["editar"] == "error" and "no es válida" in mala["editor_dudas"], "una carpeta de trabajo fuera de la del Estudio no se monta (H1)")
+mala.update(bruto_ruta=str(tmp / "trabajo" / "Sin el prefijo"), editar="pedido")
+ok(T.editar_pieza(sb, mala) == "error", "…ni una que no empiece por «Estudio - »")
+ok(T.ruta_de_trabajo(str(tmp / "trabajo" / "Estudio - x" / ".." / ".." / "fuera")) is None and T.ruta_de_trabajo(str(tmp / "trabajo" / "Estudio - bien")) is not None, "…ni con «..» para salirse")
+(tmp / "entrada" / 'Reel $(curl x) "y".mp4').write_bytes(b"raro")
+T.recoger_uno(sb)
+copias = [x.name for x in (tmp / "trabajo").glob("Estudio - */bruto/*")]
+ok(not any("$(" in x or '"' in x for x in copias) and any(x.startswith("Reel curl x") for x in copias), "el nombre del archivo de Drive se limpia al copiarlo (L7)")
 
 print("Probar (no cambia nada)")
 (tmp / "limite").unlink()

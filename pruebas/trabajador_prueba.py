@@ -11,7 +11,7 @@ from pathlib import Path
 tmp = Path(tempfile.mkdtemp(prefix="estudio-trabajador-prueba-"))
 (tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
 os.environ.update(ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
-                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"))
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_RESPALDOS=str(tmp / "respaldos"), ESTUDIO_DRIVE_RESPALDOS=str(tmp / "drive" / "x" / "y"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
 import estudio_trabajador as T  # noqa: E402
 
@@ -28,19 +28,23 @@ def ok(c, m):
 
 class Falso:
     """PostgREST y Storage de juguete: filtros eq, upsert por clave, patch, subir y borrar objetos."""
-    CLAVES = {"editor_estado": "espacio_id", "ediciones": "pieza_id"}
+    CLAVES = {"editor_estado": "espacio_id", "editor_latido": "espacio_id", "ediciones": "pieza_id"}
 
     def __init__(self):
         self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"},
                                {"espacio_id": "E2", "email": "otra@x.test", "rol": "dueno"}],
                   "piezas": [{"id": "P1", "espacio_id": "E1"}, {"id": "P2", "espacio_id": "E1"}],
-                  "espacios": [{"id": "E1", "nombre": "Moha"}], "editor_estado": [], "ediciones": [], "mensajes": []}
+                  "espacios": [{"id": "E1", "nombre": "Moha"}], "editor_estado": [], "editor_latido": [], "ediciones": [], "mensajes": []}
         self.objetos, self.llamadas = {}, []
 
     def __call__(self, metodo, ruta, cuerpo=None, cab=None):
         self.llamadas.append((metodo, ruta))
         u = urllib.parse.urlparse(ruta)
         q = dict(urllib.parse.parse_qsl(u.query))
+        if u.path.startswith("/storage/v1/object/list/"):   # listar el cubo: lo que hay bajo el prefijo
+            pre = cuerpo.get("prefix", "")
+            hijos = {r_[len(pre):].split("/")[0]: "/" in r_[len(pre):] for r_ in self.objetos if r_.startswith(pre)}
+            return [{"name": n, "id": None if carpeta else n} for n, carpeta in hijos.items()]
         if u.path.startswith("/storage/v1/object/previas"):
             if metodo == "POST":
                 self.objetos[urllib.parse.unquote(u.path.split("/previas/", 1)[1])] = cuerpo
@@ -56,6 +60,8 @@ class Falso:
                 filas = [f for f in filas if str(f.get(k)) in v[4:-1].split(",")]
             elif v.startswith("is."):
                 filas = [f for f in filas if f.get(k) is {"null": None, "true": True, "false": False}[v[3:]]]
+            elif v.startswith("lt."):
+                filas = [f for f in filas if f.get(k) is not None and str(f.get(k)) < urllib.parse.unquote(v[3:])]
         if metodo == "GET":
             return [json.loads(json.dumps(f)) for f in filas]
         if metodo == "PATCH":
@@ -68,6 +74,10 @@ class Falso:
                 hay = next((f for f in self.t[tabla] if f.get(k) == fila[k]), None)
                 hay.update(fila) if hay else self.t[tabla].append(dict(fila))
             return cuerpo
+        if metodo == "DELETE":
+            for f in filas:
+                self.t[tabla].remove(f)
+            return None
         raise AssertionError(metodo)
 
 
@@ -83,7 +93,7 @@ ok("sb_secret_" not in (tmp / "log").read_text(), "la clave nunca sale en el reg
 print("Vuelta: latido solo en los espacios de Moha")
 antes_log = (tmp / "log").read_text()
 ok(T.main(["vuelta"], F) == 0 and (tmp / "log").read_text() == antes_log, "vuelta sin errores (nada nuevo en el registro)")
-ok([e["espacio_id"] for e in F.t["editor_estado"]] == ["E1"] and F.t["editor_estado"][0]["latido"], "latido en E1 y no en el espacio de otra persona")
+ok([e["espacio_id"] for e in F.t["editor_latido"]] == ["E1"] and F.t["editor_latido"][0]["latido"], "latido en E1 (en su tabla, fuera del tiempo real) y no en el espacio de otra persona")
 antes = len(F.llamadas)
 T.main(["vuelta"], F)
 ok(not any(m != "GET" for m, _ in F.llamadas[antes:]), "segunda vuelta seguida: no vuelve a escribir el latido")
@@ -122,6 +132,18 @@ ok(F.t["ediciones"][0]["previa"] == r2 and F.t["ediciones"][0]["previa_tipo"] ==
 print("Limpieza de previas de más de 7 días")
 F.t["ediciones"][0]["previa_hora"] = "2020-01-01T00:00:00+00:00"
 ok(T.limpiar_previas(sb, "E1") == 1 and not F.objetos and F.t["ediciones"][0]["previa"] is None, "la previa vieja se borra del cubo y de la edición")
+
+print("Papelera y previas huérfanas (H4 y L10)")
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+F.t["piezas"] += [{"id": "PVIEJA", "espacio_id": "E1", "borrado": (_dt.now(_tz.utc) - _td(days=31)).isoformat()},
+                  {"id": "PRECIENTE", "espacio_id": "E1", "borrado": (_dt.now(_tz.utc) - _td(days=3)).isoformat()}]
+F.t["ediciones"].append({"pieza_id": "PVIEJA", "espacio_id": "E1", "previa": "E1/PVIEJA/a.mp4"})
+F.objetos.update({"E1/PVIEJA/a.mp4": b"x", "E1/PHUERFANA/b.mp4": b"x", "E1/P1/vieja.mp4": b"x"})
+ok(T.purgar_papelera(sb, "E1") == 1 and not any(p["id"] == "PVIEJA" for p in F.t["piezas"]) and any(p["id"] == "PRECIENTE" for p in F.t["piezas"])
+   and "E1/PVIEJA/a.mp4" not in F.objetos, "la papelera se purga a los 30 días (con su previa); lo reciente se queda")
+F.t["ediciones"].append({"pieza_id": "P1", "espacio_id": "E1", "previa": "E1/P1/buena.mp4"})
+F.objetos["E1/P1/buena.mp4"] = b"x"
+ok(T.previas_huerfanas(sb, "E1") == 2 and set(F.objetos) == {"E1/P1/buena.mp4"} | {k for k in F.objetos if not k.startswith("E1/")}, "las previas huérfanas (pieza borrada o que ya no se usan) se borran; la buena se queda")
 
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(1 if fallos else 0)
