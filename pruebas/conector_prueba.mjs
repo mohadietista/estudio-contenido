@@ -190,6 +190,8 @@ ok(r.datos.length === 3 && r.datos.some(p => p.puede_abrir === false), 'el calen
 ok(r.error && /62 días/.test(r.texto), 'como mucho 62 días');
 ({ r } = await como('moha', 'canales', { espacio_id: E }));
 ok(r.datos.length === 1 && /@mohadietista · instagram/.test(r.texto), 'canales del espacio');
+ok(!('estilo' in r.datos[0]) && r.datos[0].estilo_vertical && r.datos[0].estilo_vertical.clave === 'natural' && r.datos[0].estilo_vertical.nombre === 'Natural' && r.datos[0].estilo_largo === null
+  && /estilo vertical: Natural/.test(r.texto), 'canales: estilo_vertical y estilo_largo con clave y nombre (sin el campo viejo «estilo»)');
 ({ r } = await como('moha', 'cola_edicion', { espacio_id: E }));
 ok(/Editor: editando/.test(r.texto) && r.datos.cola.length === 1 && /1\. En cola/.test(r.texto), 'la cola del editor automático');
 ({ r } = await como('ayman', 'cola_edicion', { espacio_id: E }));

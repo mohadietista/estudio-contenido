@@ -37,8 +37,8 @@ const rpc = async (id: number, method: string, params: any = {}) => {
 const ini = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'prueba', version: '1' } });
 ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'conteniOS' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «conteniOS» con sus instrucciones (${ini.status})`);
 const ins = ini.json.result?.instructions || '';
-ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio»/.test(ins) && /Publicar ni programar nada en redes/.test(ins) && ini.json.result?.serverInfo?.version === '0.14.2',
-  'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.14.2');
+ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio»/.test(ins) && /Publicar ni programar nada en redes/.test(ins) && ini.json.result?.serverInfo?.version === '0.14.3',
+  'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.14.3');
 const lista = await rpc(2, 'tools/list');
 const nombres = (lista.json.result?.tools || []).map((t: any) => t.name);
 ok(nombres.length === 30 && nombres.includes('sacar_clips') && nombres.includes('elegir_clips') && nombres.includes('titulos_y_miniaturas') && nombres.includes('mover_en_cola') && nombres.includes('pedir_estilo_nuevo') && nombres.includes('mejorar_estilo') && nombres.includes('poner_estilo') && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera') && nombres.includes('instrucciones_del_espacio'), `tools/list: las 30 herramientas (10 de leer y 20 de escribir, con «mover_en_cola», «titulos_y_miniaturas», «sacar_clips» y «elegir_clips»)`);

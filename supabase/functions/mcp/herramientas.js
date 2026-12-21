@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.14.2';
+export const VERSION_CONECTOR = '0.14.3';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -133,12 +133,17 @@ export const HERRAMIENTAS = [
   },
   {
     nombre: 'canales', titulo: 'Canales del espacio',
-    descripcion: 'Los canales y cuentas del espacio (YouTube, Instagram…), con su estilo y su reparto de la semana (quién edita cada día).',
+    descripcion: 'Los canales y cuentas del espacio (YouTube, Instagram…), con su estilo de edición por defecto para vertical y para largo (clave y nombre) y su reparto de la semana (quién edita cada día).',
     parametros: { espacio_id: { tipo: 'uuid' } }, anotaciones: LEER,
     async ejecutar(sb, a) {
       const e = await espacioMio(sb, a.espacio_id);
-      const cs = await q(sb.from('canales').select('id, nombre, cuenta, plataforma, color, estilo, reparto, activo, orden').eq('espacio_id', e.id).order('orden'));
-      return { texto: (cs || []).length ? cs.map(c => `${c.nombre} · ${c.plataforma}${c.activo === false ? ' (archivado)' : ''} (id ${c.id})`).join('\n') : 'El espacio no tiene canales.', datos: cs || [] };
+      // 0.14.3: el estilo de cada canal, el de la parte 14 (vertical y largo, con su nombre), no el campo viejo «estilo»
+      const cs = await q(sb.from('canales').select('id, nombre, cuenta, plataforma, color, estilo_vertical, estilo_largo, reparto, activo, orden').eq('espacio_id', e.id).order('orden'));
+      const ests = await estilosActivos(sb, e.id);
+      const est = (clave, formato) => clave ? { clave, nombre: (ests.find(x => x.clave === clave && x.formato === formato) || {}).nombre || clave } : null;
+      const datos = (cs || []).map(c => ({ ...c, estilo_vertical: est(c.estilo_vertical, 'vertical'), estilo_largo: est(c.estilo_largo, 'largo') }));
+      const txtEst = c => [c.estilo_vertical && `vertical: ${c.estilo_vertical.nombre}`, c.estilo_largo && `largo: ${c.estilo_largo.nombre}`].filter(Boolean).join(', ');
+      return { texto: datos.length ? datos.map(c => `${c.nombre} · ${c.plataforma}${c.activo === false ? ' (archivado)' : ''}${txtEst(c) ? ' · estilo ' + txtEst(c) : ''} (id ${c.id})`).join('\n') : 'El espacio no tiene canales.', datos };
     },
   },
   {

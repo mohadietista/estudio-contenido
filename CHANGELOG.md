@@ -1,5 +1,9 @@
 # Cambios
 
+## Conector 0.14.3 · 21-12-2026 · `canales` con el estilo de verdad
+
+- La herramienta **`canales`** ya no devuelve el campo viejo `estilo` (vacío): ahora da **`estilo_vertical`** y **`estilo_largo`** de cada canal, cada uno con su **clave y nombre** (o nada si no tiene), y el texto dice «estilo vertical: Natural, largo: …». Solo cambia la función `mcp`; la app y el SQL, igual.
+- **Pruebas**: `conector_prueba` 138 (1 nueva); Deno, la versión 0.14.3.
 ## 0.15.0 · 21-12-2026 · Instalador del editor automático (fase C)
 
 Moha eligió el instalador guiado sencillo («La A»).
