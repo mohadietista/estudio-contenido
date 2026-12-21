@@ -4,11 +4,13 @@
 - Sin ella, en Mac, la orden `security` del sistema (el mismo Llavero).
 - Las pruebas usan FALSO (un diccionario en memoria).
 """
+import os
+
 from .sistema import ES_MAC, correr
 
 SERVICIO = "ConteniOS · editor automático"
 CUENTA = "token"
-FALSO = None   # las pruebas ponen aquí un dict
+FALSO = {} if os.environ.get("ESTUDIO_EDITOR_LLAVERO_FALSO") else None   # las pruebas ponen aquí un dict (o esa variable, en un proceso aparte)
 
 
 class SinLlavero(RuntimeError):

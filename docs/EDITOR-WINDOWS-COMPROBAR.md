@@ -62,3 +62,24 @@ Windows 10 u 11 de prueba (o una máquina virtual), **antes de dárselo a nadie*
 ## 5. Textos
 
 - [ ] Nada de lo que ve la persona dice «Mac» ni sale en inglés.
+
+## 6. El instalador (0.15.0, fase C)
+
+Con un Windows 10 u 11 **limpio** (sin Python, ffmpeg, Git ni Claude Code), y la cuenta de ConteniOS de prueba:
+
+- [ ] Descargar «Para Windows» desde Ajustes con Edge y con Chrome: qué avisa el navegador y que «Conservar» funciona.
+- [ ] Doble clic: sale «Windows protegió su PC» → «Más información» → «Ejecutar de todas formas» (como dice la guía).
+- [ ] La ventana se ve con tildes y «·» bien (UTF-8) y no se cierra sola en ningún caso.
+- [ ] Paso 1-2: `uv` y Python 3.12 en `%LOCALAPPDATA%\EstudioEditor` (y nada en el PATH del sistema).
+- [ ] Paso 3: `faster-whisper` y `keyring` (cuánto tarda: ____).
+- [ ] Paso 4: `static-ffmpeg` baja ffmpeg y ffprobe y arrancan.
+- [ ] Paso 5: baja el programa y comprueba las sumas (`Get-FileHash`).
+- [ ] Paso 6: Git con winget (sale el control de cuentas: «Sí»). **Comprobar si Claude Code de verdad necesita Git** en esta
+      versión; si no, quitar el paso.
+- [ ] Paso 7: Claude Code con su instalador oficial (en un PowerShell aparte) y `claude auth login` en el navegador.
+- [ ] Paso 8: encuentra `G:\Mi unidad`; el código; queda la tarea «ConteniOS - editor automatico» y en la app sale el ordenador
+      con «última señal».
+- [ ] **La tarea encuentra `pythonw.exe`** en `%LOCALAPPDATA%\EstudioEditor\python\Scripts` (lo crea `uv venv`) y `claude.exe`
+      en `%USERPROFILE%\.local\bin`.
+- [ ] Repetirlo: todo «ya estaba», Intro en «¿Vincularlo con un código nuevo?» y la tarea vuelve a arrancar.
+- [ ] Sin internet, sin Drive, con un código mal: el mensaje y el «Qué hacer» de cada caso.

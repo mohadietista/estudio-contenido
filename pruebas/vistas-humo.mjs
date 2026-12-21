@@ -835,7 +835,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-ayman');
   let h = await ver('#/ajustes');
   ok(/class="plegable ag-plegada mi-editor"/.test(h) && /Portátil de Ayman/.test(h) && /Windows · última señal hace 4 min/.test(h) && /data-act="editor-quitar"/.test(h), 'cada uno ve sus ordenadores, con su última señal y «Quitar este ordenador»');
-  ok(/data-act="editor-instalar"[^>]*>[^]*?Conseguir código de instalación/.test(h) && /llega en la próxima versión/.test(h) && !/Instalar en este ordenador/.test(h), '«Conseguir código de instalación» (el instalador llega en la próxima versión)');
+  ok(/data-act="editor-instalar"[^>]*>[^]*?Conseguir código de instalación/.test(h) && !/próxima versión/.test(h) && /class="descargas-editor"/.test(h) && !/Instalar en este ordenador/.test(h), '«Conseguir código de instalación», y el instalador ya descargable');
   S.codigoEditor = await datos.editorCodigo();
   h = await ver('#/ajustes');
   ok(/<b class="codigo">[A-Z2-9]{5}-[A-Z2-9]{5}<\/b>/.test(h) && /Caduca en <b class="cuenta" data-cuenta="[^"]+">(9:5\d|10:00)<\/b>/.test(h), 'el código de un solo uso, con su cuenta atrás (10 minutos)');
@@ -989,6 +989,17 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-ayman'); h = await ver('#/ajustes');
   ok(!/<section class="sec ag ag-espacio">[^]*?<div class="lista ag-lista" hidden>/.test(h), 'Ajustes de un editor: sin el grupo «Este espacio» vacío');
   await entra('u-sara'); h = await ver('#/pieza/' + v.id).catch(() => ''); ok(!/JPG, PNG o WebP/.test(h), 'quien no sube imágenes no ve su ayuda');
+  await entra('u-moha');
+}
+// ---------- 0.15.0 · el instalador del editor, descargable desde Ajustes → «Mi editor automático»
+{
+  const fs = await import('node:fs');
+  await entra('u-ayman'); const h = await ver('#/ajustes');
+  const bloque = (h.match(/class="descargas-editor"[^]*?<\/div>/) || [''])[0];
+  const hrefs = [...bloque.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+  ok(hrefs.length === 3 && hrefs.every(x => fs.existsSync(new URL('../app/' + x, import.meta.url))), 'Ajustes: «Para macOS», «Para Windows» y la guía, y los tres archivos existen · ' + hrefs.join(' '));
+  ok(/href="\.\.\/instalador\/ConteniOS-editor-Mac\.zip" download/.test(h) && /href="\.\.\/instalador\/Instalar-editor-ConteniOS\.bat" download/.test(h), '… y se descargan (no se abren en la app)');
+  await entra('u-sara'); ok(!/descargas-editor/.test(await ver('#/ajustes')), 'quien colabora no tiene editor automático: sin descargas');
   await entra('u-moha');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos

@@ -111,6 +111,29 @@ fuente = "".join(p.read_text() for p in (RAIZ / "editor" / "estudio_editor").glo
 ok("osascript" not in fuente.replace('"sin osascript"', "") and "powershell" not in fuente.lower(), "en todo el programa, ni osascript ni PowerShell")
 ok("service_role" not in fuente.lower() and "sb_secret" not in fuente, "el programa no conoce la clave maestra")
 
+print("Instalador (0.15.0): la app de Mac y las órdenes nuevas")
+asc = arranque.applescript('/ruta con espacio/py"raro')
+ok('quoted form of py' in asc and '"/ruta con espacio/py\\"raro"' in asc and "-m estudio_editor bucle" in asc and "osascript" not in asc, "Mac: la app mínima lanza el bucle con su PATH y sus registros, con las rutas bien entrecomilladas")
+if shutil.which("osacompile"):
+    g = tmp / "g.applescript"
+    g.write_text(asc)
+    r_ = subprocess.run(["osacompile", "-o", str(tmp / "g.app"), str(g)], capture_output=True, text=True)
+    ok(r_.returncode == 0, "… y compila (osacompile, sin instalar nada)")
+pa = plistlib.loads(arranque.plist_app("/Apps/Editor ConteniOS.app").encode())
+ok(pa["ProgramArguments"] == ["/usr/bin/open", "-g", "-a", "/Apps/Editor ConteniOS.app"] and pa["RunAtLoad"] and pa["StartInterval"] == 60, "Mac: el LaunchAgent abre la app en segundo plano al iniciar sesión y, si se cerró, cada minuto")
+salida_ = []
+ok(cli.main(["instalado"], salida_.append) == 1, "«instalado»: sin configurar, no")
+ok(cli.main(["configurar", "--ffmpeg", "/x/ffmpeg"], salida_.append) == 2 and cli.main(["arrancar"], salida_.append) == 2, "«configurar» y «arrancar», solo si ya está instalado")
+from estudio_editor.sistema import carpeta_propia, escribir_json  # noqa: E402
+escribir_json(carpeta_propia() / "config.json", {"drive": str(drive), "url": "http://x"})
+ok(cli.main(["configurar", "--ffmpeg", "/x/ffmpeg", "--ffprobe", "/x/ffprobe"], salida_.append) == 0
+   and json.loads((carpeta_propia() / "config.json").read_text())["ffprobe"] == "/x/ffprobe", "«configurar» guarda ffmpeg y ffprobe sin volver a vincular")
+llavero.guardar("ested_" + "1" * 64)
+ok(cli.main(["instalado"], salida_.append) == 0, "«instalado»: con configuración y token, sí")
+llavero.borrar()
+(carpeta_propia() / "config.json").unlink()
+ok(C._instalado() is None or C._instalado().endswith(("claude", "claude.exe")), "Claude Code, también en ~/.local/bin aunque no esté en el PATH")
+
 print("Cerrojos y llavero")
 with Cerrojo(tmp / "c.lock") as c1:
     with Cerrojo(tmp / "c.lock") as c2:

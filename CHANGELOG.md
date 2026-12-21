@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.15.0 · 21-12-2026 · Instalador del editor automático (fase C)
+
+Moha eligió el instalador guiado sencillo («La A»).
+
+- **Ajustes → «Mi editor automático»**: botones **«Para macOS»** y **«Para Windows»** para descargar el instalador, y la **guía paso a paso** (PDF). El código de instalación se pide cuando el instalador llega a ese paso.
+- **Mac** (`instalador/ConteniOS-editor-Mac.zip`, con «Instalar editor ConteniOS.command» dentro para que conserve el permiso de abrirse con doble clic) y **Windows** (`instalador/Instalar-editor-ConteniOS.bat`, que lleva su PowerShell dentro): explican cada paso en español y, en su propia carpeta y sin tocar nada del sistema, instalan Python (con `uv`), el transcriptor (`mlx-whisper` en Mac con Apple Silicon, `faster-whisper` en el resto), ffmpeg (el del sistema si lo hay; si no, `static-ffmpeg`), Git en Windows (con winget) y Claude Code (instalador oficial); abren la sesión de Claude de la persona (`claude auth login`), bajan el programa del editor de la web **comprobando la suma SHA-256 de cada archivo** (`editor/MANIFIESTO.txt`), buscan Google Drive (o lo preguntan), piden el código de ConteniOS y lo dejan en marcha.
+- **Se pueden repetir**: lo que ya está se salta, el programa se actualiza (si un archivo llega mal, el que había se queda), y si el ordenador ya estaba vinculado no vuelve a pedir el código. Si algo falla, lo dicen con qué hacer y la ventana no se cierra sola.
+- **En Mac**, el editor arranca a través de una app mínima (`~/Applications/Editor ConteniOS.app`, como el trabajador de siempre) para que macOS le deje leer Google Drive; la primera vez pregunta y basta con «Permitir».
+- **Programa del editor 0.15.0**: órdenes nuevas para el instalador (`drives`, `instalado`, `configurar`, `arrancar`), `instalar --ffmpeg/--ffprobe`, y encuentra Claude Code en `~/.local/bin` aunque no esté en el PATH. Sin secretos: el token sigue en el llavero; nada de la clave del trabajador.
+- **Guía para quien instala** (`docs/Instalar-el-editor-automatico.pdf`, fuente `docs/guia/instalar-editor.html`): qué necesita, la ventana de texto, los avisos de seguridad del Mac y de Windows y cómo pasarlos, cómo se usa, cómo se actualiza y qué hacer si falla.
+- `instalador/preparar.py` rehace la lista del programa, el zip y el .bat (hay que pasarlo tras cambiar el programa o un instalador; la prueba avisa si no está al día).
+- **Pruebas**: `instalador_prueba.py` nueva (45: lo descargable al día, el zip y el .bat, sin secretos, y el instalador de Mac de verdad contra una copia local de la web: baja y comprueba el programa, encuentra Drive, rechaza lo que no es un código, se puede repetir, un archivo que llega mal no pisa nada); `editor_programa_prueba.py` (la app de Mac y sus órdenes nuevas); `vistas-humo` (las descargas de Ajustes). **Sin probar**: Windows de verdad, y en Mac la instalación real de las herramientas de fuera y el permiso de Drive de la app (ver `docs/EDITOR-WINDOWS-COMPROBAR.md`).
+- Sin SQL nuevo.
+
 ## 0.14.2 · 21-12-2026 · Sacar clips de un vídeo largo
 
 Moha: «lo de los clips que salgan los mejores momentos y poder elegir cuál quiero me parece bien y así ya una vez elegidos me quedo con los que quiero y ya se quedan listos».

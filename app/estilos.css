@@ -1128,3 +1128,4 @@ textarea.inp.crece{field-sizing:content;min-height:40px;resize:none;overflow:hid
 .sin-fecha{margin-top:14px}.sin-fecha>summary{list-style:none;cursor:pointer}.sin-fecha>summary::-webkit-details-marker{display:none}
 .sin-fecha .cnt{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px}
 .titulo-final{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:14px;color:var(--muted)}.titulo-final b{color:var(--text)}
+.descargas-editor{display:flex;flex-direction:column;gap:6px;margin:12px 0}.descargas-editor .botonera{margin:0;flex-wrap:wrap}

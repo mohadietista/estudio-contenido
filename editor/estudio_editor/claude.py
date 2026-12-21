@@ -27,9 +27,18 @@ def comando(prompt, td, claude="claude", turnos=40):
             "--allowedTools", *permitidas, "--disallowedTools", *prohibidas]
 
 
+def _instalado():
+    """Donde lo deja el instalador oficial de Claude Code (~/.local/bin), aunque no esté en el PATH."""
+    for n in ("claude.exe", "claude") if os.name == "nt" else ("claude",):
+        p = Path.home() / ".local" / "bin" / n
+        if p.exists():
+            return str(p)
+    return None
+
+
 def lanzar(prompt, td, claude=None, horas=1.0):
     """Devuelve (código, salida). Con la sesión de Claude de quien usa el ordenador (nada de tokens de otros)."""
-    claude = claude or shutil.which("claude") or "claude"
+    claude = claude or shutil.which("claude") or _instalado() or "claude"
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")}
     try:
         r = correr(comando(prompt, td, claude), cwd=str(td), timeout=int(horas * 3600), env=env)

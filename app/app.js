@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.14.2';
+export const VERSION = '0.15.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -1494,13 +1494,16 @@ async function vistaAjustes() {
         <div class="small muted">El que ya tenías, con tu clave · última señal ${esc(hace(deSiempre.latido))}</div></div></div>` : ''}${vivos.map(filaOrdenador).join('')}</div>
         ${viejos.length ? `<details class="plegable quitados"><summary>${ico('archive')}Quitados hace tiempo (${viejos.length})<span class="grow"></span>${ico('down')}</summary><div class="lista ordenadores">${viejos.map(filaOrdenador).join('')}</div></details>` : ''}`
         : '<div class="lista"><p class="vacio">Todavía no lo tienes instalado en ningún ordenador.</p></div>'}
+      <div class="descargas-editor"><span class="small muted">1 · Descarga el instalador y ábrelo con doble clic (la guía explica los avisos de seguridad)</span>
+          <div class="botonera"><a class="btn sm" href="../instalador/ConteniOS-editor-Mac.zip" download>${ico('download')}Para macOS</a><a class="btn sm" href="../instalador/Instalar-editor-ConteniOS.bat" download>${ico('download')}Para Windows</a><a class="btn sm ghost" href="../docs/Instalar-el-editor-automatico.pdf" target="_blank" rel="noopener">${ico('file')}Guía paso a paso</a></div>
+          <span class="small muted">2 · Cuando el instalador te pida el código, consíguelo aquí.</span></div>
       ${cod ? `<div class="codigo-editor" role="status"><span class="small muted">Tu código de instalación</span>
           <div class="fila-codigo"><b class="codigo">${esc(cod.codigo)}</b><button class="btn sm" data-act="editor-copiar" data-codigo="${esc(cod.codigo)}">${ico('copy')}Copiar</button></div>
           <span class="small muted">Vale una sola vez. Caduca en <b class="cuenta" data-cuenta="${esc(cod.caduca)}">${esc(cuentaAtras(cod.caduca))}</b>.</span>
-          <span class="small muted">Escríbelo en el instalador, en tu ordenador. El instalador llega en la próxima versión.</span>
+          <span class="small muted">Escríbelo en el instalador, en tu ordenador, cuando te lo pida.</span>
           <div class="botonera"><button class="btn sm ghost" data-act="editor-instalar" data-otro="1">${ico('refresh')}Pedir otro</button></div></div>`
         : `<div class="botonera"><button class="btn primary" data-act="editor-instalar">${ico('lock')}Conseguir código de instalación</button></div>
-          <p class="help">Lo usarás en tu ordenador, con el instalador (llega en la próxima versión).</p>`}`, !!cod);
+          <p class="help">Pídelo cuando el instalador llegue a ese paso: caduca en 10 minutos.</p>`}`, !!cod);
   const yoIA = plegada('ia-yo', 'spark', 'Sobre mí para la IA', sobreMi.trim() ? sobreMi.trim().split('\n')[0].slice(0, 80) : 'Sin escribir', `
       <p class="help" style="margin-top:0">Lo que quieres que sepa tu IA de ti al usar ConteniOS (cómo trabajas, cómo te gusta que te hable). Solo lo ves tú.</p>
       <textarea class="inp" id="ia-yo" rows="4" maxlength="4000" placeholder="Por ejemplo: edito en Premiere; dame las correcciones en una lista con el minuto.">${esc(sobreMi)}</textarea>

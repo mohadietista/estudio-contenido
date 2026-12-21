@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Instalar el editor automático de ConteniOS</title>
+<!-- Guía para quien instala el editor automático en su ordenador (fase C, 0.15.0). PDF: docs/guia/LEEME.md («Guía del instalador»). -->
+<style>
+@font-face{font-family:"Inter";font-weight:400 800;src:url(fuentes/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215}
+@font-face{font-family:"Inter";font-weight:400 800;src:url(fuentes/inter-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1EFF,U+2C60-2C7F,U+A720-A7FF}
+@page{size:A4;margin:16mm 16mm 18mm}
+:root{--noche:#130E1F;--violeta:#5A3FA6;--suave:#EFEBF7;--gris:#5D5570;--linea:#E4DFEE;--lima:#C8F031;--aviso:#A15C00;--aviso-suave:#FFF5E6;--ok:#1E7F4F;--ok-suave:#EAF6EF}
+*{box-sizing:border-box}
+body{font-family:Inter,system-ui,sans-serif;color:var(--noche);font-size:10.5pt;line-height:1.5;margin:0}
+.portada{background:var(--noche);color:#fff;border-radius:14px;padding:22px 24px;margin-bottom:16px}
+.portada .eyebrow{color:var(--lima);font-weight:700;font-size:9pt;letter-spacing:.08em;text-transform:uppercase}
+.portada h1{font-size:22pt;line-height:1.15;margin:6px 0 8px}
+.portada p{margin:0;color:#D9D3E8}
+h2{font-size:14pt;margin:20px 0 6px;padding-top:4px;border-top:2px solid var(--suave)}
+h3{font-size:11.5pt;margin:14px 0 4px}
+p{margin:4px 0 8px}
+ol,ul{margin:4px 0 10px;padding-left:20px}
+li{margin:3px 0}
+b,strong{font-weight:700}
+.boton{display:inline-block;background:var(--suave);border:1px solid var(--linea);border-radius:6px;padding:0 6px;font-weight:600;white-space:nowrap}
+.caja{border-radius:10px;padding:10px 14px;margin:8px 0 10px;break-inside:avoid}
+.caja.aviso{background:var(--aviso-suave);border-left:4px solid var(--aviso)}
+.caja.ok{background:var(--ok-suave);border-left:4px solid var(--ok)}
+.caja.info{background:var(--suave);border-left:4px solid var(--violeta)}
+.caja b.t{display:block;margin-bottom:2px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+table{width:100%;border-collapse:collapse;margin:6px 0 10px;font-size:9.5pt;break-inside:auto}
+th,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--linea)}
+th{background:var(--suave);font-weight:700}
+tr{break-inside:avoid}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:9.5pt;background:var(--suave);border-radius:4px;padding:0 4px}
+.pie{margin-top:18px;color:var(--gris);font-size:8.5pt}
+.salto{break-before:page}
+</style>
+</head>
+<body>
+
+<div class="portada">
+  <div class="eyebrow">ConteniOS · guía de instalación</div>
+  <h1>Instalar tu editor automático</h1>
+  <p>En tu ordenador (Mac o Windows), paso a paso. Unos 20 minutos la primera vez; después trabaja solo.</p>
+</div>
+
+<h2>Qué es y qué necesitas</h2>
+<p>El editor automático es un programa que se queda en tu ordenador, sin ventanas. Cuando subes un vídeo en bruto a tu Google Drive y en ConteniOS encargas esa pieza <b>«a mi editor automático»</b>, la edita con tu Claude (cortes, subtítulos y textos con el estilo elegido) y la deja en ConteniOS <b>«Para revisar»</b>, con su vista previa.</p>
+<p>Antes de empezar, ten a mano:</p>
+<ul>
+  <li><b>Google Drive para ordenador</b> instalado y con tu cuenta abierta (se descarga en <span class="mono">google.com/drive/download</span>). Es lo que pone tu Drive como una carpeta del ordenador.</li>
+  <li>Tu <b>cuenta de Claude</b> con suscripción (Pro o Max): el editor usa la tuya.</li>
+  <li>Tu <b>cuenta de ConteniOS</b>, abierta en el móvil o en el navegador (te pedirá un código).</li>
+  <li>Unos <b>3 GB libres</b> en el disco, conexión a internet y unos 20 minutos.</li>
+</ul>
+<div class="caja info"><b class="t">Lo que vas a ver y es normal</b>
+  Una <b>ventana de texto</b> (en Mac, «Terminal»; en Windows, una ventana negra) que va contando lo que hace. Y la primera vez, un <b>aviso de seguridad</b> del Mac o de Windows, porque el instalador no viene de una tienda de apps. Abajo se explica cómo pasarlo. La ventana nunca te pide tu contraseña de Claude ni de ConteniOS: eso se hace en el navegador y en la app.</div>
+
+<h2>Paso 1 · Descargar el instalador</h2>
+<p>En ConteniOS: <span class="boton">Ajustes</span> → <b>Tu editor automático</b> → <span class="boton">Mi editor automático</span>. Ahí están los botones <span class="boton">Para macOS</span>, <span class="boton">Para Windows</span> y esta guía. Descárgalo en el ordenador donde lo vas a instalar.</p>
+
+<div class="cols">
+<div>
+<h3>En Mac</h3>
+<ol>
+  <li>Se descarga <span class="mono">ConteniOS-editor-Mac.zip</span>. Ábrelo con doble clic (Safari lo abre solo): aparece <b>«Instalar editor ConteniOS»</b>.</li>
+  <li>Haz <b>doble clic</b> en él.</li>
+  <li>Si sale <b>«No se ha abierto "Instalar editor ConteniOS"»</b> o <b>«Apple no puede comprobar…»</b>: pulsa <span class="boton">Hecho</span> (o <span class="boton">Aceptar</span>). Abre <span class="boton">Ajustes del Sistema</span> → <span class="boton">Privacidad y seguridad</span>, baja hasta el final y pulsa <span class="boton">Abrir igualmente</span>; pon la contraseña del Mac y otra vez <span class="boton">Abrir</span>.</li>
+  <li>En Mac más antiguos basta con <b>clic derecho</b> sobre el archivo → <span class="boton">Abrir</span> → <span class="boton">Abrir</span>.</li>
+</ol>
+</div>
+<div>
+<h3>En Windows</h3>
+<ol>
+  <li>Se descarga <span class="mono">Instalar-editor-ConteniOS.bat</span>. Si el navegador avisa de que «puede dañar el equipo», elige <span class="boton">Conservar</span> (en Edge: «…» → <span class="boton">Conservar</span> → <span class="boton">Conservar igualmente</span>).</li>
+  <li>Haz <b>doble clic</b> en el archivo.</li>
+  <li>Si sale <b>«Windows protegió su PC»</b>: pulsa <span class="boton">Más información</span> y después <span class="boton">Ejecutar de todas formas</span>.</li>
+  <li>Si más adelante Windows pregunta <b>«¿Quieres permitir que esta aplicación haga cambios?»</b> (al instalar Git), pulsa <span class="boton">Sí</span>.</li>
+</ol>
+</div>
+</div>
+
+<h2>Paso 2 · Dejar que la ventana trabaje</h2>
+<p>Se abre la ventana de texto con 7 pasos (8 en Windows), numerados <b>[1/7]</b>, <b>[2/7]</b>… Instala, cada cosa en su carpeta y sin tocar nada tuyo: Python, el transcriptor de voz, ffmpeg (el que monta los vídeos), el programa del editor y Claude Code. <b>No la cierres</b> hasta que diga «Terminado». El paso del transcriptor es el más largo: puede estar varios minutos sin escribir nada.</p>
+<div class="caja aviso"><b class="t">En Mac, si aparece «"Terminal" quiere acceder a archivos de Google Drive»</b>
+  pulsa <span class="boton">Permitir</span>. Es para encontrar tu carpeta de Drive.</div>
+
+<h2>Paso 3 · Entrar en tu cuenta de Claude</h2>
+<p>Cuando llegue a <b>Claude Code</b>, la ventana dice que se va a abrir el navegador. Pulsa <b>Intro</b>, entra con tu cuenta de Claude (la de la suscripción), pulsa <span class="boton">Autorizar</span> y vuelve a la ventana. Si ya tenías Claude Code con la sesión abierta, se lo salta.</p>
+
+<h2>Paso 4 · El código de ConteniOS</h2>
+<p>Al final, la ventana pide un código. En ConteniOS, en <span class="boton">Mi editor automático</span>, pulsa <span class="boton">Conseguir código de instalación</span>: sale algo como <b>ABCDE-FGHIJ</b>. Escríbelo en la ventana (da igual mayúsculas o minúsculas) y pulsa <b>Intro</b>. Vale <b>10 minutos y una sola vez</b>; si caduca, pulsa <span class="boton">Pedir otro</span>.</p>
+<p>Si tienes varias cuentas de Google Drive en el ordenador, antes te pregunta cuál usar: escribe su número.</p>
+<div class="caja ok"><b class="t">«Terminado»</b>
+  Tu editor ya está en marcha y arrancará solo cada vez que enciendas el ordenador. Ya puedes cerrar la ventana.
+  En tu Drive aparece la carpeta <b>Estudio</b>, con <b>1 · Brutos</b>, <b>2 · Editados para revisar</b> y <b>3 · Brutos ya usados</b>.</div>
+<div class="caja aviso"><b class="t">En Mac, justo después</b>
+  puede salir <b>«"Editor ConteniOS" quiere acceder a archivos de Google Drive»</b>: pulsa <span class="boton">Permitir</span> (sin eso no ve los brutos). Y puede que macOS avise de que se ha añadido un <b>elemento de inicio</b>: es el editor, que arranca solo. Déjalo activado.</div>
+
+<h2 class="salto">Cómo se usa</h2>
+<ol>
+  <li>Sube el vídeo en bruto a <b>Estudio/1 · Brutos</b> de tu Drive. Ponle al archivo el <b>título de la pieza</b> (o parecido): así sabe de qué pieza es.</li>
+  <li>En la pieza, en <b>Quién edita</b>, elige <b>Mi editor automático</b>, escribe las indicaciones y mándala.</li>
+  <li>Deja el ordenador <b>encendido y con tu sesión abierta</b> (puede tener la tapa abierta y la pantalla apagada). Cuando acabe, la pieza pasa a «Para revisar» y el vídeo queda en <b>2 · Editados para revisar</b>.</li>
+</ol>
+<p>Para comprobar que está vivo: en <span class="boton">Mi editor automático</span> sale tu ordenador con <b>«última señal hace … min»</b>. Si pone horas y el ordenador está encendido, reinícialo.</p>
+
+<h2>Actualizarlo</h2>
+<p>Cuando te digan que hay una versión nueva, vuelve a abrir el mismo instalador (o descárgalo otra vez). Lo que ya está se salta. Cuando pregunte <b>«¿Vincularlo con un código nuevo?»</b>, pulsa solo <b>Intro</b>: se queda vinculado como estaba.</p>
+
+<h2>Si algo falla</h2>
+<p>La ventana siempre dice <b>qué ha pasado y qué hacer</b>, y no se cierra sola. Lo más habitual:</p>
+<table>
+  <tr><th style="width:38%">La ventana dice</th><th>Qué hacer</th></tr>
+  <tr><td>No llego a internet</td><td>Comprueba la conexión y vuelve a abrir el instalador.</td></tr>
+  <tr><td>No encuentro Google Drive en este ordenador</td><td>Instala «Google Drive para ordenador», entra con tu cuenta y pulsa Intro. También puedes arrastrar a la ventana tu carpeta «Mi unidad» (en Windows, escribe su ruta, normalmente <span class="mono">G:\Mi unidad</span>).</td></tr>
+  <tr><td>Eso no parece un código / Ese código no ha valido</td><td>Pide otro en la app (<span class="boton">Pedir otro</span>) y escríbelo enseguida: caduca a los 10 minutos.</td></tr>
+  <tr><td>No ha quedado abierta la sesión de Claude</td><td>Vuelve a abrir el instalador y, cuando se abra el navegador, entra con tu cuenta y pulsa «Autorizar».</td></tr>
+  <tr><td>El archivo … ha llegado mal</td><td>La web se estaba actualizando: espera unos minutos y vuelve a abrir el instalador.</td></tr>
+  <tr><td>No he podido instalar el transcriptor / Python / ffmpeg</td><td>Mira que haya sitio en el disco (3 GB) y vuelve a abrirlo. Si se repite, reinicia el ordenador.</td></tr>
+</table>
+<p>Si no lo consigues, haz una <b>captura de la ventana</b> y mándasela a quien te pasó el editor. Puedes repetir el instalador las veces que quieras: no rompe nada.</p>
+
+<h2>Quitarlo</h2>
+<p>En ConteniOS, <span class="boton">Mi editor automático</span> → <span class="boton">Quitar este ordenador</span>: deja de funcionar al momento. Tus vídeos de Drive se quedan como están.</p>
+
+<p class="pie">ConteniOS · Guía de instalación del editor automático · versión 0.15.0 · diciembre de 2026</p>
+</body>
+</html>

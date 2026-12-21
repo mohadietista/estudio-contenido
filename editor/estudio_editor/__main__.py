@@ -7,6 +7,12 @@
   vuelta   una sola vuelta (para probar)
   estado   qué tiene configurado este ordenador
   desinstalar  quita el arranque y el token (los vídeos se quedan); luego, quita el ordenador en la app
+
+Para el instalador (0.15.0):
+  drives      las carpetas de Google Drive de este ordenador, una por línea
+  instalado   sale con 0 si este ordenador ya está vinculado (configuración y token), con 1 si no
+  configurar  [--ffmpeg RUTA] [--ffprobe RUTA] [--python-transcribir RUTA]  cambia eso sin volver a vincular
+  arrancar    vuelve a dejar el arranque puesto y arranca el programa nuevo (tras actualizarlo)
 """
 import argparse
 import sys
@@ -34,8 +40,9 @@ def instalar(a, salida=print):
     llavero.guardar(datos["token"])
     carpetas = drive.preparar(raices[0])
     cfg = {"url": url, "drive": raices[0], "ordenador": datos.get("ordenador"), "nombre": a.nombre or nombre_ordenador(), "version": VERSION}
-    if a.python_transcribir:
-        cfg["python_transcribir"] = a.python_transcribir
+    for k in ("python_transcribir", "ffmpeg", "ffprobe"):
+        if getattr(a, k, None):
+            cfg[k] = getattr(a, k)
     escribir_json(carpeta_propia() / "config.json", cfg)
     Cliente(url, datos["token"]).latido(nombre_sistema())
     salida(f"Listo: este ordenador ya es tu editor automático. Sube los brutos a «{carpetas['brutos']}».")
@@ -55,6 +62,15 @@ def main(argv=None, salida=print):
     i.add_argument("--url")
     i.add_argument("--python-transcribir", dest="python_transcribir")
     i.add_argument("--sin-arranque", action="store_true")
+    i.add_argument("--ffmpeg")
+    i.add_argument("--ffprobe")
+    c = sub.add_parser("configurar")
+    c.add_argument("--ffmpeg")
+    c.add_argument("--ffprobe")
+    c.add_argument("--python-transcribir", dest="python_transcribir")
+    sub.add_parser("drives")
+    sub.add_parser("instalado")
+    sub.add_parser("arrancar")
     sub.add_parser("bucle")
     v = sub.add_parser("vuelta")
     v.add_argument("--esperar", action="store_true")
@@ -78,6 +94,31 @@ def main(argv=None, salida=print):
         salida(f"Editor automático {VERSION} · {nombre_sistema()}\n  configuración: {carpeta_propia() / 'config.json'}\n  registros: {carpeta_registros()}\n"
                f"  Drive: {cfg.get('drive') or '(sin instalar)'}\n  token en el llavero: {'sí' if llavero.leer() else 'no'}")
         return 0
+    if a.orden == "drives":
+        for r in drive.buscar():
+            salida(str(r))
+        return 0
+    if a.orden == "instalado":
+        return 0 if configuracion().get("drive") and llavero.leer() else 1
+    if a.orden == "configurar":
+        cfg = configuracion()
+        if not cfg.get("drive"):
+            salida("Este ordenador aún no está instalado.")
+            return 2
+        for k in ("python_transcribir", "ffmpeg", "ffprobe"):
+            if getattr(a, k, None):
+                cfg[k] = getattr(a, k)
+        cfg["version"] = VERSION
+        escribir_json(carpeta_propia() / "config.json", cfg)
+        salida("Configuración guardada.")
+        return 0
+    if a.orden == "arrancar":
+        if not configuracion().get("drive"):
+            salida("Este ordenador aún no está instalado.")
+            return 2
+        ok, donde = arranque.poner()
+        salida(("Arrancado (" + donde + ").") if ok else f"No he podido dejar el arranque puesto: {donde}")
+        return 0 if ok else 1
     if a.orden == "desinstalar":
         arranque.quitar()
         llavero.borrar()

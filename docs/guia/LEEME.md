@@ -26,3 +26,13 @@ cp "Guía de ConteniOS.pdf" ../   # al repo (docs/); el trabajador la copia sola
 - Las marcas numeradas de cada captura siguen el orden de `marcas: [...]` de su `foto(...)`; los pies de foto de `guia.html` los citan por número.
 - En las capturas se esconde lo que solo existe en el modo de prueba (la banda «Modo de prueba», «Reiniciar datos de prueba», el vídeo de muestra). Las respuestas de Claude de las capturas 31 y 32 son ejemplos escritos en los datos de prueba.
 - Texto neutral de sistema: nada de «el Mac»; «tu ordenador» o «el ordenador del dueño que tiene el editor automático» (Moha, 21-12-2026: «no es solo MAC también para Windows»).
+
+## Guía del instalador del editor (0.15.0)
+
+`instalar-editor.html` → `../Instalar-el-editor-automatico.pdf` (una sola pasada, sin capturas ni índice; la enlaza Ajustes →
+«Mi editor automático»). Rehacerla si cambian los pasos o los avisos del instalador:
+
+```bash
+cd docs/guia && "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --no-pdf-header-footer \
+  --print-to-pdf=../Instalar-el-editor-automatico.pdf "file://$PWD/instalar-editor.html"
+```

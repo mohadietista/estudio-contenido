@@ -1,7 +1,7 @@
 # Editor automático instalable (fase B, 0.14.0)
 
 El programa que cada persona instala en su ordenador para tener **su** editor automático. Diseño: `docs/EDITOR-INSTALABLE.md`.
-Hasta que esté el instalador (fase C), se usa así.
+Desde la 0.15.0 se instala con el instalador (`instalador/`, se descarga desde Ajustes → «Mi editor automático»; guía para quien lo instala: `docs/Instalar-el-editor-automatico.pdf`). A mano, así:
 
 ## Qué hace
 
@@ -40,8 +40,15 @@ dejarlo puesto; `--python-transcribir` para el Python que tenga `mlx-whisper` o 
 | Configuración y trabajo | `~/Library/Application Support/EstudioEditor` | `%LOCALAPPDATA%\EstudioEditor` |
 | Registros | `~/Library/Logs/EstudioEditor` | `%LOCALAPPDATA%\EstudioEditor\registros` |
 
-## Lo que falta (fase C)
+## El instalador (fase C, 0.15.0)
 
-- El instalador con Python, ffmpeg, whisper y Claude Code dentro, y la guía para alguien que no es técnico.
-- En Mac, una app mínima para que el sistema le dé permiso de leer la carpeta de Drive cuando arranca solo.
-- Probarlo en un Windows de verdad: `docs/EDITOR-WINDOWS-COMPROBAR.md`.
+- `instalador/Instalar editor ConteniOS.command` (Mac, se descarga dentro de `ConteniOS-editor-Mac.zip`) e
+  `instalador/instalar-windows.ps1` (Windows, se descarga dentro de `Instalar-editor-ConteniOS.bat`). Instalan en la carpeta
+  propia del editor: `uv`, Python 3.12, el transcriptor, ffmpeg (si no lo hay), Git (Windows) y Claude Code; bajan el
+  programa de la web comprobando `editor/MANIFIESTO.txt` y llaman a `instalar` (o, si ya estaba vinculado, a `configurar` y
+  `arrancar`). Órdenes para el instalador: `drives`, `instalado`, `configurar`, `arrancar`.
+- **Después de cambiar el programa o un instalador: `python3 instalador/preparar.py`** (rehace la lista, el zip y el .bat;
+  `pruebas/instalador_prueba.py` falla si no está al día). La web los sirve en cuanto se publica `main`.
+- En Mac, el arranque abre `~/Applications/Editor ConteniOS.app` (un AppleScript que lanza el bucle) para que macOS le deje
+  leer Google Drive.
+- Falta probarlo en un Windows de verdad: `docs/EDITOR-WINDOWS-COMPROBAR.md` (§6, el instalador).
