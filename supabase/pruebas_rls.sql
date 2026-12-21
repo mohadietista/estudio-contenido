@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 9.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 10.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -23,11 +23,20 @@ declare n int; begin execute sql; get diagnostics n = row_count; return n; excep
 create or replace function pg_temp.falla(sql text) returns boolean language plpgsql as $$
 begin execute sql; return false; exception when others then return true; end $$;
 
--- Dueño: espacio, equipo y piezas
+-- Dueño: espacio, equipo y piezas (parte 10: crear espacios es para la lista cerrada, y cada invitado acepta)
+insert into altas_permitidas (email, puede_crear_espacio) values ('dueno@prueba.test', true) on conflict do nothing;
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into ids select 'esp', (crear_espacio('@prueba')).id;
 select invitar((select v from ids where k='esp'), 'editor@prueba.test', 'editor', 'Editor');
 select invitar((select v from ids where k='esp'), 'colab@prueba.test', 'colaborador', 'Colab');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('invitar a una cuenta que ya existe no la une sin aceptar', mi_rol((select v from ids where k='esp')) is null
+  and (select count(*) from invitaciones_pendientes()) = 1);
+select aceptar_invitacion((select miembro_id from invitaciones_pendientes() limit 1));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+select aceptar_invitacion((select miembro_id from invitaciones_pendientes() limit 1));
+insert into resultado values ('al aceptar, el editor y el colaborador ya son del espacio', mi_rol((select v from ids where k='esp')) = 'colaborador');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into ids select 'p_editor', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Del editor","fase":"grabado","bruto_url":"https://drive.google.com/x","asignado_a":"00000000-0000-0000-0000-0000000000e1"}')).id;
 insert into ids select 'p_claude', (crear_pieza((select v from ids where k='esp'), '{"titulo":"De Claude","fase":"grabado","fecha":"2027-01-05","asignado_claude":true}')).id;
 
@@ -110,45 +119,51 @@ insert into resultado values ('alguien de fuera no sube editado', pg_temp.falla(
 insert into resultado values ('alguien de fuera no sube bruto', pg_temp.falla(format('select subir_bruto(%L, %L)', (select v from ids where k='p_claude'), 'https://x.test/b.mp4')));
 insert into resultado values ('alguien de fuera no ve el calendario', pg_temp.falla(format('select * from calendario(%L, %L, %L)', (select v from ids where k='esp'), '2027-01-01', '2027-01-31')));
 
--- Dueño invitado por correo (parte 6, como el espacio que crea el traspaso): sin cuenta, se une al entrar
+-- Dueño invitado por correo (parte 6, como el espacio que crea el traspaso): desde la parte 10, se une ACEPTANDO (M1)
 reset role;
 with e as (insert into espacios (nombre) values ('Invitado') returning id) insert into ids select 'esp_inv', id from e;
 insert into miembros (espacio_id, usuario_id, email, nombre, rol, permisos)
   values ((select v from ids where k='esp_inv'), null, 'invitado@prueba.test', 'Invitado', 'dueno', permisos_defecto('dueno'));
 insert into miembros (espacio_id, usuario_id, email, nombre, rol, permisos)
   values ((select v from ids where k='esp_inv'), null, 'tarde@prueba.test', 'Tarde', 'editor', permisos_defecto('editor'));
--- a) entra por primera vez después de la invitación: el disparador lo une
+insert into miembros (espacio_id, usuario_id, email, nombre, rol, permisos)
+  values ((select v from ids where k='esp_inv'), null, 'nadie@prueba.test', 'Nadie', 'editor', permisos_defecto('editor'));
+-- a) entra por primera vez después de la invitación: el disparador ya no lo une; acepta en la app
 insert into auth.users (id, email, aud, role, instance_id) values
   ('00000000-0000-0000-0000-0000000000a1', 'Invitado@Prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
 select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
-insert into resultado values ('dueño invitado: al entrar ya es dueño de su espacio', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'dueno', false));
+insert into resultado values ('dueño invitado: al entrar ve su invitación, pero no está dentro hasta aceptar', mi_rol((select v from ids where k='esp_inv')) is null
+  and (select count(*) from invitaciones_pendientes()) = 1);
+select aceptar_invitacion((select miembro_id from invitaciones_pendientes() limit 1));
+insert into resultado values ('dueño invitado: al aceptar es dueño de su espacio', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'dueno', false));
 insert into resultado values ('dueño invitado: puede crear canales', not pg_temp.falla(format('select crear_canal(%L, %L)', (select v from ids where k='esp_inv'), '{"plataforma":"instagram","nombre":"IG"}')));
--- b) la cuenta ya existía y la invitación llegó después: aceptar_invitaciones() la une
+-- b) la cuenta ya existía y la invitación llegó después
 reset role;
 insert into auth.users (id, email, aud, role, instance_id) values
   ('00000000-0000-0000-0000-0000000000a2', 'otra@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
 update miembros set email = 'otra@prueba.test' where email = 'tarde@prueba.test';
 select pg_temp.como('00000000-0000-0000-0000-0000000000a2');
 insert into resultado values ('invitación posterior: sin aceptar no entra', mi_rol((select v from ids where k='esp_inv')) is null);
-select aceptar_invitaciones();
-insert into resultado values ('invitación posterior: aceptar_invitaciones la une', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'editor', false));
+select aceptar_invitacion((select miembro_id from invitaciones_pendientes() limit 1));
+insert into resultado values ('invitación posterior: al aceptar entra', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'editor', false));
+insert into resultado values ('nadie acepta la invitación de otro correo', pg_temp.falla(format('select aceptar_invitacion(%L)', (select id from miembros where email = 'nadie@prueba.test'))));
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
-select aceptar_invitaciones();
+insert into resultado values ('alguien sin cuenta no acepta ni rechaza invitaciones', pg_temp.falla(format('select aceptar_invitacion(%L)', (select id from miembros where email = 'nadie@prueba.test')))
+  and pg_temp.falla(format('select rechazar_invitacion(%L)', (select id from miembros where email = 'nadie@prueba.test'))));
 reset role;
-insert into resultado values ('aceptar_invitaciones no une a quien no tiene invitación', (select count(*) from miembros where usuario_id = '00000000-0000-0000-0000-0000000000ff') = 0
-  and (select count(*) from miembros where espacio_id = (select v from ids where k='esp_inv') and usuario_id is null) = 0);
+insert into resultado values ('la invitación ajena sigue pendiente', (select count(*) from miembros where email = 'nadie@prueba.test' and usuario_id is null) = 1);
 
 -- Editor del Mac (parte 7): el estado y las ediciones los escribe el trabajador (aquí, postgres); los leen solo los miembros
 reset role;
 insert into editor_estado (espacio_id, que, detalle, latido) values ((select v from ids where k='esp'), 'editando', 'Subtítulos', now());
 insert into ediciones (pieza_id, espacio_id, pasos, previa) values ((select v from ids where k='p_editor'), (select v from ids where k='esp'),
-  '[{"hora":"2027-01-01T10:00:00","paso":"Empieza la edición"}]', (select v from ids where k='esp')::text || '/x/previa.mp4');
+  '[{"hora":"2027-01-01T10:00:00","paso":"Empieza la edición"}]', (select v from ids where k='esp')::text || '/' || (select v from ids where k='p_editor')::text || '/previa.mp4');
 insert into resultado values ('una edición no se apunta a una pieza de otro espacio', pg_temp.falla(format('insert into ediciones (pieza_id, espacio_id) values (%L, %L)',
   (select v from ids where k='p_editor'), (select v from ids where k='esp_inv'))));
 create temp table objeto_ok (ok boolean) on commit drop;
 grant all on objeto_ok to authenticated;
 do $$ begin
-  insert into storage.objects (bucket_id, name) values ('previas', (select v from ids where k='esp')::text || '/x/previa.mp4');
+  insert into storage.objects (bucket_id, name) values ('previas', (select v from ids where k='esp')::text || '/' || (select v from ids where k='p_editor')::text || '/previa.mp4');
   insert into objeto_ok values (true);
 exception when others then insert into objeto_ok values (false); end $$;
 insert into resultado values ('se puede crear una previa de prueba en el cubo', (select ok from objeto_ok));
@@ -158,7 +173,11 @@ insert into resultado values ('dueño ve la previa de su espacio', (select count
 insert into resultado values ('dueño no escribe el estado del editor', pg_temp.filas(format('update editor_estado set que = %L', 'esperando')) = 0
   and pg_temp.falla(format('insert into ediciones (pieza_id, espacio_id) values (%L, %L)', (select v from ids where k='p_claude'), (select v from ids where k='esp'))));
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
-insert into resultado values ('editor ve el estado del editor', (select count(*) from editor_estado) = 1);
+insert into resultado values ('editor sin «ver todas» no ve el estado del editor (M2)', (select count(*) from editor_estado) = 0);
+insert into resultado values ('…pero sí la edición y la previa de su pieza', (select count(*) from ediciones) = 1 and (select count(*) from storage.objects where bucket_id = 'previas') = 1);
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('colaborador no ve ediciones ni previas de piezas ajenas (M2)', (select count(*) from ediciones) = 0 and (select count(*) from storage.objects where bucket_id = 'previas') = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('editor no cambia los pasos', pg_temp.filas(format('update ediciones set pasos = %L', '[]')) = 0);
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('alguien de fuera no ve el editor ni las ediciones', (select count(*) from editor_estado) = 0 and (select count(*) from ediciones) = 0);
@@ -235,6 +254,85 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('alguien de fuera no ve ningún mensaje', (select count(*) from mensajes) = 0);
 select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
 insert into resultado values ('el dueño de otro espacio no ve el chat general de este', (select count(*) from mensajes where pieza_id is null and espacio_id = (select v from ids where k='esp')) = 0);
+
+-- ================================================================== Seguridad (parte 10, auditoría del 21-12-2026)
+reset role;
+-- C1: altas solo con invitación o en la lista; crear espacios, cerrado
+insert into resultado values ('hook de altas: un correo sin invitación no crea cuenta', hook_antes_de_crear_usuario('{"user":{"email":"extrano@x.test"}}') ? 'error');
+insert into resultado values ('hook de altas: con invitación pendiente, sí', hook_antes_de_crear_usuario('{"user":{"email":"Nadie@Prueba.test"}}') = '{}'::jsonb);
+insert into resultado values ('hook de altas: en la lista cerrada, sí', hook_antes_de_crear_usuario('{"user":{"email":"dueno@prueba.test"}}') = '{}'::jsonb);
+insert into resultado values ('nadie de la app ejecuta el hook', not has_function_privilege('authenticated', 'hook_antes_de_crear_usuario(jsonb)', 'execute')
+  and not has_function_privilege('anon', 'hook_antes_de_crear_usuario(jsonb)', 'execute'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('un editor no crea espacios', pg_temp.falla('select crear_espacio(''Mío'')'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('quien ya es dueño de un espacio sí crea otro', not pg_temp.falla('select crear_espacio(''Segundo'')'));
+reset role;
+-- L1 y L2: anónimos sin nada; search_path fijo en las security definer
+insert into resultado values ('anon no tiene EXECUTE en ninguna función de public', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')));
+insert into resultado values ('anon no lee ni escribe ninguna tabla de public', not exists (select 1 from pg_tables t where t.schemaname = 'public'
+  and (has_table_privilege('anon', format('public.%I', t.tablename), 'select') or has_table_privilege('anon', format('public.%I', t.tablename), 'insert'))));
+insert into resultado values ('todas las security definer llevan search_path', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')));
+insert into resultado values ('las funciones internas no las llama la app', not has_function_privilege('authenticated', '_pieza(uuid)', 'execute')
+  and not has_function_privilege('authenticated', '_accion()', 'execute'));
+-- Un dueño ajeno (a1, dueño de «Invitado») no hace nada en este espacio
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('un dueño ajeno no invita, no cambia roles, no aprueba ni toca la tabla',
+  pg_temp.falla(format('select invitar(%L, %L, %L)', (select v from ids where k='esp'), 'x@y.test', 'editor'))
+  and pg_temp.falla(format('select cambiar_rol(%L, %L)', (select id from miembros where email = 'editor@prueba.test'), 'dueno'))
+  and pg_temp.falla(format('select aprobar(%L)', (select v from ids where k='p_editor')))
+  and pg_temp.filas(format('update piezas set titulo = %L where id = %L', 'x', (select v from ids where k='p_editor'))) = 0);
+-- El editor no se sube de rol ni se da permisos, no toca miembros, no borra piezas ni cambia su correo
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('el editor no se sube el rol ni se da permisos',
+  pg_temp.falla(format('select cambiar_rol(%L, %L)', (select id from miembros where email = 'editor@prueba.test'), 'dueno'))
+  and pg_temp.falla(format('select cambiar_permisos(%L, %L)', (select id from miembros where email = 'editor@prueba.test'), '{"asignar_piezas":true}')));
+insert into resultado values ('el editor no toca la tabla de miembros', pg_temp.filas(format('update miembros set rol = %L where email = %L', 'dueno', 'editor@prueba.test')) = 0);
+insert into resultado values ('el editor no borra piezas', pg_temp.falla(format('delete from piezas where id = %L', (select v from ids where k='p_editor')))
+  or pg_temp.filas(format('delete from piezas where id = %L', (select v from ids where k='p_editor'))) = 0);
+select pg_temp.filas(format('update perfiles set email = %L, nombre = %L where id = %L', 'moha@x.test', 'Moha', '00000000-0000-0000-0000-0000000000e1'));
+insert into resultado values ('nadie cambia su correo desde la app (M6)', (select email from perfiles where id = '00000000-0000-0000-0000-0000000000e1') = 'editor@prueba.test');
+-- El colaborador no borra, no se lleva su idea a otro espacio y una idea gigante se rechaza; tampoco sube brutos a lo ajeno
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('el colaborador no borra', pg_temp.falla(format('delete from piezas where id = %L', (select v from ids where k='p_idea')))
+  or pg_temp.filas(format('delete from piezas where id = %L', (select v from ids where k='p_idea'))) = 0);
+reset role;
+insert into ids select 'canal_inv', (select id from canales where espacio_id = (select v from ids where k='esp_inv') limit 1);
+update piezas set fase = 'idea', bruto_url = null where id = (select v from ids where k='p_idea');   -- su idea, otra vez en «Idea»
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('una idea gigante se rechaza (M4)', pg_temp.falla(format('update piezas set idea = %L where id = %L', repeat('x', 9000), (select v from ids where k='p_idea'))));
+insert into resultado values ('…y una normal, sí', not pg_temp.falla(format('update piezas set idea = %L where id = %L', 'Idea corta', (select v from ids where k='p_idea'))));
+insert into resultado values ('el colaborador no pasa su idea al canal de otro espacio', pg_temp.falla(format('update piezas set canal_id = %L where id = %L',
+  (select v from ids where k='canal_inv'), (select v from ids where k='p_idea'))));
+insert into resultado values ('el colaborador no sube el bruto de lo que no es suyo (M7)', pg_temp.falla(format('select subir_bruto(%L, %L)', (select v from ids where k='p_editor'), 'https://drive.google.com/x')));
+-- H1: el dueño no toca lo del editor automático en la tabla
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('el dueño no cambia bruto_ruta en la tabla (H1)', pg_temp.falla(format('update piezas set bruto_ruta = %L where id = %L', '/etc', (select v from ids where k='p_editor'))));
+insert into resultado values ('el dueño no cambia la versión ni el estado de la edición en la tabla', pg_temp.falla(format('update piezas set version_actual = 9, editar = %L where id = %L', 'hecho', (select v from ids where k='p_editor'))));
+insert into resultado values ('el dueño sí cambia el título', not pg_temp.falla(format('update piezas set titulo = %L where id = %L', 'Título nuevo', (select v from ids where k='p_editor'))));
+-- H4: papelera, historial y mensajes que sobreviven a su autor
+select a_la_papelera((select v from ids where k='p_editor'));
+insert into resultado values ('a la papelera: el dueño la sigue viendo (en la papelera)', (select borrado is not null from piezas where id = (select v from ids where k='p_editor')));
+insert into resultado values ('lo de la papelera no sale en el calendario ni admite acciones', not exists (select 1 from calendario((select v from ids where k='esp'), '2000-01-01', '2100-01-01')
+  where id = (select v from ids where k='p_editor')) and pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p_editor'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('el editor no ve lo que está en la papelera', (select count(*) from piezas where id = (select v from ids where k='p_editor')) = 0);
+insert into resultado values ('el editor no saca nada de la papelera', pg_temp.falla(format('select sacar_de_papelera(%L)', (select v from ids where k='p_editor'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select sacar_de_papelera((select v from ids where k='p_editor'));
+insert into resultado values ('el dueño la saca de la papelera', (select borrado is null from piezas where id = (select v from ids where k='p_editor')));
+insert into resultado values ('cada cambio queda en el historial (y lo ve el dueño)', (select count(*) from piezas_historial where pieza_id = (select v from ids where k='p_editor')) >= 3
+  and exists (select 1 from piezas_historial where pieza_id = (select v from ids where k='p_editor') and antes ? 'titulo'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('el editor no ve el historial', (select count(*) from piezas_historial) = 0);
+reset role;
+insert into auth.users (id, email, aud, role, instance_id) values
+  ('00000000-0000-0000-0000-0000000000b1', 'sebaja@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
+insert into mensajes (pieza_id, autor_id, texto) values ((select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000b1', 'Mensaje que tiene que quedarse');
+delete from auth.users where id = '00000000-0000-0000-0000-0000000000b1';
+insert into resultado values ('borrar un usuario no borra sus mensajes (quedan sin autor)', (select count(*) from mensajes where texto = 'Mensaje que tiene que quedarse' and autor_id is null) = 1);
 
 reset role;
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
