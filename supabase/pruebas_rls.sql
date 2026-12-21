@@ -16,7 +16,9 @@ grant all on ids to authenticated;
 
 -- Hacer de alguien (como hace Supabase con su sesión)
 create or replace function pg_temp.como(u text) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true), set_config('role', 'authenticated', true);
+  -- cada «como» es una petición nueva: la marca de acción de una llamada anterior no sigue puesta (en la app, cada petición es su transacción)
+  select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true), set_config('role', 'authenticated', true),
+         set_config('estudio.accion', '', true);
 $$;
 create or replace function pg_temp.filas(sql text) returns int language plpgsql as $$
 declare n int; begin execute sql; get diagnostics n = row_count; return n; exception when others then return 0; end $$;
@@ -120,7 +122,7 @@ insert into resultado values ('alguien de fuera no sube bruto', pg_temp.falla(fo
 insert into resultado values ('alguien de fuera no ve el calendario', pg_temp.falla(format('select * from calendario(%L, %L, %L)', (select v from ids where k='esp'), '2027-01-01', '2027-01-31')));
 
 -- Dueño invitado por correo (parte 6, como el espacio que crea el traspaso): desde la parte 10, se une ACEPTANDO (M1)
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 with e as (insert into espacios (nombre) values ('Invitado') returning id) insert into ids select 'esp_inv', id from e;
 insert into miembros (espacio_id, usuario_id, email, nombre, rol, permisos)
   values ((select v from ids where k='esp_inv'), null, 'invitado@prueba.test', 'Invitado', 'dueno', permisos_defecto('dueno'));
@@ -138,7 +140,7 @@ select aceptar_invitacion((select miembro_id from invitaciones_pendientes() limi
 insert into resultado values ('dueño invitado: al aceptar es dueño de su espacio', coalesce(mi_rol((select v from ids where k='esp_inv')) = 'dueno', false));
 insert into resultado values ('dueño invitado: puede crear canales', not pg_temp.falla(format('select crear_canal(%L, %L)', (select v from ids where k='esp_inv'), '{"plataforma":"instagram","nombre":"IG"}')));
 -- b) la cuenta ya existía y la invitación llegó después
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 insert into auth.users (id, email, aud, role, instance_id) values
   ('00000000-0000-0000-0000-0000000000a2', 'otra@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
 update miembros set email = 'otra@prueba.test' where email = 'tarde@prueba.test';
@@ -150,11 +152,11 @@ insert into resultado values ('nadie acepta la invitación de otro correo', pg_t
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('alguien sin cuenta no acepta ni rechaza invitaciones', pg_temp.falla(format('select aceptar_invitacion(%L)', (select id from miembros where email = 'nadie@prueba.test')))
   and pg_temp.falla(format('select rechazar_invitacion(%L)', (select id from miembros where email = 'nadie@prueba.test'))));
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 insert into resultado values ('la invitación ajena sigue pendiente', (select count(*) from miembros where email = 'nadie@prueba.test' and usuario_id is null) = 1);
 
 -- Editor del Mac (parte 7): el estado y las ediciones los escribe el trabajador (aquí, postgres); los leen solo los miembros
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 insert into editor_estado (espacio_id, que, detalle, latido) values ((select v from ids where k='esp'), 'editando', 'Subtítulos', now());
 insert into ediciones (pieza_id, espacio_id, pasos, previa) values ((select v from ids where k='p_editor'), (select v from ids where k='esp'),
   '[{"hora":"2027-01-01T10:00:00","paso":"Empieza la edición"}]', (select v from ids where k='esp')::text || '/' || (select v from ids where k='p_editor')::text || '/previa.mp4');
@@ -205,7 +207,7 @@ select ordenar_cola((select v from ids where k='esp'), array[(select v from ids 
 insert into resultado values ('dueño ordena la cola', (select orden_edicion from piezas where id = (select v from ids where k='p_claude')) = 1);
 select cancelar_edicion((select v from ids where k='p_claude'));
 insert into resultado values ('dueño quita de la cola', (select editar from piezas where id = (select v from ids where k='p_claude')) is null);
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 update piezas set fase = 'para_revisar', version_actual = 1, editado_url = 'https://drive.google.com/file/d/c1/view', editar = 'hecho' where id = (select v from ids where k='p_claude');
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 select corregir((select v from ids where k='p_claude'), '[{"minuto":5,"texto":"Más corto el gancho"}]');
@@ -239,7 +241,7 @@ insert into resultado values ('editor sí escribe en el chat de su pieza', not p
   (select v from ids where k='p_editor'), '00000000-0000-0000-0000-0000000000e1', 'Subido')));
 insert into resultado values ('un mensaje sin autor (que no es de Claude) no entra', pg_temp.falla(format('insert into mensajes (pieza_id, texto) values (%L, %L)', (select v from ids where k='p_editor'), 'anónimo')));
 -- El trabajador (aquí, postgres) contesta como Claude; si falla, el dueño reintenta
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 insert into mensajes (pieza_id, texto, de_claude) values ((select v from ids where k='p_claude'), 'Hola, soy Claude', true);
 update mensajes set claude_estado = 'error' where texto = 'Claude, ¿qué falta?';
 insert into ids select 'msg', id from mensajes where texto = 'Claude, ¿qué falta?';
@@ -256,7 +258,7 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
 insert into resultado values ('el dueño de otro espacio no ve el chat general de este', (select count(*) from mensajes where pieza_id is null and espacio_id = (select v from ids where k='esp')) = 0);
 
 -- ================================================================== Seguridad (parte 10, auditoría del 21-12-2026)
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 -- C1: altas solo con invitación o en la lista; crear espacios, cerrado
 insert into resultado values ('hook de altas: un correo sin invitación no crea cuenta', hook_antes_de_crear_usuario('{"user":{"email":"extrano@x.test"}}') ? 'error');
 insert into resultado values ('hook de altas: con invitación pendiente, sí', hook_antes_de_crear_usuario('{"user":{"email":"Nadie@Prueba.test"}}') = '{}'::jsonb);
@@ -267,12 +269,12 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('un editor no crea espacios', pg_temp.falla('select crear_espacio(''Mío'')'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
 insert into resultado values ('quien ya es dueño de un espacio sí crea otro', not pg_temp.falla('select crear_espacio(''Segundo'')'));
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 -- L1 y L2: anónimos sin nada; search_path fijo en las security definer
 insert into resultado values ('anon no tiene EXECUTE en ninguna función de public', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')));
-insert into resultado values ('anon no lee ni escribe ninguna tabla de public', not exists (select 1 from pg_tables t where t.schemaname = 'public'
-  and (has_table_privilege('anon', format('public.%I', t.tablename), 'select') or has_table_privilege('anon', format('public.%I', t.tablename), 'insert'))));
+insert into resultado values ('anon no lee ni escribe ninguna tabla de public', not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind in ('r', 'p') and (has_table_privilege('anon', c.oid, 'select') or has_table_privilege('anon', c.oid, 'insert'))));
 insert into resultado values ('todas las security definer llevan search_path', not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')));
 insert into resultado values ('las funciones internas no las llama la app', not has_function_privilege('authenticated', '_pieza(uuid)', 'execute')
@@ -298,7 +300,7 @@ insert into resultado values ('nadie cambia su correo desde la app (M6)', (selec
 select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 insert into resultado values ('el colaborador no borra', pg_temp.falla(format('delete from piezas where id = %L', (select v from ids where k='p_idea')))
   or pg_temp.filas(format('delete from piezas where id = %L', (select v from ids where k='p_idea'))) = 0);
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 insert into ids select 'canal_inv', (select id from canales where espacio_id = (select v from ids where k='esp_inv') limit 1);
 update piezas set fase = 'idea', bruto_url = null where id = (select v from ids where k='p_idea');   -- su idea, otra vez en «Idea»
 select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
@@ -327,14 +329,14 @@ insert into resultado values ('cada cambio queda en el historial (y lo ve el due
   and exists (select 1 from piezas_historial where pieza_id = (select v from ids where k='p_editor') and antes ? 'titulo'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('el editor no ve el historial', (select count(*) from piezas_historial) = 0);
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 insert into auth.users (id, email, aud, role, instance_id) values
   ('00000000-0000-0000-0000-0000000000b1', 'sebaja@prueba.test', 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000');
 insert into mensajes (pieza_id, autor_id, texto) values ((select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000b1', 'Mensaje que tiene que quedarse');
 delete from auth.users where id = '00000000-0000-0000-0000-0000000000b1';
 insert into resultado values ('borrar un usuario no borra sus mensajes (quedan sin autor)', (select count(*) from mensajes where texto = 'Mensaje que tiene que quedarse' and autor_id is null) = 1);
 
-reset role;
+reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
 do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',
   (select string_agg(case when ok then 'OK     ' else 'FALLA  ' end || paso, E'\n') from resultado); end $$;
