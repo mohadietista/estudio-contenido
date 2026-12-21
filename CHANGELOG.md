@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.4.2 · 21-12-2026 · Las piezas con bruto, en «Te toca»
+
+- Cuando el Mac recoge un bruto que no reconoce, crea una pieza nueva sin fecha ni editor, que solo salía en Tablero → Grabado (Moha no la encontró en la prueba del 21-12). Ahora el dueño la ve en **«Te toca»: «Tiene el bruto: mándala a editar»**, y deja de salir en cuanto se pide la edición. Dos comprobaciones nuevas (76/76).
+- Borradas las dos piezas de prueba de las pruebas del 20-21/12 (con sus previas, editados y brutos copiados).
+
 ## 0.4.1 · 21-12-2026 · Indicaciones al lado del botón
 
 Moha: «pon las indicaciones al lado del botón» (no las encontró al mandar a editar: estaban abajo, en «Idea y guion»).

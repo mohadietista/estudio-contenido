@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.4.1';
+export const VERSION = '0.4.2';
 const datos = crearDatos();
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
@@ -176,7 +176,7 @@ function vistaSinEspacio() {
 
 // ------------------------------------------------------------------ inicio (Te toca / Mis piezas)
 function filaTeToca(t) {
-  const p = t.pieza; const i = { revisar: 'eye', dudas: 'info', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload' }[t.tipo];
+  const p = t.pieza; const i = { revisar: 'eye', dudas: 'info', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload', mandar: 'spark' }[t.tipo];
   return `<a class="fila" href="#/pieza/${p.id}"><span class="tt-ico ${t.tipo}">${ico(i)}</span><div class="grow"><div class="t">${esc(p.titulo)}</div>
     <div class="s">${chipCanal(p.canal_id)}<span>${esc(t.texto)}</span>${p.fecha ? `<span>· ${esc(fecha(p.fecha))}${p.hora ? ' ' + esc(p.hora) : ''}</span>` : ''}</div></div>${ico('right')}</a>`;
 }

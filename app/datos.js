@@ -75,10 +75,12 @@ export function teToca(piezas, rol, yo) {
       if (p.correcciones_abiertas > 0 && p.fase === 'editando') out.push({ pieza: p, tipo: 'corregir', texto: `${p.correcciones_abiertas} ${p.correcciones_abiertas === 1 ? 'corrección' : 'correcciones'} por hacer` });
       else if (['grabado', 'editando'].includes(p.fase)) out.push({ pieza: p, tipo: 'editar', texto: p.bruto_url ? (p.editado_url ? 'Terminar y marcar «Listo para revisar»' : 'Editar y subir el editado') : 'Editar (falta el bruto)' });
     }
+    // Bruto recogido por el Mac (a menudo en una pieza nueva, sin fecha ni editor): que no se quede escondida (21-12-2026)
+    if (rol === 'dueno' && p.bruto_ruta && !p.editar && faseAntes(p.fase, 'para_revisar')) out.push({ pieza: p, tipo: 'mandar', texto: 'Tiene el bruto: mándala a editar' });
     if (rol === 'dueno' && ['dudas', 'error'].includes(p.editar)) out.push({ pieza: p, tipo: 'dudas', texto: p.editar === 'dudas' ? 'El editor del Mac tiene dudas' : 'La edición del Mac no terminó' });
     if (rol === 'colaborador' && p.fase === 'por_grabar' && !p.bruto_url) out.push({ pieza: p, tipo: 'bruto', texto: 'Subir el bruto cuando esté grabado' });
   }
-  const peso = { revisar: 0, dudas: 1, corregir: 2, editar: 3, asignar: 4, bruto: 5 };
+  const peso = { revisar: 0, dudas: 1, mandar: 2, corregir: 3, editar: 4, asignar: 5, bruto: 6 };
   return out.sort((a, b) => (peso[a.tipo] - peso[b.tipo]) || String(a.pieza.fecha || '9').localeCompare(String(b.pieza.fecha || '9')));
 }
 

@@ -191,6 +191,8 @@ ok((await d2.pieza(pm.id)).editar === 'corregir', 'volver a mandarla no la convi
   const d3 = (await import('../app/datos.js')).crearDatos(); await d3.entrarComo('u-moha'); await d3.corregir(pz.id, [{ minuto: 1, texto: 'x' }]);
   ok((await d3.pieza(pz.id)).editar == null, 'corregir algo que no se pidió en el Estudio (lo de la Panel) no lo mete en la cola del Mac'); }
 ok(teToca([{ ...q, editar: 'dudas' }], 'dueno', 'u-moha').some(t => t.tipo === 'dudas'), '«Te toca» avisa al dueño si el editor tiene dudas');
+ok(teToca([{ ...q, fase: 'grabado', fecha: null, editar: null, asignado_claude: false, asignado_a: null, bruto_ruta: '/x' }], 'dueno', 'u-moha').some(t => t.tipo === 'mandar'), '«Te toca» enseña al dueño una pieza sin fecha con bruto del Mac');
+ok(!teToca([{ ...q, fase: 'grabado', editar: 'pedido', bruto_ruta: '/x' }], 'dueno', 'u-moha').some(t => t.tipo === 'mandar'), '…pero no si ya está pedida');
 
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);
