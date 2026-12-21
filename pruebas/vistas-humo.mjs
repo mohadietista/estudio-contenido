@@ -907,6 +907,28 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/Este espacio<\/h2>/.test(h) && !/Tu editor automático<\/h2>/.test(h) && />Tú<\/h2>/.test(h), 'una colaboradora solo ve «Tú» (y Avisos si los hay)');
   await entra('u-moha');
 }
+// ---------- 0.14.1 · «Título y miniatura» en los vídeos de YouTube
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id, ig = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
+  const v = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Vídeo con packaging', fase: 'guion', formato: 'largo' });
+  let h = await ver('#/pieza/' + v.id);
+  ok(/class="blk paquete"/.test(h) && /data-act="tit-add"/.test(h) && /data-act-change="mini-subir"/.test(h), 'en un vídeo de YouTube, el bloque «Título y miniatura» (vacío, para rellenar)');
+  const ruta = await datos.subirMiniatura(v.id, new Blob(['png'], { type: 'image/png' }));
+  await datos.actualizarPieza(v.id, { titulos: [{ texto: 'Cómo ganar masa muscular', elegido: false }, { texto: 'Masa muscular sin perder velocidad', elegido: true }],
+    miniaturas: [{ id: 'a', nota: 'Antes y después', ruta, elegida: true }, { id: 'b', nota: 'Solo cara', url: 'https://drive.google.com/file/d/x/view', elegida: false }] });
+  await entra('u-moha'); h = await ver('#/pieza/' + v.id);
+  ok((h.match(/data-act-change="tit-texto"/g) || []).length === 2 && /Título final: <b>«Masa muscular sin perder velocidad»<\/b>/.test(h), 'los títulos, con el elegido como «título final»');
+  ok(/class="mini elegida"><div class="mini-img"><img src="[^"]+"/.test(h) && /Ver en Drive/.test(h), 'las miniaturas: la imagen (enlace firmado) y la de Drive; la elegida, marcada');
+  let err = ''; try { await datos.subirMiniatura(v.id, new Blob(['x'.repeat(10)], { type: 'image/gif' })); } catch (e) { err = e.message; } ok(/JPG, PNG o WebP/.test(err), 'solo JPG, PNG o WebP');
+  h = await ver('#/tablero');
+  ok(/<a class="nc con-mini" href="#\/pieza\/[^"]+"><img class="nc-mini"/.test(h) || /con-mini/.test(await ver('#/tablero')), 'en el tablero, la miniatura elegida de portada');
+  const r = await datos.crearPieza(S.esp.id, { canal_id: ig, titulo: 'Reel sin packaging', fase: 'guion', formato: 'reel' });
+  ok(!/class="blk paquete"/.test(await ver('#/pieza/' + r.id)), 'en un reel de Instagram, no sale');
+  await entra('u-ayman'); h = await ver('#/pieza/' + v.id).catch(() => '');
+  ok(/class="blk paquete"/.test(h) && !/data-act="tit-add"/.test(h) && !/mini-subir/.test(h) && /class="elegido">Masa muscular sin perder velocidad/.test(h), 'un editor lo ve, sin poder cambiarlo');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

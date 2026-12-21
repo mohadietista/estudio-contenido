@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.13.5';
+export const VERSION_CONECTOR = '0.14.1';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -110,6 +110,8 @@ export const HERRAMIENTAS = [
       for (const [k, n] of [['idea', 'Idea'], ['guion_gancho', 'Gancho'], ['guion_desarrollo', 'Desarrollo'], ['guion_cta', 'CTA'], ['indicaciones', 'Indicaciones']]) {
         if ((p[k] || '').trim()) t.push(`\n${n}:\n${p[k].trim()}`);
       }
+      if ((p.titulos || []).length) t.push(`\nTítulos:\n${p.titulos.map((x, i) => `${i + 1}. ${x.texto}${x.elegido ? ' (elegido)' : ''}`).join('\n')}`);
+      if ((p.miniaturas || []).length) t.push(`\nMiniaturas:\n${p.miniaturas.map((x, i) => `${i + 1}. ${x.nota || '(sin texto)'}${x.ruta ? ' · con imagen' : x.url ? ' · ' + x.url : ''}${x.elegida ? ' (elegida)' : ''}`).join('\n')}`);
       if ((vs || []).length) t.push(`\nVersiones: ${vs.map(v => 'v' + v.n).join(', ')}`);
       const abiertas = (cs || []).filter(c => !c.hecha);
       if ((cs || []).length) t.push(`\nCorrecciones: ${abiertas.length} por hacer de ${cs.length}`);
@@ -311,6 +313,27 @@ const HERRAMIENTAS_ESCRIBIR = [
       const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
       await q(sb.rpc('cancelar_edicion', { p_pieza: p.id }));
       return hecho(`«${p.titulo}» fuera de la cola`);
+    },
+  },
+  {   // 0.14.1 (parte 20) · Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos»
+    nombre: 'titulos_y_miniaturas', titulo: 'Títulos y miniaturas de un vídeo',
+    descripcion: 'Pone las opciones de título (hasta 5) y las ideas de miniatura (hasta 4, solo texto: qué se ve, el texto de 3 palabras…; las imágenes se suben desde la app) de una pieza, y cuál es la elegida (1, 2…). «modo»: «añadir» (por defecto, detrás de las que ya hay) o «sustituir». Solo quien puede cambiar la ficha (el dueño).',
+    parametros: { pieza_id: { tipo: 'uuid' }, titulos: { tipo: 'textos', n: 5, max: 150, opcional: true }, titulo_elegido: { tipo: 'entero', min: 1, max: 5, opcional: true },
+      miniaturas: { tipo: 'textos', n: 4, max: 300, opcional: true }, miniatura_elegida: { tipo: 'entero', min: 1, max: 4, opcional: true }, modo: { tipo: 'enum', valores: ['añadir', 'sustituir'], opcional: true } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,titulos,miniaturas');
+      const sust = a.modo === 'sustituir';
+      const limpia = (xs, n, max) => (Array.isArray(xs) ? xs : []).map(x => String(x || '').trim().slice(0, max)).filter(Boolean).slice(0, n);
+      let ts = [...(sust && a.titulos ? [] : (p.titulos || [])), ...limpia(a.titulos, 5, 150).map(texto => ({ texto, elegido: false }))];
+      let ms = [...(sust && a.miniaturas ? [] : (p.miniaturas || [])), ...limpia(a.miniaturas, 4, 300).map(nota => ({ id: Math.random().toString(36).slice(2, 10), nota, elegida: false }))];
+      if (ts.length > 5) mal('Como mucho 5 títulos: usa «modo»: «sustituir».');
+      if (ms.length > 4) mal('Como mucho 4 miniaturas: usa «modo»: «sustituir».');
+      if (a.titulo_elegido != null) { if (!ts[a.titulo_elegido - 1]) mal('No hay ese título.'); ts = ts.map((x, i) => ({ ...x, elegido: i === a.titulo_elegido - 1 })); }
+      if (a.miniatura_elegida != null) { if (!ms[a.miniatura_elegida - 1]) mal('No hay esa miniatura.'); ms = ms.map((x, i) => ({ ...x, elegida: i === a.miniatura_elegida - 1 })); }
+      const filas = await q(sb.from('piezas').update({ titulos: ts, miniaturas: ms }).eq('id', p.id).select('id'));
+      if (!(filas || []).length) mal('Sin permiso para cambiar esa pieza con tu rol.');
+      return hecho(`«${p.titulo}»: ${ts.length} ${ts.length === 1 ? 'título' : 'títulos'} y ${ms.length} ${ms.length === 1 ? 'miniatura' : 'miniaturas'}`);
     },
   },
   {   // 0.13.5 (parte 19) · Moha: «poder subir y bajar los vídeos en cola de edición para que se editen antes o después»
@@ -551,7 +574,7 @@ Nunca
 Herramientas
 - Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
-- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
+- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura); «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
 - Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».

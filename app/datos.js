@@ -47,9 +47,10 @@ const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
 
 // Campos de una pieza que puede cambiar el dueño directamente (lo demás va por acciones: subir, corregir, aprobar…)
-const CAMPOS_DUENO = ['titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url', 'estilo'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
+const CAMPOS_DUENO = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url', 'estilo'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
 // Lo que puede cambiar un colaborador en una idea suya mientras sigue en «Idea»
-const CAMPOS_IDEA = ['titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
+const MINI_DEMO = {};   // 0.14.1: las miniaturas del modo de prueba, solo en memoria
+const CAMPOS_IDEA = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
 
 export class SinPermiso extends Error { constructor(m) { super(m || 'No tienes permiso para esto.'); this.name = 'SinPermiso'; } }
 
@@ -535,6 +536,17 @@ function motorDemo() {
     },
     async edicion(piezaId) { const p = pieza(piezaId); exigir(rolEn(p.espacio_id), 'No eres de este espacio.'); const e = db.ediciones.find(x => x.pieza_id === piezaId); return e ? { ...e } : null; },
     async previaUrl(ruta) { return ruta && /^demo\//.test(ruta) ? ruta : null; },
+    // 0.14.1 · miniaturas (parte 20): en el modo de prueba, la imagen solo vive en esta pestaña
+    async subirMiniatura(piezaId, archivo) {
+      const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño sube miniaturas.');
+      if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error('La miniatura tiene que ser JPG, PNG o WebP.');
+      if (archivo.size > 2 * 1024 * 1024) throw new Error('Como mucho 2 MB por miniatura.');
+      const ruta = `${p.espacio_id}/${p.id}/${uid()}.${archivo.type.split('/')[1].replace('jpeg', 'jpg')}`;
+      MINI_DEMO[ruta] = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(archivo) : 'data:,';
+      return ruta;
+    },
+    async urlsMiniaturas(rutas) { const o = {}; (rutas || []).forEach(r => { if (MINI_DEMO[r]) o[r] = MINI_DEMO[r]; }); return o; },
+    async borrarMiniatura(ruta) { delete MINI_DEMO[ruta]; },
     // Canales: los ven todos los miembros (también los archivados, para enseñar las piezas viejas); solo el dueño los cambia
     async canales(esp) {
       exigir(rolEn(esp), 'No eres de este espacio.');
@@ -880,6 +892,20 @@ function motorSupabase(cfg) {
     },
     async edicion(piezaId) { return ok(await sb.from('ediciones').select('*').eq('pieza_id', piezaId).maybeSingle()); },
     // Vista previa del cubo privado «previas»: enlace firmado de 1 h (solo lo consigue quien es miembro del espacio)
+    async subirMiniatura(piezaId, archivo) {   // 0.14.1 (parte 20): al cubo privado, en <espacio>/<pieza>/<archivo>
+      if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error('La miniatura tiene que ser JPG, PNG o WebP.');
+      if (archivo.size > 2 * 1024 * 1024) throw new Error('Como mucho 2 MB por miniatura.');
+      const p = ok(await sb.from('piezas').select('id, espacio_id').eq('id', piezaId).single());
+      const ruta = `${p.espacio_id}/${p.id}/${crypto.randomUUID()}.${archivo.type.split('/')[1].replace('jpeg', 'jpg')}`;
+      ok(await sb.storage.from('miniaturas').upload(ruta, archivo, { contentType: archivo.type, upsert: false }));
+      return ruta;
+    },
+    async urlsMiniaturas(rutas) {   // enlaces firmados (1 h), de una vez
+      const rs = [...new Set((rutas || []).filter(Boolean))]; if (!rs.length) return {};
+      const { data } = await sb.storage.from('miniaturas').createSignedUrls(rs, 3600);
+      const o = {}; (data || []).forEach(x => { if (x.signedUrl) o[x.path] = x.signedUrl; }); return o;
+    },
+    async borrarMiniatura(ruta) { if (ruta) await sb.storage.from('miniaturas').remove([ruta]); },
     async previaUrl(ruta) {
       if (!ruta) return null; const c = firmadas.get(ruta); if (c && c.hasta > Date.now()) return c.url;
       const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, 3600)); const url = d && d.signedUrl;

@@ -134,7 +134,7 @@ const como = async (quien, herr, args) => { const sb = supabaseDe(U[quien]); con
 console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
-const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
+const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'titulos_y_miniaturas', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
 ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.2) (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
@@ -249,6 +249,10 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 ({ r: w } = await como('moha', 'mandar_a_editar', { pieza_id: P(1), estilo: 'natural', indicaciones: 'Subtítulos grandes' })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === 'pedido', 'mandar_a_editar (dueño)');
 ({ r: w } = await como('moha', 'mover_en_cola', { pieza_id: P(1), a: 'primera' })); ok(!w.error && /1\.ª de 3/.test(w.texto) && BD.piezas.find(p => p.id === P(1)).orden_edicion === 0, 'mover_en_cola: que sea la siguiente');
 ({ r: w } = await como('moha', 'mover_en_cola', { pieza_id: P(1), a: 'arriba' })); ok(w.error, 'mover_en_cola: solo antes, despues o primera');
+({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(3), titulos: ['Cómo ganar masa', 'Masa sin perder velocidad'], titulo_elegido: 2, miniaturas: ['Antes y después, 3 palabras'] }));
+{ const pz = BD.piezas.find(p => p.id === P(3)); ok(!w.error && pz.titulos.length === 2 && pz.titulos[1].elegido && pz.miniaturas[0].nota.startsWith('Antes'), 'titulos_y_miniaturas: los títulos (con el elegido) y las ideas de miniatura'); }
+({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(3), titulos: ['a', 'b', 'c', 'd'] })); ok(w.error && /Como mucho 5/.test(w.texto), 'titulos_y_miniaturas: como mucho 5 (si no, «sustituir»)');
+({ r: w } = await como('moha', 'pieza', { pieza_id: P(3) })); ok(/Títulos:\n1\. Cómo ganar masa\n2\. Masa sin perder velocidad \(elegido\)/.test(w.texto) && /Miniaturas:/.test(w.texto), 'pieza: con sus títulos y miniaturas');
 ({ r: w } = await como('moha', 'quitar_de_la_cola', { pieza_id: P(1) })); ok(!w.error && BD.piezas.find(p => p.id === P(1)).editar === null, 'quitar_de_la_cola');
 ({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'http://inseguro.test/v.mp4' })); ok(w.error && /https/.test(w.texto), 'subir_editado: solo enlaces https');
 ({ r: w } = await como('ayman', 'subir_editado', { pieza_id: P(2), url: 'https://drive.google.com/file/d/v2', nota: 'v2' })); ok(!w.error && /versión 1 subida/.test(w.texto) && BD.versiones.some(v => v.url === 'https://drive.google.com/file/d/v2'), 'subir_editado: quien edita la pieza');

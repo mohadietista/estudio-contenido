@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.14.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -334,10 +334,14 @@ const COLUMNAS = [
 const fechaCorta = p => p.fecha ? `${fecha(p.fecha, { weekday: 'short' }).replace('.', '')} ${new Date(p.fecha + 'T12:00').getDate()}${p.hora ? ' · ' + p.hora : ''}` : '';
 const avQuien = p => p.asignado_claude ? avClaude() : p.asignado_a ? avatar(p.asignado_a) : '<span class="av sin" title="Sin asignar">–</span>';
 function tarjeta(p, unaFase) {
-  return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
+  const mini = (p.miniaturas || []).find(m => m.elegida), miniSrc = mini && (mini.ruta ? (S.miniUrls || {})[mini.ruta] : null);
+  return `<a class="nc${miniSrc ? ' con-mini' : ''}" href="#/pieza/${p.id}">${miniSrc ? `<img class="nc-mini" src="${esc(miniSrc)}" alt="" loading="lazy">` : ''}<div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
     <div class="nt">${esc(p.titulo)}</div><div class="nm">${avQuien(p)}<span class="nf">${esc(fechaCorta(p))}</span></div></a>`;
 }
 function vistaTablero() {
+  // 0.14.1 · la miniatura elegida, de portada (enlaces firmados de una vez; al llegar, se vuelve a pintar)
+  const faltan = S.piezas.map(p => ((p.miniaturas || []).find(m => m.elegida) || {}).ruta).filter(r => r && !(S.miniUrls || {})[r]);
+  if (faltan.length && !S.pidiendoMinis) { S.pidiendoMinis = true; datos.urlsMiniaturas(faltan).then(o => { S.pidiendoMinis = false; if (Object.keys(o).length) { Object.assign(S.miniUrls = S.miniUrls || {}, o); if (vistaActual() === 'tablero' && !tecleando()) render(true); } }).catch(() => { S.pidiendoMinis = false; }); }
   const cols = COLUMNAS.map(c => { const ps = conFiltro(S.piezas).filter(p => c.f.includes(p.fase)).sort(porFecha); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
     return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span><span class="ctit">${esc(c.t)}</span><span class="count">${ps.length}</span><span class="col-fl">${ico('down')}</span></summary><div class="cards">${ps.map(x => tarjeta(x, c.f.length === 1)).join('') || '<p class="vacio small">Vacío</p>'}</div></details>`; }).join('');
   return cabecera('Tablero', `${esc(S.esp.nombre)} · por fases${esDueno() ? '' : ' (lectura)'}`, botonNueva()) + `<main class="ancho">${barraCanales()}<div class="board">${cols}</div></main>`;
@@ -433,8 +437,61 @@ const enlace = (url, txt) => url ? `<a class="enlace" href="${esc(url)}" target=
 function textoBloque(campo, titulo, valor, editable, ph) {
   return `<label class="f">${esc(titulo)}${editable ? `<textarea class="inp" data-campo="${campo}" placeholder="${esc(ph || '')}">${esc(valor || '')}</textarea>` : `<div class="texto${valor ? '' : ' vacio-t'}" style="margin-top:4px;color:var(--text);font-weight:400">${esc(valor || 'Vacío')}</div>`}</label>`;
 }
+// 0.14.1 · «Título y miniatura» (Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos»)
+const idCorto = () => Math.random().toString(36).slice(2, 10);
+const esYoutube = p => p.formato === 'largo' || (canalDe(p.canal_id) || {}).plataforma === 'youtube';
+function bloquePaquete(p, edita, dueno, urls) {
+  if (!esYoutube(p) || p.formato === 'carrusel') return '';
+  const ts = p.titulos || [], ms = p.miniaturas || [];
+  if (!edita && !ts.length && !ms.length) return '';
+  const elegido = ts.find(t => t.elegido);
+  const tit = edita ? `<div class="tits">${ts.map((t, i) => `<div class="tit"><input type="radio" name="tit-el" data-act-change="tit-elegir" data-i="${i}" ${t.elegido ? 'checked' : ''} aria-label="Elegir este título">
+      <input class="inp" data-act-change="tit-texto" data-i="${i}" value="${esc(t.texto)}" maxlength="150" placeholder="Título ${i + 1}"><span class="faint small tit-n">${(t.texto || '').length}</span>
+      <button class="iconbtn" data-act="tit-quitar" data-i="${i}" aria-label="Quitar este título">${ico('x')}</button></div>`).join('')}</div>
+      ${ts.length < 5 ? `<button class="btn sm" data-act="tit-add">${ico('plus')}Añadir título</button>` : ''}`
+    : `<ul class="tits-leer">${ts.map(t => `<li${t.elegido ? ' class="elegido"' : ''}>${esc(t.texto)}${t.elegido ? ' <span class="pill ok">Elegido</span>' : ''}</li>`).join('')}</ul>`;
+  const mini = (m, i) => {
+    const src = m.ruta ? urls[m.ruta] : null;
+    const img = src ? `<img src="${esc(src)}" alt="Miniatura ${i + 1}" loading="lazy">` : m.url ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Drive</a>` : `<span class="mini-vacia">${ico('eye')}Solo la idea</span>`;
+    return `<div class="mini${m.elegida ? ' elegida' : ''}"><div class="mini-img">${img}</div>
+      ${edita ? `<label class="mini-el"><input type="radio" name="mini-el" data-act-change="mini-elegir" data-i="${i}" ${m.elegida ? 'checked' : ''}>Elegida</label>
+        <textarea class="inp" data-act-change="mini-nota" data-i="${i}" rows="2" maxlength="300" placeholder="Texto: 3 palabras… fondo, cara, contraste">${esc(m.nota || '')}</textarea>
+        <button class="btn sm ghost danger" data-act="mini-quitar" data-i="${i}">${ico('trash')}Quitar</button>`
+        : `${m.elegida ? '<span class="pill ok">Elegida</span>' : ''}<p class="small">${esc(m.nota || '')}</p>`}</div>`;
+  };
+  return `<section class="blk paquete"><div class="bhd"><h2>${ico('youtube')}Título y miniatura</h2></div>
+    <label class="f">Títulos<span class="faint small"> · hasta 5; marca el elegido</span></label>${tit}
+    ${elegido ? `<p class="help">Título final: <b>«${esc(elegido.texto)}»</b></p>` : ''}
+    <label class="f">Miniaturas<span class="faint small"> · hasta 4 ideas, con su imagen o su enlace de Drive</span></label>
+    <div class="minis">${ms.map(mini).join('')}</div>
+    ${edita && ms.length < 4 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/jpeg,image/png,image/webp" data-act-change="mini-subir" hidden></label>` : ''}
+      <input class="inp" id="mini-url" type="url" placeholder="o pega un enlace de Drive (o deja solo la idea)"><button class="btn sm" data-act="mini-enlace">${ico('plus')}Añadir</button></div>
+      <p class="help">JPG, PNG o WebP, hasta 2 MB. Las imágenes solo las ve quien ve la pieza.</p>` : ''}
+  </section>`;
+}
+async function guardarPaquete(a, el) {
+  const p = S.pieza; if (!p) return;
+  let ts = (p.titulos || []).map(t => ({ ...t })), ms = (p.miniaturas || []).map(m => ({ ...m })); const i = +el.dataset.i;
+  if (a === 'tit-add') ts.push({ texto: '', elegido: !ts.length });
+  if (a === 'tit-quitar') { const era = ts[i] && ts[i].elegido; ts.splice(i, 1); if (era && ts[0]) ts[0].elegido = true; }
+  if (a === 'tit-texto') ts[i].texto = el.value.trim().slice(0, 150);
+  if (a === 'tit-elegir') ts = ts.map((t, j) => ({ ...t, elegido: j === i }));
+  if (a === 'mini-nota') ms[i].nota = el.value.trim().slice(0, 300);
+  if (a === 'mini-elegir') ms = ms.map((m, j) => ({ ...m, elegida: j === i }));
+  if (a === 'mini-quitar') { if (!(await preguntar('¿Quitar esta miniatura?', 'Quitar'))) return; const m = ms.splice(i, 1)[0]; if (m && m.ruta) await datos.borrarMiniatura(m.ruta).catch(() => {}); if (m && m.elegida && ms[0]) ms[0].elegida = true; }
+  if (a === 'mini-enlace') {
+    const u = ($('#mini-url') || {}).value ? $('#mini-url').value.trim() : '';
+    if (u && !/^https:\/\//i.test(u)) { toast('El enlace tiene que empezar por https://', 1); return; }
+    ms.push({ id: idCorto(), nota: '', ...(u ? { url: u } : {}), elegida: !ms.length });
+  }
+  const cambios = a.startsWith('tit') ? { titulos: ts.filter(t => t.texto || a === 'tit-add') } : { miniaturas: ms };
+  try { await datos.actualizarPieza(p.id, cambios); if (!['tit-texto', 'mini-nota'].includes(a)) toast('Guardado'); await recargar(); render(true); }
+  catch (e) { toast(e.message || String(e), 1); }
+}
 async function vistaPieza(id) {
   const p = await datos.pieza(id); S.pieza = p;
+  const miniUrls = await datos.urlsMiniaturas((p.miniaturas || []).map(m => m.ruta)).catch(() => ({}));
+  Object.assign(S.miniUrls = S.miniUrls || {}, miniUrls);
   if (rol() === 'dueno' && p.creado_por && p.creado_por !== S.yo.id && p.fase === 'idea') { const v = ideasVistas(); if (!v.has(id)) { v.add(id); store.set('ideas-vistas:' + S.esp.id, [...v].slice(-300)); } }
   const ed = await datos.edicion(id).catch(() => null);
   const pvUrl = ed && ed.previa ? await datos.previaUrl(ed.previa).catch(() => null) : null;
@@ -570,7 +627,7 @@ async function vistaPieza(id) {
     ${tb('guion_desarrollo', carr ? 'Diapositivas' : 'Desarrollo', p.guion_desarrollo, editaFicha, carr ? 'Una línea por diapositiva, en orden' : 'Los puntos, en orden')}
     ${tb('guion_cta', carr ? 'Última diapositiva' : 'Llamada a la acción', p.guion_cta, editaFicha, carr ? 'Qué hacer al terminar (guardar, comentar…)' : 'Cómo cierra')}
     ${puedeMandarA(p, dueno) ? '' : tb('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
-</section>`;
+</section>${bloquePaquete(p, editaFicha, dueno, miniUrls)}`;
 
   const macOn = await macEncendido();
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
@@ -1584,6 +1641,14 @@ async function onChange(s) {
     : s.value === (S.yo && S.yo.id) ? 'La editas tú' : s.value ? 'La edita ' + ((persona(s.value) || {}).nombre || '') + ' a mano' : 'Sin asignar');
   if (a === 'rol') return accion(null, () => datos.cambiarRol(S.esp.id, s.dataset.id, s.value), 'Rol cambiado');
   if (a === 'espacio') { store.set('espacio', s.value); return arrancar(); }
+  if (a === 'tit-texto' || a === 'tit-elegir' || a === 'mini-nota' || a === 'mini-elegir') return guardarPaquete(a, s);
+  if (a === 'mini-subir') {
+    const f = s.files && s.files[0]; if (!f) return;
+    try { const ruta = await datos.subirMiniatura(S.pieza.id, f); const ms = [...(S.pieza.miniaturas || []), { id: idCorto(), nota: '', ruta, elegida: !(S.pieza.miniaturas || []).length }];
+      await datos.actualizarPieza(S.pieza.id, { miniaturas: ms }); toast('Miniatura subida'); await recargar(); render(true); }
+    catch (e) { toast(e.message || String(e), 1); }
+    return;
+  }
   if (a === 'm-cta') { store.set('m-cta:' + S.esp.id, s.value); return render(true); }
 }
 async function onClick(b) {
@@ -1591,6 +1656,7 @@ async function onClick(b) {
   switch (a) {
     case 'estilo-play': return;   // lo hace app.onclick (necesita el evento para no abrir la tarjeta)
     case 'atras': return history.length > 1 ? history.back() : go('#/');
+    case 'tit-add': case 'tit-quitar': case 'mini-quitar': case 'mini-enlace': return guardarPaquete(a, b);
     case 'entrar-como': await datos.entrarComo(b.dataset.id); location.hash = '#/'; return arrancar();
     case 'enviar-enlace': { const c = $('#correo').value.trim(); if (!c) return; b.disabled = true;
       try { await datos.entrar(c); store.set('correo-entrar', c); store.set('codigo-pedido', true); $('#paso-codigo').hidden = false;

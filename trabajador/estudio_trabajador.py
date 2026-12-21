@@ -1894,6 +1894,11 @@ def nota_de_pieza(p, canal):
     for k, n in (("idea", "Idea"), ("guion_gancho", "Gancho"), ("guion_desarrollo", "Desarrollo"), ("guion_cta", "Llamada a la acción"), ("indicaciones", "Indicaciones")):
         if (p.get(k) or "").strip():
             t += [f"## {n}", "", p[k].strip(), ""]
+    ts, ms = p.get("titulos") or [], p.get("miniaturas") or []   # 0.14.1: título y miniatura (texto y enlace; las imágenes, en ConteniOS)
+    if ts or ms:
+        t += ["## Título y miniatura", ""] + [f"- {x.get('texto')}" + (" **(elegido)**" if x.get("elegido") else "") for x in ts]
+        t += ([""] if ts and ms else []) + [f"- Miniatura: {x.get('nota') or '(sin texto)'}" + (f" · [Drive]({x['url']})" if x.get("url") else " · con imagen en ConteniOS" if x.get("ruta") else "")
+                                            + (" **(elegida)**" if x.get("elegida") else "") for x in ms] + [""]
     if p.get("publicado_url"):
         t += ["## Publicada", "", p["publicado_url"], ""]
     return "\n".join(t).rstrip() + "\n"

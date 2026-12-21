@@ -19,6 +19,8 @@ Uso:
                 [--indicaciones …] [--añadir-indicaciones …] [--fase idea|guion|por_grabar|grabado] [--fecha F] [--hora H]
   estudio mover <id> [--fecha F|--sin-fecha] [--hora H]
   estudio mandar-editar <id> [--estilo natural|lista|clon|testimonio|pizarra]
+  estudio paquete <id> [--titulo T]… [--elegido N] [--miniatura IDEA]… [--miniatura-elegida N] [--sustituir]
+                                                     títulos (hasta 5) e ideas de miniatura (hasta 4) de un vídeo
   estudio papelera <id> --si                         (a la papelera; se recupera 30 días)
   estudio copia [--probar]                           copia a Obsidian ahora (si está activada)
 Sale con 1 si algo no se pudo hacer (y dice por qué), con 2 si falta la clave o el espacio."""
@@ -192,6 +194,35 @@ def o_actualizar(sb, a):
     return "\n".join(lineas), mal
 
 
+def o_paquete(sb, a):
+    """0.14.1 (parte 20): los títulos y las ideas de miniatura de un vídeo (lo que deja la skill paquetizar-video-youtube).
+    Solo texto: las imágenes se suben desde la app. Por defecto se añaden detrás de las que hay; con --sustituir, en su lugar."""
+    import random   # noqa: PLC0415
+    import string   # noqa: PLC0415
+    esp, _ = contexto(sb)
+    p = buscar(sb, esp, a.id)
+    actual = (sb.consulta("piezas", f"select=titulos,miniaturas&id=eq.{p['id']}") or [{}])[0]
+    nuevos_t = [t.strip()[:150] for t in a.titulo if t.strip()]
+    nuevas_m = [m.strip()[:300] for m in a.miniatura if m.strip()]
+    if not (nuevos_t or nuevas_m or a.elegido or a.miniatura_elegida):
+        raise Fallo("no dice qué poner (--titulo, --miniatura, --elegido o --miniatura-elegida)")
+    ts = ([] if a.sustituir and nuevos_t else list(actual.get("titulos") or [])) + [{"texto": t, "elegido": False} for t in nuevos_t]
+    ms = ([] if a.sustituir and nuevas_m else list(actual.get("miniaturas") or [])) + [
+        {"id": "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(8)), "nota": m, "elegida": False} for m in nuevas_m]
+    if len(ts) > 5 or len(ms) > 4:
+        raise Fallo("como mucho 5 títulos y 4 miniaturas (usa --sustituir)")
+    if a.elegido:
+        if not 1 <= a.elegido <= len(ts):
+            raise Fallo("no hay ese título")
+        ts = [{**t, "elegido": i == a.elegido - 1} for i, t in enumerate(ts)]
+    if a.miniatura_elegida:
+        if not 1 <= a.miniatura_elegida <= len(ms):
+            raise Fallo("no hay esa miniatura")
+        ms = [{**m, "elegida": i == a.miniatura_elegida - 1} for i, m in enumerate(ms)]
+    sb.cambiar("piezas", {"titulos": ts, "miniaturas": ms}, id=p["id"])
+    return f"✓ «{p['titulo']}»: {len(ts)} {'título' if len(ts) == 1 else 'títulos'} y {len(ms)} {'miniatura' if len(ms) == 1 else 'miniaturas'}", False
+
+
 def cambiar_fase(sb, p, fase):
     """A mano solo se mueve lo de antes de editar (idea, guion, por grabar, grabado), hacia delante o hacia atrás entre esas.
     Editar, revisar, aprobar y publicar van por sus botones (o los pone el trabajador)."""
@@ -255,13 +286,15 @@ def parser():
     x.add_argument("--añadir-indicaciones", "--anadir-indicaciones", dest="anadir_indicaciones")
     x = s.add_parser("mover"); x.add_argument("id"); x.add_argument("--fecha"); x.add_argument("--hora"); x.add_argument("--sin-fecha", action="store_true")
     x = s.add_parser("mandar-editar"); x.add_argument("id"); x.add_argument("--estilo")
+    x = s.add_parser("paquete"); x.add_argument("id"); x.add_argument("--titulo", action="append", default=[]); x.add_argument("--elegido", type=int)
+    x.add_argument("--miniatura", action="append", default=[]); x.add_argument("--miniatura-elegida", dest="miniatura_elegida", type=int); x.add_argument("--sustituir", action="store_true")
     x = s.add_parser("papelera"); x.add_argument("id"); x.add_argument("--si", action="store_true")
     x = s.add_parser("copia"); x.add_argument("--probar", action="store_true")
     return ap
 
 
 ORDENES = {"piezas": o_piezas, "pieza": o_pieza, "crear": o_crear, "actualizar": o_actualizar, "mover": o_mover, "mandar-editar": o_mandar,
-           "papelera": o_papelera, "copia": o_copia}
+           "papelera": o_papelera, "copia": o_copia, "paquete": o_paquete}
 
 
 def main(argv=None, transporte=None, salida=sys.stdout):

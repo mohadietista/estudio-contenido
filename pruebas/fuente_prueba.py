@@ -229,6 +229,16 @@ try:
 except RuntimeError:
     ok(True, "un título raro no saca la nota de su carpeta")
 
+print("0.14.1 · título y miniatura: «estudio paquete» y la copia a Obsidian")
+cre_p = next(x for x in F.t["piezas"] if "Creatina" in x["titulo"])
+cre_p.setdefault("titulos", []); cre_p.setdefault("miniaturas", [])
+codigo_, txt_ = estudio("paquete", cre_p["id"], "--titulo", "Creatina: lo que nadie te cuenta", "--titulo", "¿Creatina antes de competir?", "--elegido", "2", "--miniatura", "Cara + bote, 3 palabras")
+ok(codigo_ == 0 and len(cre_p["titulos"]) == 2 and cre_p["titulos"][1]["elegido"] and cre_p["miniaturas"][0]["nota"].startswith("Cara"), "«estudio paquete»: los títulos (con el elegido) y la idea de miniatura")
+codigo_, txt_ = estudio("paquete", cre_p["id"], "--titulo", "a", "--titulo", "b", "--titulo", "c", "--titulo", "d")
+ok(codigo_ == 1 and "como mucho 5" in txt_, "… como mucho 5 títulos (si no, --sustituir)")
+nt = T.nota_de_pieza(cre_p, None)
+ok("## Título y miniatura" in nt and "¿Creatina antes de competir? **(elegido)**" in nt and "Miniatura: Cara + bote" in nt, "la copia a Obsidian lleva los títulos y las miniaturas")
+
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(1 if fallos else 0)

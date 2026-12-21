@@ -105,6 +105,7 @@ confirmación); las que escriben, no (las dos piden permiso). Cada una dice en s
 | `mover_pieza` | Fecha y hora | RPC `mover_pieza` («editar calendario») |
 | `asignar` | Quién edita: una persona o el editor automático | RPC `asignar` («asignar piezas») |
 | `mandar_a_editar` / `quitar_de_la_cola` | Al editor automático, con estilo e indicaciones | RPC `mandar_a_editar` / `cancelar_edicion` (dueño) |
+| `titulos_y_miniaturas` | Las opciones de título y las ideas de miniatura de un vídeo, y las elegidas (0.14.1; solo texto) | `piezas.titulos` y `piezas.miniaturas` (dueño) |
 | `mover_en_cola` | Adelantar, atrasar o que sea la siguiente en la cola (0.13.5) | RPC `mover_en_cola` (parte 19: dueño, asignar piezas o editar el calendario) |
 | `subir_editado` / `mandar_a_revisar` | Enlace de la versión nueva | RPC `subir_editado` / `listo_para_revisar` (dueño o quien edita) |
 | `corregir` | Correcciones por minuto sobre la última versión editada, hasta que se publica (0.13.4) | RPC `corregir` (dueño) |

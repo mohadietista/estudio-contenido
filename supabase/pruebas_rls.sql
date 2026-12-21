@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 19 (15b y 17b incluidas).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 20 (15b y 17b incluidas).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -646,6 +646,29 @@ reset role; select set_config('request.jwt.claims', '', true);
 update miembros set permisos = permisos || '{"editar_calendario": false, "asignar_piezas": false}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('cola 19: sin asignar ni calendario, no', pg_temp.falla(format('select mover_en_cola(%L, %L)', (select v from ids where k='c18_a'), 'primera')));
+reset role; select set_config('request.jwt.claims', '', true);
+
+-- Parte 20 · título y miniatura: hasta 5 títulos y 4 miniaturas, una elegida; las imágenes, en un cubo privado
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 't20', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Vídeo con packaging","fase":"guion","formato":"largo"}')).id;
+update piezas set titulos = '[{"texto":"Cómo ganar masa muscular","elegido":true},{"texto":"Masa muscular sin perder velocidad","elegido":false}]',
+  miniaturas = '[{"id":"m1","nota":"Antes y después, 3 palabras","url":"https://drive.google.com/file/d/x/view","elegida":true}]' where id = (select v from ids where k='t20');
+insert into resultado values ('20: el dueño pone los títulos y las miniaturas de su pieza', (select jsonb_array_length(titulos) = 2 and miniaturas -> 0 ->> 'nota' like 'Antes%' from piezas where id = (select v from ids where k='t20')));
+insert into resultado values ('20: como mucho 5 títulos, uno elegido; una miniatura con un enlace que no es https, no', pg_temp.falla(format('update piezas set titulos = %L where id = %L', '[{"texto":"a"},{"texto":"b"},{"texto":"c"},{"texto":"d"},{"texto":"e"},{"texto":"f"}]', (select v from ids where k='t20')))
+  and pg_temp.falla(format('update piezas set titulos = %L where id = %L', '[{"texto":"a","elegido":true},{"texto":"b","elegido":true}]', (select v from ids where k='t20')))
+  and pg_temp.falla(format('update piezas set miniaturas = %L where id = %L', '[{"nota":"x","url":"javascript:alert(1)"}]', (select v from ids where k='t20'))));
+insert into storage.objects (bucket_id, name, owner) values ('miniaturas', (select v from ids where k='esp')::text || '/' || (select v from ids where k='t20')::text || '/m1.jpg', auth.uid());
+insert into resultado values ('20: el dueño sube la imagen de una miniatura a la carpeta de su pieza', (select count(*) = 1 from storage.objects where bucket_id = 'miniaturas'));
+insert into resultado values ('20: … pero no fuera de una pieza suya', pg_temp.falla(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'miniaturas', (select v from ids where k='esp')::text || '/00000000-0000-0000-0000-000000000000/x.jpg')));
+insert into resultado values ('20: el cubo es privado (2 MB, solo imágenes)', (select not public and file_size_limit = 2097152 and allowed_mime_types @> array['image/webp'] from storage.buckets where id = 'miniaturas'));
+reset role; select set_config('request.jwt.claims', '', true);
+update miembros set permisos = permisos || '{"ver_todas_las_piezas": true}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('20: un editor (con «ver todas») ve la miniatura, pero no cambia los títulos ni sube imágenes', (select count(*) = 1 from storage.objects where bucket_id = 'miniaturas')
+  and pg_temp.filas(format('update piezas set titulos = %L where id = %L', '[]', (select v from ids where k='t20'))) = 0
+  and pg_temp.falla(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'miniaturas', (select v from ids where k='esp')::text || '/' || (select v from ids where k='t20')::text || '/e.jpg')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('20: alguien de otro espacio no ve las miniaturas', (select count(*) = 0 from storage.objects where bucket_id = 'miniaturas'));
 reset role; select set_config('request.jwt.claims', '', true);
 
 -- Parte 17 · editor automático instalable: un código de un solo uso, un token por ordenador que solo vale para lo encargado

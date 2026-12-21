@@ -123,6 +123,8 @@ La tabla central: cada pieza de contenido (reel, vídeo largo, carrusel o clip).
 | editar | texto | Estado de la edición automática: `pedido`, `editando`, `corregir`, `hecho`, `dudas`, `error`, `espera`, `aprobado`; vacío = no está en el editor automático. | 8 |
 | estilo | texto (máx. 40, parte 10) | Estilo de edición elegido. | 8 |
 | editar_pedido | fecha y hora | Cuándo se mandó a editar (o a corregir). | 8 |
+| titulos | lista (json) | Hasta 5 opciones de título `{texto, elegido}`; una elegida (el «título final»). | 20 |
+| miniaturas | lista (json) | Hasta 4 ideas de miniatura `{id, nota, ruta (cubo «miniaturas») o url (Drive), elegida}`. | 20 |
 | orden_edicion | número | Puesto en la cola que se elige (flechas, «Adelantar» / «Atrasar», `mover_en_cola`); vacío = por fecha. Lo cambian el dueño, quien asigna piezas o quien edita el calendario. | 8, 19 |
 | bruto_ruta | texto | Carpeta de trabajo en el ordenador del trabajador. La pone solo el trabajador. | 8 |
 | editor_dudas | texto (máx. 8000) | Dudas o fallo del editor automático, para el dueño. La pone solo el trabajador. | 8 |

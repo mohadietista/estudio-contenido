@@ -43,6 +43,7 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
     0.13.4). No depende de la 17.
 19. `parte19_orden_cola.sql` (elegir el orden de la cola de edición: adelantar, atrasar o que sea la siguiente, desde la
     0.13.5). No depende de la 17: se puede pasar antes o después.
+20. `parte20_titulos_miniaturas.sql` (título y miniatura de los vídeos, con el cubo privado `miniaturas`, desde la 0.14.1).
 15b. `parte15b_estilos_ejemplos.sql` (la ficha corta y los vídeos de ejemplo de cada estilo, con su cubo privado, desde la
     0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla` (lee la maqueta de
     `~/Proyectos/Apps/_material-estudio/estilos-diseno`; se le puede dar otra carpeta).

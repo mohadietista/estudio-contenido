@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.14.1 · 21-12-2026 · Título y miniatura de los vídeos de YouTube
+
+Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos».
+
+- **En la ficha de un vídeo largo o de un canal de YouTube**, pestaña Guion, el bloque **«Título y miniatura»**: hasta **5 títulos** (uno elegido, que sale como «Título final») y hasta **4 miniaturas**, cada una con su imagen (al cubo privado «miniaturas»: JPG, PNG o WebP de hasta 2 MB, con enlace firmado) o su enlace de Drive, una nota («texto: 3 palabras…») y cuál es la elegida. Lo cambia el dueño; quien ve la pieza lo ve.
+- **En el tablero**, la miniatura elegida sale de portada de la tarjeta.
+- **SQL parte 20** (`parte20_titulos_miniaturas.sql`): `piezas.titulos` y `piezas.miniaturas` (comprobados en la base: cuántos, largo, enlaces https, una elegida) y el cubo privado `miniaturas` (las ve quien ve la pieza; las sube y las borra el dueño).
+- **Conector 0.14.1**: `titulos_y_miniaturas` (añadir o sustituir, y cuál es el elegido; solo texto) y `pieza` los enseña. **`estudio paquete`** para la skill `paquetizar-video-youtube`, que ahora deja allí sus 3 títulos y 3 ideas de miniatura. La copia a Obsidian los lleva (texto y enlace).
+- **Pruebas**: `pruebas_rls.sql` 264 (7 nuevas), `vistas-humo` 323 (7 nuevas), `conector_prueba` 126 (3 nuevas), `fuente_prueba` 44 (3 nuevas).
+
 ## 0.14.0 · 21-12-2026 · Editor automático instalable, fase A: la identidad y lo que puede hacer
 
 Moha, sobre Amal: «Mejor su editor propio». Cada persona tendrá su editor automático en su ordenador (Mac o Windows), con su Claude. Esta fase pone la base y la seguridad; el programa (fase B) y el instalador (fase C) vienen después. El editor de Moha (el trabajador de siempre) no cambia.
