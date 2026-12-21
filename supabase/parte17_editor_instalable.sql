@@ -213,7 +213,7 @@ begin
       'estilo', p.estilo, 'indicaciones', p.indicaciones, 'editar', p.editar, 'bruto_ruta', p.bruto_ruta, 'version_actual', p.version_actual, 'fecha', p.fecha,
       'guion', jsonb_build_object('gancho', p.guion_gancho, 'desarrollo', p.guion_desarrollo, 'cta', p.guion_cta),
       'correcciones', coalesce((select jsonb_agg(jsonb_build_object('minuto', c.minuto, 'texto', c.texto) order by c.minuto nulls first) from correcciones c where c.pieza_id = p.id and not c.hecha), '[]'::jsonb))
-      order by p.orden_edicion nulls last, p.editar_pedido nulls last)
+      order by p.orden_edicion nulls last, p.fecha nulls last, p.editar_pedido nulls last)   -- el mismo orden que la app y el trabajador
     from piezas p join miembros m on m.espacio_id = p.espacio_id and m.usuario_id = t.usuario_id and m.rol in ('dueno', 'editor')   -- quien pasa a colaborador ya no ve su cola
     where p.borrado is null and p.asignado_claude and p.editor_auto_de = t.usuario_id and p.editar in ('pedido', 'corregir')), '[]'::jsonb);
 end $$;
