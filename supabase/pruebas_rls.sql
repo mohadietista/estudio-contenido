@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 15.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 15b.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -520,6 +520,22 @@ insert into resultado values ('publicada: el editor asignado no cambia el bruto'
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 select subir_bruto((select v from ids where k='p_editor'), 'https://drive.google.com/bueno');
 insert into resultado values ('publicada: el dueño sí', (select bruto_url = 'https://drive.google.com/bueno' from piezas where id = (select v from ids where k='p_editor')));
+
+-- Parte 15b · vídeos de ejemplo de los estilos: los ven los miembros del espacio (tabla y cubo privado); los escribe solo el editor automático
+reset role; select set_config('request.jwt.claims', '', true);
+insert into estilo_ejemplos (espacio_id, estilo_clave, video, poster, titulo) values ((select v from ids where k='esp'), 'natural', (select v from ids where k='esp')::text || '/natural/a.mp4', '', 'La mejor receta');
+insert into storage.objects (bucket_id, name) values ('estilos-ejemplos', (select v from ids where k='esp')::text || '/natural/a.mp4'), ('estilos-ejemplos', '00000000-0000-0000-0000-000000000000/natural/b.mp4');
+update estilos set ficha = '{"linea": "A cámara", "rasgos": ["Plano fijo"]}' where espacio_id = (select v from ids where k='esp') and clave = 'natural';
+insert into resultado values ('ejemplos: el cubo es privado', (select not public from storage.buckets where id = 'estilos-ejemplos'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('ejemplos: el colaborador ve los de su espacio (fila, archivo y ficha)', (select count(*) = 1 from estilo_ejemplos)
+  and (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos') and (select ficha ->> 'linea' = 'A cámara' from estilos where clave = 'natural'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('ejemplos: ni el dueño los escribe a mano', pg_temp.falla(format('insert into estilo_ejemplos (espacio_id, estilo_clave, video) values (%L, %L, %L)', (select v from ids where k='esp'), 'lista', 'x'))
+  and pg_temp.filas('update estilo_ejemplos set titulo = ''x''') = 0 and pg_temp.filas('delete from estilo_ejemplos') = 0 and pg_temp.filas('update estilos set ficha = ''{}''') = 0);
+insert into resultado values ('ejemplos: el archivo de otro espacio no se ve', (select count(*) = 0 from storage.objects where name like '00000000-0000-0000-0000-000000000000/%'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('ejemplos: quien no es del espacio no ve nada', (select count(*) = 0 from estilo_ejemplos) and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos'));
 
 reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
