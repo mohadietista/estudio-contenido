@@ -17,7 +17,8 @@ for d in ("entrada", "editados", "usados", "trabajo", "cache"):
     (tmp / d).mkdir()
 (tmp / "clave").write_text("sb_secret_" + "x" * 30)
 os.chmod(tmp / "clave", 0o600)
-os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+(tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
+os.environ.update(ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "entrada"), ESTUDIO_TRABAJO=str(tmp / "trabajo"),
                   ESTUDIO_ESTABLE="0", ESTUDIO_PANEL_ESTADO=str(tmp / "panel-estado.json"))
 AQUI = Path(__file__).resolve().parent.parent
@@ -70,7 +71,7 @@ def ok(c, m):
 class Falso:
     """PostgREST y Storage de juguete con los filtros que usa el trabajador: eq., in.(…), is.null/true/false y order."""
     def __init__(self):
-        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno"}], "espacios": [{"id": "E1", "nombre": "Moha"}],
+        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"}], "espacios": [{"id": "E1", "nombre": "Moha"}],
                   "canales": [{"id": "C-IG", "espacio_id": "E1", "plataforma": "instagram", "activo": True, "orden": 2},
                               {"id": "C-YT", "espacio_id": "E1", "plataforma": "youtube", "activo": True, "orden": 0}],
                   "piezas": [], "editor_estado": [], "ediciones": [], "versiones": [], "correcciones": []}

@@ -178,11 +178,38 @@ def con_cerrojo(fn):
 
 
 # ------------------------------------------------------------------ espacios y piezas
+FIJADO = Path(os.environ.get("ESTUDIO_FIJADO", HOME / ".config/mohadietista/estudio-fijado"))
+
+
+def _fijado():
+    """Espacios y dueño para los que trabaja este Mac, FIJADOS en un archivo local (21-12-2026, auditoría de seguridad C1:
+    antes se buscaban por el correo del dueño en `miembros`, y cualquiera con cuenta podía crear un espacio, invitar ese
+    correo como dueño y poner el Mac a trabajar para él). Sin archivo, el Mac no trabaja para nadie."""
+    d = {}
+    try:
+        for linea in FIJADO.read_text().splitlines():
+            if "=" in linea:
+                k, v = linea.split("=", 1)
+                d[k.strip()] = v.strip()
+    except OSError:
+        pass
+    return d
+
+
+def dueno_id():
+    return _fijado().get("dueno_id") or None
+
+
 def mis_espacios(sb):
     if os.environ.get("ESTUDIO_ESPACIOS"):
         return [x for x in os.environ["ESTUDIO_ESPACIOS"].split(",") if x]
-    filas = sb.leer("miembros", "espacio_id", email=DUENO, rol="dueno")
-    return sorted({f["espacio_id"] for f in filas})
+    fij = [x for x in _fijado().get("espacios", "").split(",") if x]
+    if not fij:
+        return []
+    # y además el dueño fijado tiene que ser de verdad dueño (con su cuenta, no una invitación pendiente) de cada uno
+    did = dueno_id()
+    ok = {f["espacio_id"] for f in sb.leer("miembros", "espacio_id", usuario_id=did, rol="dueno")} if did else set()
+    return sorted(e for e in fij if e in ok)
 
 
 def espacio_de(sb, pieza):
@@ -1034,7 +1061,7 @@ def responder_hilo(sb, esp, pieza_id, pendientes, probar=False):
     autor = pendientes[-1].get("autor_id")
     rol = (sb.uno("miembros", "rol", espacio_id=esp, usuario_id=autor) or {}).get("rol") if autor else None
     filtro_ids = f"id=in.({','.join(ids)})"
-    if rol != "dueno":   # la base de datos ya no lo deja; por si acaso
+    if rol != "dueno" or not autor or autor != dueno_id():   # solo contesta al dueño fijado (auditoría C1/C2, 21-12-2026)
         sb.cambiar_q("mensajes", {"claude_estado": "error"}, filtro_ids)
         return "sin permiso"
     donde = (f"el chat de la pieza «{(sb.uno('piezas', 'titulo', id=pieza_id) or {}).get('titulo', '')}» (id {pieza_id})" if pieza_id

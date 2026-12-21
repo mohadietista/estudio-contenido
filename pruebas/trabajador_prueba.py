@@ -9,7 +9,8 @@ import urllib.parse
 from pathlib import Path
 
 tmp = Path(tempfile.mkdtemp(prefix="estudio-trabajador-prueba-"))
-os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+(tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
+os.environ.update(ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
 import estudio_trabajador as T  # noqa: E402
@@ -30,7 +31,7 @@ class Falso:
     CLAVES = {"editor_estado": "espacio_id", "ediciones": "pieza_id"}
 
     def __init__(self):
-        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno"},
+        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"},
                                {"espacio_id": "E2", "email": "otra@x.test", "rol": "dueno"}],
                   "piezas": [{"id": "P1", "espacio_id": "E1"}, {"id": "P2", "espacio_id": "E1"}],
                   "espacios": [{"id": "E1", "nombre": "Moha"}], "editor_estado": [], "ediciones": [], "mensajes": []}

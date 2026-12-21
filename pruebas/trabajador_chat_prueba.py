@@ -16,7 +16,8 @@ sys.dont_write_bytecode = True
 tmp = Path(tempfile.mkdtemp(prefix="estudio-chat-prueba-"))
 (tmp / "clave").write_text("sb_secret_" + "x" * 30)
 os.chmod(tmp / "clave", 0o600)
-os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+(tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
+os.environ.update(ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
 import estudio_trabajador as T  # noqa: E402
