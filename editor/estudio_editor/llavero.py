@@ -6,7 +6,7 @@
 """
 from .sistema import ES_MAC, correr
 
-SERVICIO = "Estudio de contenido · editor automático"
+SERVICIO = "ConteniOS · editor automático"
 CUENTA = "token"
 FALSO = None   # las pruebas ponen aquí un dict
 

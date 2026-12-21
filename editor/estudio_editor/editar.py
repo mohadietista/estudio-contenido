@@ -1,4 +1,4 @@
-"""Editar una pieza de la cola, de principio a fin, contando cada paso en el Estudio (como el editor de siempre)."""
+"""Editar una pieza de la cola, de principio a fin, contando cada paso en ConteniOS (como el editor de siempre)."""
 import shutil
 import tempfile
 from pathlib import Path

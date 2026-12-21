@@ -20,11 +20,11 @@ Windows 10 u 11 de prueba (o una máquina virtual), **antes de dárselo a nadie*
   - [ ] Si hay una sola unidad de Drive, la encuentra sola; si no, pide `--drive "G:\Mi unidad"`.
   - [ ] Crea `G:\Mi unidad\Estudio\1 · Brutos`, `2 · Editados para revisar` y `3 · Brutos ya usados` (con el «·»: comprobar
         que el nombre se ve bien en el Explorador y en drive.google.com).
-  - [ ] El token queda en el **Administrador de credenciales** de Windows (Credenciales de Windows → genéricas: «Estudio de
-        contenido · editor automático»). **No** debe haber ningún archivo con el token en `%LOCALAPPDATA%\EstudioEditor`.
+  - [ ] El token queda en el **Administrador de credenciales** de Windows (Credenciales de Windows → genéricas: «ConteniOS ·
+        editor automático»). **No** debe haber ningún archivo con el token en `%LOCALAPPDATA%\EstudioEditor`.
   - [ ] `config.json` solo tiene la URL, la carpeta de Drive, el id y el nombre del ordenador.
   - [ ] En la app sale el ordenador con «Windows» y su última señal.
-- [ ] El arranque: en el **Programador de tareas** aparece «Estudio de contenido - editor automatico», al iniciar sesión, oculta.
+- [ ] El arranque: en el **Programador de tareas** aparece «ConteniOS - editor automatico», al iniciar sesión, oculta.
   - [ ] Cerrar sesión y volver a entrar: el editor arranca **sin abrir ninguna ventana** (ni negra ni de PowerShell).
   - [ ] Matar `pythonw.exe` en el Administrador de tareas: en un minuto vuelve a arrancar.
   - [ ] `%LOCALAPPDATA%\EstudioEditor\registros\editor.log` se va escribiendo.

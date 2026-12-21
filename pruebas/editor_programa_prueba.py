@@ -170,7 +170,7 @@ else:
             print("    lo que dice el editor:", *mensajes[-6:], sep="\n      ")
         ok(h3["editando"] == info["piezas"]["reel"] and est["pieza"]["fase"] == "para_revisar" and est["pieza"]["editar"] == "hecho" and est["pieza"]["version_actual"] == 1,
            f"la edita entera: «Para revisar», versión 1 ({est['pieza']['fase']} · {est['pieza']['editar']})")
-        ok("«De Ayman»" in llamadas.get("prompt", "") and "Nada de música" in llamadas["prompt"], "con su estilo, leído de la fila del Estudio (el del canal)")
+        ok("«De Ayman»" in llamadas.get("prompt", "") and "Nada de música" in llamadas["prompt"], "con su estilo, leído de la fila de ConteniOS (el del canal)")
         pasos = [x["paso"] for x in (est["edicion"] or {}).get("pasos", [])]
         ok(any("Montando" in x for x in pasos) and any("vista previa" in x.lower() for x in pasos) and est["edicion"]["previa_tipo"] == "final", "cuenta cada paso y deja la vista previa final")
         sub = get("/_prueba/subidas")["subidas"]

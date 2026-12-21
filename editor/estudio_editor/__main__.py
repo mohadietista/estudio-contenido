@@ -46,7 +46,7 @@ def instalar(a, salida=print):
 
 
 def main(argv=None, salida=print):
-    p = argparse.ArgumentParser(prog="estudio_editor", description="Editor automático del Estudio de contenido")
+    p = argparse.ArgumentParser(prog="estudio_editor", description="Editor automático de ConteniOS")
     sub = p.add_subparsers(dest="orden")
     i = sub.add_parser("instalar")
     i.add_argument("--codigo", required=True)

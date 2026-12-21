@@ -28,7 +28,7 @@ def _red(metodo, url, cuerpo=None, cabeceras=None, tiempo=60):
     except urllib.error.HTTPError as e:
         return e.code, e.read()
     except (urllib.error.URLError, OSError) as e:
-        raise SinRed(f"Sin conexión con el Estudio ({e.__class__.__name__}).") from None
+        raise SinRed(f"Sin conexión con ConteniOS ({e.__class__.__name__}).") from None
 
 
 class Cliente:
@@ -49,7 +49,7 @@ class Cliente:
         if estado == 401:
             raise TokenNoVale(j.get("error") or "Este ordenador ya no tiene permiso: vuelve a instalarlo desde la app.", 401)
         if estado >= 400 or not j.get("ok"):
-            raise ErrorEstudio(j.get("error") or f"El Estudio ha contestado {estado}.", estado)
+            raise ErrorEstudio(j.get("error") or f"ConteniOS ha contestado {estado}.", estado)
         return j.get("datos")
 
     # el alta (sin token)

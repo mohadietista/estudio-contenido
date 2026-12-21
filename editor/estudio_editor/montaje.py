@@ -1,5 +1,5 @@
 """El montaje con ffmpeg a partir del plan que decide Claude: los trozos que se quedan, los subtítulos y los textos, al
-tamaño del formato (1080×1920 vertical, 1920×1080 largo), y la vista previa ligera para el Estudio."""
+tamaño del formato (1080×1920 vertical, 1920×1080 largo), y la vista previa ligera para ConteniOS."""
 import json
 from pathlib import Path
 
@@ -141,7 +141,7 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg"):
 
 
 def ligera(video, destino, formato, ffmpeg="ffmpeg"):
-    """La vista previa para el Estudio: 720 px de alto (o de ancho en vertical), sin pasar de 50 MB."""
+    """La vista previa para ConteniOS: 720 px de alto (o de ancho en vertical), sin pasar de 50 MB."""
     esc = "scale=720:-2" if formato == "vertical" else "scale=-2:720"
     for crf in (28, 32, 36):
         r = correr([ffmpeg, "-v", "error", "-y", "-i", video, "-vf", esc, "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",

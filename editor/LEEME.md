@@ -1,4 +1,4 @@
-# Editor automático instalable (fase B, 0.13.0)
+# Editor automático instalable (fase B, 0.14.0)
 
 El programa que cada persona instala en su ordenador para tener **su** editor automático. Diseño: `docs/EDITOR-INSTALABLE.md`.
 Hasta que esté el instalador (fase C), se usa así.
@@ -12,7 +12,7 @@ Cada 15 segundos (`bucle`):
    `3 · Brutos ya usados`. Si no sabe de qué pieza es, lo deja y lo dice en el registro.
 3. Si no está editando, coge la primera pieza de **su** cola con el bruto en este ordenador y la edita en un hilo aparte:
    transcribe → **Claude** (su cuenta, restringido: solo lee y escribe un `plan.json` en su carpeta, sin terminal ni web)
-   decide los cortes, los subtítulos y los textos con el **estilo de la pieza** (leído de la fila del Estudio) → **ffmpeg**
+   decide los cortes, los subtítulos y los textos con el **estilo de la pieza** (leído de la fila de ConteniOS) → **ffmpeg**
    lo monta a 1080×1920 o 1920×1080 → sube la vista previa → deja el editado en `2 · Editados para revisar` → «Para revisar».
    Si Claude tiene dudas, la pieza vuelve con su pregunta; si llega al límite de uso, queda en espera.
 

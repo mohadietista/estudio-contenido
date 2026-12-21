@@ -9,7 +9,7 @@ from xml.sax.saxutils import escape
 from .sistema import ES_MAC, ES_WINDOWS, carpeta_propia, carpeta_registros, correr
 
 ETIQUETA = "com.estudiocontenido.editor"
-TAREA = "Estudio de contenido - editor automatico"
+TAREA = "ConteniOS - editor automatico"
 
 
 def _paquete():
@@ -48,7 +48,7 @@ def tarea_xml(pythonw=None, usuario=None):
     v = lambda x: escape(str(x))   # noqa: E731
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Editor automático del Estudio de contenido</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Editor automático de ConteniOS</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{v(usuario)}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{v(usuario)}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>

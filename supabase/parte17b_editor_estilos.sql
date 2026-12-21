@@ -1,4 +1,4 @@
--- Estudio de contenido · parte 17b · Editor instalable, fase B: con qué estilo se edita cada pieza (0.13.0)
+-- Estudio de contenido · parte 17b · Editor instalable, fase B: con qué estilo se edita cada pieza (0.14.0)
 -- Pegar en Supabase → SQL Editor → Run DESPUÉS de la parte 17. Es repetible. Luego, pruebas_rls.sql.
 --
 -- El editor de cada persona lee el estilo DE LA FILA del Estudio (los de quien no tiene bóveda son `origen = 'estudio'`;

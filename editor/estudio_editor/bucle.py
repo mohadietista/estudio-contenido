@@ -114,7 +114,7 @@ class Editor:
         except SinRed as e:
             self.log(str(e))
         except ErrorEstudio as e:
-            self.log(f"El Estudio dice: {e}")
+            self.log(f"ConteniOS dice: {e}")
         return hecho
 
     def bucle(self):
