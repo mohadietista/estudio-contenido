@@ -8,6 +8,7 @@ Moha: «poder subir y bajar los vídeos en cola de edición para que se editen a
 - **En la ficha**: «Es la 3.ª de la cola (de 5)» con **«Adelantar», «Atrasar» y «Que sea la siguiente»**; en las que esperan el bruto, «Es la 2.ª de las que esperan el bruto».
 - **En Editor → En cola**: las flechas mueven esa pieza (sin saltar arriba, con «Ahora es la 2.ª de 4») y también salen en «Esperando el bruto».
 - **Conector 0.13.5**: herramienta `mover_en_cola` (adelantar, atrasar o que sea la siguiente).
+- **Revisión de la 0.13.4**: el diálogo de confirmar se cierra al cambiar de pantalla (cuenta como «Cancelar»; antes se quedaba encima) y oscurece más el fondo; las indicaciones de una pieza que edita una persona a mano (las que deja «Guardar indicaciones»), a la vista en Edición para ella y para el dueño (que las puede cambiar ahí); «Guardar indicaciones» con el icono de guardar.
 - **Pruebas**: `pruebas_rls.sql` 209 (10 nuevas), `recorrido-demo` 106, `vistas-humo` 291, `conector_prueba` 123.
 ## 0.13.4 · 21-12-2026 · «Corregir aquí» debajo del vídeo, hasta que se aprueba
 

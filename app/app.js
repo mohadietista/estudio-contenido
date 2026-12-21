@@ -84,11 +84,13 @@ function toast(msg, err, accionT) {   // accionT: { txt, fn } → un botón en e
   if (accionT) { const b = document.createElement('button'); b.className = 'toast-bt'; b.textContent = accionT.txt; b.onclick = () => { t.remove(); accionT.fn(); }; t.appendChild(b); }
   document.body.appendChild(t); setTimeout(() => t.remove(), accionT ? 8000 : err ? 5000 : 2400);
 }
-function hoja(html, clase = '') {
+function hoja(html, clase = '', alCerrar = null) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet${clase ? ' ' + clase : ''}" role="dialog" aria-modal="true">${html}</div>`;
-  const cerrar = () => { bg.remove(); document.removeEventListener('keydown', tecla); };
+  let abierta = true;
+  const cerrar = () => { if (!abierta) return; abierta = false; bg.remove(); document.removeEventListener('keydown', tecla); window.removeEventListener('hashchange', cerrar); if (alCerrar) alCerrar(); };
   const tecla = e => { if (e.key === 'Escape') cerrar(); };
   bg.addEventListener('click', e => { if (e.target === bg) cerrar(); }); document.addEventListener('keydown', tecla);
+  window.addEventListener('hashchange', cerrar);   // 0.13.5: al cambiar de pantalla, se cierra (no se queda encima de la otra)
   document.body.appendChild(bg); return { el: bg.firstElementChild, cerrar };
 }
 // Ventana siempre dentro de la pantalla: cabecera y botones fijos, y el cuerpo con su propio scroll (0.5.2)
@@ -99,8 +101,9 @@ function hojaFija(titulo, ayuda, cuerpo, pie) {
 }
 function preguntar(texto, ok = 'Sí', peligro = false) {
   return new Promise(res => {
-    const h = hoja(`<h2>${esc(texto)}</h2><div class="botonera"><button class="btn ${peligro ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button><button class="btn ghost" data-r="0">Cancelar</button></div>`);
-    h.el.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) { h.cerrar(); res(b.dataset.r === '1'); } });
+    let r = false;   // cerrarla de cualquier forma (Esc, fuera, otra pantalla) es «Cancelar»
+    const h = hoja(`<h2>${esc(texto)}</h2><div class="botonera"><button class="btn ${peligro ? 'danger' : 'primary'}" data-r="1">${esc(ok)}</button><button class="btn ghost" data-r="0">Cancelar</button></div>`, 'pregunta', () => res(r));
+    h.el.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) { r = b.dataset.r === '1'; h.cerrar(); } });
   });
 }
 // Ejecuta una acción con su botón desactivado; si falla, lo dice; si va bien, vuelve a pintar
@@ -502,7 +505,7 @@ async function vistaPieza(id) {
       <button class="btn primary btn-corr" id="btn-corr" data-act="corregir-aqui">${ico('edit')}<span>Corregir aquí</span>${leeMin ? `<span class="min-pill" id="min-vivo">${esc(mmss(S.vt[kVid] || 0))}</span>` : ''}</button>
       ${leeMin ? '' : '<p class="help">Con la vista de Drive no se puede leer el minuto: escríbelo en cada corrección.</p>'}
       <div class="borrador" id="borrador">${borr.map(filaCorr).join('')}</div>
-      <div class="botonera corr-bot"${borr.length || revisa ? '' : ' hidden'}><button class="btn primary" data-act="mandar-corr" data-hay-editado="${hayEditado ? 1 : 0}"${borr.length ? '' : ' hidden'}>${ico('send')}<span class="corr-txt">${esc(txtMandar)}</span></button>${revisa && hayEditado ? `<button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button>` : ''}</div>
+      <div class="botonera corr-bot"${borr.length || revisa ? '' : ' hidden'}><button class="btn primary" data-act="mandar-corr" data-hay-editado="${hayEditado ? 1 : 0}"${borr.length ? '' : ' hidden'}>${ico(!hayEditado && aMano ? 'check' : 'send')}<span class="corr-txt">${esc(txtMandar)}</span></button>${revisa && hayEditado ? `<button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button>` : ''}</div>
       ${!hayEditado ? `<p class="help corr-ayuda"${borr.length ? '' : ' hidden'}>${aMano ? `Todavía no hay versión editada: se guardan en las indicaciones, con su minuto, para ${esc(nombreEditor(p))}.` : 'Todavía no hay versión editada: se añaden a las indicaciones, con su minuto, y se manda a editar.'}</p>` : ''}</div>`;
   else if (dueno && aprobada) corrCtl = `<div class="corr-aqui"><button class="btn" data-act="volver-editar" data-programada="${p.fase === 'programado' ? 1 : 0}">${ico('edit')}Editar</button><span class="help">Vuelve a revisión para marcar cambios.</span></div>`;
   // los enlaces del vídeo («Abrir el editado», «Bruto»), debajo del botón y pequeños
@@ -592,7 +595,10 @@ async function vistaPieza(id) {
   const resultados = await bloqueResultados(p);
   const resumen = `${ancho ? '' : videoResumen}<div class="rgrid${ancho && !bloqueVideo && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !bloqueVideo && !carr ? `<div class="rmedia">${hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
-  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${correcciones}${versiones}${edicion}`;
+  // 0.13.5 · las indicaciones de una pieza que edita una persona a mano, a la vista en Edición (para quien la edita y para el dueño)
+  const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || dueno)
+    ? `<section class="blk ind-persona"><div class="bhd"><h2>${ico('list')}Indicaciones para ${mia ? 'ti' : esc(nombreEditor(p))}</h2></div>${textoBloque('indicaciones', '', p.indicaciones, dueno, 'Qué cortar, qué poner en pantalla, referencias… (con «Corregir aquí» se añaden con su minuto)')}</section>` : '';
+  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${correcciones}${versiones}${edicion}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;
   const conVideo = ancho && bloqueVideo;
   const deColab = p.creado_por && p.creado_por !== S.yo.id && (persona(p.creado_por) || {}).rol === 'colaborador';

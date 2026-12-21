@@ -262,7 +262,7 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .chin textarea{min-height:44px;flex:1}
 
 /* ---------- Hoja (ventana) y avisos ---------- */
-.sheet-bg{position:fixed;inset:0;z-index:50;background:rgba(10,12,14,.45);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
+.sheet-bg{position:fixed;inset:0;z-index:50;background:rgba(10,12,14,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);display:flex;align-items:flex-end;justify-content:center;animation:fade .15s}
 .sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + var(--safe-b));box-shadow:var(--shadow-lg)}
 .sheet h2{margin:0 0 4px;font-size:20px;letter-spacing:-.3px}
 @media (min-width:700px){.sheet-bg{align-items:center}.sheet{border-radius:14px}}

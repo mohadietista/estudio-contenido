@@ -828,6 +828,23 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha');
   for (const x of libres) await datos.cancelarEdicion(x.id);
 }
+// ---------- 0.13.5 · revisión de la 0.13.4: el diálogo se cierra al cambiar de pantalla; las indicaciones de Ayman, en Edición
+{
+  const fA = (await import('node:fs')).readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
+  const fC = (await import('node:fs')).readFileSync(new URL('../app/estilos.css', import.meta.url), 'utf8');
+  ok(/window\.addEventListener\('hashchange', cerrar\)/.test(fA) && /\(\) => res\(r\)\)/.test(fA) && /\.sheet-bg\{[^}]*backdrop-filter:blur/.test(fC), 'el diálogo se cierra al cambiar de pantalla (como «Cancelar») y oscurece el fondo');
+  await entra('u-moha');
+  const canal = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
+  const x = await datos.crearPieza(S.esp.id, { canal_id: canal, titulo: 'Para Ayman con indicaciones', fase: 'grabado', formato: 'reel' });
+  await datos.asignar(x.id, 'u-ayman'); await datos.actualizarPieza(x.id, { indicaciones: '(0:03) Quita la pausa' });
+  let h = await ver('#/pieza/' + x.id);
+  const ed = h.slice(h.indexOf('data-panel="edicion"'));
+  ok(/class="blk ind-persona"><div class="bhd"><h2>[^]*?Indicaciones para Ayman<\/h2>[^]*?data-campo="indicaciones"[^>]*>\(0:03\) Quita la pausa/.test(ed), 'el dueño ve (y cambia) en Edición las indicaciones para Ayman');
+  await entra('u-ayman'); h = await ver('#/pieza/' + x.id);
+  ok(/class="blk ind-persona"><div class="bhd"><h2>[^]*?Indicaciones para ti<\/h2>[^]*?\(0:03\) Quita la pausa/.test(h.slice(h.indexOf('data-panel="edicion"'))) && !/class="blk ind-persona"[^]*?data-campo="indicaciones"/.test(h), 'Ayman las ve en Edición, sin poder cambiarlas');
+  await entra('u-moha');
+  ok(/ico\(!hayEditado && aMano \? 'check' : 'send'\)/.test(fA), '«Guardar indicaciones» con su icono (no el de enviar)');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
