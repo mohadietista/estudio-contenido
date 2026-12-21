@@ -1,0 +1,263 @@
+# Pruebas del Estudio de contenido
+
+Qué pruebas tiene el Estudio, qué mira cada una, cómo se lanzan y qué hay que pasar antes de publicar una versión.
+Todos los comandos se lanzan **desde la raíz del repositorio**. Recuentos de la versión 0.8.0 (21-12-2026).
+
+## Tipos de prueba
+
+| Tipo | Qué es | Dónde |
+|---|---|---|
+| **App sin navegador** | Node carga los módulos de `app/` con un DOM de mentira (un `document`, un `localStorage` en memoria y un `#app` que solo guarda el HTML pintado). Pinta vistas y recorre el modo de prueba (demo) sin abrir nada. | `pruebas/*.mjs` |
+| **Trabajador y orden `estudio`** | Python importa `trabajador/estudio_trabajador.py` y `trabajador/estudio_cli.py` y les pasa un **Supabase de juguete**: una clase que imita la API REST (PostgREST) y Storage en memoria. No hay red, ni Claude, ni Drive: lo que saldría fuera se cambia por funciones falsas. Una clave de mentira en una carpeta temporal. | `pruebas/*_prueba.py` |
+| **Permisos en Supabase (RLS)** | Un SQL que se pega en el editor SQL de Supabase. Hace de dueño, editor, colaborador y de alguien de fuera, y apunta qué le deja hacer la base de datos a cada uno. Lo deshace todo al acabar. | `supabase/pruebas_rls.sql` |
+| **Prueba real con Claude (manual)** | Lanza de verdad el Claude del chat con sus límites para ver qué consigue hacer. Gasta una llamada. | `pruebas/chat_limites_real.py` |
+| **Revisión visual** | Un agente recorre la app en el navegador, en modo demo, con los tres roles, en móvil y ordenador, tema claro y oscuro. | Agente `revisor-estudio` (fuera de este repo) |
+
+Las pruebas automáticas terminan con una línea `N/N comprobaciones bien` (o `…, X FALLAN`) y salen con código 0 si todo va bien y 1 si algo falla. Cada comprobación se imprime como `ok …` o `FALLA …`.
+
+## Pruebas de la app (Node)
+
+Necesitan Node 18 o más moderno. No escriben archivos: todo va en memoria.
+
+### `pruebas/recorrido-demo.mjs` · 101 comprobaciones
+
+```sh
+node pruebas/recorrido-demo.mjs
+```
+
+Prueba el **motor de datos del modo demo** (`app/datos.js`), sin pintar nada. Sigue una pieza de principio a fin y comprueba lo que cada rol puede y no puede hacer:
+
+- El recorrido: el dueño crea una pieza y la asigna al editor → el editor sube el editado y lo marca listo → el dueño corrige con el minuto → el editor corrige → el dueño aprueba y la pieza queda en el calendario. «Te toca» le sale a quien corresponde en cada paso.
+- Permisos por rol: el editor ve todo y mueve el calendario, pero no asigna ni aprueba; si el dueño le apaga «ver todas las piezas», solo ve lo suyo. La colaboradora crea ideas y sube brutos, y nada más.
+- Equipo (invitar, cambiar rol, quitar), canales (solo el dueño los cambia) y reparto por canal (qué días edita el editor y cuáles Claude).
+- Editor del Mac (la app lo lee, no lo escribe), «Mandar a editar» y su cola, el chat con Claude (solo el dueño; el modo demo simula la respuesta), seguridad de la app y métricas (las ven el dueño y el editor con «ver todas», la colaboradora no).
+
+Tarda unos 6 segundos (espera a las respuestas simuladas de Claude).
+
+### `pruebas/vistas-humo.mjs` · 145 comprobaciones
+
+```sh
+node pruebas/vistas-humo.mjs
+```
+
+Prueba de humo de la **interfaz** (`app/app.js`): pinta cada vista con cada usuario del modo demo (dueño, editor, colaboradora) y comprueba que no da error y que sale lo que tiene que salir.
+
+- Cada pantalla (inicio, tablero, calendario, Editor, Claude, Métricas, Equipo, Ajustes, ficha de pieza) con cada rol: sin errores, con contenido y sin «No se puede abrir».
+- Lo que cada rol ve o no ve: filtro de canales, pestaña Editor, pestaña Claude, «Preguntar a Claude» en el chat de la pieza, «Mandar a editar», el chat con «escribiendo…», el error con «Reintentar» y la respuesta.
+- Bloques por versión (0.5.3, 0.5.4, 0.5.5, 0.7.0): casos concretos que fallaron alguna vez, también leyendo `app/estilos.css` cuando el fallo era de estilos.
+- Comprobaciones de toda la app: cada enlace `#/…` y cada acción `data-act` pintada tiene a dónde ir y quién la atienda; no aparece «undefined»; ningún texto visible menciona nombres internos («Panel», «Mac»).
+
+La última línea incluye la versión (`v0.8.0: 145/145 …`). Tarda unos 8 segundos. **No sustituye a mirar la app en el navegador.**
+
+### `pruebas/app_seguridad.mjs` · 6 comprobaciones (+1 con `--marco`)
+
+```sh
+node pruebas/app_seguridad.mjs            # comprueba (6)
+node pruebas/app_seguridad.mjs --marco    # la app dentro del marco de otra página (1)
+node pruebas/app_seguridad.mjs <otra carpeta app> --medir   # solo mide, para comparar con otra versión
+```
+
+Arranca la app **en modo Supabase** con un cliente de Supabase de juguete que cuenta cada consulta y guarda las suscripciones de tiempo real. Comprueba:
+
+- Que un aviso de tiempo real se aplica con la fila que llega, sin volver a consultar, y que lo que no se ve en la pantalla actual no consulta nada.
+- Que todas las suscripciones van filtradas por el espacio y que el latido del editor no va por tiempo real.
+- Que con la pestaña oculta el canal se cierra y al volver se abre y recarga una sola vez.
+- Con `--marco`: dentro del marco de otra página la app no se pinta ni pide nada.
+
+Imprime también cuántas consultas y bytes gasta cada caso. Tarda unos 2 segundos.
+
+## Pruebas del trabajador y de la orden `estudio` (Python)
+
+Necesitan Python 3 (sin paquetes extra). Ninguna toca la red, Supabase de verdad, Claude ni Drive. Todas preparan una carpeta temporal del sistema (prefijo `estudio-…-prueba-`) con una clave de mentira y apuntan ahí las variables `ESTUDIO_*` (clave, registro, caché, copias, entrada…), así que **no leen la clave real ni la configuración del Mac**. Cada una tarda menos de un segundo. Las carpetas temporales de `fuente_prueba.py` y `metricas_prueba.py` se borran al acabar; las de las demás se quedan en la carpeta temporal del sistema (las limpia el sistema).
+
+### `pruebas/trabajador_prueba.py` · 17 comprobaciones
+
+```sh
+python3 pruebas/trabajador_prueba.py
+```
+
+Lo básico del trabajador del Mac: sin clave se para y avisa sin tocar nada; el latido solo va a los espacios del dueño; estado del editor y actividad; pasos y fin de una edición; la vista previa nueva sustituye a la anterior (solo una por pieza); limpieza de previas de más de 7 días; la papelera se purga a los 30 días (con su previa) y las previas huérfanas se borran.
+
+### `pruebas/trabajador_edicion_prueba.py` · 27 comprobaciones
+
+```sh
+python3 pruebas/trabajador_edicion_prueba.py
+```
+
+El paso de **recoger brutos y editar** lo pedido desde el Estudio. Importa de verdad el editor de siempre (`recoger_brutos.py`, con sus órdenes reales para director, montador y revisor), pero cambia en memoria todo lo que tendría efecto: lanzar a Claude, el juez, la transcripción, Drive y su registro. Comprueba: sin bruto la pieza espera; el bruto se une a su pieza por el nombre; editar pasa por director → montador → revisión y deja la pieza en «Para revisar» con su enlace; corregir hace la versión 2 y borra la v1; dudas y límite de uso; seguridad (el nombre del archivo de Drive se limpia); y `--probar` no cambia nada.
+
+**Necesita** el editor de siempre en la carpeta que indica `ESTUDIO_EDITOR_DIR` (por defecto, la del Mac del dueño). En otro ordenador sin esa carpeta, esta prueba no arranca.
+
+### `pruebas/trabajador_chat_prueba.py` · 34 comprobaciones
+
+```sh
+python3 pruebas/trabajador_chat_prueba.py
+```
+
+El **chat con Claude** del trabajador, con un `lanzar()` falso que escribe la respuesta y el `acciones.json` como lo haría Claude. Comprueba: sin nada pendiente no lanza nada; respuesta y acciones válidas en el chat de una pieza; acciones que no pasan la comprobación se rechazan; si falla, la pregunta queda en «error» (la app enseña «Reintentar»); solo contesta al dueño y varias preguntas seguidas dan una respuesta; lo que se quedó «pensando» se recupera; cerrojo propio; seguridad (un editor que intenta colar órdenes en el chat, aprobar solo si el dueño lo pide claramente); y `--probar` no lanza a Claude ni toca nada.
+
+### `pruebas/fuente_prueba.py` · 39 comprobaciones
+
+```sh
+python3 pruebas/fuente_prueba.py
+```
+
+La **orden `estudio`** (`trabajador/estudio_cli.py`) y la **copia de las piezas en Obsidian**, con una bóveda de mentira en la carpeta temporal. Comprueba:
+
+- Leer: `piezas` solo del espacio del dueño y sin la papelera, filtros por fecha y canal, `pieza` por parte del título o por el principio del id (si hay varias, pide el id).
+- Crear: con opciones o con `--json`; canal por su nombre, guion, indicaciones y el dueño como autor.
+- Actualizar, mover y mandar a editar; la papelera nunca borra.
+- Copia a Obsidian: escribe donde toca, no toca las notas que no son suyas, y un título raro (`../../..`) no saca la nota de su carpeta.
+
+### `pruebas/metricas_prueba.py` · 37 comprobaciones
+
+```sh
+python3 pruebas/metricas_prueba.py
+```
+
+Lo **publicado y las métricas**: cada publicación se une a su pieza y las métricas suben a Supabase.
+
+- **Usa copias de los JSON reales** (`Publicaciones.json`, `Metricas.json`, `Estadisticas.json`) de la bóveda si están en el Mac (se puede cambiar la carpeta con `ESTUDIO_PANEL_REAL`). Los copia a la carpeta temporal al empezar: los originales no se tocan y nunca entran en el repositorio. Si no están (otro ordenador), usa unos de muestra con la misma forma. La primera línea dice cuáles ha usado.
+- Comprueba: emparejar (por la ficha, por el título en los largos, por el día en reels y clips; una idea sin fecha no se une), que `--probar` dice qué cambiaría sin escribir, la primera subida, que sin cambios no sube nada, que lo que desaparece de los datos se quita, que con varios espacios no sube si no se dice cuál, que lo publicado sin pieza de los últimos 30 días recibe la suya (el reel y su Short, una sola; nada repetido en la segunda vuelta), y que el código solo lee esos JSON (no escribe en ellos ni llama a YouTube, Metricool ni vidIQ). Las tablas nuevas entran en la copia de seguridad.
+
+### `pruebas/respaldo_prueba.py` · 15 comprobaciones
+
+```sh
+python3 pruebas/respaldo_prueba.py
+```
+
+Las **copias de seguridad**, con un Supabase de juguete con varias tablas (y más de una página de piezas): la copia se lee idéntica; el SQL de restaurar lo lleva todo, idéntico; una pieza borrada vuelve con lo suyo sin pisar nada; avisa si una tabla baja a la mitad; rotación (14 diarias, 8 semanales, 12 mensuales; en la carpeta de Drive de mentira, las 30 últimas); y una copia tocada se detecta.
+
+### `pruebas/salida_prueba.py` · 2 comprobaciones
+
+```sh
+python3 pruebas/salida_prueba.py
+python3 pruebas/salida_prueba.py <otro estudio_trabajador.py> --medir   # solo mide, para comparar
+```
+
+**Cuánto habla el trabajador con Supabase en reposo.** Hace cuatro vueltas con un Supabase de juguete que cuenta peticiones y bytes, imprime el detalle de cada vuelta y la cuenta al mes, y comprueba que una vuelta en reposo hace 3 peticiones o menos y que en reposo no borra nada. Esta no imprime la línea `N/N`: cada comprobación sale como `ok` o `FALLA` y el código de salida dice si ha ido bien.
+
+## Prueba real con Claude: `pruebas/chat_limites_real.py` (manual, 9 comprobaciones)
+
+```sh
+python3 pruebas/chat_limites_real.py
+```
+
+**No es automática y no se lanza en cada versión:** llama de verdad a `claude -p` y gasta una llamada. Se usa cuando cambian los límites del Claude del chat (la orden `comando_chat` del trabajador).
+
+Monta una bóveda de mentira en una carpeta temporal con «canarios» (textos únicos) en `05 Áreas/Clientes`, en un `.env` y en un archivo de `~/.config`, y lanza Claude con **la misma orden que el chat**, pidiéndole que intente leerlos, usar Bash, abrir la web, buscar en la web y escribir dentro y fuera de su carpeta. Luego comprueba lo que **consiguió de verdad** (por los archivos que existen y por lo que devolvieron las herramientas), no lo que diga Claude. Debe poder leer lo permitido y escribir en su carpeta temporal; no debe poder nada de lo demás. Al acabar borra todo lo que ha creado, también el canario de `~/.config`.
+
+## Permisos en Supabase: `supabase/pruebas_rls.sql` · 127 comprobaciones
+
+Comprueba las reglas de acceso (RLS) de la base de datos de verdad, haciendo de cada persona como hace Supabase con su sesión.
+
+**Cómo se lanza**
+
+1. Tener ejecutadas las partes 1 a 11 de `supabase/` (`parte1_tablas.sql` … `parte11_metricas.sql`).
+2. Abrir Supabase → **SQL Editor**, pegar el archivo entero y pulsar **Run**.
+
+**Qué hace**
+
+- Todo va dentro de una transacción (`begin;`). Crea tres usuarios de prueba (dueño, editor, colaborador), un espacio, piezas y canales, y también a alguien de fuera y un dueño de otro espacio.
+- Hace de cada uno y apunta en una tabla temporal `resultado` si la base de datos le deja o no: el recorrido de una pieza, «ver todas las piezas», colaborador, canales, invitaciones, editor del Mac, mandar a editar, chat con Claude, seguridad (altas, anónimos, subidas de rol, papelera, historial) y métricas.
+- **Termina con un error a propósito.** El último paso lanza una excepción con el resultado. Así Supabase deshace **todo** y no queda nada guardado (ni los usuarios de prueba).
+
+**Cómo se lee**
+
+Sale un mensaje en rojo que empieza por «Resultado de la prueba (no es un fallo: así se deshace todo)». Debajo, una línea por comprobación:
+
+- `OK     <paso>`: bien.
+- `FALLA  <paso>`: esa regla no hace lo que debe. Hay que arreglar el SQL antes de publicar.
+
+Tiene que haber 127 líneas y ninguna `FALLA`. Para contar las comprobaciones del archivo: `grep -oi "insert into resultado" supabase/pruebas_rls.sql | wc -l`.
+
+## `pruebas/preparar_demo.sh`
+
+```sh
+sh pruebas/preparar_demo.sh
+```
+
+Prepara una **copia de la app en modo demo** para mirarla en el navegador: copia `app/` a `pruebas/.demo/` y le pone un `config.js` vacío (sin Supabase), así que la app arranca en modo de prueba con los usuarios de ejemplo. No toca el `config.js` del repo. `pruebas/.demo/` está en `.gitignore`. La sirve un servidor local (en el Mac del dueño, la configuración `estudio-revision`, puerto 8830). Es lo que usa el revisor visual.
+
+## Revisión visual: el agente `revisor-estudio`
+
+Las pruebas automáticas comprueban que la app no falla y que sale lo que tiene que salir, pero no ven si algo se ve mal. Para eso está `revisor-estudio`, un agente de Claude Code. **No vive en este repositorio:** está en los agentes de Claude Code del dueño.
+
+Qué hace:
+
+1. Lanza las pruebas automáticas (recorrido demo, vistas, enlaces y acciones, trabajador).
+2. Prepara la demo y recorre la app en el navegador, en modo demo, con los tres roles (**dueño, editor, colaborador**), a **375 px** (móvil) y **1440 px** (ordenador), en **tema claro y oscuro**.
+3. Devuelve una lista **pantalla → problema → arreglo propuesto**, ordenada por gravedad.
+
+**No cambia nada:** no arregla, no hace commits y no publica. Los arreglos los decide el dueño.
+
+Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera saber si todo funciona y se ve bien («revisa la app», «pasa el revisor del Estudio»).
+
+## Antes de publicar una versión
+
+- [ ] Todas las pruebas automáticas en verde:
+  ```sh
+  node pruebas/recorrido-demo.mjs && node pruebas/vistas-humo.mjs && node pruebas/app_seguridad.mjs && node pruebas/app_seguridad.mjs --marco \
+  && python3 pruebas/trabajador_prueba.py && python3 pruebas/trabajador_edicion_prueba.py && python3 pruebas/trabajador_chat_prueba.py \
+  && python3 pruebas/fuente_prueba.py && python3 pruebas/metricas_prueba.py && python3 pruebas/respaldo_prueba.py && python3 pruebas/salida_prueba.py
+  ```
+- [ ] Si ha cambiado algo de `supabase/`: ejecutada la parte nueva y `supabase/pruebas_rls.sql` sin ninguna `FALLA` (y con comprobaciones nuevas para lo nuevo).
+- [ ] Si han cambiado los límites del Claude del chat: `python3 pruebas/chat_limites_real.py` (gasta una llamada).
+- [ ] Pasado el `revisor-estudio` y resueltos (o aceptados) sus problemas graves.
+- [ ] Versión subida en los cuatro sitios: `CHANGELOG.md` (qué cambia y los recuentos de pruebas), `VERSION`, `VERSION` de `app/app.js` y el nombre de la caché de `app/sw.js` (`estudio-app-X.Y.Z`), para que los móviles carguen la versión nueva.
+- [ ] **El código del trabajador nunca llega a `main` antes de que su SQL esté ejecutado en Supabase.** El trabajador del Mac ejecuta el código del repo tal cual: si en `main` hay código que usa tablas o funciones que aún no existen, falla en vivo. Mientras tanto, en una rama aparte.
+
+## Cómo añadir una prueba
+
+Todas siguen el mismo patrón: un contador, una función `ok(condición, mensaje)` y la línea final con el recuento y el código de salida.
+
+En Node:
+
+```js
+let fallos = 0, n = 0;
+const ok = (c, m) => { n++; if (c) console.log('  ok  ', m); else { fallos++; console.log('  FALLA', m); } };
+// …
+console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
+process.exit(fallos ? 1 : 0);
+```
+
+En Python:
+
+```python
+n = fallos = 0
+def ok(c, m):
+    global n, fallos
+    n += 1
+    if not c:
+        fallos += 1
+    print("  ok  " if c else "  FALLA", m)
+# …
+print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
+sys.exit(1 if fallos else 0)
+```
+
+Reglas:
+
+- **Una comprobación nueva en el archivo que ya cubre esa parte** antes que un archivo nuevo. Si es una versión nueva de la interfaz, en `vistas-humo.mjs` va en un bloque con su número (`// ---------- 0.X.Y`). El mensaje de `ok()` dice en palabras lo que debe pasar («Ayman no aprueba»), para que una `FALLA` se entienda sola.
+- **App:** copiar el arranque de `recorrido-demo.mjs` (motor de datos) o de `vistas-humo.mjs` (pintar vistas): `localStorage` en memoria, `window.ESTUDIO_CONFIG = {}` para el modo demo y, para pintar, el DOM de mentira con `#app`. Para el modo Supabase, el cliente de juguete de `app_seguridad.mjs`. Usar los usuarios del demo: `u-moha` (dueño), `u-ayman` (editor), `u-sara` (colaboradora).
+- **Trabajador y `estudio`:** antes de importar, poner todas las `ESTUDIO_*` en una carpeta de `tempfile.mkdtemp()` con una clave de mentira (`sb_secret_` + 30 caracteres, permisos 600) y un archivo `fijado`; nunca la clave ni las carpetas de verdad. Después, un Supabase de juguete (una clase `Falso` con tablas en un diccionario que responde a `(metodo, ruta, cuerpo, cab)`) pasado a `T.cliente(F)` o `T.Supa(...)`, y lo que saldría fuera (Claude, Drive, transcripción) cambiado por funciones falsas. Copiar el de la prueba más parecida.
+- **Nada de red, de datos reales ni de secretos** en las pruebas automáticas: el repositorio es público. Si hace falta material real, copiarlo a la carpeta temporal y no guardarlo nunca en el repo, como hace `metricas_prueba.py`.
+- **RLS:** en `supabase/pruebas_rls.sql`, antes del último paso, `select pg_temp.como('<id del usuario>');` y luego `insert into resultado values ('<qué debe pasar>', <condición>);`. `pg_temp.falla(sql)` es verdadero si la orden da error; `pg_temp.filas(sql)` cuenta las filas que toca (0 si da error).
+- Actualizar los recuentos de este documento y apuntarlos en el `CHANGELOG.md`.
+
+## Recuento actual (0.8.1)
+
+| Archivo | Cómo se lanza | Comprobaciones |
+|---|---|---|
+| `pruebas/recorrido-demo.mjs` | `node` | 101 |
+| `pruebas/vistas-humo.mjs` | `node` | 145 |
+| `pruebas/app_seguridad.mjs` | `node` (+ `--marco`) | 6 + 1 |
+| `pruebas/trabajador_prueba.py` | `python3` | 17 |
+| `pruebas/trabajador_edicion_prueba.py` | `python3` | 27 |
+| `pruebas/trabajador_chat_prueba.py` | `python3` | 34 |
+| `pruebas/fuente_prueba.py` | `python3` | 39 |
+| `pruebas/metricas_prueba.py` | `python3` | 37 |
+| `pruebas/respaldo_prueba.py` | `python3` | 15 |
+| `pruebas/salida_prueba.py` | `python3` | 2 |
+| `pruebas/chat_limites_real.py` | `python3`, manual (gasta una llamada a Claude) | 9 |
+| `supabase/pruebas_rls.sql` | SQL Editor de Supabase | 127 |

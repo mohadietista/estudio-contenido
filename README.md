@@ -2,18 +2,31 @@
 
 App para producir contenido entre varias personas: espacios de trabajo, personas con rol y permisos, piezas asignadas a una persona o a Claude, revisión con correcciones por minuto y chat por pieza. Es **aparte de la app Panel**, que no se toca (Moha, 20-12-2026: «de momento no toques esta aplicación. Esta déjamela a mí»). Diseño y decisiones: nota de la bóveda `04 Proyectos/Otros/Estudio de contenido/`.
 
-Versión: ver `VERSION` y `CHANGELOG.md`. Publicada en https://mohadietista.github.io/estudio-contenido/ (GitHub Pages, rama `main`) y conectada al Supabase del Estudio. Publica la sesión principal, con el visto bueno de Moha.
+Versión: ver `VERSION` y `CHANGELOG.md`. Publicada en https://estudio.mohadietista.com (GitHub Pages, rama `main`, dominio en `CNAME`) y conectada al Supabase del Estudio. Publica la sesión principal, con el visto bueno de Moha.
+
+## Documentación
+
+| Documento | Para qué |
+|---|---|
+| [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | De qué se compone (app, Supabase, trabajador del Mac, Drive, rutinas) y por dónde pasa cada cosa: edición, chat, métricas, traspaso, copias. |
+| [docs/DATOS.md](docs/DATOS.md) | Cada tabla y campo, los roles y permisos, y quién puede leer o escribir qué (RLS), en palabras sencillas. |
+| [docs/OPERACION.md](docs/OPERACION.md) | El día a día: LaunchAgent, registros, qué hacer si se cae el Mac, Supabase o Drive, restaurar copias, cambiar la clave, altas, dominio y cuotas. |
+| [docs/SEGURIDAD.md](docs/SEGURIDAD.md) | El modelo de seguridad: roles, invitaciones, Claude restringido y lo que nunca hace, protecciones de la app y de los datos. |
+| [docs/PRUEBAS.md](docs/PRUEBAS.md) | Todas las pruebas, cómo pasarlas y el revisor en el navegador; lista para antes de publicar. |
+| [docs/CLI.md](docs/CLI.md) | La orden `estudio` (crear y cambiar piezas desde Claude y las skills), con ejemplos. |
+| [docs/VERSIONES.md](docs/VERSIONES.md) | Resumen de cada versión (el detalle, en `CHANGELOG.md`). |
+| [docs/Cómo crear el Supabase del Estudio.md](docs/Cómo%20crear%20el%20Supabase%20del%20Estudio.md) | Montar Supabase desde cero (partes 1 a 11, hook, ajustes). |
+| [docs/Cómo crear la clave del trabajador.md](docs/Cómo%20crear%20la%20clave%20del%20trabajador.md) | La clave secreta del trabajador del Mac. |
+| [trabajador/LEEME.md](trabajador/LEEME.md) | El trabajador del Mac en detalle: órdenes, chat, copias, métricas, copia a Obsidian, instalar. |
 
 ## Carpetas
 
-- `app/`: la app (web instalable sin compilar). `index.html`, `app.js` (interfaz), `datos.js` (datos y permisos), `iconos.js`, `estilos.css`, `config.js` (vacío = modo de prueba), `vendor/` (supabase-js e Inter), `demo/muestra.mp4` (vídeo de prueba con contador).
-- `supabase/`: el SQL por partes (tablas, permisos RLS, acciones, tiempo real, canales) y `pruebas_rls.sql`.
-- `docs/`: «Cómo crear el Supabase del Estudio» (para Moha).
+- `app/`: la app (web instalable sin compilar). `index.html`, `app.js` (interfaz), `datos.js` (datos y permisos, modo de prueba y Supabase), `iconos.js`, `estilos.css`, `tema.js`, `sw.js`, `config.js` (vacío = modo de prueba) y `vendor/` (la biblioteca de Supabase).
+- `supabase/`: el SQL por partes (1 a 11) y `pruebas_rls.sql`.
+- `trabajador/`: el trabajador del Mac (`estudio_trabajador.py`), la orden `estudio` (`estudio_cli.py` y su atajo `estudio`), el puente para la edición (`directo_estudio.py`), su LaunchAgent preparado y `LEEME.md`.
 - `herramientas/traspaso_panel.py`: genera el SQL del traspaso de la app Panel (ver abajo).
-- `trabajador/`: el trabajador del Mac del Estudio (estado del editor, pasos y vistas previas), su LaunchAgent preparado y `LEEME.md`.
-- `pruebas/trabajador_prueba.py`, `pruebas/trabajador_edicion_prueba.py` y `pruebas/trabajador_chat_prueba.py`: pruebas del trabajador sin red (estado, edición y chat con Claude).
-- `pruebas/vistas-humo.mjs`: pinta todas las vistas con los tres usuarios del modo de prueba (sin navegador).
-- `pruebas/recorrido-demo.mjs`: prueba del recorrido y de los permisos en el motor demo.
+- `pruebas/`: pruebas de la app (sin navegador) y del trabajador y la orden `estudio` (sin red). Ver `docs/PRUEBAS.md`.
+- `docs/`: la documentación de arriba y `correos/` (plantillas de los correos de Supabase).
 - `referencia-panel/`: copia de la app Panel 3.7.1, **solo de consulta** (diseño y piezas que se reaprovechan).
 
 ## Probar en el Mac (modo de prueba)

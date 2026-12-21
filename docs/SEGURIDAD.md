@@ -1,0 +1,90 @@
+# Seguridad del Estudio de contenido
+
+Cómo está protegido el Estudio: quién puede qué, cómo se entra, qué hace (y qué nunca hace) Claude, y cómo se recuperan los
+datos. Las reglas exactas de la base están en `DATOS.md`. Este repositorio es **público**: aquí no hay claves, correos ni
+fallos abiertos; las auditorías de seguridad se guardan fuera.
+
+## 1. Principios
+
+- **La base decide, no la app.** Todas las reglas viven en Supabase (RLS y funciones con sus comprobaciones). La app solo
+  enseña lo que la base le deja ver y llama a funciones que comprueban otra vez quién eres. Una app modificada no puede
+  saltárselas.
+- **La clave secreta, solo en el Mac.** La app usa la clave pública (segura por diseño gracias a la RLS). La clave secreta la
+  usa únicamente el trabajador, desde un archivo con permisos 600 que el código lee y nunca escribe ni imprime.
+- **Nada se pierde sin red**: papelera de 30 días, historial de cada cambio de una pieza y copias diarias (local y Drive).
+- **Datos separados**: el Estudio es un proyecto de Supabase aparte; aquí no entra ningún dato de clientes de nutrición.
+
+## 2. Quién puede qué
+
+| | Dueño | Editor (por defecto) | Colaborador (por defecto) |
+|---|---|---|---|
+| Ver piezas | Todas | Todas, si tiene «Ver todas las piezas y las métricas» | Las que crea (y el calendario en lectura) |
+| Crear piezas | Sí | No | Ideas |
+| Mover fechas y horas | Sí | Sí («Editar el calendario») | No |
+| Asignar quién edita | Sí | No («Asignar piezas») | No |
+| Subir editado y mandar a revisar, cerrar correcciones | Sí | Sus piezas | No |
+| Corregir y aprobar | **Solo el dueño** | No | No |
+| Mandar al editor automático, chat con Claude | **Solo el dueño** | No | No |
+| Equipo, roles, permisos, canales, reparto, papelera | **Solo el dueño** | No | No |
+| Métricas | Sí | Con «ver todas» | No |
+
+- Los permisos son interruptores por persona y espacio; el dueño los cambia en Equipo.
+- Un espacio siempre tiene al menos un dueño.
+- Lo que no es suyo, el editor sin «ver todas» no lo abre ni ve su título en el Editor (salvo lo que ya ve en el calendario).
+
+## 3. Entrar y unirse
+
+- **Sin contraseñas**: se entra con un código de un solo uso que llega por correo (caduca a los 10 min) desde el SMTP propio.
+- **Registro cerrado**: el hook *Before User Created* solo deja crear cuenta a quien tiene una invitación pendiente o está en
+  la lista `altas_permitidas`. Crear un espacio nuevo, solo para quien ya es dueño de uno o está en esa lista con permiso.
+- **Unirse aceptando**: invitar no mete a nadie solo. La persona entra, ve «Te han invitado» y acepta o rechaza.
+- **El Mac trabaja solo para espacios fijados**: el archivo local `estudio-fijado` dice para qué espacios y qué dueño trabaja
+  el trabajador; nadie puede ponerlo a trabajar para otro espacio desde la app.
+
+## 4. Claude en el Estudio
+
+Claude interviene de dos formas, las dos en el Mac de Moha y con límites:
+
+**El chat (pestaña Claude y chat de cada pieza)**
+- Solo el dueño le escribe. Corre con `claude -p` en **modo restringido**: puede leer y escribir solo en una carpeta temporal
+  de esa pregunta; **sin terminal, sin web**; no puede leer las carpetas de clientes, ni la configuración (`~/.config`), ni
+  archivos `.env`; no escribe en la bóveda.
+- Lo que escriben otras personas le llega marcado como ajeno y entre delimitadores (no son órdenes para él).
+- No toca la base: devuelve una lista de acciones y el trabajador las **comprueba** una a una (`aplicar_acciones`): solo lo
+  que el dueño podría hacer en la app y solo en su espacio. Aprobar, solo si el dueño lo pide con esas palabras.
+- Lo que hace queda en el chat («✓» hecho, «✗» y por qué no) y en el historial de la pieza.
+
+**El editor automático y la orden `estudio`**
+- Edita vídeos que el dueño le manda, en una carpeta de trabajo por pieza dentro de la carpeta del Estudio; los nombres de
+  archivo se limpian antes de usarse.
+- La orden `estudio` (para Claude y las skills) pasa por las mismas comprobaciones que el chat y **nunca borra**: como mucho,
+  a la papelera.
+
+**Lo que nunca hace**: publicar en redes, escribir o mandar mensajes a nadie, cambiar permisos o el equipo, borrar de verdad,
+aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
+
+## 5. Protecciones de la app
+
+- Cabecera CSP estricta: solo carga código propio y solo habla con el Supabase del Estudio.
+- No se deja pintar dentro de otra página (evita que la incrusten para engañar clics).
+- Todo texto de personas se escapa antes de pintarlo.
+- Al salir, se borra lo guardado en el navegador del Estudio.
+- Tiempo real filtrado por espacio: cada persona solo recibe avisos de su espacio.
+
+## 6. Protecciones de los datos
+
+- **Guardián de las piezas**: aunque la RLS deje escribir en la tabla, un disparador impide cambiar a mano lo que solo ponen
+  los botones o el trabajador (versión, editado, estado de la edición, cola, bruto recogido, papelera, origen).
+- **Historial**: cada cambio de una pieza (quién, cómo y qué cambió) queda en `piezas_historial`, que solo ve el dueño.
+- **Papelera**: borrar es mandar a la papelera (30 días); solo el dueño la ve y recupera.
+- **Tamaños máximos** en textos y datos grandes, para que nada llene la base.
+- **Funciones**: ninguna se puede llamar sin sesión; las internas no se pueden llamar desde la app.
+- **Copias** diarias con huella (sha256) y aviso si una tabla baja a la mitad (`OPERACION.md`).
+
+## 7. Qué hacer si…
+
+- **Se ha visto la clave secreta**: cambiarla (`OPERACION.md` §5) y revocar la antigua.
+- **Alguien no debería estar en el equipo**: Equipo → quitar; y, si hace falta, borrar su cuenta en Supabase → Authentication.
+- **Algo se borró**: Ajustes → Papelera; si ya no está, restaurar la pieza desde la copia (`OPERACION.md` §4).
+- **Se detecta un fallo de seguridad**: se apunta fuera del repositorio (es público), se arregla en una rama, se prueba
+  (`pruebas_rls.sql` y las pruebas de la app) y se publica.

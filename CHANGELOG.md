@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.8.1 · 21-12-2026 · Las skills escriben en el Estudio, y toda la documentación
+
+Moha, sobre cambiar las skills para que lo nuevo vaya directo al Estudio: «Perfecto, empiezo a usarlo». Y sobre la documentación: «deja absolutamente todo documentado».
+
+- **Lo publicado sin pieza recibe la suya**: en la sincronización de métricas, cada publicación de los últimos 30 días que no se une a ninguna pieza crea una, ya en «Publicado», con su enlace, fecha, hora, canal y redes (el reel y su Short son una sola pieza; `origen` = `publicada:<clave>`; como mucho 40 por vuelta). Lo más antiguo se queda solo en Métricas. `metricas --probar` dice cuáles crearía. Sin fase «analizado».
+- **Skills de contenido** (en la bóveda, fuera de este repositorio): `redactar-guion-adaptado` crea o completa la pieza del reel con su guion; `idear-videos-youtube` crea la pieza al validar una idea; `guionizar-video-youtube` copia el guion final a la pieza (la nota del vídeo sigue siendo el sitio de trabajo); `paquetizar-video-youtube` pone el título elegido; `investigar-tema-nutricion` crea la pieza si crea la nota del vídeo. Todas con la orden `estudio`. `editar-reel` y `editar-video-youtube`, sin cambios mientras viva la Panel. La copia a Obsidian sigue apagada.
+- **Documentación** en `docs/`: `ARQUITECTURA.md`, `DATOS.md` (tablas, campos y RLS de las partes 1 a 11), `OPERACION.md` (LaunchAgent, registros, caídas, restaurar, clave, altas, dominio, cuotas), `SEGURIDAD.md`, `PRUEBAS.md`, `CLI.md` y `VERSIONES.md`; el README con el índice.
+- Pruebas: `metricas_prueba.py` 37 (4 nuevas).
+
 ## 0.8.0 · 21-12-2026 · Una sola fuente (fase 2e)
 
 Moha: «Sí, haz el traspaso y empiezo a usar el Estudio». Desde hoy las piezas viven en el Estudio y la Panel queda de respaldo. La app no cambia; cambia cómo se trabaja con ella desde Claude.
