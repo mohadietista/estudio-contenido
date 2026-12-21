@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.13.3';
+export const VERSION = '0.13.4';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -443,7 +443,7 @@ async function vistaPieza(id) {
   // ir: a qué parte de la pestaña lleva; solo: se esconde si ya estás en esa pestaña (lo que enseña ya se ve). M5: el texto puede llevar un nombre
   const bTab = (t, txt, prim = true, ir = '', solo = false) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${esc(t)}"${ir ? ` data-ir="${esc(ir)}"` : ''}${solo ? ' data-solo="1"' : ''}>${esc(txt)}</button>`;
   let toca = null; // [icono, título, detalle, botones, tono]
-  if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#minuto'), ''];
+  if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#btn-corr'), ''];
   else if (dueno && ['dudas', 'error'].includes(p.editar)) toca = ['info', p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó', p.editor_dudas || '', bTab('edicion', 'Ver y volver a mandar'), 'warn'];
   else if (p.editar === 'editando') toca = ['film', 'Editándose', ultimoPaso, bTab('edicion', 'Ver los pasos', false, '', true), 'acc'];
   else if (['pedido', 'corregir'].includes(p.editar)) toca = ['clock', p.editar === 'corregir' ? 'Corrección en cola del editor automático' : 'En cola del editor automático', p.bruto_ruta ? 'Empieza en cuanto le toque.' : 'Falta el bruto: súbelo a «1 · Brutos ESTUDIO» en Drive.', bTab('edicion', 'Ver', false), ''];
@@ -481,12 +481,30 @@ async function vistaPieza(id) {
   const videoHtml = hayVideoRev && previaRev
     ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa ligera · ${esc(horaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
       <div class="vlinks">${enlace(p.editado_url, 'Abrir el editado')}</div></div>`
-    : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true) + (driveId(p.editado_url) ? '<p class="help">Con la vista de Drive no se puede leer el minuto solo: escríbelo en la casilla.</p>' : '')
+    : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true)
     : videoFicha(fuente, pvUrl, vert, true);
-  const revCtl = revisa && hayVideoRev ? `<div class="revctl"><div class="subida"><input class="inp minuto" id="minuto" value="0:00" aria-label="Minuto" inputmode="numeric"><button class="btn primary" data-act="corregir-aqui">${ico('edit')}Corregir aquí</button><button class="btn ghost" data-act="corr-sin-min">Sin minuto</button></div>
-      <div class="borrador" id="borrador">${borr.map((c, i) => `<div class="corr"><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span><textarea class="inp" data-borr="${i}" placeholder="Qué cambiarías en ese momento…">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`).join('')}</div>
-      <div class="botonera"><button class="btn primary" data-act="mandar-corr" ${borr.length ? '' : 'disabled'}>${ico('send')}Mandar correcciones${borr.length ? ` (${borr.length})` : ''}</button><button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button></div></div>` : '';
-  const bloqueVideo = videoHtml ? `<section class="blk fvideo"><div class="bhd"><h2>${ico('play')}${esc((fuente && fuente.titulo) || (hayVideoRev ? 'Editado' : 'Vista previa'))}</h2></div>${videoHtml}${revCtl}</section>` : '';
+  // 0.13.4 · «Corregir aquí» debajo del vídeo, como en la Panel (Moha: «prefiero que salga debajo del vídeo […] le daba a
+  // "Corregir aquí" y se abría una cajita para ponerle comentarios y se marcaba el minuto solo»). Hasta que se aprueba; después,
+  // «Editar» la vuelve a abrir; publicada, nada.
+  const hayVid = fuente && fuente.tipo !== 'publicado' && !carr;
+  const leeMin = /id="(vv|vp)"/.test(videoHtml);
+  const hayEditado = (p.version_actual || 0) > 0 || !!p.editado_url;
+  const aprobada = ['listo', 'programado'].includes(p.fase);
+  const puedeCorr = dueno && hayVid && p.fase !== 'publicado' && !aprobada;
+  const kVid = id + ':' + p.version_actual;
+  let corrCtl = '';
+  if (dueno && hayVid && p.editar === 'editando' && p.fase !== 'publicado') corrCtl = `<div class="corr-aqui"><p class="corr-ocupado">${ico('film')}Editándose ahora… Cuando termine, podrás corregir aquí.</p></div>`;
+  else if (puedeCorr) corrCtl = `<div class="corr-aqui">
+      <button class="btn primary btn-corr" id="btn-corr" data-act="corregir-aqui">${ico('edit')}<span>Corregir aquí</span>${leeMin ? `<span class="min-pill" id="min-vivo">${esc(mmss(S.vt[kVid] || 0))}</span>` : ''}</button>
+      ${leeMin ? '' : '<p class="help">Con la vista de Drive no se puede leer el minuto: escríbelo en cada corrección.</p>'}
+      <div class="borrador" id="borrador">${borr.map((c, i) => `<div class="corr"><input class="inp minuto" data-borr-min="${i}" value="${esc(c.minuto == null ? '' : mmss(c.minuto))}" placeholder="m:ss" aria-label="Minuto" inputmode="numeric"><textarea class="inp" data-borr="${i}" placeholder="Qué cambiarías en ese momento…">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`).join('')}</div>
+      ${borr.length || revisa ? `<div class="botonera">${borr.length ? `<button class="btn primary" data-act="mandar-corr">${ico('send')}Mandar correcciones (${borr.length})</button>` : ''}${revisa && hayEditado ? `<button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button>` : ''}</div>` : ''}
+      ${borr.length && !hayEditado ? '<p class="help">Todavía no hay versión editada: se añaden a las indicaciones, con su minuto, y se manda a editar.</p>' : ''}</div>`;
+  else if (dueno && aprobada) corrCtl = `<div class="corr-aqui"><button class="btn" data-act="volver-editar">${ico('edit')}Editar</button><span class="help">Vuelve a edición para marcar cambios.</span></div>`;
+  // los enlaces del vídeo («Abrir el editado», «Bruto»), debajo del botón y pequeños
+  const vLinks = (videoHtml.match(/<div class="vlinks">[\s\S]*?<\/div>/) || [''])[0];
+  const videoSolo = corrCtl && vLinks ? videoHtml.replace(vLinks, '') : videoHtml;
+  const bloqueVideo = videoHtml ? `<section class="blk fvideo"><div class="bhd"><h2>${ico('play')}${esc((fuente && fuente.titulo) || (hayVideoRev ? 'Editado' : 'Vista previa'))}</h2></div>${videoSolo}${corrCtl}${corrCtl && vLinks ? vLinks.replace('class="vlinks"', 'class="vlinks bajo"') : ''}</section>` : '';
   // En el móvil, el vídeo también arriba del resumen (sin ids: los de «Corregir aquí» son los de la pestaña Edición)
   const videoResumen = fuente && !carr ? `<section class="blk fvideo fvideo-res"><div class="bhd"><h2>${ico('play')}${esc(fuente.titulo)}</h2></div>${videoFicha(fuente, pvUrl, vert, false)}</section>` : '';
   const ancho = matchMedia('(min-width: 1000px)').matches;   // en el ordenador, el vídeo en su columna
@@ -646,7 +664,7 @@ function bloqueMac(p, e, pvUrl) {
 // En la ficha (fase 2b): «Mandar a editar» al editor del Mac, con el estilo; en qué punto está la edición automática
 const EDITAR_TXT = { pedido: ['En cola del editor automático', ''], editando: ['Editándose', 'acc'], corregir: ['Corrección en cola', ''], hecho: ['Editada', 'acc'],
   dudas: ['El editor tiene dudas', 'warn'], error: ['La edición no terminó', 'warn'], espera: ['En espera', ''], aprobado: ['Aprobada', 'ok'] };
-const puedeMandarA = (p, dueno) => dueno && faseAntes(p.fase, 'para_revisar') && p.editar !== 'editando';
+const puedeMandarA = (p, dueno) => dueno && p.fase !== 'publicado' && !['listo', 'programado'].includes(p.fase) && p.editar !== 'editando';   // 0.13.4: hasta que se aprueba (después, «Editar»)
 function bloqueAuto(p, dueno) {
   const puedeMandar = puedeMandarA(p, dueno);
   if (!p.editar && !puedeMandar) return '';
@@ -659,10 +677,7 @@ function bloqueAuto(p, dueno) {
   else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola. El editor automático hace las ediciones de una en una.</p>`;
   if (['dudas', 'error', 'espera'].includes(p.editar) && p.editor_dudas) info += `<div class="aviso ${p.editar === 'espera' ? 'info' : 'warn'}">${ico('info')}<div><b>${esc(t)}</b>${esc(p.editor_dudas)}${p.editar === 'dudas' ? '<br>Contesta en las indicaciones y vuelve a mandarla.' : ''}</div></div>`;
   // Las indicaciones van aquí, al lado del botón (Moha, 21-12-2026: «pon las indicaciones al lado del botón»); se guardan al mandar
-  // 0.13.2: «Indicar aquí» al lado de las indicaciones, como «Corregir aquí» (Moha: «estar viendo el video, darle al botón y que se abriera la cajita con el minuto»)
-  const marca = puedeMandar ? `<div class="subida indicar"><input class="inp minuto" id="min-ind" placeholder="1:23" aria-label="Minuto" inputmode="numeric"><button class="btn" data-act="indicar-aqui">${ico('edit')}Indicar aquí</button></div>
-    <p class="help">Pausa el vídeo donde quieras cambiar algo y pulsa «Indicar aquí»: se añade el minuto a las indicaciones y escribes el cambio. Con la vista de Drive, escribe tú el minuto.</p>` : '';
-  const ind = puedeMandar ? `${marca}<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
+  const ind = puedeMandar ? `<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
   const ctl = puedeMandar ? `${ind}<div class="subida">
       <button class="btn primary" data-act="mandar-editar">${ico('film')}${p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
@@ -1418,12 +1433,13 @@ function abrirNueva() {
 // ------------------------------------------------------------------ eventos
 function enlazar(app) {
   // Vídeo: el minuto sigue al vídeo; se recuerda por dónde ibas si la ficha se vuelve a pintar
-  const v = $('#vv', app), min = $('#minuto', app);
+  const v = $('#vv', app) || $('#vp', app), pill = $('#min-vivo', app);
   if (v && S.pieza) {
     const k = S.pieza.id + ':' + S.pieza.version_actual;
     v.addEventListener('loadedmetadata', () => { if (S.vt[k]) v.currentTime = S.vt[k]; }, { once: true });
-    v.addEventListener('timeupdate', () => { S.vt[k] = v.currentTime; if (min && document.activeElement !== min) min.value = mmss(v.currentTime); });
+    v.addEventListener('timeupdate', () => { S.vt[k] = v.currentTime; if (pill) pill.textContent = mmss(v.currentTime); });   // «Corregir aquí · 17:07», en vivo
   }
+  $$('[data-borr-min]', app).forEach(t => t.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); const m = leerMin(t.value); if (b[+t.dataset.borrMin]) { b[+t.dataset.borrMin].minuto = m; store.set('corr:' + S.pieza.id, b); } }));
   // Borrador de correcciones: se guarda en este dispositivo hasta mandarlo
   $$('[data-borr]', app).forEach(t => t.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); b[+t.dataset.borr].texto = t.value; store.set('corr:' + S.pieza.id, b); }));
   const ch = $('#chtx', app);
@@ -1508,7 +1524,8 @@ async function onClick(b) {
       if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]];
       return accion(null, () => datos.ordenarCola(S.esp.id, ids), 'Orden guardado: se sigue en la próxima edición');
     }
-    case 'mandar-editar': return accion(b, () => datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null, indicaciones: $('#ind-ed') ? $('#ind-ed').value : null }), 'Mandada a editar: entra en la cola');
+    case 'mandar-editar': if (S.pieza && !faseAntes(S.pieza.fase, 'para_revisar') && !(await preguntar('Vuelve a edición. ¿Seguir?', 'Mandar a editar'))) return;
+      return accion(b, () => datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null, indicaciones: $('#ind-ed') ? $('#ind-ed').value : null }), 'Mandada a editar: entra en la cola');
     case 'cancelar-edicion': if (await preguntar('¿Quitar esta pieza de la cola del editor?', 'Quitar')) return accion(b, () => datos.cancelarEdicion(id), 'Quitada de la cola'); return;
     case 'tab': {
       const t = b.dataset.t; if (S.pieza) store.set('tab:' + S.pieza.id, t);
@@ -1566,28 +1583,27 @@ async function onClick(b) {
       if (abiertas && !(await preguntar(`${abiertas === 1 ? 'Queda 1 corrección sin marcar' : `Quedan ${abiertas} correcciones sin marcar`} como hecha${abiertas === 1 ? '' : 's'}. ¿Mandar a revisar igualmente?`, 'Mandar a revisar'))) return;
       return accion(b, () => datos.listoParaRevisar(id), 'Enviado a revisar');
     }
-    case 'indicar-aqui': {
+    case 'corregir-aqui': {   // pausa el vídeo y abre la cajita con su minuto (con Drive, el minuto se escribe)
       const v = $('#vv') || $('#vp'); if (v) v.pause();
-      const m = leerMin($('#min-ind').value) ?? (v ? Math.floor(v.currentTime) : null);
-      if (m == null) { toast('Escribe el minuto así: 1:23', 1); return; }
-      const ta = $('#ind-ed'); if (!ta) return;
-      ta.value += (ta.value && !ta.value.endsWith('\n') ? '\n' : '') + `(${mmss(m)}) `;
-      ta.dispatchEvent(new Event('input', { bubbles: true })); $('#min-ind').value = '';
-      ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const m = v ? Math.floor(v.currentTime) : null;
+      const bo = store.get('corr:' + id, []); bo.push({ minuto: m, texto: '' }); store.set('corr:' + id, bo); await render(true);
+      const t = m == null ? $$('[data-borr-min]').at(-1) : $$('[data-borr]').at(-1); if (t) { t.focus(); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       return;
     }
-    case 'corregir-aqui': case 'corr-sin-min': {
-      const v = $('#vv'); if (v) v.pause();
-      const m = a === 'corr-sin-min' ? null : (leerMin($('#minuto').value) ?? (v ? Math.floor(v.currentTime) : null));
-      if (a === 'corregir-aqui' && m == null) { toast('Escribe el minuto así: 1:23', 1); return; }
-      const bo = store.get('corr:' + id, []); bo.push({ minuto: m, texto: '' }); store.set('corr:' + id, bo); await render(true);
-      const ts = $$('[data-borr]'); const t = ts[ts.length - 1]; if (t) { t.focus(); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-      return;
+    case 'volver-editar': {
+      if (!(await preguntar('Vuelve a edición. ¿Seguir?', 'Editar'))) return;
+      return accion(b, () => datos.volverAEditar(id), 'Vuelve a edición: marca los cambios con «Corregir aquí»');
     }
     case 'borr-quitar': { const bo = store.get('corr:' + id, []); bo.splice(+b.dataset.i, 1); store.set('corr:' + id, bo); return render(true); }
     case 'mandar-corr': {
       const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());
       if (!bo.length) { toast('Escribe qué cambiarías en cada corrección', 1); return; }
+      const P_ = S.pieza;
+      if (!((P_.version_actual || 0) > 0 || P_.editado_url)) {   // aún sin editar: van a las indicaciones, con su minuto, y se manda a editar
+        const lineas = bo.map(c => (c.minuto == null ? '' : `(${mmss(c.minuto)}) `) + c.texto.trim()).join('\n');
+        const ind = [String(P_.indicaciones || '').trim(), lineas].filter(Boolean).join('\n');
+        return accion(b, async () => { await datos.mandarAEditar(id, { indicaciones: ind }); store.del('corr:' + id); }, 'Mandada a editar con tus indicaciones');
+      }
       return accion(b, async () => { await datos.corregir(id, bo); store.del('corr:' + id); }, `${bo.length} ${bo.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} ${S.pieza.asignado_claude ? 'al editor automático' : 'a ' + nombreEditor(S.pieza)}`);
     }
     case 'aprobar': {

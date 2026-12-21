@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.13.4 · 21-12-2026 · «Corregir aquí» debajo del vídeo, hasta que se aprueba
+
+Moha: «prefiero que salga debajo del vídeo, pero ya una vez editado y yo le haya dado el visto bueno o haya aprobado la edición tiene que quitarse, pero tiene que volver a tener posibilidad de darle a "editar" y entonces darle indicaciones y ponerse en modo editando. Antes salía así y yo le daba a "Corregir aquí" y se abría una cajita para ponerle comentarios y se marcaba el minuto solo». Y: «un botón más bonito eso sí, no hace falta que sea tan grande y que no esté pegado justo a la parte alta del cuadro del vídeo».
+
+- **«Corregir aquí · 17:07» justo debajo del vídeo** (el editado, la vista previa o el bruto), con el minuto **en vivo** en una pastilla. Al pulsarlo se pausa el vídeo y se abre la cajita con ese minuto, lista para escribir; se pueden añadir varias (cada una con su minuto, que se puede cambiar, y su «Quitar») y debajo, «Mandar correcciones (N)». Con la vista de Drive, donde no se puede leer el minuto, el botón va sin minuto y se escribe en cada corrección. Botón de tamaño normal (unos 38 px), con 13 px de aire bajo el vídeo; en el móvil, a todo el ancho. «Abrir el editado» y «Bruto», debajo y pequeños.
+- **Cuándo sale**: con vídeo y mientras no esté aprobada ni publicada (ya no solo «Para revisar»). Si el editor automático la está editando, «Editándose ahora…». Al mandar: si ya hay una versión editada, son correcciones (la pieza vuelve a «Editando»); si no (solo el bruto), van a las indicaciones con su minuto y se manda a editar.
+- **Aprobada** («Listo» o «Programado»): sin «Corregir aquí»; en su lugar, **«Editar»**, que pregunta «Vuelve a edición. ¿Seguir?» y la vuelve a «Para revisar». **Publicada**: nada.
+- «Mandar a editar» también en «Para revisar» (pregunta antes): la vuelve a «Editando».
+- Fuera **«Indicar aquí»** (0.13.2); las indicaciones al lado de «Mandar a editar» se quedan.
+- **SQL parte 18** (`parte18_corregir_hasta_publicar.sql`): `corregir` y `mandar_a_editar` hasta que se publica (no mientras se edita; corregir, solo si ya hay una versión editada) y `volver_a_editar` nueva (de «Listo» o «Programado» a «Para revisar»; el conector no la puede llamar). El chat de la app con Claude y el **conector 0.13.4** siguen las mismas reglas.
+- **Pruebas**: `pruebas_rls.sql` 199 (9 nuevas), `vistas-humo` 288 (12 nuevas), `conector_prueba` 121; `sql_prueba.mjs` (PGlite) llega a esta rama.
+
 ## 0.13.3 · 21-12-2026 · Calendario semanal más compacto
 
 Moha: «El calendario semanal se ve como demasiado grande». En la vista de lista por días (pantallas de menos de 900 px), cada día dejaba un hueco grande debajo. La cabecera del día ocupaba 20 tramos de la rejilla y se sumaba la separación de todos ellos. Ahora la separación va entre piezas y las tarjetas son un poco más bajas.

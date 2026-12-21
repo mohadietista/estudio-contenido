@@ -638,7 +638,10 @@ function motorDemo() {
     },
     async corregir(id, lista) { // lista: [{minuto (segundos o null), texto}]
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño manda correcciones.');
-      exigir(p.fase === 'para_revisar', 'Solo se corrige lo que está «Para revisar».');
+      if (p.fase === 'publicado') throw new Error('Ya está publicada: no se corrige.');   // 0.13.4 (parte 18): hasta que se publica
+      if (p.editar === 'editando') throw new Error('Se está editando ahora mismo: espera a que termine.');
+      if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no hay ninguna versión editada: escribe las indicaciones y mándala a editar.');
+      if (faseAntes(p.fase, 'grabado')) throw new Error('Todavía no está grabada.');
       const ok = (lista || []).map(c => ({ minuto: Number.isFinite(c.minuto) ? Math.max(0, Math.round(c.minuto)) : null, texto: String(c.texto || '').trim() })).filter(c => c.texto);
       if (!ok.length) throw new Error('Escribe al menos una corrección.');
       ok.forEach(c => db.correcciones.push({ id: uid(), pieza_id: id, version: p.version_actual, minuto: c.minuto, texto: c.texto, autor_id: yo(), hecha: false, hecha_por: null, hecha_en: null, creado: ahora() }));
@@ -660,11 +663,18 @@ function motorDemo() {
       db.correcciones.filter(c => c.pieza_id === id && !c.hecha).forEach(c => { c.hecha = true; c.hecha_por = yo(); c.hecha_en = ahora(); });
       tocar(p); guardar();
     },
+    async volverAEditar(id) {   // «Editar» en una pieza aprobada (parte 18): vuelve a «Para revisar»
+      const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño vuelve a editar una pieza aprobada');
+      if (p.fase === 'publicado') throw new Error('Ya está publicada: no se vuelve a editar.');
+      if (!['listo', 'programado'].includes(p.fase)) throw new Error('Solo se vuelve a editar lo que ya está aprobado («Listo» o «Programado»).');
+      p.fase = 'para_revisar'; if (p.editar === 'aprobado') p.editar = 'hecho'; tocar(p); guardar();
+    },
     // «Mandar a editar» (fase 2b): solo el dueño; la pieza pasa a Claude y entra en la cola del Mac
     async mandarAEditar(id, { estilo, indicaciones } = {}) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño manda a editar.');
       if (p.editar === 'editando') throw new Error('Ya se está editando.');
-      if (!faseAntes(p.fase, 'para_revisar')) throw new Error('Ya está editada: corrígela o apruébala desde la revisión.');
+      if (p.fase === 'publicado') throw new Error('Ya está publicada: no se vuelve a editar.');   // 0.13.4 (parte 18)
+      if (!faseAntes(p.fase, 'para_revisar')) p.fase = 'editando';   // ya editada: vuelve a edición
       Object.assign(p, { editar: p.editar === 'corregir' ? 'corregir' : 'pedido', editar_pedido: ahora(), editor_dudas: '', asignado_claude: true, asignado_a: null });
       if (estilo != null && String(estilo).trim()) p.estilo = String(estilo).trim();
       if (indicaciones != null) p.indicaciones = indicaciones;
@@ -886,6 +896,7 @@ function motorSupabase(cfg) {
     async subirEditado(id, url, nota) { url = limpiarUrl(url); if (!url) throw new Error('Pega el enlace del editado.'); ok(await sb.rpc('subir_editado', { p_pieza: id, p_url: url, p_nota: nota || '' })); },
     async listoParaRevisar(id) { ok(await sb.rpc('listo_para_revisar', { p_pieza: id })); },
     async corregir(id, lista) { ok(await sb.rpc('corregir', { p_pieza: id, p_lista: lista })); },
+    async volverAEditar(id) { ok(await sb.rpc('volver_a_editar', { p_pieza: id })); },   // parte 18
     async marcarCorreccion(corrId, hecha) { ok(await sb.rpc('marcar_correccion', { p_correccion: corrId, p_hecha: !!hecha })); },
     async aprobar(id) {
       const abiertas = ok(await sb.from('correcciones').select('id').eq('pieza_id', id).eq('hecha', false)) || [];

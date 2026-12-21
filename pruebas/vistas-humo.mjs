@@ -751,6 +751,48 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/ia-instr/.test(h), 'sin instrucciones del espacio, al colaborador no le sale el apartado');
   await entra('u-moha');
 }
+// ---------- 0.13.4 · «Corregir aquí» debajo del vídeo hasta que se aprueba; después «Editar»; publicada, nada
+{
+  let p = await entra('u-moha');
+  const canal = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
+  const nueva = async (fase, extra = {}) => { const x = await datos.crearPieza(S.esp.id, { canal_id: canal, titulo: 'Corregir ' + fase, fase, formato: 'reel' }); return x; };
+  const fuenteApp = (await import('node:fs')).readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
+  // con el bruto en Drive y sin editar: el botón sin minuto (la vista de Drive no lo deja leer) y se manda a editar con las indicaciones
+  const g = await nueva('grabado'); await datos.subirBruto(g.id, 'https://drive.google.com/file/d/brutoCorregir/view');
+  let h = await ver('#/pieza/' + g.id);
+  const bajo = h.slice(h.indexOf('<section class="blk fvideo">'));
+  ok(/<button class="btn primary btn-corr" id="btn-corr" data-act="corregir-aqui">/.test(bajo) && !/min-pill/.test(bajo.slice(0, bajo.indexOf('</section>'))) && /no se puede leer el minuto/.test(bajo),
+    'grabado con el bruto en Drive: «Corregir aquí» debajo del vídeo, sin minuto (se escribe en cada corrección)');
+  let err = ''; try { await datos.corregir(g.id, [{ minuto: 5, texto: 'x' }]); } catch (e) { err = e.message; }
+  ok(/ninguna versión editada/.test(err), 'sin versión editada no se corrige: van a las indicaciones y se manda a editar');
+  // para revisar, con vídeo directo: botón con el minuto vivo y «Aprobar»
+  const r = await nueva('grabado'); await datos.subirEditado(r.id, 'https://ejemplo.test/editado.mp4', 'v1').catch(() => {});
+  await datos.listoParaRevisar(r.id).catch(() => {});
+  p = await entra('u-moha'); const rr = S.piezas.find(x => x.id === r.id);
+  h = await ver('#/pieza/' + r.id);
+  ok(rr.fase === 'para_revisar' && /data-act="corregir-aqui"><svg[^]*?<span>Corregir aquí<\/span><span class="min-pill" id="min-vivo">0:00<\/span>/.test(h) && /data-act="aprobar"/.test(h),
+    'para revisar: «Corregir aquí · 0:00» con el minuto en su pastilla, y «Aprobar»');
+  ok(h.indexOf('id="btn-corr"') > h.indexOf('<video id="vv"') && (h.indexOf('class="vlinks bajo"') < 0 || h.indexOf('class="vlinks bajo"') > h.indexOf('id="btn-corr"')), 'el botón va justo debajo del vídeo, y los enlaces debajo del botón');
+  await datos.corregir(r.id, [{ minuto: 7, texto: 'Quita la pausa' }]);
+  ok(S.piezas && (await datos.pieza(r.id)).fase === 'editando', 'mandar correcciones la vuelve a «Editando»');
+  // aprobada: «Editar», que la vuelve a «Para revisar»
+  const a2 = await datos.pieza(r.id); await datos.listoParaRevisar(r.id).catch(() => {}); await datos.aprobar(r.id);
+  p = await entra('u-moha'); h = await ver('#/pieza/' + r.id);
+  ok(!/id="btn-corr"/.test(h) && /data-act="volver-editar">[^]*?Editar<\/button>/.test(h), 'aprobada: sin «Corregir aquí», con «Editar»');
+  ok(/case 'volver-editar': \{\s*if \(!\(await preguntar\('Vuelve a edición\. ¿Seguir\?'/.test(fuenteApp), '«Editar» pregunta antes «Vuelve a edición. ¿Seguir?»');
+  await datos.volverAEditar(r.id);
+  ok((await datos.pieza(r.id)).fase === 'para_revisar', '«Editar» la vuelve a «Para revisar»');
+  // publicada: nada
+  await datos.aprobar(r.id); await datos.actualizarPieza(r.id, { fase: 'publicado' }).catch(() => {});
+  const pub = await datos.pieza(r.id);
+  if (pub.fase === 'publicado') { p = await entra('u-moha'); h = await ver('#/pieza/' + r.id); ok(!/id="btn-corr"/.test(h) && !/volver-editar/.test(h), 'publicada: ni «Corregir aquí» ni «Editar»'); }
+  err = ''; try { await datos.volverAEditar(r.id); } catch (e) { err = e.message; }
+  ok(pub.fase !== 'publicado' || /publicada/.test(err), 'publicada: no se vuelve a abrir');
+  ok(!/indicar-aqui|Indicar aquí/.test(fuenteApp), '«Indicar aquí» (0.13.2) ya no está');
+  await entra('u-sara'); h = await ver('#/pieza/' + g.id).catch(() => '');
+  ok(!/btn-corr/.test(h), 'quien no es el dueño no ve «Corregir aquí»');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

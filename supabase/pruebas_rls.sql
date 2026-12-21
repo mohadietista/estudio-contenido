@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 16 (15b incluida).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 16 (15b incluida) y la 18.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -570,6 +570,44 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('ejemplos: quien no es del espacio no ve nada', (select count(*) = 0 from estilo_ejemplos) and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos'));
 
 reset role; select set_config('request.jwt.claims', '', true);
+-- Parte 18 · «Corregir aquí» hasta que se publica; «Editar» vuelve a abrir una pieza aprobada
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'r18', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Corregir hasta publicar","fase":"grabado"}')).id;
+insert into ids select 'r18_sin', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Sin editar aún","fase":"grabado"}')).id;
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set version_actual = 1, editado_url = 'https://drive.google.com/file/d/x/view' where id = (select v from ids where k='r18');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select corregir((select v from ids where k='r18'), '[{"minuto":7,"texto":"Quita la pausa"}]');
+insert into resultado values ('18: se corrige antes de «Para revisar» si ya hay una versión editada (y pasa a Editando)', (select fase = 'editando' from piezas where id = (select v from ids where k='r18'))
+  and exists (select 1 from correcciones where pieza_id = (select v from ids where k='r18') and minuto = 7));
+insert into resultado values ('18: sin ninguna versión editada no se corrige (se manda a editar con indicaciones)', pg_temp.falla(format('select corregir(%L, %L)', (select v from ids where k='r18_sin'), '[{"minuto":1,"texto":"x"}]')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set fase = 'para_revisar' where id = (select v from ids where k='r18');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select mandar_a_editar((select v from ids where k='r18'), null, '(0:07) Quita la pausa');
+insert into resultado values ('18: mandar a editar una pieza ya editada la vuelve a «Editando»', (select fase = 'editando' and editar = 'pedido' and indicaciones like '(0:07)%' from piezas where id = (select v from ids where k='r18')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set fase = 'para_revisar', editar = 'hecho' where id = (select v from ids where k='r18');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select aprobar((select v from ids where k='r18'));
+select volver_a_editar((select v from ids where k='r18'));
+insert into resultado values ('18: «Editar» en una pieza aprobada la vuelve a «Para revisar»', (select fase = 'para_revisar' and editar = 'hecho' from piezas where id = (select v from ids where k='r18')));
+insert into resultado values ('18: «Editar» solo en lo aprobado', pg_temp.falla(format('select volver_a_editar(%L)', (select v from ids where k='r18'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('18: un editor no vuelve a abrir una pieza aprobada', pg_temp.falla(format('select volver_a_editar(%L)', (select v from ids where k='r18'))));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set editar = 'editando' where id = (select v from ids where k='r18');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('18: mientras el editor automático la edita, ni se corrige ni se manda', pg_temp.falla(format('select corregir(%L, %L)', (select v from ids where k='r18'), '[{"minuto":1,"texto":"x"}]'))
+  and pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='r18'))));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set editar = null, fase = 'publicado' where id = (select v from ids where k='r18');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('18: publicada, nada: ni corregir, ni mandar a editar, ni «Editar»', pg_temp.falla(format('select corregir(%L, %L)', (select v from ids where k='r18'), '[{"minuto":1,"texto":"x"}]'))
+  and pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='r18'))) and pg_temp.falla(format('select volver_a_editar(%L)', (select v from ids where k='r18'))));
+reset role; select set_config('request.jwt.claims', '', true);
+insert into resultado values ('18: el conector no vuelve a abrir una pieza aprobada', (select prosrc like '%volver_a_editar)$%' from pg_proc where proname = 'conector_filtro'));
+
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
 do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',
   (select string_agg(case when ok then 'OK     ' else 'FALLA  ' end || paso, E'\n') from resultado); end $$;

@@ -41,6 +41,8 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
     los sube el editor automático desde los archivos de estilo de las skills.
 15. `parte15_estilos_gestion.sql` (gestionar los estilos desde ConteniOS: crear, mejorar, renombrar, editar, archivar y
     duplicar, desde la 0.12.0). Sin pasos aparte: cada petición la hace el editor automático del ordenador.
+18. `parte18_corregir_hasta_publicar.sql` («Corregir aquí» hasta que se publica y «Editar» en lo aprobado, desde la
+    0.13.4). No depende de la 17.
 15b. `parte15b_estilos_ejemplos.sql` (la ficha corta y los vídeos de ejemplo de cada estilo, con su cubo privado, desde la
     0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla` (lee la maqueta de
     `~/Proyectos/Apps/_material-estudio/estilos-diseno`; se le puede dar otra carpeta).

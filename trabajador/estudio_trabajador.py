@@ -978,8 +978,8 @@ Conversación: {donde}. Cada mensaje dice quién lo escribe y su rol. Lo último
 {contexto}
 Puedes ACTUAR, no solo responder. NO escribas en Supabase ni en la app: pon lo que haya que hacer en `{acciones}`, un JSON con \
 una lista de acciones; el Mac lo comprueba y lo aplica, y Moha verá una línea por cada una. Acciones (los id son los de arriba):
-- {{"tipo": "correccion", "pieza_id": "…", "minuto": "0:12" o null, "texto": "…"}}: solo en piezas «para_revisar»; la pieza \
-vuelve a editarse con ellas si la editó el Mac.
+- {{"tipo": "correccion", "pieza_id": "…", "minuto": "0:12" o null, "texto": "…"}}: en piezas que ya tienen una versión editada y \
+no están publicadas; la pieza vuelve a editarse con ellas si la editó el editor automático. Si aún no hay versión editada, usa «indicaciones» y «mandar_a_editar».
 - {{"tipo": "indicaciones", "pieza_id": "…", "texto": "…", "modo": "añadir" o "sustituir"}}
 - {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra (o la clave de otro estilo de ConteniOS)", "auto" (que lo decida el editor) o "" (el del canal)}}: la edita el editor automático.
 - {{"tipo": "aprobar", "pieza_id": "…"}}: solo piezas «para_revisar», y SOLO si Moha te lo pide de forma explícita en su último mensaje («apruébala»). Si no, propónselo en la respuesta y no lo pongas.
@@ -1183,8 +1183,12 @@ def aplicar_acciones(sb, esp, autor, acciones, pide_aprobar=False):
         try:
             if tipo == "correccion":
                 p = pieza(a.get("pieza_id"))
-                if p["fase"] != "para_revisar":
-                    raise ValueError("solo se corrige lo que está «Para revisar»")
+                if p["fase"] == "publicado":   # 0.13.4 (parte 18): hasta que se publica, si ya hay una versión editada
+                    raise ValueError("ya está publicada: no se corrige")
+                if p.get("editar") == "editando":
+                    raise ValueError("se está editando ahora mismo")
+                if not (p.get("version_actual") or 0) > 0 or p["fase"] in ("idea", "guion", "por_grabar"):
+                    raise ValueError("todavía no hay ninguna versión editada: usa indicaciones y mandar a editar")
                 texto = str(a.get("texto") or "").strip()[:4000]
                 if not texto:
                     raise ValueError("la corrección está vacía")
@@ -1208,14 +1212,16 @@ def aplicar_acciones(sb, esp, autor, acciones, pide_aprobar=False):
                     raise ValueError(f"no conozco el estilo «{estilo}»")
                 if p.get("editar") == "editando":
                     raise ValueError("ya se está editando")
-                if p["fase"] in ("para_revisar", "listo", "programado", "publicado"):
-                    raise ValueError("ya está editada: corrígela o apruébala")
+                if p["fase"] == "publicado":   # 0.13.4 (parte 18): hasta que se publica
+                    raise ValueError("ya está publicada: no se vuelve a editar")
                 cambios = {"editar": "corregir" if p.get("editar") == "corregir" else "pedido", "editar_pedido": ahora(), "editor_dudas": "",
                            "asignado_claude": True, "asignado_a": None}
                 if estilo:
                     cambios["estilo"] = estilo
                 if (p.get("bruto_ruta") or p.get("bruto_url")) and p["fase"] in ("idea", "guion", "por_grabar"):
                     cambios["fase"] = "grabado"
+                if p["fase"] in ("para_revisar", "listo", "programado"):   # ya editada: vuelve a edición
+                    cambios["fase"] = "editando"
                 sb.cambiar("piezas", cambios, id=p["id"])
                 lineas.append(f"✓ Mandada a editar «{p['titulo']}»" + (f" (estilo {estilo})" if estilo else "") + ("" if p.get("bruto_ruta") else " · espera el bruto"))
             elif tipo == "aprobar":
