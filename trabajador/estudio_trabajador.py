@@ -2714,7 +2714,9 @@ def estilos_semilla(sb, carpeta, forzar=False, probar=False, leer=None):
     fichas = clips = 0
     for d in (leer or _leer_diseno)(carpeta):
         clave = d.get("clave")
-        if clave not in estilos:
+        if clave not in estilos:   # la maqueta acorta alguna clave («euge-oller» por «euge-oller-tutorial»)
+            clave = next((k for k in estilos if clave and k.startswith(clave + "-")), None)
+        if not clave:
             continue
         ficha = {k: v for k, v in {"linea": (d.get("linea") or "")[:200], "cuando": (d.get("cuando") or "")[:400],
                                    "rasgos": [str(x)[:40] for x in (d.get("rasgos") or [])][:6]}.items() if v}

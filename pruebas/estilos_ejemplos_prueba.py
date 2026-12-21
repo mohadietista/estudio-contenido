@@ -97,7 +97,8 @@ sb = T.Supa("https://prueba.supabase.co", "x", F)
 F.t["estilos"] = [{"espacio_id": "E1", "clave": "natural", "formato": "vertical", "estado": "activo", "ficha": {}},
                   {"espacio_id": "E1", "clave": "lista", "formato": "vertical", "estado": "activo", "ficha": {}},
                   {"espacio_id": "E1", "clave": "divulgativo", "formato": "largo", "estado": "activo", "ficha": {"linea": "Ya tenía"}},
-                  {"espacio_id": "E1", "clave": "viejo", "formato": "vertical", "estado": "archivado", "ficha": {}}]
+                  {"espacio_id": "E1", "clave": "viejo", "formato": "vertical", "estado": "archivado", "ficha": {}},
+                  {"espacio_id": "E1", "clave": "euge-oller-tutorial", "formato": "largo", "estado": "activo", "ficha": {}}]
 F.t["canales"] = [{"id": "C1", "espacio_id": "E1", "estilo_vertical": "natural", "estilo_largo": "divulgativo"}]
 cortes = []
 
@@ -129,7 +130,8 @@ DISENO = [{"clave": "natural", "linea": "Habla a cámara.", "cuando": "Un consej
                         {"v": "natural-3", "t": "La mejor receta de roscón", "d": "20 dic"}, {"v": "natural-4", "t": "Cuarto", "d": ""}]},
           {"clave": "lista", "linea": "Top 5.", "rasgos": ["Título fijo"], "ejemplos": [{"v": "lista", "t": "3 señales v3", "d": "20 dic"}]},
           {"clave": "divulgativo", "linea": "Otra", "ejemplos": [{"v": "../../fuera", "t": "x"}]},
-          {"clave": "no-existe", "linea": "x", "ejemplos": [{"v": "otro", "t": "x"}]}]
+          {"clave": "no-existe", "linea": "x", "ejemplos": [{"v": "otro", "t": "x"}]},
+          {"clave": "euge-oller", "linea": "Pantalla grande.", "ejemplos": []}]
 leer = lambda c: json.loads(json.dumps(DISENO))  # noqa: E731
 r = T.estilos_semilla(sb, diseno, probar=True, leer=leer)
 ok(r.startswith("PRUEBA") and not F.t["estilo_ejemplos"] and not F.cubos["estilos-ejemplos"], f"--probar no sube nada («{r}»)")
@@ -142,6 +144,7 @@ fi = {e["clave"]: e["ficha"] for e in F.t["estilos"]}
 ok(fi["natural"] == {"linea": "Habla a cámara.", "cuando": "Un consejo.", "rasgos": ["Plano fijo", "Subtítulos 64 px"]} and fi["divulgativo"] == {"linea": "Ya tenía"},
    "las fichas, sin pisar una que ya había")
 ok(not ej("divulgativo") and not any("no-existe" in k for k in F.cubos["estilos-ejemplos"]), "un nombre de vídeo raro («../..») o un estilo que no está, nada")
+ok(fi["euge-oller-tutorial"] == {"linea": "Pantalla grande."}, "una clave acortada en el diseño («euge-oller») encuentra la suya")
 antes = dict(F.cubos["estilos-ejemplos"])
 T.estilos_semilla(sb, diseno, leer=leer)
 ok(F.cubos["estilos-ejemplos"] == antes and len(ej("natural")) == 3, "repetirla no duplica nada")
