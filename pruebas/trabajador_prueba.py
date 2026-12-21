@@ -10,7 +10,7 @@ from pathlib import Path
 
 tmp = Path(tempfile.mkdtemp(prefix="estudio-trabajador-prueba-"))
 os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
-                  ESTUDIO_CACHE=str(tmp / "cache"))
+                  ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PANEL_ESTADO=str(tmp / "panel.json"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
 import estudio_trabajador as T  # noqa: E402
 
@@ -33,7 +33,7 @@ class Falso:
         self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno"},
                                {"espacio_id": "E2", "email": "otra@x.test", "rol": "dueno"}],
                   "piezas": [{"id": "P1", "espacio_id": "E1"}, {"id": "P2", "espacio_id": "E1"}],
-                  "espacios": [{"id": "E1", "nombre": "Moha"}], "editor_estado": [], "ediciones": []}
+                  "espacios": [{"id": "E1", "nombre": "Moha"}], "editor_estado": [], "ediciones": [], "mensajes": []}
         self.objetos, self.llamadas = {}, []
 
     def __call__(self, metodo, ruta, cuerpo=None, cab=None):
@@ -50,6 +50,11 @@ class Falso:
         tabla = u.path.rsplit("/", 1)[1]
         filtro = {k: v[3:] for k, v in q.items() if v.startswith("eq.")}
         filas = [f for f in self.t[tabla] if all(str(f.get(k)) == v for k, v in filtro.items())]
+        for k, v in q.items():   # in.(…) e is.null/true/false, como PostgREST
+            if v.startswith("in."):
+                filas = [f for f in filas if str(f.get(k)) in v[4:-1].split(",")]
+            elif v.startswith("is."):
+                filas = [f for f in filas if f.get(k) is {"null": None, "true": True, "false": False}[v[3:]]]
         if metodo == "GET":
             return [json.loads(json.dumps(f)) for f in filas]
         if metodo == "PATCH":
@@ -75,7 +80,8 @@ os.chmod(tmp / "clave", 0o600)
 ok("sb_secret_" not in (tmp / "log").read_text(), "la clave nunca sale en el registro")
 
 print("Vuelta: latido solo en los espacios de Moha")
-ok(T.main(["vuelta"], F) == 0, "vuelta sin errores")
+antes_log = (tmp / "log").read_text()
+ok(T.main(["vuelta"], F) == 0 and (tmp / "log").read_text() == antes_log, "vuelta sin errores (nada nuevo en el registro)")
 ok([e["espacio_id"] for e in F.t["editor_estado"]] == ["E1"] and F.t["editor_estado"][0]["latido"], "latido en E1 y no en el espacio de otra persona")
 antes = len(F.llamadas)
 T.main(["vuelta"], F)

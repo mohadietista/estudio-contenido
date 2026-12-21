@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.4.2';
+export const VERSION = '0.5.0';
 const datos = crearDatos();
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
 window.__estudio = { datos, S, pintar: () => render(true) }; // para depurar desde la consola (y la prueba de humo)
@@ -106,10 +106,10 @@ setInterval(() => { if (vistaActual() === 'editor' && document.visibilityState =
 // ------------------------------------------------------------------ marco: pestañas por rol
 function tabs() {
   const n = teToca(S.piezas, rol(), S.yo.id).length;
-  const T = esDueno() ? [['inicio', '#/', 'Te toca', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ['equipo', '#/equipo', 'Equipo', 'users'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
+  const T = esDueno() ? [['inicio', '#/', 'Te toca', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ['claude', '#/claude', 'Claude', 'spark'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ...(puede('ver_todas_las_piezas') ? [['tablero', '#/tablero', 'Tablero', 'board']] : []), ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Fichas', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
-  const on = vistaActual();
+  const on = vistaActual() === 'equipo' ? 'ajustes' : vistaActual();
   return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
     ${T.map(([k, h, t, i]) => `<a href="${h}" class="tb${on === k ? ' on' : ''}" ${on === k ? 'aria-current="page"' : ''}>${ico(i)}<span>${t}</span>${k === 'inicio' && n ? `<span class="badge" aria-label="${n} cosas te tocan">${n}</span>` : ''}</a>`).join('')}
     <div class="tb-pie">${esc(S.yo.nombre)} · v${VERSION}${datos.modo === 'demo' ? ' · prueba' : ''}</div></nav>`;
@@ -137,6 +137,7 @@ async function render(conservarScroll) {
         : v === 'equipo' ? vistaEquipo()
         : v === 'ajustes' ? vistaAjustes()
         : v === 'editor' && rol() !== 'colaborador' ? await vistaEditor()
+        : v === 'claude' && esDueno() ? await vistaClaude()
         : vistaInicio();
       html = cuerpo + tabs();
     }
@@ -357,9 +358,11 @@ async function vistaPieza(id) {
     ${puedeMandarA(p, dueno) ? '' : textoBloque('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
     ${canalDe(p.canal_id) && canalDe(p.canal_id).estilo ? `<label class="f">Estilo del canal ${esc(canalDe(p.canal_id).nombre)}<div class="texto" style="margin-top:4px;color:var(--text);font-weight:400">${esc(canalDe(p.canal_id).estilo)}</div></label>` : ''}</section>`;
 
+  const macOn = await macEncendido();
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
-    <div class="chl" id="chl">${p.mensajes.map(m => `<div class="msg ${m.autor_id === S.yo.id ? 'yo' : ''}"><div class="bur">${esc(m.texto)}</div><span class="mh">${m.autor_id === S.yo.id ? 'Tú' : esc((persona(m.autor_id) || {}).nombre || 'Alguien')} · ${esc(fechaHora(m.creado))}</span></div>`).join('') || '<p class="vacio">Escribid aquí lo que haga falta de esta pieza: dudas del bruto, referencias, cambios…</p>'}</div>
-    <div class="chin"><textarea class="inp" id="chtx" rows="2" placeholder="Escribe un mensaje…">${esc(store.get('chat:' + id, ''))}</textarea><button class="btn primary" data-act="enviar">${ico('send')}Enviar</button></div></section>`;
+    <div class="chl" id="chl">${burbujas(p.mensajes, macOn) || '<p class="vacio">Escribid aquí lo que haga falta de esta pieza: dudas del bruto, referencias, cambios…' + (dueno ? ' Y pregúntale a Claude: correcciones, fechas, mandarla a editar…' : '') + '</p>'}</div>
+    <div class="chin"><textarea class="inp" id="chtx" data-k="chat:${esc(id)}" rows="2" placeholder="${dueno ? 'Escribe un mensaje (o «Claude, …» para preguntarle)…' : 'Escribe un mensaje…'}">${esc(store.get('chat:' + id, ''))}</textarea>
+      <div class="chbt">${dueno ? `<button class="btn primary" data-act="enviar" data-claude="1">${ico('spark')}Preguntar a Claude</button><button class="btn" data-act="enviar">${ico('send')}Enviar</button>` : `<button class="btn primary" data-act="enviar">${ico('send')}Enviar</button>`}</div></div></section>`;
 
   const color = { idea: '#8E95A3', guion: '#9B7BD0', por_grabar: '#D9844F', grabado: '#C9A227', editando: '#4F8DD6', para_revisar: '#C8507A', listo: '#2E9D6A', programado: '#5C7FD6', publicado: '#57A66F' }[p.fase];
   return cabecera(formatoNombre(p.formato), esc(S.esp.nombre) + (canalDe(p.canal_id) ? ' · ' + esc(nombreCanal(canalDe(p.canal_id))) : ''), dueno ? `<button class="iconbtn" data-act="borrar" aria-label="Borrar pieza">${ico('trash')}</button>` : '', true) + `<main><div class="ficha">
@@ -367,6 +370,33 @@ async function vistaPieza(id) {
     <div class="pchips"><span class="pchip">${fasePill(p.fase)}</span>${canalDe(p.canal_id) ? `<span class="pchip">${chipCanal(p.canal_id, true)}</span>` : ''}${p.fecha ? `<span class="pchip">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pchip">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pchip">${redesHtml(p.redes)}</span>` : ''}</div>
     <h1 class="ptitle" ${editaFicha ? 'contenteditable="true" spellcheck="false" data-titulo' : ''}>${esc(p.titulo)}</h1>
     ${aviso}${bloqueAuto(p, dueno)}${bloqueMac(p, ed, previaRev ? null : pvUrl)}${revision}${edicion}${correcciones}${versiones}${props}${guion}${chat}</div></main>`;
+}
+
+
+// ------------------------------------------------------------------ chat con Claude (0.5.0)
+// Contesta el trabajador del Mac (estudio_trabajador.py chat). La pregunta pasa por pendiente → pensando → hecho (o error).
+async function macEncendido() { try { return macVivo((await datos.editorEstado(S.esp.id)).estado); } catch (e) { return true; } }
+function burbujas(ms, macOn) {
+  return ms.map(m => {
+    const yo = !m.de_claude && m.autor_id === S.yo.id;
+    const quien = m.de_claude ? 'Claude' : yo ? 'Tú' : ((persona(m.autor_id) || {}).nombre || 'Alguien');
+    let estado = '';
+    if (m.a_claude && m.claude_estado === 'pendiente') estado = `<div class="msg cl esc"><span class="mh">${avClaude()}Claude</span><div class="bur"><span class="dots"><i></i><i></i><i></i></span>${macOn ? 'Enviado: el Mac lo recoge en unos segundos' : 'El Mac no responde: Claude contestará cuando se encienda'}</div></div>`;
+    else if (m.a_claude && m.claude_estado === 'pensando') estado = `<div class="msg cl esc"><span class="mh">${avClaude()}Claude</span><div class="bur"><span class="dots"><i></i><i></i><i></i></span>Claude está escribiendo…</div></div>`;
+    else if (m.a_claude && m.claude_estado === 'error') estado = `<div class="msg cl err"><span class="mh">${avClaude()}Claude</span><div class="bur">No he podido responder (algo ha fallado en el Mac).<button class="btn sm" data-act="reintentar-claude" data-id="${esc(m.id)}">${ico('refresh')}Reintentar</button></div></div>`;
+    return `<div class="msg ${m.de_claude ? 'cl' : yo ? 'yo' : ''}${m.a_claude ? ' aclaude' : ''}">${m.de_claude ? `<span class="mh">${avClaude()}Claude · ${esc(fechaHora(m.creado))}</span>` : ''}<div class="bur">${esc(m.texto)}</div>
+      ${m.de_claude ? '' : `<span class="mh">${m.a_claude ? ico('spark') : ''}${esc(quien)}${m.a_claude ? ' → Claude' : ''} · ${esc(fechaHora(m.creado))}</span>`}</div>${estado}`;
+  }).join('');
+}
+async function vistaClaude() {
+  const [ms, macOn] = await Promise.all([datos.chatGeneral(S.esp.id), macEncendido()]);
+  const k = 'chat:general:' + S.esp.id;
+  return cabecera('Claude', `${esc(S.esp.nombre)} · calendario, cola de edición, ideas y varias piezas a la vez`) + `<main><section class="blk claude-gen">
+    <div class="chl alto" id="chl">${burbujas(ms, macOn) || `<div class="vacio-claude">${avClaude('lg')}<p><b>Pregúntale a Claude por tu contenido.</b> Ve el calendario de las próximas dos semanas, la cola de edición y cada pieza, y puede actuar: mover fechas, ordenar la cola, crear piezas, añadir correcciones, mandar a editar…</p>
+      <p class="help">Por ejemplo: «¿Qué tengo esta semana?», «Pasa el reel de la creatina al jueves a las 20:00», «Dame 3 ideas para el lunes y créalas».</p></div>`}</div>
+    <div class="chin"><textarea class="inp" id="chtx" data-k="${esc(k)}" rows="2" placeholder="Escribe a Claude…">${esc(store.get(k, ''))}</textarea>
+      <div class="chbt"><button class="btn primary" data-act="enviar-general" data-claude="1">${ico('spark')}Enviar a Claude</button><button class="btn ghost" data-act="enviar-general" title="Se guarda en este chat sin pedir respuesta">Solo apuntar</button></div></div>
+    <p class="help">Contesta el Mac de Moha (como el chat de la app Panel). Lo que haga, lo verás aquí en una línea por cosa. No publica ni escribe a nadie.</p></section></main>`;
 }
 
 // ------------------------------------------------------------------ editor del Mac (fase 2a)
@@ -495,7 +525,7 @@ function vistaEquipo() {
     const ops = [['defecto', 'Como el resto'], ['claude', 'Claude (fase 2)'], ['nadie', 'Sin asignar'], ...S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador').map(m => [m.usuario_id, m.nombre])];
     return `<select class="inp" data-reparto="${i}">${ops.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`; };
   const def = rep.defecto || { tipo: 'claude' }; const vDef = def.tipo === 'persona' ? def.usuario_id : def.tipo;
-  return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`) + `<main>
+  return cabecera('Equipo', `${esc(S.esp.nombre)} · personas, roles y reparto`, '', true) + `<main>
     <section class="sec"><h2>${ico('users')}Personas del espacio</h2><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : `<span class="av lg" style="--c:var(--faint)">${esc(iniciales(m.nombre))}</span>`}
       <div class="grow"><b>${esc(m.nombre)}</b>${m.usuario_id === S.yo.id ? ' <span class="pill">Tú</span>' : ''}${m.pendiente ? ' <span class="pill warn">Invitación pendiente</span>' : ''}<div class="small muted">${esc(m.email)}</div></div>
       ${m.usuario_id === S.yo.id ? `<span class="pill">${esc(ROLES[m.rol])}</span>` : `${opRol(m)}<button class="iconbtn" data-act="quitar" data-id="${m.id}" aria-label="Quitar acceso a ${esc(m.nombre)}">${ico('trash')}</button>`}</div>
@@ -527,6 +557,7 @@ function vistaAjustes() {
   return cabecera('Ajustes', `${esc(S.yo.nombre)} · ${esc(ROLES[rol()])} en ${esc(S.esp.nombre)}`) + `<main>
     <section class="sec"><h2>${ico('user')}Tu cuenta</h2><div class="lista"><div class="miembro">${avatar(S.yo.id, 'lg')}<div class="grow"><b>${esc(S.yo.nombre)}</b><div class="small muted">${esc(S.yo.email)}</div></div><span class="pill">${esc(ROLES[rol()])}</span></div></div></section>
     ${S.espacios.length > 1 ? `<section class="sec"><h2>${ico('board')}Espacio</h2><select class="inp" data-act-change="espacio">${S.espacios.map(e => `<option value="${e.id}" ${e.id === S.esp.id ? 'selected' : ''}>${esc(e.nombre)} (${esc(ROLES[e.rol])})</option>`).join('')}</select></section>` : ''}
+    ${esDueno() ? `<section class="sec"><h2>${ico('users')}Equipo y canales</h2><a class="fila" href="#/equipo"><span class="tt-ico">${ico('users')}</span><div class="grow"><div class="t">Equipo, canales y reparto</div><div class="s">Personas, permisos, invitaciones, canales y carpetas de Drive</div></div>${ico('right')}</a></section>` : ''}
     <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
     <section class="sec"><h2>${ico('logout')}Sesión</h2><div class="botonera" style="margin-top:0">
       ${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Salir</button>`}</div></section>
@@ -622,8 +653,8 @@ function enlazar(app) {
   $$('[data-borr]', app).forEach(t => t.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); b[+t.dataset.borr].texto = t.value; store.set('corr:' + S.pieza.id, b); }));
   const ch = $('#chtx', app);
   if (ch) {
-    ch.addEventListener('input', () => store.set('chat:' + S.pieza.id, ch.value));
-    ch.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('[data-act=enviar]', app).click(); } });
+    ch.addEventListener('input', () => store.set(ch.dataset.k || ('chat:' + S.pieza.id), ch.value));
+    ch.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const b = $('.chin .btn.primary', app); if (b) b.click(); } });
     const l = $('#chl', app); if (l) l.scrollTop = l.scrollHeight;
   }
   // Ficha: campos que se guardan solos al salir
@@ -729,7 +760,16 @@ async function onClick(b) {
       return accion(b, async () => { await datos.aprobar(id); store.del('corr:' + id); }, 'Aprobada: pasa a Listo');
     }
     case 'corr-hecha': return accion(null, () => datos.marcarCorreccion(b.dataset.id, b.checked));
-    case 'enviar': { const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus(); return accion(b, async () => { await datos.enviarMensaje(id, txt); store.del('chat:' + id); }); }
+    case 'enviar': {
+      const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus();
+      const aClaude = esDueno() && (b.dataset.claude === '1' || /^claude\s*[,:]/i.test(txt));   // «Claude, …» también le pregunta
+      return accion(b, async () => { await datos.enviarMensaje(id, txt, { aClaude }); store.del('chat:' + id); }, aClaude ? 'Enviado a Claude' : null);
+    }
+    case 'enviar-general': {
+      const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus();
+      return accion(b, async () => { await datos.enviarGeneral(S.esp.id, txt, { aClaude: b.dataset.claude === '1' }); store.del('chat:general:' + S.esp.id); }, b.dataset.claude === '1' ? 'Enviado a Claude' : 'Apuntado');
+    }
+    case 'reintentar-claude': return accion(b, () => datos.reintentarClaude(b.dataset.id), 'Se lo vuelvo a pedir a Claude');
     // equipo
     case 'quitar': { const m = S.miembros.find(x => x.id === b.dataset.id); if (await preguntar(`¿Quitar el acceso a ${m ? m.nombre : 'esta persona'}? Sus piezas asignadas se quedan sin asignar.`, 'Quitar acceso', true)) return accion(b, () => datos.quitarMiembro(S.esp.id, b.dataset.id), 'Acceso quitado'); return; }
     case 'invitar': return accion(b, () => datos.invitar(S.esp.id, $('#inv-correo').value, $('#inv-rol').value, $('#inv-nombre').value), 'Invitación guardada');

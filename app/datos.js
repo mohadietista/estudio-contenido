@@ -160,14 +160,20 @@ function semillaDemo() {
     ],
     piezas, versiones: [v0], correcciones: [],
     ...editorDemo(E, piezas),
-    mensajes: [{ id: uid(), pieza_id: piezas[3].id, autor_id: 'u-moha', texto: 'Ayman, este es para el viernes. Si te falta algo del bruto, dímelo por aquí.', creado: ahora() }],
+    mensajes: [{ id: uid(), espacio_id: E, pieza_id: piezas[3].id, de_claude: false, a_claude: false, claude_estado: null, autor_id: 'u-moha', texto: 'Ayman, este es para el viernes. Si te falta algo del bruto, dímelo por aquí.', creado: ahora() }],
   };
 }
+
+// En el modo de prueba no hay Mac: Claude «contesta» solo para poder probar el chat (pendiente → pensando → respuesta).
+// Si la pregunta lleva la palabra «falla», sale el error (para probar «Reintentar»); al reintentar, contesta.
+const ESPERA_CLAUDE = { pensar: 500, contestar: 1200 };
+export const esperaClaudeDemo = ESPERA_CLAUDE;
 
 function motorDemo() {
   const leer = () => { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { return null; } };
   let db = leer() || semillaDemo();
   if (!db.canales) db.canales = []; // datos de una versión anterior
+  db.mensajes.forEach(m => { if (!m.espacio_id) m.espacio_id = (db.piezas.find(p => p.id === m.pieza_id) || {}).espacio_id; }); // 0.5.0: chat general
   if (!db.editor_estado) { const e = editorDemo((db.espacios[0] || {}).id, db.piezas.filter(p => p.espacio_id === (db.espacios[0] || {}).id)); if (db.piezas.length >= 6) Object.assign(db, e); else Object.assign(db, { editor_estado: [], ediciones: [] }); }
   const oyentes = new Set();
   const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch (e) {} oyentes.forEach(f => f()); };
@@ -176,6 +182,18 @@ function motorDemo() {
   window.addEventListener('storage', e => { if (e.key === CLAVE) { db = leer() || db; oyentes.forEach(f => f()); } });
 
   const yo = () => localStorage.getItem(CLAVE_SESION);
+  const simularClaude = id => {
+    setTimeout(() => { const m = db.mensajes.find(x => x.id === id); if (!m || m.claude_estado !== 'pendiente') return; m.claude_estado = 'pensando'; guardar(); }, ESPERA_CLAUDE.pensar);
+    setTimeout(() => {
+      const m = db.mensajes.find(x => x.id === id); if (!m || m.claude_estado !== 'pensando') return;
+      if (/falla/i.test(m.texto) && !m.reintento) { m.claude_estado = 'error'; guardar(); return; }
+      const p = m.pieza_id && db.piezas.find(x => x.id === m.pieza_id);
+      db.mensajes.push({ id: uid(), espacio_id: m.espacio_id, pieza_id: m.pieza_id, autor_id: null, de_claude: true, a_claude: false, claude_estado: null, creado: ahora(),
+        texto: `Modo de prueba: aquí te contestaría Claude desde el Mac${p ? `, con la ficha de «${p.titulo}»` : ''}, la cola y el calendario delante. `
+          + `Puede actuar: correcciones con minuto, indicaciones, mandar a editar, mover fechas, ordenar la cola o crear piezas.\n\nMe has escrito: «${m.texto.slice(0, 200)}»` });
+      m.claude_estado = 'hecho'; guardar();
+    }, ESPERA_CLAUDE.pensar + ESPERA_CLAUDE.contestar);
+  };
   const yoEn = esp => db.miembros.find(m => m.espacio_id === esp && m.usuario_id === yo());
   const rolEn = esp => { const m = yoEn(esp); return m ? m.rol : null; };
   // Igual que tiene_permiso() en el SQL: el dueño todo; los demás, su interruptor
@@ -434,10 +452,30 @@ function motorDemo() {
       db.piezas.forEach(p => { if (p.espacio_id === esp && (p.orden_edicion != null || ids.includes(p.id))) p.orden_edicion = ids.includes(p.id) ? ids.indexOf(p.id) + 1 : null; });
       guardar();
     },
-    async enviarMensaje(id, texto) {
+    // Chat (0.5.0): en una pieza, quien la ve; preguntar a Claude, solo el dueño (como la RLS de la parte 9)
+    async enviarMensaje(id, texto, { aClaude = false } = {}) {
       const p = pieza(id); exigir(puedeVer(p), 'No puedes escribir en esta pieza.');
+      if (aClaude) exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño habla con Claude.');
       texto = String(texto || '').trim(); if (!texto) return; if (texto.length > 4000) throw new Error('Mensaje demasiado largo.');
-      db.mensajes.push({ id: uid(), pieza_id: id, autor_id: yo(), texto, creado: ahora() }); tocar(p); guardar();
+      const m = { id: uid(), espacio_id: p.espacio_id, pieza_id: id, autor_id: yo(), texto, de_claude: false, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null, creado: ahora() };
+      db.mensajes.push(m); tocar(p); guardar(); if (aClaude) simularClaude(m.id);
+    },
+    // Chat general del espacio (pestaña Claude): solo los dueños
+    async chatGeneral(esp) {
+      exigir(rolEn(esp) === 'dueno', 'El chat general es solo del dueño.');
+      return db.mensajes.filter(m => m.espacio_id === esp && !m.pieza_id).sort((a, b) => a.creado.localeCompare(b.creado)).map(m => ({ ...m }));
+    },
+    async enviarGeneral(esp, texto, { aClaude = true } = {}) {
+      exigir(rolEn(esp) === 'dueno', 'El chat general es solo del dueño.');
+      texto = String(texto || '').trim(); if (!texto) return; if (texto.length > 4000) throw new Error('Mensaje demasiado largo.');
+      const m = { id: uid(), espacio_id: esp, pieza_id: null, autor_id: yo(), texto, de_claude: false, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null, creado: ahora() };
+      db.mensajes.push(m); guardar(); if (aClaude) simularClaude(m.id);
+    },
+    async reintentarClaude(msgId) {
+      const m = db.mensajes.find(x => x.id === msgId); if (!m) throw new Error('Ese mensaje ya no existe.');
+      exigir(rolEn(m.espacio_id) === 'dueno', 'Solo el dueño habla con Claude.');
+      if (!(m.a_claude && m.claude_estado === 'error')) throw new Error('Solo se reintenta una pregunta a Claude que falló.');
+      m.claude_estado = 'pendiente'; m.reintento = true; guardar(); simularClaude(m.id);
     },
     // Plantilla del reparto, por canal (0.2.0): en cada canal activo (o solo en «canal»), crea la pieza principal (20:00) de cada día
     // que según su reparto toque y que aún no tenga pieza en ese canal. Sin canales, usa el reparto del espacio (como en la 0.1.0).
@@ -565,7 +603,18 @@ function motorSupabase(cfg) {
     async mandarAEditar(id, { estilo, indicaciones } = {}) { ok(await sb.rpc('mandar_a_editar', { p_pieza: id, p_estilo: estilo || null, p_indicaciones: indicaciones == null ? null : indicaciones })); },
     async cancelarEdicion(id) { ok(await sb.rpc('cancelar_edicion', { p_pieza: id })); },
     async ordenarCola(esp, ids) { ok(await sb.rpc('ordenar_cola', { p_espacio: esp, p_orden: ids })); },
-    async enviarMensaje(id, texto) { texto = String(texto || '').trim(); if (!texto) return; ok(await sb.from('mensajes').insert({ pieza_id: id, autor_id: yoId, texto })); },
+    async enviarMensaje(id, texto, { aClaude = false } = {}) {
+      texto = String(texto || '').trim(); if (!texto) return;
+      ok(await sb.from('mensajes').insert({ pieza_id: id, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));
+    },
+    async chatGeneral(esp) {
+      return (ok(await sb.from('mensajes').select('*').eq('espacio_id', esp).is('pieza_id', null).order('creado', { ascending: false }).limit(200)) || []).reverse();
+    },
+    async enviarGeneral(esp, texto, { aClaude = true } = {}) {
+      texto = String(texto || '').trim(); if (!texto) return;
+      ok(await sb.from('mensajes').insert({ espacio_id: esp, pieza_id: null, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));
+    },
+    async reintentarClaude(msgId) { ok(await sb.rpc('reintentar_claude', { p_mensaje: msgId })); },
     async rellenarSemana(esp, lunes, canal = null) { return ok(await sb.rpc('rellenar_semana', { p_espacio: esp, p_lunes: lunes, p_canal: canal || null })); },
   };
 }

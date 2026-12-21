@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 8.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 9.
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -193,6 +193,47 @@ select corregir((select v from ids where k='p_claude'), '[{"minuto":5,"texto":"M
 insert into resultado values ('corregir una pieza de Claude la vuelve a poner en la cola', (select fase = 'editando' and editar = 'corregir' from piezas where id = (select v from ids where k='p_claude')));
 insert into resultado values ('volver a mandar una corrección la deja como corrección', not pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p_claude')))
   and (select editar from piezas where id = (select v from ids where k='p_claude')) = 'corregir');
+
+-- Chat con Claude (parte 9): el general, solo los dueños; preguntar a Claude, solo el dueño; nadie escribe como Claude
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('dueño escribe en el chat general', not pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto) values (%L, %L, %L)',
+  (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000d1', 'Organízame la semana')));
+insert into resultado values ('dueño pregunta a Claude en una pieza (queda pendiente y con su espacio)', not pg_temp.falla(format(
+  'insert into mensajes (pieza_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)', (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'Claude, ¿qué falta?', 'pendiente'))
+  and (select espacio_id from mensajes where texto = 'Claude, ¿qué falta?') = (select v from ids where k='esp'));
+insert into resultado values ('nadie escribe como Claude desde la app', pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto, de_claude) values (%L, %L, %L, true)',
+  (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'Soy Claude')));
+insert into resultado values ('una pregunta a Claude no nace ya contestada', pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)',
+  (select v from ids where k='p_claude'), '00000000-0000-0000-0000-0000000000d1', 'x', 'hecho')));
+insert into resultado values ('el espacio de un mensaje sale de su pieza (no se puede poner otro)', not pg_temp.falla(format('insert into mensajes (pieza_id, espacio_id, autor_id, texto) values (%L, %L, %L, %L)',
+  (select v from ids where k='p_claude'), (select v from ids where k='esp_inv'), '00000000-0000-0000-0000-0000000000d1', 'otro espacio'))
+  and (select espacio_id from mensajes where texto = 'otro espacio') = (select v from ids where k='esp'));
+insert into resultado values ('dueño no cambia el estado de Claude por la tabla', pg_temp.filas(format('update mensajes set claude_estado = %L where texto = %L', 'hecho', 'Claude, ¿qué falta?')) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor no ve el chat general', (select count(*) from mensajes where pieza_id is null) = 0);
+insert into resultado values ('editor no escribe en el chat general', pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto) values (%L, %L, %L)',
+  (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000e1', 'hola')));
+insert into resultado values ('editor no pregunta a Claude', pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)',
+  (select v from ids where k='p_editor'), '00000000-0000-0000-0000-0000000000e1', 'Claude, hola', 'pendiente')));
+insert into resultado values ('editor sí escribe en el chat de su pieza', not pg_temp.falla(format('insert into mensajes (pieza_id, autor_id, texto) values (%L, %L, %L)',
+  (select v from ids where k='p_editor'), '00000000-0000-0000-0000-0000000000e1', 'Subido')));
+insert into resultado values ('un mensaje sin autor (que no es de Claude) no entra', pg_temp.falla(format('insert into mensajes (pieza_id, texto) values (%L, %L)', (select v from ids where k='p_editor'), 'anónimo')));
+-- El trabajador (aquí, postgres) contesta como Claude; si falla, el dueño reintenta
+reset role;
+insert into mensajes (pieza_id, texto, de_claude) values ((select v from ids where k='p_claude'), 'Hola, soy Claude', true);
+update mensajes set claude_estado = 'error' where texto = 'Claude, ¿qué falta?';
+insert into ids select 'msg', id from mensajes where texto = 'Claude, ¿qué falta?';
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('el dueño ve la respuesta de Claude', (select count(*) from mensajes where de_claude and texto = 'Hola, soy Claude') = 1);
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor no reintenta una pregunta a Claude', pg_temp.falla(format('select reintentar_claude(%L)', (select v from ids where k='msg'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select reintentar_claude((select v from ids where k='msg'));
+insert into resultado values ('dueño reintenta: vuelve a pendiente', (select claude_estado from mensajes where texto = 'Claude, ¿qué falta?') = 'pendiente');
+select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
+insert into resultado values ('alguien de fuera no ve ningún mensaje', (select count(*) from mensajes) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('el dueño de otro espacio no ve el chat general de este', (select count(*) from mensajes where pieza_id is null and espacio_id = (select v from ids where k='esp')) = 0);
 
 reset role;
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.

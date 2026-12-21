@@ -194,5 +194,37 @@ ok(teToca([{ ...q, editar: 'dudas' }], 'dueno', 'u-moha').some(t => t.tipo === '
 ok(teToca([{ ...q, fase: 'grabado', fecha: null, editar: null, asignado_claude: false, asignado_a: null, bruto_ruta: '/x' }], 'dueno', 'u-moha').some(t => t.tipo === 'mandar'), '«Te toca» enseña al dueño una pieza sin fecha con bruto del Mac');
 ok(!teToca([{ ...q, fase: 'grabado', editar: 'pedido', bruto_ruta: '/x' }], 'dueno', 'u-moha').some(t => t.tipo === 'mandar'), '…pero no si ya está pedida');
 
+console.log('Chat con Claude (0.5.0): solo el dueño; el modo de prueba simula la respuesta');
+{ const { esperaClaudeDemo } = await import('../app/datos.js');
+  const dormir = ms => new Promise(r => setTimeout(r, ms)); const total = esperaClaudeDemo.pensar + esperaClaudeDemo.contestar + 200;
+  const dc = (await import('../app/datos.js')).crearDatos();
+  await dc.entrarComo('u-moha'); const Ec = (await dc.espacios())[0].id;
+  await dc.enviarGeneral(Ec, 'Organízame la semana');
+  let g = await dc.chatGeneral(Ec);
+  ok(g.at(-1).a_claude && g.at(-1).claude_estado === 'pendiente' && g.at(-1).espacio_id === Ec && !g.at(-1).pieza_id, 'pregunta en el chat general: pendiente, del espacio y sin pieza');
+  await dormir(esperaClaudeDemo.pensar + 100);
+  ok((await dc.chatGeneral(Ec)).find(m => m.texto === 'Organízame la semana').claude_estado === 'pensando', 'después pasa a «pensando» (Claude está escribiendo…)');
+  await dormir(total);
+  g = await dc.chatGeneral(Ec);
+  ok(g.at(-1).de_claude && !g.at(-1).autor_id && g.find(m => m.texto === 'Organízame la semana').claude_estado === 'hecho', 'Claude contesta (sin autor) y la pregunta queda «hecha»');
+  const pz = (await dc.piezas(Ec))[0];
+  await dc.enviarMensaje(pz.id, 'Claude, esto falla', { aClaude: true });
+  await dormir(total);
+  let q = (await dc.pieza(pz.id)).mensajes.find(m => m.texto === 'Claude, esto falla');
+  ok(q.claude_estado === 'error', 'si falla, la pregunta queda en «error»');
+  await dc.reintentarClaude(q.id);
+  await dormir(total);
+  const ms = (await dc.pieza(pz.id)).mensajes;
+  ok(ms.find(m => m.id === q.id).claude_estado === 'hecho' && ms.at(-1).de_claude && ms.at(-1).pieza_id === pz.id, 'al reintentar contesta en el chat de la pieza');
+  await dc.enviarMensaje(pz.id, 'Nota para mí');
+  ok((await dc.pieza(pz.id)).mensajes.at(-1).claude_estado === null, 'un mensaje normal no va a Claude');
+  await dc.entrarComo('u-ayman'); const Ea = (await dc.espacios())[0].id;
+  await prohibido(() => dc.enviarMensaje(pz.id, 'Claude, hola', { aClaude: true }), 'Ayman no pregunta a Claude');
+  await prohibido(() => dc.chatGeneral(Ea), 'Ayman no ve el chat general');
+  await prohibido(() => dc.enviarGeneral(Ea, 'hola'), 'Ayman no escribe en el chat general');
+  await prohibido(() => dc.reintentarClaude(q.id), 'Ayman no reintenta preguntas a Claude');
+  await dc.entrarComo('u-moha');
+}
+
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
 process.exit(fallos ? 1 : 0);

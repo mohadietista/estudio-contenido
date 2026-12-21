@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Trabajador del Estudio de contenido: cada 30 s, latido, cola y (si hay algo) recoger y editar lo pedido en el Estudio.
+<!-- Trabajador del Estudio de contenido: cada 15 s (desde la 0.5.0), latido, el chat con Claude y (si hay algo) recoger y editar lo pedido en el Estudio.
      Se lanza a través de ~/Applications/Estudio Trabajador.app (un AppleScript que llama a `estudio_trabajador.py vuelta`),
      igual que el editor de siempre con «Editor Brutos.app»: así macOS le deja leer Google Drive (lanzado directamente con
      python3 daba «Operation not permitted»). No toca los LaunchAgents del editor de siempre. Cómo instalarlo: LEEME.md. -->
@@ -15,7 +15,7 @@
     <string>-a</string>
     <string>/Users/moha/Applications/Estudio Trabajador.app</string>
   </array>
-  <key>StartInterval</key><integer>30</integer>
+  <key>StartInterval</key><integer>15</integer>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
 </dict>

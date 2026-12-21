@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.5.0 · 21-12-2026 · Fase 2c: el chat con Claude
+
+Moha: «Si bórralas y [empieza] por la siguiente fase» (tras probar de punta a punta la edición, «Mandar a editar» y «Corregir»). Decisiones del apartado 2c de `Fase 2 - Encargo.md`.
+
+- **Pestaña «Claude»** del dueño: un chat general del espacio para el calendario, la cola de edición, ideas y varias piezas a la vez («Enviar a Claude» o «Solo apuntar»). Para que quepa en el móvil, **«Equipo» pasa a Ajustes** («Equipo y canales»), con botón de volver.
+- **En el chat de cada pieza**, «Preguntar a Claude» junto a «Enviar» (o un mensaje que empiece por «Claude,»). Solo el dueño habla con Claude de momento.
+- Mensajes de Claude con su avatar; mientras contesta, «Enviado: el Mac lo recoge…» y «Claude está escribiendo…» (o «El Mac no responde» si lleva 10 min sin señal); si falla, el error se ve con **«Reintentar»**. El borrador de cada chat no se pierde.
+- **Contesta el trabajador del Mac** (`estudio_trabajador.py chat`), que `vuelta` lanza aparte con **su propio cerrojo** (una edición de horas no lo retrasa). Usa `lanzar()` del editor de siempre sin cambiarlo, esfuerzo medio, la bóveda como carpeta de trabajo, y el contexto ya preparado: la pieza (campos, versiones, correcciones, pasos, NOTAS.md), la cola, las piezas de las próximas 2 semanas y la conversación. Lo que se queda «pensando» (Mac dormido) se vuelve a contestar.
+- **Claude actúa a través del trabajador**: no escribe en Supabase, deja un `acciones.json` que el trabajador comprueba (solo lo que el dueño podría hacer en la app, solo en su espacio) y aplica: correcciones con minuto (vuelve a la cola del Mac), indicaciones, mandar a editar con estilo, aprobar, mover fecha y hora, reordenar la cola, crear una pieza y cambiar campos de texto. Una línea «✓» por acción y «✗» con el motivo de lo que no pasa. Nunca publica, escribe a nadie, borra piezas ni toca la Panel.
+- **`vuelta` cada 15 s** (el LaunchAgent del repo; el latido sigue como mucho cada 100 s).
+- **`supabase/parte9_chat_claude.sql`**: `mensajes` con `espacio_id` (sale de la pieza), `de_claude`, `a_claude` y `claude_estado`, `pieza_id` y `autor_id` opcionales (chat general; mensajes de Claude). El chat general lo ven y escriben solo los dueños; nadie escribe como Claude desde la app; preguntar a Claude, solo el dueño; `reintentar_claude()`. Preparado sin enseñar: el interruptor `hablar_con_claude` (apagado por defecto). `pruebas_rls.sql`: 16 más (78).
+- **Modo de prueba**: Claude «contesta» solo (si la pregunta dice «falla», sale el error para probar «Reintentar»).
+- Pruebas: `pruebas/trabajador_chat_prueba.py` (25/25: respuesta, acciones válidas y no válidas, json roto, error y reintento, solo el dueño, un hilo una respuesta, «pensando» huérfano, cerrojo, `--probar`), `recorrido-demo.mjs` 86/86 y la nueva `pruebas/vistas-humo.mjs` (todas las vistas con los tres usuarios, 57/57). `trabajador_prueba.py` ya no lee la carpeta de entrada de Drive de verdad y comprueba que `vuelta` no deja errores en el registro.
+
 ## 0.4.2 · 21-12-2026 · Las piezas con bruto, en «Te toca»
 
 - Cuando el Mac recoge un bruto que no reconoce, crea una pieza nueva sin fecha ni editor, que solo salía en Tablero → Grabado (Moha no la encontró en la prueba del 21-12). Ahora el dueño la ve en **«Te toca»: «Tiene el bruto: mándala a editar»**, y deja de salir en cuanto se pide la edición. Dos comprobaciones nuevas (76/76).

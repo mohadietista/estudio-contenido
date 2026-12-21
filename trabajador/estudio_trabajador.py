@@ -15,6 +15,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py vuelta                      latido, cola y, si hay trabajo, lanza `trabajo` aparte
   python3 estudio_trabajador.py trabajo [--probar]          recoge UN bruto de «1 · Brutos ESTUDIO» y edita el siguiente pedido
   python3 estudio_trabajador.py cola                        enseña la cola de edición del Estudio (no cambia nada)
+  python3 estudio_trabajador.py chat [--probar]             contesta las preguntas a Claude del Estudio (fase 2c)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -332,11 +333,13 @@ def limpiar_previas(sb, espacio):
     return len(viejas)
 
 
-def vuelta(sb, lanzar_trabajo=None):
-    """Lo que hace el LaunchAgent cada 30 s: latido, la cola en el estado del editor, limpieza (una vez por hora) y, si hay
-    algo que recoger o editar y no hay otro `trabajo` en marcha, lo lanza aparte (una edición tarda minutos u horas y el
-    latido tiene que seguir llegando)."""
+def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None):
+    """Lo que hace el LaunchAgent cada 15 s: latido (como mucho cada 100 s), la cola en el estado del editor, limpieza (una
+    vez por hora) y, aparte y cada uno con su cerrojo: el `chat` si hay preguntas a Claude (primero: así una edición de
+    horas no lo retrasa) y el `trabajo` si hay algo que recoger o editar."""
     latido(sb)
+    if hay_chat(sb) and not chat_en_marcha():
+        (lanzar_chat or (lambda: _lanzar("chat")))()
     publicar_cola(sb)
     if hay_trabajo(sb) and not trabajo_en_marcha():
         (lanzar_trabajo or _lanzar_trabajo)()
@@ -451,10 +454,14 @@ def trabajo_en_marcha():
         f.close()
 
 
-def _lanzar_trabajo():
+def _lanzar(orden):
     import subprocess   # noqa: PLC0415
-    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "trabajo"], start_new_session=True,
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), orden], start_new_session=True,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+
+
+def _lanzar_trabajo():
+    _lanzar("trabajo")
 
 
 def panel_ocupado():
@@ -728,6 +735,368 @@ def trabajo(sb, probar=False):
         f.close()
 
 
+# ================================================================== paso 2c: el chat con Claude
+# Como el chat de la Panel (recoger_brutos.py: PROMPT_CHAT, responder_chat, chat_aparte), pero las preguntas llegan del
+# Estudio (mensajes con a_claude) y Claude NO escribe en Supabase: deja un acciones.json que este trabajador comprueba (solo
+# lo que el dueño podría hacer en la app) y aplica. Nunca: publicar, escribir a nadie, borrar piezas ni tocar la Panel.
+PROMPT_CHAT_ESTUDIO = """Eres Claude, el ayudante de contenido de Moha (@mohadietista), y le respondes en el CHAT de su app \
+«Estudio de contenido». Te escribe desde el móvil: contesta como en un chat, corto, claro, en español, sin tablas. Sigue el \
+CLAUDE.md de la bóveda (y, si escribes con su voz, el Perfil de voz de `07 Sistema/mohadietista/`).
+
+Conversación: {donde}. Lo último que te ha escrito es el final de esta conversación:
+---
+{conversacion}
+---
+{contexto}
+Puedes ACTUAR, no solo responder. NO escribas en Supabase ni en la app: pon lo que haya que hacer en `{acciones}`, un JSON con \
+una lista de acciones; el Mac lo comprueba y lo aplica, y Moha verá una línea por cada una. Acciones (los id son los de arriba):
+- {{"tipo": "correccion", "pieza_id": "…", "minuto": "0:12" o null, "texto": "…"}}: solo en piezas «para_revisar»; la pieza \
+vuelve a editarse con ellas si la editó el Mac.
+- {{"tipo": "indicaciones", "pieza_id": "…", "texto": "…", "modo": "añadir" o "sustituir"}}
+- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra" o ""}}: la edita el editor del Mac.
+- {{"tipo": "aprobar", "pieza_id": "…"}}: solo piezas «para_revisar», y solo si Moha lo pide claramente.
+- {{"tipo": "mover", "pieza_id": "…", "fecha": "AAAA-MM-DD" o null, "hora": "HH:MM" o null}}
+- {{"tipo": "ordenar_cola", "orden": ["id", "id", …]}}: el orden de edición (solo piezas que ya están en la cola).
+- {{"tipo": "crear_pieza", "titulo": "…", "formato": "reel|largo|carrusel|clip", "canal_id": "…", "fase": "idea|guion|por_grabar", \
+"fecha": "AAAA-MM-DD" o null, "hora": "HH:MM" o null, "idea": "…", "guion_gancho": "…", "guion_desarrollo": "…", "guion_cta": "…"}}
+- {{"tipo": "campo", "pieza_id": "…", "campo": "titulo|idea|guion_gancho|guion_desarrollo|guion_cta|formato", "valor": "…"}}
+Si no hay nada que hacer, no crees el archivo (o deja []). No publiques ni programes en redes, no escribas a nadie, no borres \
+piezas, no toques la app Panel ni su rama `editor`, ni claves, ni datos de clientes. Si algo necesita su decisión, pregúntaselo. \
+No inventes lo que no sepas: míralo (la bóveda está a tu alcance: criterio de edición, sistema de contenido semanal…). Las \
+decisiones y el criterio de Moha, con su frase literal, donde dice el CLAUDE.md.
+
+Escribe tu respuesta para el chat en `{respuesta}`: solo el texto que verá Moha (lo que vas a hacer y, si hace falta, una \
+pregunta). No repitas la lista de acciones: el Mac añade una línea por cada una que aplique.
+"""
+DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+ESTILOS = ("", "natural", "lista", "clon", "testimonio", "pizarra")
+FORMATOS = ("reel", "largo", "carrusel", "clip")
+CAMPOS_CHAT = ("titulo", "idea", "guion_gancho", "guion_desarrollo", "guion_cta", "formato")
+MAX_ACCIONES = 30
+
+
+def _cerrojo_chat():
+    CACHE.mkdir(parents=True, exist_ok=True)
+    return open(CACHE / "chat.lock", "w")
+
+
+def chat_en_marcha():
+    f = _cerrojo_chat()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True
+    finally:
+        f.close()
+
+
+def preguntas(sb, estado="pendiente"):
+    out = []
+    for e in mis_espacios(sb):
+        out += sb.consulta("mensajes", f"select=id,espacio_id,pieza_id,autor_id,texto,creado&espacio_id=eq.{e}&a_claude=is.true&claude_estado=eq.{estado}&order=creado")
+    return out
+
+
+def hay_chat(sb):
+    return bool(preguntas(sb))
+
+
+def _mmss(seg):
+    return "—" if seg is None else f"{int(seg) // 60}:{int(seg) % 60:02d}"
+
+
+def _minuto(v):
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)) and v >= 0:
+        return int(round(v))
+    m = re.fullmatch(r"\s*(\d{1,3})(?::(\d{1,2}))?\s*", str(v))
+    if not m:
+        raise ValueError(f"minuto no válido: {v}")
+    return int(m.group(1)) * 60 + int(m.group(2)) if m.group(2) is not None else int(m.group(1))
+
+
+def _fecha_ok(f):
+    if f is None:
+        return None
+    try:
+        return datetime.strptime(str(f), "%Y-%m-%d").strftime("%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"fecha no válida: {f}") from None
+
+
+def _hora_ok(h):
+    if h in (None, ""):
+        return None
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(h)):
+        raise ValueError(f"hora no válida: {h}")
+    return str(h)
+
+
+def _fecha_txt(f):
+    try:
+        d = datetime.strptime(str(f), "%Y-%m-%d")
+        return f"{DIAS[d.weekday()]} {d:%d-%m}"
+    except ValueError:
+        return str(f)
+
+
+def contexto_chat(sb, esp, pieza_id):
+    """Lo que necesita saber Claude, ya preparado (como hace el chat de la Panel desde el 20-12-2026)."""
+    hoy = datetime.now()
+    partes = [f"Hoy es {DIAS[hoy.weekday()]} {hoy:%d-%m-%Y, %H:%M}."]
+    espacio = sb.uno("espacios", "nombre", id=esp) or {}
+    canales = sb.consulta("canales", f"select=id,nombre,plataforma,cuenta,activo&espacio_id=eq.{esp}&order=orden")
+    nombre_canal = {c["id"]: f"{c['nombre']} ({c['plataforma']})" for c in canales}
+    partes.append(f"Espacio: {espacio.get('nombre', '')}. Canales: " + "; ".join(f"{c['nombre']} · {c['plataforma']} · id {c['id']}" for c in canales if c.get("activo", True)))
+    est = sb.uno("editor_estado", "que,detalle,pieza_id", espacio_id=esp) or {}
+    if est:
+        partes.append(f"Editor del Mac ahora: {est.get('que')} {est.get('detalle') or ''}")
+    cl = cola(sb, esp)
+    partes.append("Cola de edición (en orden): " + ("; ".join(f"{i}. {p['titulo']} ({p['editar']}, id {p['id']})" for i, p in enumerate(cl, 1)) or "vacía"))
+    desde, hasta = hoy.strftime("%Y-%m-%d"), (hoy + timedelta(days=14)).strftime("%Y-%m-%d")
+    prox = sb.consulta("piezas", f"select=id,titulo,formato,fase,fecha,hora,canal_id,editar&espacio_id=eq.{esp}&and=(fecha.gte.{desde},fecha.lte.{hasta})&order=fecha,hora")
+    revisar = sb.consulta("piezas", f"select=id,titulo,formato,fase,fecha,hora,canal_id,editar&espacio_id=eq.{esp}&fase=in.(grabado,editando,para_revisar)")
+    vistas, filas = set(), []
+    for p in prox + revisar:
+        if p["id"] in vistas:
+            continue
+        vistas.add(p["id"])
+        filas.append(f"- {p['titulo']} · {p.get('formato')} · {nombre_canal.get(p.get('canal_id'), 'sin canal')} · fase {p['fase']} · "
+                     f"{_fecha_txt(p['fecha']) + (' ' + p['hora'] if p.get('hora') else '') if p.get('fecha') else 'sin fecha'}"
+                     f"{' · editar ' + p['editar'] if p.get('editar') else ''} · id {p['id']}")
+    partes.append("Piezas de las próximas 2 semanas y las que están en edición o revisión:\n" + ("\n".join(filas) or "(ninguna)"))
+    if pieza_id:
+        p = sb.uno("piezas", "*", id=pieza_id) or {}
+        campos = ("titulo", "formato", "fase", "fecha", "hora", "redes", "estilo", "editar", "editor_dudas", "idea", "guion_gancho",
+                  "guion_desarrollo", "guion_cta", "indicaciones", "bruto_url", "editado_url", "publicado_url", "version_actual", "asignado_claude")
+        ficha = "\n".join(f"{k}: {p.get(k)}" for k in campos if p.get(k) not in (None, "", []))
+        partes.append(f"La pieza de este chat (id {pieza_id}, canal {nombre_canal.get(p.get('canal_id'), 'sin canal')}):\n```\n{ficha[:14000]}\n```")
+        vers = sb.consulta("versiones", f"select=n,url,nota,creado&pieza_id=eq.{pieza_id}&order=n")
+        if vers:
+            partes.append("Versiones: " + "; ".join(f"v{v['n']} {v.get('nota') or ''} ({v['url']})" for v in vers))
+        corrs = sb.consulta("correcciones", f"select=version,minuto,texto,hecha&pieza_id=eq.{pieza_id}&order=version,minuto")
+        if corrs:
+            partes.append("Correcciones:\n" + "\n".join(f"- v{c['version']} {_mmss(c.get('minuto'))} {'[hecha]' if c.get('hecha') else '[por hacer]'} {c['texto']}" for c in corrs))
+        ed = sb.uno("ediciones", "pasos,terminado,resultado", pieza_id=pieza_id)
+        if ed:
+            partes.append("Edición en el Mac: " + ("terminada (" + str(ed.get("resultado")) + ")" if ed.get("terminado") else "en marcha") + ". Pasos: "
+                          + "; ".join(x.get("paso", "") for x in (ed.get("pasos") or [])[-12:]))
+        if p.get("bruto_ruta"):
+            trabajo_ = Path(p["bruto_ruta"])
+            partes.append(f"Carpeta de trabajo del vídeo: `{trabajo_}` (NOTAS.md, export/, direccion/ con PLAN y REVISION).")
+            notas = trabajo_ / "NOTAS.md"
+            if notas.exists():
+                partes.append("NOTAS.md del editor:\n```\n" + notas.read_text()[:6000] + "\n```")
+    return "\n\n".join(partes) + "\n"
+
+
+def conversacion(sb, esp, pieza_id):
+    filtro = f"pieza_id=eq.{pieza_id}" if pieza_id else "pieza_id=is.null"
+    ms = sb.consulta("mensajes", f"select=autor_id,texto,creado,de_claude&espacio_id=eq.{esp}&{filtro}&order=creado.desc&limit=60")[::-1]
+    ids = sorted({m["autor_id"] for m in ms if m.get("autor_id")})
+    nombres = {x["id"]: x["nombre"] for x in sb.consulta("perfiles", f"select=id,nombre&id=in.({','.join(ids)})")} if ids else {}
+    linea = lambda m: f"{'Claude' if m.get('de_claude') else nombres.get(m.get('autor_id'), 'Moha')} ({str(m.get('creado'))[5:16].replace('T', ' ')}): {m['texto']}"   # noqa: E731
+    return "\n".join(linea(m) for m in ms)
+
+
+def aplicar_acciones(sb, esp, autor, acciones):
+    """Comprueba y aplica lo que dejó Claude. Solo lo que el dueño podría hacer en la app, solo en su espacio. Devuelve las
+    líneas para el chat («✓ …» lo hecho, «✗ …» lo que no pasó la comprobación y por qué)."""
+    if not isinstance(acciones, list):
+        return ["✗ No he entendido la lista de acciones: no he cambiado nada."]
+    lineas, corregidas = [], {}
+
+    def pieza(pid):
+        p = sb.uno("piezas", "*", id=pid, espacio_id=esp) if pid else None
+        if not p:
+            raise ValueError("esa pieza no es de este espacio")
+        return p
+
+    for a in acciones[:MAX_ACCIONES]:
+        tipo = a.get("tipo") if isinstance(a, dict) else None
+        try:
+            if tipo == "correccion":
+                p = pieza(a.get("pieza_id"))
+                if p["fase"] != "para_revisar":
+                    raise ValueError("solo se corrige lo que está «Para revisar»")
+                texto = str(a.get("texto") or "").strip()[:4000]
+                if not texto:
+                    raise ValueError("la corrección está vacía")
+                minuto = _minuto(a.get("minuto"))
+                sb.insertar("correcciones", {"pieza_id": p["id"], "version": p["version_actual"], "minuto": minuto, "texto": texto, "autor_id": autor})
+                corregidas[p["id"]] = p
+                lineas.append(f"✓ Corrección añadida en {_mmss(minuto)} («{p['titulo']}»)")
+            elif tipo == "indicaciones":
+                p = pieza(a.get("pieza_id"))
+                texto = str(a.get("texto") or "").strip()
+                if not texto:
+                    raise ValueError("las indicaciones están vacías")
+                nuevo = texto if a.get("modo") == "sustituir" or not (p.get("indicaciones") or "").strip() else p["indicaciones"].rstrip() + "\n" + texto
+                sb.cambiar("piezas", {"indicaciones": nuevo[:8000]}, id=p["id"])
+                lineas.append(f"✓ Indicaciones {'cambiadas' if a.get('modo') == 'sustituir' else 'añadidas'} («{p['titulo']}»)")
+            elif tipo == "mandar_a_editar":
+                p = pieza(a.get("pieza_id"))
+                estilo = str(a.get("estilo") or "")
+                if estilo not in ESTILOS:
+                    raise ValueError(f"no conozco el estilo «{estilo}»")
+                if p.get("editar") == "editando":
+                    raise ValueError("ya se está editando")
+                if p["fase"] in ("para_revisar", "listo", "programado", "publicado"):
+                    raise ValueError("ya está editada: corrígela o apruébala")
+                cambios = {"editar": "corregir" if p.get("editar") == "corregir" else "pedido", "editar_pedido": ahora(), "editor_dudas": "",
+                           "asignado_claude": True, "asignado_a": None}
+                if estilo:
+                    cambios["estilo"] = estilo
+                if (p.get("bruto_ruta") or p.get("bruto_url")) and p["fase"] in ("idea", "guion", "por_grabar"):
+                    cambios["fase"] = "grabado"
+                sb.cambiar("piezas", cambios, id=p["id"])
+                lineas.append(f"✓ Mandada a editar «{p['titulo']}»" + (f" (estilo {estilo})" if estilo else "") + ("" if p.get("bruto_ruta") else " · espera el bruto"))
+            elif tipo == "aprobar":
+                p = pieza(a.get("pieza_id"))
+                if p["fase"] != "para_revisar":
+                    raise ValueError("solo se aprueba lo que está «Para revisar»")
+                sb.cambiar("piezas", {"fase": "listo", **({"editar": "aprobado"} if p.get("editar") else {})}, id=p["id"])
+                lineas.append(f"✓ Aprobada «{p['titulo']}»: pasa a Listo")
+            elif tipo == "mover":
+                p = pieza(a.get("pieza_id"))
+                cambios = {}
+                if "fecha" in a:
+                    cambios["fecha"] = _fecha_ok(a.get("fecha"))
+                if "hora" in a:
+                    cambios["hora"] = _hora_ok(a.get("hora"))
+                if not cambios:
+                    raise ValueError("no dice ni fecha ni hora")
+                sb.cambiar("piezas", cambios, id=p["id"])
+                f, h = cambios.get("fecha", p.get("fecha")), cambios.get("hora", p.get("hora"))
+                lineas.append(f"✓ «{p['titulo']}» " + (f"al {_fecha_txt(f)}" if f else "sin fecha") + (f" a las {h}" if h else ""))
+            elif tipo == "ordenar_cola":
+                orden = [str(x) for x in (a.get("orden") or [])]
+                en_cola = {p["id"] for p in cola(sb, esp)}
+                if not orden or len(set(orden)) != len(orden) or not set(orden) <= en_cola:
+                    raise ValueError("solo se ordenan piezas que ya están en la cola")
+                for p in sb.consulta("piezas", f"select=id,orden_edicion&espacio_id=eq.{esp}&orden_edicion=not.is.null"):
+                    if p["id"] not in orden:
+                        sb.cambiar("piezas", {"orden_edicion": None}, id=p["id"])
+                for i, pid in enumerate(orden, 1):
+                    sb.cambiar("piezas", {"orden_edicion": i}, id=pid)
+                lineas.append(f"✓ Cola reordenada ({len(orden)} {'pieza' if len(orden) == 1 else 'piezas'})")
+            elif tipo == "crear_pieza":
+                titulo = str(a.get("titulo") or "").strip()[:200]
+                if not titulo:
+                    raise ValueError("falta el título")
+                formato = a.get("formato") or "reel"
+                if formato not in FORMATOS:
+                    raise ValueError(f"no conozco el formato «{formato}»")
+                fase = a.get("fase") or "idea"
+                if fase not in ("idea", "guion", "por_grabar"):
+                    raise ValueError("una pieza nueva empieza en idea, guion o por grabar")
+                activos = sb.consulta("canales", f"select=id,plataforma&espacio_id=eq.{esp}&activo=is.true")
+                canal = next((c for c in activos if c["id"] == a.get("canal_id")), None)
+                if activos and not canal:
+                    raise ValueError("elige uno de los canales activos del espacio")
+                redes = {"youtube": ["youtube"], "instagram": ["instagram", "shorts"], "tiktok": ["tiktok"]}.get((canal or {}).get("plataforma"), [])
+                nueva = sb.insertar("piezas", {"espacio_id": esp, "canal_id": canal["id"] if canal else None, "titulo": titulo, "formato": formato, "fase": fase,
+                                               "fecha": _fecha_ok(a.get("fecha")), "hora": _hora_ok(a.get("hora")), "redes": redes, "creado_por": autor,
+                                               **{k: str(a.get(k) or "")[:8000] for k in ("idea", "guion_gancho", "guion_desarrollo", "guion_cta")}})
+                lineas.append(f"✓ Pieza nueva «{titulo}»" + (f" para el {_fecha_txt(nueva.get('fecha'))}" if nueva and nueva.get("fecha") else ""))
+            elif tipo == "campo":
+                p = pieza(a.get("pieza_id"))
+                campo, valor = a.get("campo"), str(a.get("valor") if a.get("valor") is not None else "")
+                if campo not in CAMPOS_CHAT:
+                    raise ValueError(f"el campo «{campo}» no se cambia desde el chat")
+                if campo == "formato" and valor not in FORMATOS:
+                    raise ValueError(f"no conozco el formato «{valor}»")
+                if campo == "titulo" and not valor.strip():
+                    raise ValueError("el título no puede quedar vacío")
+                sb.cambiar("piezas", {campo: valor.strip()[:200] if campo == "titulo" else valor[:8000]}, id=p["id"])
+                lineas.append(f"✓ {campo.replace('_', ' ').capitalize()} cambiado («{p['titulo']}»)")
+            else:
+                raise ValueError(f"no sé hacer «{tipo}» desde el chat")
+        except ValueError as e:
+            lineas.append(f"✗ No he podido: {e}" + (f" ({tipo})" if tipo else ""))
+    for p in corregidas.values():   # como corregir(): vuelve a editarse; si la editó el Mac desde el Estudio, a su cola
+        cambios = {"fase": "editando"}
+        if p.get("asignado_claude") and p.get("editar"):
+            cambios.update(editar="corregir", editar_pedido=ahora())
+        sb.cambiar("piezas", cambios, id=p["id"])
+    if len(acciones) > MAX_ACCIONES:
+        lineas.append(f"✗ Solo aplico {MAX_ACCIONES} acciones de una vez: el resto, pídemelas otra vez.")
+    return lineas
+
+
+def responder_hilo(sb, esp, pieza_id, pendientes, probar=False):
+    """Contesta un hilo (el chat de una pieza o el general) con todas sus preguntas pendientes a la vez."""
+    R_ = editor_de_siempre()
+    ids = [m["id"] for m in pendientes]
+    autor = pendientes[-1].get("autor_id")
+    rol = (sb.uno("miembros", "rol", espacio_id=esp, usuario_id=autor) or {}).get("rol") if autor else None
+    filtro_ids = f"id=in.({','.join(ids)})"
+    if rol != "dueno":   # la base de datos ya no lo deja; por si acaso
+        sb.cambiar_q("mensajes", {"claude_estado": "error"}, filtro_ids)
+        return "sin permiso"
+    donde = (f"el chat de la pieza «{(sb.uno('piezas', 'titulo', id=pieza_id) or {}).get('titulo', '')}» (id {pieza_id})" if pieza_id
+             else "el chat GENERAL del espacio: organizar el calendario, el orden de edición y el contenido de la semana")
+    conv, ctx = conversacion(sb, esp, pieza_id), contexto_chat(sb, esp, pieza_id)
+    if probar:
+        log(f"[prueba] respondería en {donde}:\n{conv[-500:]}")
+        return "prueba"
+    sb.cambiar_q("mensajes", {"claude_estado": "pensando"}, filtro_ids)   # la app enseña «Claude está escribiendo…»
+    with tempfile.TemporaryDirectory(prefix="estudio-chat-") as td:
+        resp, acc = Path(td) / "respuesta.md", Path(td) / "acciones.json"
+        codigo, salida = R_.lanzar(PROMPT_CHAT_ESTUDIO.format(donde=donde, conversacion=conv, contexto=ctx, respuesta=resp, acciones=acc), "medium", 0.4, 80)
+        texto = resp.read_text().strip() if resp.exists() else ""
+        acciones, mal = [], ""
+        if acc.exists() and acc.read_text().strip():
+            try:
+                acciones = json.loads(acc.read_text())
+            except ValueError:
+                mal = "✗ La lista de acciones no era válida: no he cambiado nada."
+    if not texto and not acciones:
+        sb.cambiar_q("mensajes", {"claude_estado": "error"}, filtro_ids)
+        log(f"chat sin respuesta ({codigo}): {str(salida)[-200:]}")
+        return "error"
+    lineas = aplicar_acciones(sb, esp, autor, acciones) if acciones else []
+    if mal:
+        lineas.append(mal)
+    cuerpo = (texto + ("\n\n" + "\n".join(lineas) if lineas else "")).strip()
+    sb.insertar("mensajes", {"espacio_id": esp, "pieza_id": pieza_id, "texto": cuerpo[:4000], "de_claude": True})
+    sb.cambiar_q("mensajes", {"claude_estado": "hecho"}, filtro_ids)
+    return "hecho"
+
+
+def chat(sb, probar=False):
+    """Lo lanza `vuelta` aparte, con su cerrojo (independiente del de `trabajo`: una edición larga no lo retrasa)."""
+    f = _cerrojo_chat()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return "ocupado"
+    try:
+        # Si el chat anterior se cortó (Mac dormido, cierre), lo que quedó «pensando» vuelve a la cola
+        huerfanas = [m["id"] for m in preguntas(sb, "pensando")]
+        if huerfanas and not probar:
+            sb.cambiar_q("mensajes", {"claude_estado": "pendiente"}, f"id=in.({','.join(huerfanas)})")
+        hilos = {}
+        for m in preguntas(sb):
+            hilos.setdefault((m["espacio_id"], m.get("pieza_id")), []).append(m)
+        res = []
+        for (esp, pid), ms in hilos.items():
+            try:
+                res.append(responder_hilo(sb, esp, pid, ms, probar))
+            except Exception as e:   # noqa: BLE001  un hilo que falla no para los demás
+                log(f"chat {pid or 'general'}: {e!r}")
+                sb.cambiar_q("mensajes", {"claude_estado": "error"}, f"id=in.({','.join(m['id'] for m in ms)})")
+                res.append("error")
+        return ", ".join(res) or "nada"
+    finally:
+        fcntl.flock(f, fcntl.LOCK_UN)
+        f.close()
+
+
 def ver(sb, espacio=None):
     for e in [espacio] if espacio else mis_espacios(sb):
         print(json.dumps({"espacio": e, "editor": sb.uno("editor_estado", espacio_id=e),
@@ -746,13 +1115,13 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat"):
         print(__doc__)
         return 0
     try:
         sb = cliente(transporte)
     except SinClave as e:
-        # Sin clave no se hace nada. El aviso va al registro como mucho una vez por hora (el LaunchAgent llama cada 30 s).
+        # Sin clave no se hace nada. El aviso va al registro como mucho una vez por hora (el LaunchAgent llama cada 15 s).
         marca = CACHE / "aviso-sin-clave"
         try:
             reciente = (datetime.now().timestamp() - marca.stat().st_mtime) < 3600
@@ -785,13 +1154,15 @@ def main(a, transporte=None):
             comprobar(sb)
         elif orden == "trabajo":
             print(trabajo(sb, probar="--probar" in a))
+        elif orden == "chat":
+            print(chat(sb, probar="--probar" in a))
         elif orden == "cola":
             for e in mis_espacios(sb):
                 for i, p in enumerate(cola(sb, e), 1):
                     print(f"{i}. {p['titulo']} · {p['editar']} · {'con bruto' if p.get('bruto_ruta') else 'esperando el bruto'}")
     except Exception as e:   # noqa: BLE001  nunca para una edición
         log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0

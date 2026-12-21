@@ -397,3 +397,26 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .qgrp{display:flex;align-items:baseline;gap:8px;margin:12px 0 2px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 .qgrp span{text-transform:none;letter-spacing:0;font-weight:500}
 .blk.auto .subida select.inp{max-width:220px}
+
+/* ---- chat con Claude (0.5.0) */
+.chbt{display:flex;flex-direction:column;gap:6px;flex:none}
+@media (max-width:520px){.chin{flex-wrap:wrap}.chin textarea{flex-basis:100%}.chbt{flex-direction:row;width:100%}.chbt .btn{flex:1}}
+.msg .mh{display:inline-flex;align-items:center;gap:5px}
+.msg .mh .av{width:18px;height:18px;font-size:9.5px}
+.msg .mh svg.ui{width:13px;height:13px;color:#C66A4A}
+.msg.cl .bur{background:color-mix(in srgb,#D97757 8%,var(--card));border-color:color-mix(in srgb,#D97757 28%,var(--line2))}
+.msg.cl{max-width:92%}
+.msg.cl.esc .bur{color:var(--muted);font-style:italic;display:inline-flex;align-items:center;gap:8px}
+.msg.cl.err .bur{background:var(--danger-bg);border-color:color-mix(in srgb,var(--danger) 30%,var(--line2));color:var(--danger);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.msg.cl.err .btn{color:var(--text)}
+.msg.yo.aclaude .bur{background:#B8573A;border-color:#B8573A}
+.dots{display:inline-flex;gap:3px}
+.dots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.35;animation:punto 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes punto{0%,80%,100%{opacity:.25}40%{opacity:.9}}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.6}}
+.chl.alto{max-height:none;min-height:40vh}
+.claude-gen{margin-top:0}
+.vacio-claude{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:24px 10px;color:var(--muted)}
+.vacio-claude b{color:var(--text)}
+.vacio-claude .av.lg{width:44px;height:44px;font-size:18px}
