@@ -1,4 +1,4 @@
-# Conector del Estudio (fase 3, paso 1) · diseño
+# Conector de ConteniOS (fase 3, paso 1) · diseño
 
 > **Estado (21-12-2026): diseño aprobado; 0.9.0 construido y probado sin red, SIN ACTIVAR** (rama `conector-090`). Hecho:
 > la función `mcp` con las 7 herramientas de lectura, la página de consentimiento, la parte 12 y sus pruebas (sin ejecutar).
@@ -36,9 +36,9 @@ Claude / ChatGPT de cada persona
    │ 2. lee los metadatos → servidor de autorización = https://<proyecto>.supabase.co/auth/v1
    │ 3. se registra (DCR) y abre /auth/v1/oauth/authorize (PKCE S256)
    ▼
-Supabase Auth ──► redirige a la PÁGINA DE CONSENTIMIENTO del Estudio: https://estudio.mohadietista.com/app/conectar.html?authorization_id=…
+Supabase Auth ──► redirige a la PÁGINA DE CONSENTIMIENTO de ConteniOS: https://estudio.mohadietista.com/app/conectar.html?authorization_id=…
                     · si no hay sesión: correo → código (lo mismo que la app) → vuelve aquí
-                    · enseña «<Claude/ChatGPT> quiere usar el Estudio con tu cuenta (tus espacios: …)» → Permitir / No
+                    · enseña «<Claude/ChatGPT> quiere usar ConteniOS con tu cuenta (tus espacios: …)» → Permitir / No
                     · approveAuthorization → vuelta a Claude con el código
    │ 4. Claude cambia el código por el token (de esa persona) y llama a las herramientas con él
    ▼
@@ -57,12 +57,12 @@ Postgres (RLS)  ← nunca la clave maestra: la función no lee SUPABASE_SERVICE_
 
 ## 3. Cómo entra una persona
 
-1. En su Claude: Ajustes → Conectores → Añadir conector personalizado → nombre «Estudio» y la URL del §2.
-2. Pulsa Conectar: se abre la página del Estudio. Si no ha entrado nunca en ese navegador, pone su correo y el código que le
+1. En su Claude: Ajustes → Conectores → Añadir conector personalizado → nombre «ConteniOS» y la URL del §2.
+2. Pulsa Conectar: se abre la página de ConteniOS. Si no ha entrado nunca en ese navegador, pone su correo y el código que le
    llega (el mismo correo y SMTP de la app; el registro sigue cerrado: solo entra quien ya tiene cuenta o invitación).
 3. La página dice qué IA pide entrar y con qué cuenta, y lista sus espacios y su rol. **Permitir** → vuelve a Claude.
 4. Desde entonces, en cada conversación, el conector actúa como ella. Puede **desconectarlo** desde Claude o desde el
-   Estudio (Ajustes → «Conectores», que lista los clientes con permiso y llama a `revokeGrant`).
+   ConteniOS (Ajustes → «Conectores», que lista los clientes con permiso y llama a `revokeGrant`).
 
 ## 4. La identidad hasta la base de datos
 
@@ -123,7 +123,7 @@ Fuera de la primera versión (se valoran después, con Moha): `aprobar` (hoy sol
 ## 6. Lo que nunca hace
 
 - **Borrar** (como mucho, papelera) ni sacar de la papelera.
-- **Publicar** en redes ni programar nada fuera del Estudio.
+- **Publicar** en redes ni programar nada fuera de ConteniOS.
 - **Escribir a nadie**: ni correos, ni invitaciones, ni mensajes al Claude del editor automático.
 - **Tocar el equipo**: roles, permisos, invitaciones, espacios, canales.
 - **Usar la clave maestra** o actuar como otra persona.
@@ -168,7 +168,7 @@ editor de funciones del panel.
    hace con calma y con copia del día.
 2. **Authentication → OAuth Server**: activar; **Authorization Path** = la ruta de `app/conectar.html` (sobre la Site URL);
    **Allow Dynamic OAuth Apps** = activado.
-3. **Authentication → URL Configuration**: comprobar la Site URL (el dominio del Estudio).
+3. **Authentication → URL Configuration**: comprobar la Site URL (el dominio de ConteniOS).
 4. **Edge Functions**: desplegar `mcp` con `verify_jwt = false` (`npx supabase functions deploy mcp --no-verify-jwt` o desde
    el panel).
 5. **SQL**: la parte 12 (bloqueos con token de conector y `conector_uso`) y `pruebas_rls.sql`.
@@ -180,7 +180,7 @@ editor de funciones del panel.
   paso 0 de §11 antes de escribir herramientas.
 - **ChatGPT**: hoy solo en Business y Enterprise/Edu. Para Amal y Ayman, lo realista es Claude (gratis, un conector).
 - **Sin ámbitos ni audiencia**: lo acotamos con `client_id` en la parte 12 (§4).
-- **Alternativa si OAuth no va**: **token personal**. En Ajustes del Estudio, «Crear token para mi IA» (se guarda solo su
+- **Alternativa si OAuth no va**: **token personal**. En Ajustes de ConteniOS, «Crear token para mi IA» (se guarda solo su
   huella); en Claude, el conector con «cabecera de API» (todos los planes). La función busca la huella y actúa como esa
   persona con un JWT corto firmado para ella. Vale para Claude; ChatGPT solo admite OAuth o nada.
 
@@ -202,7 +202,7 @@ Por si el servidor OAuth de Supabase no pasa el paso 0. Se decide entre los dos 
   lo admiten). ChatGPT no: solo OAuth o nada.
 - La función `mcp` calcula la huella del token que llega, la busca con una función `token_de(huella)` (security definer,
   solo para la función) que devuelve la persona si el token está vivo y apunta el último uso. Con la persona, la función
-  firma un **JWT corto (5 min) de esa persona** con una clave de firma propia del Estudio guardada como secreto de la función,
+  firma un **JWT corto (5 min) de esa persona** con una clave de firma propia de ConteniOS guardada como secreto de la función,
   con `client_id = 'token:<id>'`, y llama a la base con él: RLS y parte 12 como con OAuth. La clave maestra, nunca.
   (Alternativa sin firmar JWT: funciones `con_token(...)` que reciben la huella y comprueban todo dentro; más código por herramienta.)
 

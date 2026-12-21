@@ -1,6 +1,6 @@
-# Pruebas del Estudio de contenido
+# Pruebas de ConteniOS
 
-Qué pruebas tiene el Estudio, qué mira cada una, cómo se lanzan y qué hay que pasar antes de publicar una versión.
+Qué pruebas tiene ConteniOS, qué mira cada una, cómo se lanzan y qué hay que pasar antes de publicar una versión.
 Todos los comandos se lanzan **desde la raíz del repositorio**. Recuentos de la versión 0.8.0 (21-12-2026).
 
 ## Tipos de prueba
@@ -92,7 +92,7 @@ Lo básico del trabajador del Mac: sin clave se para y avisa sin tocar nada; el 
 python3 pruebas/trabajador_edicion_prueba.py
 ```
 
-El paso de **recoger brutos y editar** lo pedido desde el Estudio. Importa de verdad el editor de siempre (`recoger_brutos.py`, con sus órdenes reales para director, montador y revisor), pero cambia en memoria todo lo que tendría efecto: lanzar a Claude, el juez, la transcripción, Drive y su registro. Comprueba: sin bruto la pieza espera; el bruto se une a su pieza por el nombre; editar pasa por director → montador → revisión y deja la pieza en «Para revisar» con su enlace; corregir hace la versión 2 y borra la v1; dudas y límite de uso; seguridad (el nombre del archivo de Drive se limpia); y `--probar` no cambia nada.
+El paso de **recoger brutos y editar** lo pedido desde ConteniOS. Importa de verdad el editor de siempre (`recoger_brutos.py`, con sus órdenes reales para director, montador y revisor), pero cambia en memoria todo lo que tendría efecto: lanzar a Claude, el juez, la transcripción, Drive y su registro. Comprueba: sin bruto la pieza espera; el bruto se une a su pieza por el nombre; editar pasa por director → montador → revisión y deja la pieza en «Para revisar» con su enlace; corregir hace la versión 2 y borra la v1; dudas y límite de uso; seguridad (el nombre del archivo de Drive se limpia); y `--probar` no cambia nada.
 
 **Necesita** el editor de siempre en la carpeta que indica `ESTUDIO_EDITOR_DIR` (por defecto, la del Mac del dueño). En otro ordenador sin esa carpeta, esta prueba no arranca.
 
@@ -133,6 +133,16 @@ node pruebas/estilos_css_prueba.mjs [rama base, por defecto main]
 
 Que el CSS nuevo **no cambia nada de las pantallas de siempre**: pinta Inicio, Tablero, Calendario, Editor, Ajustes, Equipo, Métricas y dos fichas con el modo de prueba, las abre en Chrome sin ventana con el CSS de la rama base y con el de ahora, y compara los estilos calculados de cada elemento (también ::before y ::after) a 1440 y a 390 px. Lo de los estilos (su pestaña y su bloque en la ficha) no se compara. Sin Chrome, se salta.
 
+Desde la 0.13.0 no compara colores (la paleta de ConteniOS los cambia a propósito): solo sitio y tamaño. Los colores los mide la siguiente.
+
+### `pruebas/marca_contraste_prueba.mjs` · 18 comprobaciones
+
+```sh
+node pruebas/marca_contraste_prueba.mjs
+```
+
+La marca de ConteniOS: el nombre en el manifiesto, el título y la pantalla de inicio; el icono MZ1; que no queda el azul de antes; que la lima no se usa de fondo; el logotipo de cada tema; y el **contraste AA de todo el texto** de todas las pantallas (entrar y unas 13 por rol, con Moha, Ayman y Sara, una ficha por fase), en claro y en oscuro, a 1440 y a 390 px, sobre su fondo de verdad. Tarda unos minutos (Chrome sin ventana); sin Chrome, solo lo primero.
+
 ### `pruebas/estilos_ejemplos_prueba.py` · 22 comprobaciones
 
 ```sh
@@ -147,7 +157,7 @@ Los **vídeos de ejemplo**: 1-3 clips por estilo de sus piezas editadas más rec
 python3 pruebas/estilos_gestion_prueba.py
 ```
 
-**Gestionar estilos** desde el Estudio: cada acción (crear, aprobar, mejorar y aceptar o descartar, renombrar, editar, archivar, recuperar, duplicar) sobre copias temporales de los archivos reales, con descarga y Claude de mentira. Comprueba que cambia el archivo que toca, que guarda la copia de antes, que la bóveda de verdad no se toca y que el código nunca borra.
+**Gestionar estilos** desde ConteniOS: cada acción (crear, aprobar, mejorar y aceptar o descartar, renombrar, editar, archivar, recuperar, duplicar) sobre copias temporales de los archivos reales, con descarga y Claude de mentira. Comprueba que cambia el archivo que toca, que guarda la copia de antes, que la bóveda de verdad no se toca y que el código nunca borra.
 
 ### `pruebas/metricas_prueba.py` · 37 comprobaciones
 
@@ -231,7 +241,7 @@ Qué hace:
 
 **No cambia nada:** no arregla, no hace commits y no publica. Los arreglos los decide el dueño.
 
-Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera saber si todo funciona y se ve bien («revisa la app», «pasa el revisor del Estudio»).
+Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera saber si todo funciona y se ve bien («revisa la app», «pasa el revisor de ConteniOS»).
 
 ## Antes de publicar una versión
 
@@ -240,7 +250,7 @@ Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera sa
   node pruebas/recorrido-demo.mjs && node pruebas/vistas-humo.mjs && node pruebas/app_seguridad.mjs && node pruebas/app_seguridad.mjs --marco \
   && python3 pruebas/trabajador_prueba.py && python3 pruebas/trabajador_edicion_prueba.py && python3 pruebas/trabajador_chat_prueba.py \
   && python3 pruebas/fuente_prueba.py && python3 pruebas/metricas_prueba.py && python3 pruebas/respaldo_prueba.py && python3 pruebas/salida_prueba.py \
-  && python3 pruebas/estilos_prueba.py && python3 pruebas/estilos_gestion_prueba.py && python3 pruebas/estilos_ejemplos_prueba.py && node pruebas/estilos_css_prueba.mjs
+  && python3 pruebas/estilos_prueba.py && python3 pruebas/estilos_gestion_prueba.py && python3 pruebas/estilos_ejemplos_prueba.py && node pruebas/estilos_css_prueba.mjs && node pruebas/marca_contraste_prueba.mjs
   ```
 - [ ] Si ha cambiado algo de `supabase/`: ejecutada la parte nueva y `supabase/pruebas_rls.sql` sin ninguna `FALLA` (y con comprobaciones nuevas para lo nuevo).
 - [ ] Si han cambiado los límites del Claude del chat: `python3 pruebas/chat_limites_real.py` (gasta una llamada).

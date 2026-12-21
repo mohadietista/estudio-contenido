@@ -1,6 +1,6 @@
 # La orden `estudio`
 
-Para trabajar con las piezas del Estudio desde la Terminal, desde Claude y desde las skills (desde la 0.8.0: «una sola
+Para trabajar con las piezas de ConteniOS desde la Terminal, desde Claude y desde las skills (desde la 0.8.0: «una sola
 fuente»). Usa la clave del trabajador del Mac y trabaja **solo en el espacio de Moha** (el del archivo fijado). Todo pasa por
 las mismas comprobaciones que el chat con Claude y queda en el historial de cada pieza. **Nunca borra**: como mucho, a la
 papelera (30 días para recuperarla).

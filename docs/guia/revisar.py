@@ -1,6 +1,6 @@
 # Hojas de contacto del PDF (8 páginas por imagen) en revision/, para revisar la maqueta de un vistazo.
 import fitz, sys, os
-doc=fitz.open(sys.argv[1] if len(sys.argv)>1 else 'Guía del Estudio de contenido.pdf'); os.makedirs('revision',exist_ok=True)
+doc=fitz.open(sys.argv[1] if len(sys.argv)>1 else 'Guía de ConteniOS.pdf'); os.makedirs('revision',exist_ok=True)
 for f in os.listdir('revision'): os.remove(os.path.join('revision',f))
 W,H=int(595*0.5),int(842*0.5)
 for s in range(0,doc.page_count,8):

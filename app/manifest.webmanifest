@@ -1,17 +1,17 @@
 {
-  "name": "Estudio de contenido",
-  "short_name": "Estudio",
+  "name": "ConteniOS",
+  "short_name": "ConteniOS",
   "id": "estudio-de-contenido",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0E0F11",
-  "theme_color": "#0E0F11",
+  "background_color": "#130E1F",
+  "theme_color": "#130E1F",
   "lang": "es",
   "description": "Producir contenido en equipo: piezas, calendario, edición, correcciones y chat por pieza.",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ]
 }

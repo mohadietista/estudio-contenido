@@ -242,7 +242,7 @@ def o_copia(sb, a):
 
 
 def parser():
-    ap = argparse.ArgumentParser(prog="estudio", description="Las piezas del Estudio de contenido, desde la terminal.", epilog=__doc__.split("Uso:")[0])
+    ap = argparse.ArgumentParser(prog="estudio", description="Las piezas de ConteniOS, desde la terminal.", epilog=__doc__.split("Uso:")[0])
     s = ap.add_subparsers(dest="orden", required=True)
     x = s.add_parser("piezas"); x.add_argument("--desde"); x.add_argument("--hasta"); x.add_argument("--fase"); x.add_argument("--canal"); x.add_argument("--json", action="store_true")
     x = s.add_parser("pieza"); x.add_argument("clave"); x.add_argument("--json", action="store_true")

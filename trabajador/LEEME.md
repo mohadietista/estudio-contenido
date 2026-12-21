@@ -1,9 +1,9 @@
-# Trabajador del Mac del Estudio
+# Trabajador del Mac de ConteniOS
 
-`estudio_trabajador.py` cuenta en el Estudio lo que hace el editor del Mac (latido, qué hace, cola, actividad) y, de cada
+`estudio_trabajador.py` cuenta en ConteniOS lo que hace el editor del Mac (latido, qué hace, cola, actividad) y, de cada
 edición, sus pasos y la vista previa (cubo privado `previas` de Supabase). Es el equivalente de `en_directo.py` (rama
-`editor` de la app Panel) para el Estudio. **El editor de siempre y la app Panel no cambian**: este trabajador solo importa
-`ligera()` de `en_directo.py` para hacer la previa igual. Lo pedido en el Estudio lo edita este trabajador (paso 2b); lo
+`editor` de la app Panel) para ConteniOS. **El editor de siempre y la app Panel no cambian**: este trabajador solo importa
+`ligera()` de `en_directo.py` para hacer la previa igual. Lo pedido en ConteniOS lo edita este trabajador (paso 2b); lo
 pedido en la Panel, el editor de siempre.
 
 ## Mandar a editar (paso 2b)
@@ -65,10 +65,10 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
 
 ## Copias de seguridad (0.6.0)
 
-- `vuelta` lanza `respaldo` una vez al día, aparte y con su cerrojo. Baja todas las tablas del Estudio (también las métricas, desde la 0.7.0) y las cuentas (id y
+- `vuelta` lanza `respaldo` una vez al día, aparte y con su cerrojo. Baja todas las tablas de ConteniOS (también las métricas, desde la 0.7.0) y las cuentas (id y
   correo) a `~/Library/Application Support/estudio-respaldos/AAAA-MM-DD/` (`<tabla>.json.gz` con permisos 600 y un
   `manifiesto.json` con filas, sha256, VERSION y la huella del SQL). Se quedan 14 diarias, 8 semanales y 12 mensuales.
-- Copia también las 30 últimas a Drive, en **«Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido»** (si existe
+- Copia también las 30 últimas a Drive, en **«Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/ConteniOS»** (si existe
   «2. ÁREAS»). Llevan los textos de las piezas y los correos del equipo: es el Drive de Moha, no se comparte.
 - Si una tabla baja a menos de la mitad que en la copia anterior, se avisa en la Actividad del editor y en el registro.
 - **Restaurar todo:** `python3 estudio_trabajador.py respaldo restaurar AAAA-MM-DD` escribe `restaurar.sql` junto a la copia
@@ -86,7 +86,7 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
 - `vuelta` mira cada minuto los tres JSON que ya escribe la Panel en la bóveda (`07 Sistema/Panel/Publicaciones.json`,
   `Metricas.json` y `Estadisticas.json`; los generan la rutina de la nube y la tarea `controles-semanales` de los domingos).
   Si no han cambiado (tamaño y fecha), no hace nada. Si han cambiado:
-  1. une lo programado y publicado a su pieza del Estudio, como la Panel: la ficha de origen (lo que la Panel ya emparejó),
+  1. une lo programado y publicado a su pieza de ConteniOS, como la Panel: la ficha de origen (lo que la Panel ya emparejó),
      el enlace, el título y, al final, la fecha (solo si ese día hay una única publicación de su clase). Fase solo hacia
      delante; enlace, fecha y hora solo si estaban vacíos;
   2. sube las métricas de cada publicación a `metricas_piezas` (en lotes de 100) y borra las que ya no están;
@@ -99,7 +99,7 @@ Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre
 
 ## La orden `estudio` (fase 2e, 0.8.0)
 
-Para que Claude (y las skills) creen y cambien piezas en el Estudio en vez de escribir fichas en la bóveda.
+Para que Claude (y las skills) creen y cambien piezas en ConteniOS en vez de escribir fichas en la bóveda.
 Instalar el atajo (una vez): `ln -s ~/Proyectos/Apps/estudio-contenido/trabajador/estudio ~/.local/bin/estudio`.
 
     estudio piezas [--desde F] [--hasta F] [--fase F] [--canal NOMBRE] [--json]

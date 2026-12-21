@@ -1,6 +1,6 @@
-# Seguridad del Estudio de contenido
+# Seguridad de ConteniOS
 
-Cómo está protegido el Estudio: quién puede qué, cómo se entra, qué hace (y qué nunca hace) Claude, y cómo se recuperan los
+Cómo está protegido ConteniOS: quién puede qué, cómo se entra, qué hace (y qué nunca hace) Claude, y cómo se recuperan los
 datos. Las reglas exactas de la base están en `DATOS.md`. Este repositorio es **público**: aquí no hay claves, correos ni
 fallos abiertos; las auditorías de seguridad se guardan fuera.
 
@@ -12,7 +12,7 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
 - **La clave secreta, solo en el Mac.** La app usa la clave pública (segura por diseño gracias a la RLS). La clave secreta la
   usa únicamente el trabajador, desde un archivo con permisos 600 que el código lee y nunca escribe ni imprime.
 - **Nada se pierde sin red**: papelera de 30 días, historial de cada cambio de una pieza y copias diarias (local y Drive).
-- **Datos separados**: el Estudio es un proyecto de Supabase aparte; aquí no entra ningún dato de clientes de nutrición.
+- **Datos separados**: ConteniOS es un proyecto de Supabase aparte; aquí no entra ningún dato de clientes de nutrición.
 
 ## 2. Quién puede qué
 
@@ -41,7 +41,7 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
 - **El Mac trabaja solo para espacios fijados**: el archivo local `estudio-fijado` dice para qué espacios y qué dueño trabaja
   el trabajador; nadie puede ponerlo a trabajar para otro espacio desde la app.
 
-## 4. Claude en el Estudio
+## 4. Claude en ConteniOS
 
 Claude interviene de dos formas, las dos en el Mac de Moha y con límites:
 
@@ -55,7 +55,7 @@ Claude interviene de dos formas, las dos en el Mac de Moha y con límites:
 - Lo que hace queda en el chat («✓» hecho, «✗» y por qué no) y en el historial de la pieza.
 
 **El editor automático y la orden `estudio`**
-- Edita vídeos que el dueño le manda, en una carpeta de trabajo por pieza dentro de la carpeta del Estudio; los nombres de
+- Edita vídeos que el dueño le manda, en una carpeta de trabajo por pieza dentro de la carpeta de ConteniOS; los nombres de
   archivo se limpian antes de usarse.
 - La orden `estudio` (para Claude y las skills) pasa por las mismas comprobaciones que el chat y **nunca borra**: como mucho,
   a la papelera.
@@ -65,10 +65,10 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 
 ## 5. Protecciones de la app
 
-- Cabecera CSP estricta: solo carga código propio y solo habla con el Supabase del Estudio.
+- Cabecera CSP estricta: solo carga código propio y solo habla con el Supabase de ConteniOS.
 - No se deja pintar dentro de otra página (evita que la incrusten para engañar clics).
 - Todo texto de personas se escapa antes de pintarlo.
-- Al salir, se borra lo guardado en el navegador del Estudio.
+- Al salir, se borra lo guardado en el navegador de ConteniOS.
 - Tiempo real filtrado por espacio: cada persona solo recibe avisos de su espacio.
 
 ## 6. Protecciones de los datos

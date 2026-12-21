@@ -207,7 +207,7 @@ cre = next(x for x in notas if "Creatina" in x.name)
 t = cre.read_text()
 ok(cre.parent.name == "2026-12" and "tipo: contenido" in t and f"estudio_id: {F.t['piezas'][0]['id']}" in t and "canal: mohadietista" in t
    and "plataforma: instagram" in t and "fase: grabado" in t or "fase: idea" in t, "en «AAAA-MM/», con su frontmatter (tipo, estudio_id, canal, plataforma, fase…)")
-ok("se edita en el Estudio" in t and "## Gancho" in t and "https://estudio.mohadietista.com/app/#/pieza/" in t, "dice que se edita en el Estudio, con el enlace, y lleva el guion")
+ok("se edita en ConteniOS" in t and "## Gancho" in t and "https://estudio.mohadietista.com/app/#/pieza/" in t, "dice que se edita en el Estudio, con el enlace, y lleva el guion")
 ok(not any("De otro espacio" in x.name or "papelera" in x.name.lower() for x in notas), "ni lo de otro espacio ni lo de la papelera")
 mt = {x: x.stat().st_mtime_ns for x in notas}
 ok("0 notas escritas" in T.copia_obsidian(sb) and all(x.stat().st_mtime_ns == mt[x] for x in notas), "si nada cambia, no se reescribe nada")

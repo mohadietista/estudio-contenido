@@ -1,8 +1,8 @@
-// Estudio de contenido · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
+// ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.12.2';
+export const VERSION = '0.13.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -24,7 +24,7 @@ const rol = () => S.esp && S.esp.rol;
 const esDueno = () => rol() === 'dueno';
 const puede = k => esDueno() || !!S.perm[k]; // permisos por miembro (Equipo)
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
-const COLORES = ['#4F8DD6', '#2E9D6A', '#C8507A', '#D9844F', '#9B7BD0', '#3FA7A0', '#C9A227'];
+const COLORES = ['#2F75C8', '#268157', '#C44471', '#B55D27', '#8761C7', '#307E79', '#8D721B'];   // 0.13.0: más oscuros, para que la inicial en blanco pase AA (4,5:1)
 const colorDe = id => { let h = 0; for (const c of String(id || '')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES[h % COLORES.length]; };
 const persona = id => S.miembros.find(m => m.usuario_id === id);
 const iniciales = n => String(n || '?').trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
@@ -36,7 +36,7 @@ const nombreAuto = p => { const d = deQuienAuto(p); return 'Editor automático' 
 function quienEdita(p, corto) {
   if (p.asignado_claude) return `<span class="quien">${avClaude('', esc(nombreAuto(p)))}<span>${esc(nombreAuto(p))}</span></span>`;
   if (p.asignado_a) { const m = persona(p.asignado_a); return `<span class="quien">${avatar(p.asignado_a)}<span>${esc(m ? m.nombre : 'Sin acceso')}</span></span>`; }
-  return `<span class="quien"><span class="av" style="--c:var(--line)">–</span><span>Sin asignar</span></span>`;
+  return `<span class="quien"><span class="av sin">–</span><span>Sin asignar</span></span>`;
 }
 const laEdita = (p, ini = 'La edita') => S.yo && p.asignado_a === S.yo.id && !p.asignado_claude && ini === 'La edita' ? 'La editas tú'
   : p.asignado_claude || p.asignado_a ? `${ini} ${nombreEditor(p)}` : 'Todavía no la edita nadie';
@@ -122,7 +122,7 @@ async function recargar() {
 }
 async function arrancar() {
   // L4: dentro del marco de otra página (clickjacking), la app no se pinta
-  if (window.top !== window.self) { $('#app').innerHTML = '<div class="entrar"><h1>Estudio de contenido</h1><p class="muted">Esta app no se puede abrir dentro de otra página.</p></div>'; return; }
+  if (window.top !== window.self) { $('#app').innerHTML = '<div class="entrar"><h1>ConteniOS</h1><p class="muted">Esta app no se puede abrir dentro de otra página.</p></div>'; return; }
   if (errorArranque) throw errorArranque;
   S.yo = await datos.sesion();
   if (!S.yo) return render();
@@ -186,7 +186,7 @@ function tabs() {
     : rol() === 'editor' ? [['inicio', '#/', 'Mis piezas', 'inbox'], ...(puede('ver_todas_las_piezas') ? [['tablero', '#/tablero', 'Tablero', 'board']] : []), ['calendario', '#/calendario', 'Calendario', 'cal'], ['editor', '#/editor', 'Editor', 'film'], ...(puede('ver_todas_las_piezas') ? [['metricas', '#/metricas', 'Métricas', 'chart'], ['estilos', '#/estilos', 'Estilos', 'paleta', 'ancho']] : []), ['ajustes', '#/ajustes', 'Ajustes', 'gear']]
     : [['inicio', '#/', 'Inicio', 'inbox'], ['tablero', '#/tablero', 'Tablero', 'board'], ['calendario', '#/calendario', 'Calendario', 'cal'], ['ajustes', '#/ajustes', 'Ajustes', 'gear']];
   const on = vistaActual() === 'equipo' ? 'ajustes' : vistaActual();
-  return `<nav class="tabbar${T.filter(x => !x[4]).length >= 7 ? ' t7' : ''}" aria-label="Secciones"><div class="tb-brand"><b>Estudio</b><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
+  return `<nav class="tabbar${T.filter(x => !x[4]).length >= 7 ? ' t7' : ''}" aria-label="Secciones"><div class="tb-brand"><img class="logotipo claro" src="marca/logotipo-claro.svg" alt="ConteniOS"><img class="logotipo oscuro" src="marca/logotipo-oscuro.svg" alt="ConteniOS"><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
     <div class="tb-menu"><button class="iconbtn" data-act="menu" data-m="${store.get('menu', 'abierta') === 'iconos' ? 'abierta' : 'iconos'}" aria-label="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú a iconos'}" title="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú'}">${ico(store.get('menu', 'abierta') === 'iconos' ? 'right' : 'left')}</button><button class="iconbtn" data-act="menu" data-m="oculta" aria-label="Ocultar el menú" title="Ocultar el menú">${ico('x')}</button></div>
     ${T.map(([k, h, t, i, solo]) => `<a href="${h}" class="tb${on === k ? ' on' : ''}${solo ? ' tb-ancho' : ''}" title="${t}" ${on === k ? 'aria-current="page"' : ''}>${ico(i)}<span class="tbt">${t}</span>${k === 'inicio' && n ? `<span class="badge" aria-label="${n} cosas te tocan">${n}</span>` : ''}</a>`).join('')}
     <div class="tb-pie">${esc(S.yo.nombre)} · v${VERSION}${datos.modo === 'demo' ? ' · prueba' : ''}</div></nav>
@@ -242,11 +242,11 @@ async function render(conservarScroll) {
 
 // ------------------------------------------------------------------ entrar
 function vistaEntrar() {
-  if (datos.modo === 'demo') return `<div class="entrar"><img class="logo" src="icon.svg" alt=""><h1>Estudio de contenido</h1>
+  if (datos.modo === 'demo') return `<div class="entrar"><img class="logotipo claro" src="marca/logotipo-claro.svg" alt="ConteniOS"><img class="logotipo oscuro" src="marca/logotipo-oscuro.svg" alt="ConteniOS"><h1 class="sr">ConteniOS</h1>
     <p class="muted">Modo de prueba: no hay cuentas de verdad ni se manda ningún correo. Elige con quién quieres entrar para probar cada rol.</p>
     <div class="usuarios">${datos.usuariosDemo().map(u => `<button class="usuario" data-act="entrar-como" data-id="${u.id}"><span class="av lg" style="--c:${colorDe(u.id)}">${esc(iniciales(u.nombre))}</span><div><b>${esc(u.nombre)}</b><span>${esc(u.descripcion)}</span></div></button>`).join('')}</div>
     <p class="help" style="margin-top:18px">Consejo: abre dos ventanas (una como Moha y otra como Ayman) y verás los cambios de una en la otra.</p></div>`;
-  return `<div class="entrar"><img class="logo" src="icon.svg" alt=""><h1>Estudio de contenido</h1>
+  return `<div class="entrar"><img class="logotipo claro" src="marca/logotipo-claro.svg" alt="ConteniOS"><img class="logotipo oscuro" src="marca/logotipo-oscuro.svg" alt="ConteniOS"><h1 class="sr">ConteniOS</h1>
     <p class="muted">Escribe tu correo y te mandamos un código para entrar. Sin contraseñas.</p>
     <label class="f">Correo<input class="inp" type="email" id="correo" autocomplete="email" inputmode="email" placeholder="tu@correo.com" value="${esc(store.get('correo-entrar', '') || '')}"></label>
     <div class="botonera"><button class="btn ${store.get('codigo-pedido', false) ? '' : 'primary '}full" data-act="enviar-enlace">${ico('send')}${store.get('codigo-pedido', false) ? 'Mandarme otro código' : 'Mandarme el código'}</button></div>
@@ -320,7 +320,7 @@ const COLUMNAS = [
   { t: 'Para revisar', f: ['para_revisar'] }, { t: 'Listo', f: ['listo', 'programado'] }, { t: 'Publicado', f: ['publicado'] },
 ];
 const fechaCorta = p => p.fecha ? `${fecha(p.fecha, { weekday: 'short' }).replace('.', '')} ${new Date(p.fecha + 'T12:00').getDate()}${p.hora ? ' · ' + p.hora : ''}` : '';
-const avQuien = p => p.asignado_claude ? avClaude() : p.asignado_a ? avatar(p.asignado_a) : '<span class="av" style="--c:var(--line)" title="Sin asignar">–</span>';
+const avQuien = p => p.asignado_claude ? avClaude() : p.asignado_a ? avatar(p.asignado_a) : '<span class="av sin" title="Sin asignar">–</span>';
 function tarjeta(p, unaFase) {
   return `<a class="nc" href="#/pieza/${p.id}"><div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
     <div class="nt">${esc(p.titulo)}</div><div class="nm">${avQuien(p)}<span class="nf">${esc(fechaCorta(p))}</span></div></a>`;
@@ -701,7 +701,7 @@ async function vistaEditor() {
     const pc = +((String(E.detalle || '').match(/\((\d+) %\)/) || [])[1] || NaN);
     h += `<section class="ahora activo"><span class="ah-ic">${ico(E.que === 'recogiendo' ? 'download' : 'search')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>${esc(QUE_TXT[E.que])}${E.desde ? ' · desde las ' + esc(horaTxt(E.desde)) : ''}</div>
       <h2>${esc(String(E.detalle || '').replace(/:.*$/, '').replace(/ \(\d+ %\)$/, '') || QUE_TXT[E.que])}</h2>${isNaN(pc) ? '' : `<div class="pbar"><i style="width:${pc}%"></i></div>`}</div></section>`;
-  } else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length ? 'Empieza en un momento.' : 'Cuando pidas una edición en el Estudio, la verás aquí.')}</p></div></section>`;
+  } else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length ? 'Empieza en un momento.' : 'Cuando pidas una edición en ConteniOS, la verás aquí.')}</p></div></section>`;
   const cola = (P.length && (sinBruto.length || C.length || Dr.length) ? `<div class="qgrp">Por editar<span>con el bruto, en este orden</span></div>` : '') + P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
       ${mueve ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-i="${i}" data-d="-1" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-i="${i}" data-d="1" aria-label="Bajar en la cola"${i < P.length - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : ''}</div>`).join('')
     + (sinBruto.length ? `<div class="qgrp">Esperando el bruto<span>súbelo a «1 · Brutos ESTUDIO» en Drive</span></div>` + sinBruto.map(x => `<a class="qrow" href="#/pieza/${esc(x.id)}"><span class="qn">${ico('upload')}</span><span class="grow"><span class="qt">${esc(x.titulo)}</span><span class="qs">Edición pedida · falta el vídeo</span></span>${ico('right')}</a>`).join('') : '')
@@ -904,7 +904,7 @@ async function bloqueResultados(p) {
 
 
 // ------------------------------------------------------------------ estilos de edición (0.11.0, paso E1)
-// Los estilos son archivos de la bóveda: el editor automático los sube al Estudio cuando cambian. Aquí se ven y se eligen.
+// Los estilos son archivos de la bóveda: el editor automático los sube a ConteniOS cuando cambian. Aquí se ven y se eligen.
 // En una pieza, `estilo` vacío = el del canal; «auto» = que lo decida el editor; si no, la clave del estilo (revisión de la 0.11.0).
 const puedeEstilos = () => esDueno() || (rol() === 'editor' && puede('ver_todas_las_piezas'));
 const formatoEstilo = f => f === 'largo' ? 'largo' : f === 'carrusel' ? null : 'vertical';   // reel, clip y Short → vertical
@@ -1175,7 +1175,7 @@ function bloquePeticiones(xs, titulo = 'En marcha y recientes', conEstilo = true
   return `<section class="blk est-pets"><div class="bhd"><h2>${ico('clock')}${titulo}</h2></div>
     ${abiertas.length || recientes.length ? `<ul class="pets">${[...abiertas, ...recientes].map(fila).join('')}</ul>` : ''}
     ${resto.length ? `<details class="pets-antes"><summary>${resto.length === 1 ? 'Ver 1 anterior' : `Ver ${resto.length} anteriores`}</summary><ul class="pets">${resto.map(fila).join('')}</ul></details>` : ''}
-    ${abiertas.length ? '<p class="help">Lo hace el editor automático de tu ordenador: cambia el archivo del estilo y el Estudio se actualiza solo. Crear o mejorar con vídeos tarda unos minutos.</p>' : ''}</section>`;
+    ${abiertas.length ? '<p class="help">Lo hace el editor automático de tu ordenador: cambia el archivo del estilo y ConteniOS se actualiza solo. Crear o mejorar con vídeos tarda unos minutos.</p>' : ''}</section>`;
 }
 // Qué cambia: diferencias por líneas (las iguales, recogidas)
 function diffLineas(a, b) {
@@ -1291,7 +1291,7 @@ function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', eti
 async function vistaAjustes() {
   const tema = store.get('tema', 'auto');
   const [inv, pap, sobreMi] = await Promise.all([datos.invitacionesPendientes().catch(() => []), esDueno() ? datos.papelera(S.esp.id).catch(() => []) : [], datos.sobreMi().catch(() => '')]);
-  // 0.12.2 · instrucciones para la IA: las lee la IA de cada persona al conectarse al Estudio (el conector)
+  // 0.12.2 · instrucciones para la IA: las lee la IA de cada persona al conectarse a ConteniOS (el conector)
   const instrEsp = S.esp.instrucciones_ia || '';
   const ia = esDueno() ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2>
       <p class="help" style="margin-top:0">Lo que tiene que saber la IA de cualquiera del equipo al trabajar en ${esc(S.esp.nombre)}: el reparto de la semana, la voz con la que se escribe, qué estilo va con cada canal, las normas de la casa. Las leen todos los del espacio; solo las cambias tú.</p>
@@ -1299,7 +1299,7 @@ async function vistaAjustes() {
       <div class="botonera"><button class="btn primary" data-act="guardar-instr-ia">${ico('check')}Guardar</button><span class="faint small">${instrEsp.length}/8000</span></div></section>`
     : instrEsp ? `<section class="sec ia-instr"><h2>${ico('spark')}Instrucciones para la IA</h2><p class="help" style="margin-top:0">Las ha escrito el dueño del espacio. Tu IA las lee al trabajar aquí.</p><div class="texto ia-leer">${esc(instrEsp)}</div></section>` : '';
   const yoIA = `<details class="plegable ia-yo"><summary>${ico('spark')}Sobre mí para la IA<span class="grow"></span>${ico('down')}</summary>
-      <p class="help">Lo que quieres que sepa tu IA de ti al usar el Estudio (cómo trabajas, cómo te gusta que te hable). Solo lo ves tú.</p>
+      <p class="help">Lo que quieres que sepa tu IA de ti al usar ConteniOS (cómo trabajas, cómo te gusta que te hable). Solo lo ves tú.</p>
       <textarea class="inp" id="ia-yo" rows="4" maxlength="4000" placeholder="Por ejemplo: edito en Premiere; dame las correcciones en una lista con el minuto.">${esc(sobreMi)}</textarea>
       <div class="botonera"><button class="btn" data-act="guardar-sobre-mi">${ico('check')}Guardar</button></div></details>`;
   const dias = b => Math.max(0, 30 - Math.floor((Date.now() - Date.parse(b)) / 864e5));
@@ -1315,7 +1315,7 @@ async function vistaAjustes() {
     <section class="sec"><h2>${ico('sun')}Aspecto</h2><div class="vsw">${[['light', 'Claro', 'sun'], ['dark', 'Oscuro', 'moon'], ['auto', 'Sistema', 'auto']].map(([k, t]) => `<button class="${tema === k ? 'on' : ''}" data-act="tema" data-t="${k}">${t}</button>`).join('')}</div></section>
     <section class="sec"><h2>${ico('logout')}Sesión</h2><div class="botonera" style="margin-top:0">
       ${datos.modo === 'demo' ? `<button class="btn" data-act="cambiar-usuario">${ico('users')}Cambiar de usuario</button><button class="btn danger" data-act="reiniciar">${ico('refresh')}Reiniciar datos de prueba</button>` : `<button class="btn" data-act="salir">${ico('logout')}Salir</button>`}</div></section>
-    <p class="help">Estudio de contenido ${VERSION} · ${datos.modo === 'demo' ? 'modo de prueba (sin servidor)' : 'conectado a Supabase'}.</p></main>`;
+    <p class="help">ConteniOS ${VERSION} · ${datos.modo === 'demo' ? 'modo de prueba (sin servidor)' : 'conectado a Supabase'}.</p></main>`;
 }
 
 // ------------------------------------------------------------------ canal: añadir o cambiar (solo el dueño)

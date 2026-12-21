@@ -1,4 +1,4 @@
-# Operación del Estudio de contenido
+# Operación de ConteniOS
 
 El día a día: qué está en marcha, dónde mirar cuando algo falla y cómo recuperarse. Las órdenes se escriben en la Terminal
 del Mac de Moha. Lo que cambia datos de verdad (SQL, claves, DNS) lo hace la sesión principal o Moha, nunca a ciegas.
@@ -8,7 +8,7 @@ del Mac de Moha. Lo que cambia datos de verdad (SQL, claves, DNS) lo hace la ses
 | Qué | Dónde | Cómo se ve si va bien |
 |---|---|---|
 | La app | GitHub Pages, rama `main` del repositorio, con dominio propio (archivo `CNAME`) | Abre y enseña la versión en el pie del menú (`vX.Y.Z`). |
-| Supabase | Proyecto propio del Estudio (panel de Supabase) | La app entra con el código del correo y carga las piezas. |
+| Supabase | Proyecto propio de ConteniOS (panel de Supabase) | La app entra con el código del correo y carga las piezas. |
 | El trabajador del Mac | LaunchAgent `com.mohadietista.estudio-trabajador`, cada 15 s, a través de `~/Applications/Estudio Trabajador.app` (un AppleScript: así macOS le deja leer Drive) | Pestaña **Editor**: «Ordenador encendido · comprobado hace …». |
 | La orden `estudio` | `~/.local/bin/estudio` (enlace a `trabajador/estudio`) | `estudio piezas` lista las piezas. |
 
@@ -76,7 +76,7 @@ Ver lo último: `tail -50 ~/Library/Logs/estudio-trabajador.log`.
 
 Se hacen solas una vez al día (`vuelta` lanza `respaldo`): todas las tablas (también métricas) y las cuentas (id y correo), en
 `~/Library/Application Support/estudio-respaldos/AAAA-MM-DD/` (archivos `.json.gz` con permisos 600 y `manifiesto.json`),
-y las 30 últimas también en Drive («COPIAS DE SEGURIDAD/Estudio de contenido»). Se guardan 14 diarias, 8 semanales y 12
+y las 30 últimas también en Drive («COPIAS DE SEGURIDAD/ConteniOS»). Se guardan 14 diarias, 8 semanales y 12
 mensuales. Hacer una a mano: `python3 trabajador/estudio_trabajador.py respaldo`.
 
 ### 4.1 Devolver UNA pieza (la más habitual)
@@ -129,7 +129,7 @@ La clave pública de `app/config.js` es pública por diseño (la protege la RLS)
 
 ## 8. Cuotas de Supabase (plan gratuito)
 
-| Qué | Límite orientativo | Qué lo gasta en el Estudio |
+| Qué | Límite orientativo | Qué lo gasta en ConteniOS |
 |---|---|---|
 | Base de datos | 500 MB | Piezas, chat, historial y métricas: muy poco. |
 | Almacenamiento (cubo `previas`) | 1 GB | Vistas previas: una por pieza. Desde la 0.10.1, la final se queda hasta 30 días después de publicarse (ver abajo). |
@@ -170,7 +170,7 @@ Mirarlo en Supabase → Usage. Si un mes se acerca al límite, lo primero es mir
 
 El servidor OAuth de Supabase (el del conector, `CONECTOR.md`) necesita que los tokens se firmen con claves asimétricas
 (ES256 o RS256) en vez del secreto compartido de siempre (HS256). **Se hace un día tranquilo, con la copia del día y sin
-prisa** (decidido: después de la semana de prueba de Moha). Afecta solo al proyecto de Supabase del Estudio: **Nutri OS es
+prisa** (decidido: después de la semana de prueba de Moha). Afecta solo al proyecto de Supabase de ConteniOS: **Nutri OS es
 otro proyecto y no se toca** (comprobar el nombre del proyecto arriba a la izquierda antes de cada paso).
 
 ### Qué usa cada cosa hoy (por eso es seguro si se sigue el orden)
@@ -191,7 +191,7 @@ otro proyecto y no se toca** (comprobar el nombre del proyecto arriba a la izqui
    la clave y la conexión van; `estudio piezas --desde <hoy>` lista piezas.
 3. Apuntar la hora (por si hay que mirar los registros de Supabase).
 
-### El cambio (5 min) · Supabase → proyecto del Estudio → Project Settings → **JWT Keys**
+### El cambio (5 min) · Supabase → proyecto de ConteniOS → Project Settings → **JWT Keys**
 
 > Los nombres de los botones son los de la documentación de Supabase en diciembre de 2026 (*JWT Signing Keys*). Si el panel ha
 > cambiado, leer su guía de ese día antes de pulsar nada; la idea es la misma: crear la clave nueva, ponerla en uso y **no revocar** la antigua.

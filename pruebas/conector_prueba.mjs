@@ -269,7 +269,7 @@ ok(!/\.delete\(|borrar_filas|DELETE/.test(readFileSync(new URL('../supabase/func
 
 console.log('Página de consentimiento (app/conectar.html)');
 const pg = paginaConsentimiento({ paso: 'pedir', demo: true, cliente: { name: 'Claude' }, usuario: { email: 'moha@demo.test' }, espacios: [{ nombre: '@mohadietista', rol: 'dueno' }, { nombre: 'Amal', rol: 'editor' }] });
-ok(/<b>Claude<\/b> quiere usar el Estudio con tu cuenta <b>moha@demo\.test<\/b>/.test(pg) && /@mohadietista · dueño/.test(pg) && /Amal · editor/.test(pg), 'dice qué IA pide entrar, con qué cuenta y en qué espacios');
+ok(/<b>Claude<\/b> quiere usar ConteniOS con tu cuenta <b>moha@demo\.test<\/b>/.test(pg) && /@mohadietista · dueño/.test(pg) && /Amal · editor/.test(pg), 'dice qué IA pide entrar, con qué cuenta y en qué espacios');
 ok(/id="c-permitir">Permitir/.test(pg) && /id="c-denegar">No permitir/.test(pg) && /Modo de prueba/.test(pg), 'Permitir o No permitir (y en el modo de prueba lo avisa)');
 ok(/Nunca podrá borrar/.test(pg) && /quitarle el permiso/.test(pg), 'explica lo que nunca hará y cómo quitarle el permiso');
 const malo = paginaConsentimiento({ paso: 'pedir', cliente: { name: '<img src=x onerror=alert(1)>' }, usuario: { email: 'a@b.test' } });

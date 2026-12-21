@@ -792,6 +792,11 @@ const raros = pintadas.filter(x => /\b(undefined|null|NaN)\b/.test(visible(x.htm
 ok(!raros.length, `ninguna vista pinta «undefined», «null» ni «NaN» (${pintadas.length} vistas)${raros.length ? ' · ' + raros.slice(0, 3).join(' | ') : ''}`);
 const internos = pintadas.filter(x => /\bPanel\b|\bMac\b/.test(visible(x.html))).map(x => `${x.u} ${x.h}: «${visible(x.html).match(/.{0,30}\b(Panel|Mac)\b.{0,30}/)[0].trim()}»`);
 ok(!internos.length, `ningún texto visible menciona «Panel» ni «Mac»${internos.length ? ' · ' + internos.slice(0, 3).join(' | ') : ''}`);
+// 0.13.0 · ConteniOS: el nombre de antes ya no se ve (la dirección y los nombres internos sí siguen siendo «estudio»)
+const viejo = pintadas.filter(x => /Estudio de contenido|\b(?:el|del|al|El|en el) Estudio\b/.test(visible(x.html))).map(x => `${x.u} ${x.h}: «${visible(x.html).match(/.{0,30}(Estudio de contenido|\b(?:el|del|al|El|en el) Estudio\b).{0,30}/)[0].trim()}»`);
+ok(!viejo.length, `ningún texto visible dice «Estudio de contenido» ni «el Estudio»${viejo.length ? ' · ' + viejo.slice(0, 3).join(' | ') : ''}`);
+ok(pintadas.some(x => /<div class="tb-brand"><img class="logotipo claro" src="marca\/logotipo-claro\.svg" alt="ConteniOS"><img class="logotipo oscuro"/.test(x.html)) && pintadas.some(x => /ConteniOS \d+\.\d+\.\d+ · /.test(x.html)),
+  'la barra lateral lleva el logotipo de ConteniOS (claro y oscuro) y Ajustes dice «ConteniOS <versión>»');
 
 const nueva = fuente.slice(fuente.indexOf('function abrirNueva('), fuente.indexOf('\n}\n', fuente.indexOf('function abrirNueva(')));
 ok(/id="n-fase">[^\n]*f\.id === 'idea' \? 'selected'/.test(nueva) && /hojaFija\(/.test(nueva) && /<details class="mas">/.test(nueva), '«Nueva pieza»: empieza en Idea, ventana con cuerpo propio y «Más opciones»');

@@ -3,7 +3,8 @@
 // Pinta las pantallas de siempre con el modo de prueba (como vistas-humo), las abre en Chrome sin ventana dos veces, con el
 // CSS de `main` y con el de esta rama, y compara los estilos calculados (getComputedStyle, también ::before y ::after) de
 // cada elemento, a 1440 y a 390 px. Lo de los estilos (su pestaña y su bloque en la ficha) no se compara: ahí sí cambia.
-// Sin Chrome, se salta (y lo dice). Uso: node pruebas/estilos_css_prueba.mjs [rama-base, por defecto main]
+// Desde la 0.13.0 (ConteniOS, paleta nueva) no compara colores: cambian a propósito y los mide marca_contraste_prueba.mjs
+// (contraste AA de todo el texto). Aquí queda lo que es sitio y tamaño. Sin Chrome, se salta (y lo dice). Uso: node pruebas/estilos_css_prueba.mjs [rama-base, por defecto main]
 import { execFileSync, execFile } from 'node:child_process';
 import { mkdtempSync, writeFileSync, symlinkSync, existsSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -49,10 +50,10 @@ try { base = execFileSync('git', ['-C', RAIZ, 'show', `${BASE}:app/estilos.css`]
 catch (e) { console.log(`No encuentro app/estilos.css en «${BASE}»: esta prueba se salta.`); process.exit(0); }
 writeFileSync(join(dir, 'base.css'), base);
 writeFileSync(join(dir, 'rama.css'), readFileSync(join(RAIZ, 'app', 'estilos.css'), 'utf8'));
-const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo, .ia-instr, .ia-yo';   // lo nuevo (estilos e instrucciones para la IA) sí cambia
-const PROPS = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'text-transform', 'list-style-type', 'color', 'background-color', 'background-image',
-  'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'margin-top', 'margin-left', 'padding-top', 'padding-left', 'border-top-width', 'border-left-width', 'border-left-color',
-  'border-radius', 'width', 'height', 'gap', 'align-items', 'justify-content', 'overflow', 'white-space', 'opacity', 'box-shadow', 'transform', 'aspect-ratio', 'visibility'];
+const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo, .ia-instr, .ia-yo, .tb-brand, .tb-pie, .av.sin';   // 0.13.0: el logotipo de ConteniOS (y el pie, que baja con él) y el avatar de «Sin asignar» cambian a propósito   // lo nuevo (estilos e instrucciones para la IA) sí cambia
+const PROPS = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'text-transform', 'list-style-type',
+  'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'margin-top', 'margin-left', 'padding-top', 'padding-left', 'border-top-width', 'border-left-width',
+  'border-radius', 'width', 'height', 'gap', 'align-items', 'justify-content', 'overflow', 'white-space', 'opacity', 'transform', 'aspect-ratio', 'visibility'];
 const medir = `<script>
 Promise.all([...document.fonts].map(f => f.load().catch(() => {}))).then(() => document.fonts.ready).then(() => setTimeout(() => {
 const fuera = new Set(document.querySelectorAll(${JSON.stringify(NO_COMPARAR)}));

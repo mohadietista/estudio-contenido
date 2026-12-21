@@ -1,4 +1,4 @@
-// Capturas de la guía del Estudio de contenido, en MODO DE PRUEBA (datos inventados; nunca la cuenta de verdad).
+// Capturas de la guía de ConteniOS, en MODO DE PRUEBA (datos inventados; nunca la cuenta de verdad).
 // Node 24 sin dependencias: lanza Chrome sin ventana, lo maneja por el protocolo de DevTools (WebSocket global de Node)
 // y guarda los PNG en capturas/ y la posición de las marcas numeradas en capturas/marcas.js.
 //
@@ -235,8 +235,8 @@ try {
   // Grabado: lista para el editor automático
   await D(`await datos.actualizarPieza('${HID}', { fase: 'grabado', indicaciones: 'Natural, subtítulos grandes. Al final, en pantalla: «Comenta HIDRATOS».' }); return 1`);
   await pestanaFicha(HID, 'edicion'); await pintar();
-  await valor('#estilo-ed', 'natural');
-  await foto('19-mandar-a-editar', { marcas: [{ s: '.toca' }, { s: '#ind-ed' }, { s: '#estilo-ed' }, { s: '[data-act=mandar-editar]' }] });
+  // desde la 0.11.0 el estilo es de la pieza (su bloque «Estilo de edición»), ya no del botón de mandar a editar
+  await foto('19-mandar-a-editar', { marcas: [{ s: '.toca' }, { s: '#ind-ed' }, { s: '.est-pieza select' }, { s: '[data-act=mandar-editar]' }] });
   await clic('[data-act=mandar-editar]', 800);
   await foto('20-en-cola-falta-bruto', { marcas: [{ s: '.toca' }, { s: '.blk.auto .help' }, { s: '[data-act=cancelar-edicion]', lado: 'der' }] });
 

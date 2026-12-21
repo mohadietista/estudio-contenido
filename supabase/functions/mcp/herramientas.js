@@ -1,10 +1,10 @@
-// Conector del Estudio (fase 3, 0.9.0): las herramientas que ve la IA de cada persona.
+// Conector de ConteniOS (antes «Estudio de contenido»; fase 3, 0.9.0): las herramientas que ve la IA de cada persona.
 // JavaScript sin nada de Deno: lo usa index.ts (Edge Function) y lo prueba Node (pruebas/conector_prueba.mjs).
 // Cada herramienta recibe `sb`, un cliente de Supabase QUE ACTÚA COMO LA PERSONA (su token): todo pasa por la RLS y por las
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.12.2';
+export const VERSION_CONECTOR = '0.13.0';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -33,7 +33,7 @@ const mediana = a => { a = a.filter(x => x != null && isFinite(x)).sort((x, y) =
 async function q(promesa) {   // { data, error } de supabase-js → datos o error claro (sin detalles internos)
   const { data, error } = await promesa;
   if (error) {
-    const m = String(error.message || error);
+    const m = String(error.message || error).replace(/la app del Estudio/g, 'la app de ConteniOS').replace(/\bdel Estudio\b/g, 'de ConteniOS').replace(/\ben el Estudio\b/g, 'en ConteniOS');   // los textos de la base aún dicen «el Estudio»
     if (/conector no puede/i.test(m)) mal(m.replace(/^.*?(El conector)/, '$1').slice(0, 200));
     if (/permission|sin permiso|42501|row-level/i.test(m) || error.code === '42501') mal('Sin permiso para eso con tu cuenta' + (/Sin permiso: (.+)/i.test(m) ? ': ' + m.match(/Sin permiso: (.+)/i)[1].slice(0, 160) : '.'));
     mal('No se ha podido: ' + m.slice(0, 200));
@@ -57,7 +57,7 @@ const LEER = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 export const HERRAMIENTAS = [
   {
     nombre: 'mis_espacios', titulo: 'Mis espacios',
-    descripcion: 'Los espacios del Estudio a los que perteneces, tu rol en cada uno (dueño, editor o colaborador) y tus permisos. Empieza por aquí: las demás herramientas piden el id del espacio.',
+    descripcion: 'Los espacios de ConteniOS a los que perteneces, tu rol en cada uno (dueño, editor o colaborador) y tus permisos. Empieza por aquí: las demás herramientas piden el id del espacio.',
     parametros: {}, anotaciones: LEER,
     async ejecutar(sb, _a, ctx) {
       const filas = await q(sb.from('miembros').select('rol, espacios(id, nombre)').eq('usuario_id', ctx.uid));
@@ -356,7 +356,7 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
   {
     nombre: 'escribir_en_el_chat', titulo: 'Escribir en el chat de la pieza',
-    descripcion: 'Deja un mensaje en el chat de la pieza, con tu nombre, para el equipo. No es para el editor automático ni manda nada fuera del Estudio.',
+    descripcion: 'Deja un mensaje en el chat de la pieza, con tu nombre, para el equipo. No es para el editor automático ni manda nada fuera de ConteniOS.',
     parametros: { pieza_id: { tipo: 'uuid' }, texto: { tipo: 'texto', max: 4000 } }, anotaciones: ESCRIBE,
     async ejecutar(sb, a, ctx) {
       const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');
@@ -419,7 +419,7 @@ HERRAMIENTAS.push({
     try { canales = await q(sb.from('canales').select('nombre, plataforma, estilo_vertical, estilo_largo, activo').eq('espacio_id', e.id)) || []; } catch (er) { canales = []; }
     const datos = xs.map(x => ({ clave: x.clave, formato: x.formato, nombre: x.nombre, descripcion: x.descripcion, cuando: x.cuando || '', reglas: x.n_reglas || 0,
       por_defecto_en: canales.filter(c => c.activo !== false && (x.formato === 'largo' ? c.estilo_largo : c.estilo_vertical) === x.clave).map(c => `${c.nombre} · ${c.plataforma}`) }));
-    if (!datos.length) return { texto: 'Este espacio todavía no tiene estilos en el Estudio.', datos: [] };
+    if (!datos.length) return { texto: 'Este espacio todavía no tiene estilos en ConteniOS.', datos: [] };
     const linea = x => `${x.nombre} [${x.clave}] · ${x.formato === 'largo' ? 'largo' : 'vertical'} · ${x.reglas} reglas${x.por_defecto_en.length ? ' · por defecto en ' + x.por_defecto_en.join(', ') : ''}\n  ${x.descripcion}${x.cuando ? '\n  Cuándo: ' + x.cuando : ''}`;
     return { texto: datos.map(linea).join('\n'), datos };
   },
@@ -513,7 +513,7 @@ HERRAMIENTAS.push({
 
 // Las instrucciones GENERALES del conector: las mismas para todas las personas y todos los espacios (lo propio de cada uno
 // va en `instrucciones_del_espacio`). Las da el servidor MCP al conectarse (`instructions`). Nada de nombres ni datos de nadie.
-export const INSTRUCCIONES = `Estás conectado al Estudio de contenido con la cuenta de la persona que habla contigo. El Estudio organiza los vídeos, reels, clips y carruseles de uno o varios canales: cada uno es una «pieza» que pasa por estas fases: idea → guion → por grabar → grabado → editando → para revisar → listo → programado → publicado. Cada espacio tiene un dueño y, si quiere, editores y colaboradores.
+export const INSTRUCCIONES = `Estás conectado a ConteniOS con la cuenta de la persona que habla contigo. ConteniOS organiza los vídeos, reels, clips y carruseles de uno o varios canales: cada uno es una «pieza» que pasa por estas fases: idea → guion → por grabar → grabado → editando → para revisar → listo → programado → publicado. Cada espacio tiene un dueño y, si quiere, editores y colaboradores.
 
 Al empezar
 - Llama a «mis_espacios» para saber en qué espacios está la persona y con qué rol. Si tiene varios y no queda claro cuál, pregúntaselo.
@@ -522,7 +522,7 @@ Al empezar
 Cómo trabajar
 - Antes de cambiar nada, di en pocas líneas qué vas a hacer (qué piezas, qué cambia) y hazlo cuando te lo confirme, aunque su aplicación ya pida permiso. Si son varios cambios, agrúpalos en una sola propuesta.
 - Puede hablarte por audio o con prisa: si falta un dato (qué pieza, qué día), pregunta lo justo; si está claro, no preguntes de más.
-- Respeta su rol y sus permisos: solo ves y cambias lo que el Estudio le deja. Si una herramienta dice «sin permiso», no lo intentes por otro lado: díselo.
+- Respeta su rol y sus permisos: solo ves y cambias lo que ConteniOS le deja. Si una herramienta dice «sin permiso», no lo intentes por otro lado: díselo.
 - Al escribir ideas o guiones, escribe con la voz que digan las instrucciones del espacio; si no dicen nada, en español claro, de tú y directo.
 - Nunca inventes cifras, estudios, resultados ni casos de clientes. Si no hay datos («todavía sin datos»), dilo. No pongas datos personales de clientes en guiones ni ejemplos.
 
@@ -539,7 +539,7 @@ Herramientas
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».
 
-Si no puedes hacer algo con estas herramientas, dilo claro y explica dónde se hace en la app del Estudio.`;
+Si no puedes hacer algo con estas herramientas, dilo claro y explica dónde se hace en la app de ConteniOS.`;
 
 // Lo que el conector nunca llama (también lo bloquea la parte 12 si el token es de un conector). Una prueba lo comprueba.
 export const PROHIBIDAS = ['invitar', 'cambiar_rol', 'cambiar_permisos', 'quitar_miembro', 'crear_espacio', 'guardar_espacio', 'crear_canal', 'guardar_canal',
@@ -555,7 +555,7 @@ export async function llamar(sb, nombre, args, ctx) {
     r = await h.ejecutar(sb, args || {}, ctx || {});
   } catch (e) {
     ok = false;
-    r = { error: true, texto: e instanceof ErrorHerramienta ? e.message : 'Algo ha fallado en el Estudio.' };
+    r = { error: true, texto: e instanceof ErrorHerramienta ? e.message : 'Algo ha fallado en ConteniOS.' };
   }
   try { await sb.rpc('conector_apuntar', { p_herramienta: nombre, p_ok: ok }); } catch (e) { /* apuntar nunca rompe */ }
   return r;

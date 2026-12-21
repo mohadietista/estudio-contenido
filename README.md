@@ -1,14 +1,17 @@
-# Estudio de contenido
+# ConteniOS
+
+(Antes «Estudio de contenido». Desde la 0.13.0 tiene nombre y marca propios: `docs/MARCA.md`. La dirección, el repositorio y los nombres internos siguen siendo «estudio».)
 
 App para producir contenido entre varias personas: espacios de trabajo, personas con rol y permisos, piezas asignadas a una persona o a Claude, revisión con correcciones por minuto y chat por pieza. Es **aparte de la app Panel**, que no se toca (Moha, 20-12-2026: «de momento no toques esta aplicación. Esta déjamela a mí»). Diseño y decisiones: nota de la bóveda `04 Proyectos/Otros/Estudio de contenido/`.
 
-Versión: ver `VERSION` y `CHANGELOG.md`. Publicada en https://estudio.mohadietista.com (GitHub Pages, rama `main`, dominio en `CNAME`) y conectada al Supabase del Estudio. Publica la sesión principal, con el visto bueno de Moha.
+Versión: ver `VERSION` y `CHANGELOG.md`. Publicada en https://estudio.mohadietista.com (GitHub Pages, rama `main`, dominio en `CNAME`) y conectada al Supabase de ConteniOS. Publica la sesión principal, con el visto bueno de Moha.
 
 ## Documentación
 
 | Documento | Para qué |
 |---|---|
 | [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) | De qué se compone (app, Supabase, trabajador del Mac, Drive, rutinas) y por dónde pasa cada cosa: edición, chat, métricas, traspaso, copias. |
+| [docs/MARCA.md](docs/MARCA.md) | El nombre, el logotipo, los iconos y los colores (MZ1 · Noche y lima), y su contraste. |
 | [docs/DATOS.md](docs/DATOS.md) | Cada tabla y campo, los roles y permisos, y quién puede leer o escribir qué (RLS), en palabras sencillas. |
 | [docs/OPERACION.md](docs/OPERACION.md) | El día a día: LaunchAgent, registros, qué hacer si se cae el Mac, Supabase o Drive, restaurar copias, cambiar la clave, altas, dominio y cuotas. |
 | [docs/SEGURIDAD.md](docs/SEGURIDAD.md) | El modelo de seguridad: roles, invitaciones, Claude restringido y lo que nunca hace, protecciones de la app y de los datos. |
@@ -70,9 +73,9 @@ cd ~/Proyectos/Apps/estudio-contenido && python3 herramientas/traspaso_panel.py
 
 Genera `supabase/traspaso_generado.sql` (en `.gitignore`: lleva títulos y textos de Moha; nunca se sube). Se pega en Supabase → SQL Editor (rol postgres) **después** de `parte6_traspaso.sql`. Se puede repetir cuantas veces haga falta: la clave es `piezas.origen` (ruta de la ficha).
 
-Qué fichas: `tipo: contenido` de `04 Proyectos` y `01 Entrada`, sin plantillas, las que enseña la Panel (`redDeNota`) más la del canal Moha Zouri. No pasan los artículos ni los mensajes de WhatsApp (la Panel tampoco los enseña), los derivados que se quedaron en `Publicados/` sin publicar (igual que en la Panel) ni lo **aparcado** (el Estudio no tiene esa fase).
+Qué fichas: `tipo: contenido` de `04 Proyectos` y `01 Entrada`, sin plantillas, las que enseña la Panel (`redDeNota`) más la del canal Moha Zouri. No pasan los artículos ni los mensajes de WhatsApp (la Panel tampoco los enseña), los derivados que se quedaron en `Publicados/` sin publicar (igual que en la Panel) ni lo **aparcado** (ConteniOS no tiene esa fase).
 
-| Panel | Estudio |
+| Panel | ConteniOS |
 |---|---|
 | idea, validacion, investigacion, borrador, por_revisar (o sin fase) | idea |
 | guion · por_grabar | guion · por_grabar |
@@ -91,7 +94,7 @@ Qué fichas: `tipo: contenido` de `04 Proyectos` y `01 Entrada`, sin plantillas,
 - **Textos**: idea = «**Idea:**»; de la sección «🎬 Guion», el gancho (### Gancho o **Gancho:**), la llamada a la acción (### CTA, **CTA:** o **Cierre:**) y el resto como desarrollo; indicaciones = «### Indicaciones para el editor» (y el `estilo` de la ficha delante).
 - **Enlaces**: bruto solo si es `https://` (las rutas del Mac no); `editado_url`; publicado = `url`, `url_youtube` o `url_instagram`.
 - **Quién edita**: Ayman donde la ficha dice que lo edita él, si ya es miembro (si no, sin asignar; al repetir el traspaso después de que entre, se le asigna); si no, Claude en reels y largos, y sin asignar en clips y carruseles.
-- **Al repetir** (desde la 0.6.0): solo se rellena lo que en el Estudio está vacío; nada escrito allí se pisa. La fase solo avanza si la Panel dice que ya está programada o publicada. Lo que está en la papelera y las piezas creadas en el Estudio (sin origen) no se tocan.
+- **Al repetir** (desde la 0.6.0): solo se rellena lo que en ConteniOS está vacío; nada escrito allí se pisa. La fase solo avanza si la Panel dice que ya está programada o publicada. Lo que está en la papelera y las piezas creadas en ConteniOS (sin origen) no se tocan.
 
 ## Pasar a Supabase
 

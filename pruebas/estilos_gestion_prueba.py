@@ -239,7 +239,7 @@ T.sincronizar_estilos(sb)
 ok(fila("de-ayman")["estado"] == "activo", "y uno del Estudio no se archiva por no tener archivo")
 pe = pedir("mejorar", "de-ayman", {"videos": ["https://youtu.be/z"]})
 hacer()
-ok(pe["estado"] == "error" and "vive en el Estudio" in pe["error"], "mejorar con vídeos uno del Estudio: todavía no (lo hará el editor de cada persona)")
+ok(pe["estado"] == "error" and "vive en ConteniOS" in pe["error"], "mejorar con vídeos uno del Estudio: todavía no (lo hará el editor de cada persona)")
 F.t["estilos"].remove(fila("de-ayman"))
 
 print("Aprobar el borrador")

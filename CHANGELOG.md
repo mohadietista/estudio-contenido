@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.13.0 · 21-12-2026 · ConteniOS: nombre y marca propios
+
+La app pasa a llamarse **ConteniOS** (antes «Estudio de contenido»), con el logotipo y los colores que eligió Moha: **MZ1 · Noche y lima**, los de su canal. Detalle en `docs/MARCA.md`.
+
+- **Nombre**: título, manifiesto (`name` y `short_name`), pantalla de inicio del iPhone, barra lateral, entrar, Ajustes («ConteniOS 0.13.0»), los textos de la app y de «Conectar tu IA», el conector (instrucciones: «Estás conectado a ConteniOS…», servidor MCP `conteniOS`, versión 0.13.0), el correo del código, la guía en PDF (ahora «Guía de ConteniOS.pdf») y los documentos. Lo interno no cambia: la dirección `estudio.mohadietista.com` (Moha: «Déjala como está»), repositorio, carpetas, tablas, Drive, LaunchAgent y la orden `estudio`. Los errores que vienen de la base aún dicen «el Estudio»: la app y el conector los enseñan ya con ConteniOS.
+- **Iconos y logotipo**: icono noche con la C lavanda y el play lima (192, 512 «maskable», 180 del iPhone, favicon de 32 y SVG); el logotipo con «OS» en su caja, claro u oscuro según el tema, en la barra lateral y al entrar.
+- **Paleta**: fondo lavanda muy claro y tinta noche en claro; noche violeta en oscuro. Botón principal y pestaña activa en noche (claro) y en lima con texto noche (oscuro); enlaces en violeta (claro) y lavanda (oscuro). La lima nunca de fondo grande. Fases, YouTube e Instagram se quedan; las iniciales, el aviso naranja, el verde, el rosa de los avisos y el avatar de Claude, un poco más oscuros para pasar AA.
+- **Pruebas**: `marca_contraste_prueba.mjs` nueva (contraste AA de todo el texto en todas las pantallas, tres roles, claro y oscuro, 1440 y 390 px; el nombre, los iconos y que no queda el azul); `estilos_css_prueba.mjs` ya no compara colores (cambian a propósito), solo sitio y tamaño.
+
 ## 0.12.2 · 21-12-2026 · Hablar con el Estudio desde tu IA: instrucciones y estilos en el conector
 
 Moha: «se tiene que poder hacer es hablar directamente contigo por aquí como hago en nutríOS poder hacer cambios por chat o por audio directamente» y «Y que cada cliente o usuario pueda hacerlo también». El conector ya escribía (0.9.2); faltaban las instrucciones con las que trabaja la IA, y que no fueran de una sola persona.

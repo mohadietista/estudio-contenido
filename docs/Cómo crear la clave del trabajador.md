@@ -1,6 +1,6 @@
 # Cómo crear la clave del trabajador
 
-Para Moha, 2 minutos. El trabajador del Mac habla con el Supabase del Estudio con una **clave secreta** que solo está en
+Para Moha, 2 minutos. El trabajador del Mac habla con el Supabase de ConteniOS con una **clave secreta** que solo está en
 tu Mac. Claude no la ve ni la escribe: la creas tú y la guardas tú.
 
 1. Entra en https://supabase.com → proyecto **estudio-contenido** → **Project Settings → API Keys**.

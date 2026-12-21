@@ -1,4 +1,4 @@
-# Cómo crear el Supabase del Estudio
+# Cómo crear el Supabase de ConteniOS
 
 Para Moha. Son unos 15 minutos. Es un proyecto **nuevo y aparte** del de Nutri OS: aquí no entra ningún dato de clientes.
 
@@ -20,7 +20,7 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 5. `parte5_canales.sql` (canales y cuentas de cada espacio, desde la 0.2.0)
 6. `parte6_traspaso.sql` (para el traspaso de la app Panel, desde la 0.3.0). Después, si se quiere traer lo de la Panel, el `traspaso_generado.sql` que crea `herramientas/traspaso_panel.py`.
 7. `parte7_editor.sql` (editor del Mac y vistas previas, desde la 0.4.0)
-8. `parte8_editar.sql` (mandar a editar desde el Estudio, desde la 0.4.0)
+8. `parte8_editar.sql` (mandar a editar desde ConteniOS, desde la 0.4.0)
 9. `parte9_chat_claude.sql` (chat con Claude, desde la 0.5.0)
 10. `parte10_seguridad.sql` (seguridad y datos recuperables, desde la 0.6.0). Después:
     - en **Authentication → Hooks**, añadir el hook **Before User Created** de tipo *Postgres*, esquema `public`, función
@@ -39,7 +39,7 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
     de la 14 ni de la 15: se puede pasar en cuanto esté la 12.
 14. `parte14_estilos.sql` (los estilos de edición y el de por defecto de cada canal, desde la 0.11.0). Sin pasos aparte:
     los sube el editor automático desde los archivos de estilo de las skills.
-15. `parte15_estilos_gestion.sql` (gestionar los estilos desde el Estudio: crear, mejorar, renombrar, editar, archivar y
+15. `parte15_estilos_gestion.sql` (gestionar los estilos desde ConteniOS: crear, mejorar, renombrar, editar, archivar y
     duplicar, desde la 0.12.0). Sin pasos aparte: cada petición la hace el editor automático del ordenador.
 15b. `parte15b_estilos_ejemplos.sql` (la ficha corta y los vídeos de ejemplo de cada estilo, con su cubo privado, desde la
     0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla` (lee la maqueta de

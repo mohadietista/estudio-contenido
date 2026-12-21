@@ -1,8 +1,8 @@
-# Guía del Estudio de contenido (PDF)
+# Guía de ConteniOS (PDF)
 
-Fuentes de «Guía del Estudio de contenido.pdf» (versión de la app 0.8.0, 21-12-2026).
+Fuentes de «Guía de ConteniOS.pdf» (versión de la app 0.13.0, ConteniOS, 21-12-2026).
 
-- `guia.html` y `guia.css`: el texto y el diseño de la guía (A4, Inter, azul #0077B6).
+- `guia.html` y `guia.css`: el texto y el diseño de la guía (A4, Inter, paleta MZ1 «Noche y lima»).
 - `capturar.mjs`: hace las 46 capturas en `capturas/` con la app en **modo de prueba** (datos inventados, nunca la cuenta de verdad) y guarda la posición de las marcas numeradas en `capturas/marcas.js`. Node 24 sin dependencias + Google Chrome.
 - `genera.mjs`: imprime `guia.html` a PDF con Chrome sin ventana, en dos pasadas (la segunda pone los números de página del índice, que calcula `paginas.py`).
 - `paginas.py` (PyMuPDF): busca en el PDF las anclas invisibles `QQ<id>QQ` de cada título.
@@ -17,7 +17,7 @@ rsync -a --delete ~/Proyectos/Apps/estudio-contenido/pruebas/.demo/ app-demo/
 node capturar.mjs                      # todas las capturas (o: node capturar.mjs 25 26 → solo esas)
 node genera.mjs                        # PDF; dice el número de páginas y si el índice cuadra
 python3 revisar.py                     # opcional: revision/hoja*.png
-cp "Guía del Estudio de contenido.pdf" ../   # al repo (docs/); el trabajador la copia sola a la bóveda
+cp "Guía de ConteniOS.pdf" ../   # al repo (docs/); el trabajador la copia sola a la bóveda
 ```
 
 - Nunca copiar el `config.js` de verdad a `app-demo/`: las capturas deben ser del modo de prueba. La pantalla de entrar con correo y código sale de una copia `app-login/` que crea el propio script con un servidor que no existe (sin red).

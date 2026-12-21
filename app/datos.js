@@ -740,7 +740,9 @@ function motorDemo() {
 function motorSupabase(cfg) {
   const sb = window.supabase.createClient(cfg.url, cfg.clave_publica, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
   const ok = ({ data, error }) => { if (error) throw traducir(error); return data; };
-  const traducir = e => { const m = String(e.message || e); if (/permission|policy|42501|sin permiso/i.test(m)) return new SinPermiso(m.replace(/^.*sin permiso:?\s*/i, '') || undefined); return new Error(m); };
+  // 0.13.0 · los textos de la base aún dicen «el Estudio» (cambiarlos pide pasar SQL): aquí ya dicen ConteniOS
+  const nombreNuevo = m => m.replace(/la app del Estudio/g, 'la app de ConteniOS').replace(/Este Estudio/g, 'ConteniOS').replace(/\bdel Estudio\b/g, 'de ConteniOS').replace(/\ben el Estudio\b/g, 'en ConteniOS');
+  const traducir = e => { const m = nombreNuevo(String(e.message || e)); if (/permission|policy|42501|sin permiso/i.test(m)) return new SinPermiso(m.replace(/^.*sin permiso:?\s*/i, '') || undefined); return new Error(m); };
   const conResumen = async piezas => {
     if (!piezas.length) return [];
     const abiertas = ok(await sb.from('correcciones').select('pieza_id').eq('hecha', false).in('pieza_id', piezas.map(p => p.id)));

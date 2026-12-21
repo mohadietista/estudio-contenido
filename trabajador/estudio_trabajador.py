@@ -783,7 +783,7 @@ def ficha_de_trabajo(p, trabajo, corrs):
     f = trabajo / "ficha.md"
     f.write_text(
         f"---\npieza_id: {p['id']}\nformato: {p.get('formato')}\nestilo: {p.get('estilo') or ''}\neditar: {p.get('editar')}\n---\n\n"
-        f"# {p.get('titulo')}\n\nFicha de una pieza del Estudio de contenido (la original vive en el Estudio, no en la bóveda).\n\n"
+        f"# {p.get('titulo')}\n\nFicha de una pieza de ConteniOS (la original vive en ConteniOS, no en la bóveda).\n\n"
         f"**Idea:** {p.get('idea') or ''}\n\n## 🎬 Guion\n\n### Gancho\n\n{p.get('guion_gancho') or ''}\n\n{p.get('guion_desarrollo') or ''}\n\n"
         f"### CTA\n\n{p.get('guion_cta') or ''}\n\n### Indicaciones para el editor\n\n{p.get('indicaciones') or ''}\n\n## Correcciones\n\n"
         + "\n".join(f"- [ ] ({mm(c.get('minuto'))}) {c['texto']}" for c in corrs) + "\n")
@@ -968,7 +968,7 @@ def trabajo(sb, probar=False):
 # Estudio (mensajes con a_claude) y Claude NO escribe en Supabase: deja un acciones.json que este trabajador comprueba (solo
 # lo que el dueño podría hacer en la app) y aplica. Nunca: publicar, escribir a nadie, borrar piezas ni tocar la Panel.
 PROMPT_CHAT_ESTUDIO = """Eres Claude, el ayudante de contenido de Moha (@mohadietista), y le respondes en el CHAT de su app \
-«Estudio de contenido». Te escribe desde el móvil: contesta como en un chat, corto, claro, en español, sin tablas. Sigue el \
+«ConteniOS». Te escribe desde el móvil: contesta como en un chat, corto, claro, en español, sin tablas. Sigue el \
 CLAUDE.md de la bóveda (y, si escribes con su voz, el Perfil de voz de `07 Sistema/mohadietista/`).
 
 Conversación: {donde}. Cada mensaje dice quién lo escribe y su rol. Lo último que te ha escrito Moha es el final:
@@ -981,7 +981,7 @@ una lista de acciones; el Mac lo comprueba y lo aplica, y Moha verá una línea 
 - {{"tipo": "correccion", "pieza_id": "…", "minuto": "0:12" o null, "texto": "…"}}: solo en piezas «para_revisar»; la pieza \
 vuelve a editarse con ellas si la editó el Mac.
 - {{"tipo": "indicaciones", "pieza_id": "…", "texto": "…", "modo": "añadir" o "sustituir"}}
-- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra (o la clave de otro estilo del Estudio)", "auto" (que lo decida el editor) o "" (el del canal)}}: la edita el editor automático.
+- {{"tipo": "mandar_a_editar", "pieza_id": "…", "estilo": "natural|lista|clon|testimonio|pizarra (o la clave de otro estilo de ConteniOS)", "auto" (que lo decida el editor) o "" (el del canal)}}: la edita el editor automático.
 - {{"tipo": "aprobar", "pieza_id": "…"}}: solo piezas «para_revisar», y SOLO si Moha te lo pide de forma explícita en su último mensaje («apruébala»). Si no, propónselo en la respuesta y no lo pongas.
 - {{"tipo": "mover", "pieza_id": "…", "fecha": "AAAA-MM-DD" o null, "hora": "HH:MM" o null}}
 - {{"tipo": "ordenar_cola", "orden": ["id", "id", …]}}: el orden de edición (solo piezas que ya están en la cola).
@@ -1761,9 +1761,9 @@ def nota_de_pieza(p, canal):
           ("formato", p.get("formato")), ("fase", p.get("fase")), ("fecha", p.get("fecha")), ("hora", p.get("hora")), ("url", p.get("publicado_url")),
           ("redes", p.get("redes") or []), ("estudio_url", f"{APP_URL}/#/pieza/{p['id']}"), ("solo_lectura", True), ("actualizado", p.get("actualizado"))]
     t = ["---"] + [f"{k}: {_yaml(v)}".rstrip() for k, v in fm] + ["---", "",
-         f"> [!info] Copia del Estudio · se edita en el Estudio",
-         f"> Esta nota la escribe el ordenador con lo que hay en el Estudio. Lo que cambies aquí se pierde en la siguiente copia: "
-         f"[abrir la pieza en el Estudio]({APP_URL}/#/pieza/{p['id']}).", "", f"# {p.get('titulo') or 'Sin título'}", "",
+         f"> [!info] Copia de ConteniOS · se edita en ConteniOS",
+         f"> Esta nota la escribe el ordenador con lo que hay en ConteniOS. Lo que cambies aquí se pierde en la siguiente copia: "
+         f"[abrir la pieza en ConteniOS]({APP_URL}/#/pieza/{p['id']}).", "", f"# {p.get('titulo') or 'Sin título'}", "",
          f"**{FASE_TXT.get(p.get('fase'), p.get('fase') or '')}**" + (f" · {p['fecha']}" + (f" {p['hora']}" if p.get("hora") else "") if p.get("fecha") else " · sin fecha")
          + (f" · {(canal or {}).get('nombre')}" if canal else ""), ""]
     for k, n in (("idea", "Idea"), ("guion_gancho", "Gancho"), ("guion_desarrollo", "Desarrollo"), ("guion_cta", "Llamada a la acción"), ("indicaciones", "Indicaciones")):
@@ -1796,7 +1796,7 @@ def copiar_documentacion():
     import shutil   # noqa: PLC0415
     origen = [REPO / "README.md", REPO / "CHANGELOG.md"] + sorted((REPO / "docs").glob("*.md")) + sorted((REPO / "docs").glob("*.pdf"))
     DOCS_BOVEDA.mkdir(parents=True, exist_ok=True)
-    aviso = "> [!info] Copia de la documentación del Estudio · se edita en el repo `estudio-contenido`, no aquí\n\n"
+    aviso = "> [!info] Copia de la documentación de ConteniOS · se edita en el repo `estudio-contenido`, no aquí\n\n"
     hechos, nombres = 0, set()
     for f in origen:
         if not f.exists():
@@ -1989,7 +1989,7 @@ def sincronizar_estilos(sb, forzar=False, probar=False):
         if e["clave"] in vistos:   # la misma clave en dos sitios: manda el activo (luego el borrador)
             continue
         if e["clave"] in del_estudio:
-            log_una_vez(f"estilos:choque:{e['clave']}", f"estilos: {f.name} tiene la clave de un estilo del Estudio; no se sube", 86400)
+            log_una_vez(f"estilos:choque:{e['clave']}", f"estilos: {f.name} tiene la clave de un estilo de ConteniOS; no se sube", 86400)
             continue
         vistos.add(e["clave"])
         viejo = hay.get(e["clave"])
@@ -2330,7 +2330,7 @@ def _analizar(sb, pet, td, h, pasar, mejorar=None):
                     f"2. {salida}/referencias/<Autor o cuenta - vídeo>.md: una ficha por vídeo, como las de {REFERENCIAS}: paleta, letra, "
                     "duración de los planos, transiciones, movimiento de cámara, textura, cómo entra y sale el texto, sonido de cada entrada, "
                     "y para qué canal encaja y qué no.\n"
-                    + f"3. {salida}/ficha.json: la ficha corta del estilo para el Estudio, JSON con «linea» (una frase de 6-14 palabras: qué hace), "
+                    + f"3. {salida}/ficha.json: la ficha corta del estilo para ConteniOS, JSON con «linea» (una frase de 6-14 palabras: qué hace), "
                       "«cuando» (una frase: para qué vídeos) y «rasgos» (3-5 etiquetas de 1-3 palabras, como «Plano fijo» o «Subtítulos 64 px»).\n"
                     + (f"4. {salida}/fila.md: UNA línea de la tabla de estilos, con este formato exacto: "
                        "«| **Nombre** (`<clave>.md`) | Qué lo define | Canal por defecto | Plantillas propias | De dónde sale |»." if formato == "largo" else ""))
@@ -2507,7 +2507,7 @@ def hacer_peticion(sb, pet, esp, h=None):
         if pet["accion"] != "crear":
             fila_ = sb.consulta("estilos", f"select=origen&espacio_id=eq.{esp}&clave=eq.{urllib.parse.quote(pet.get('clave') or '')}")
             if fila_ and fila_[0].get("origen") == "estudio":
-                raise RuntimeError("Ese estilo vive en el Estudio, no en un archivo: mejorarlo con vídeos llegará con el editor de cada persona.")
+                raise RuntimeError("Ese estilo vive en ConteniOS, no en un archivo: mejorarlo con vídeos llegará con el editor de cada persona.")
             pet["_u"] = ubicar_estilo(pet.get("clave") or "")
             if not pet["_u"]:
                 raise RuntimeError("No encuentro el archivo de ese estilo.")

@@ -1,6 +1,6 @@
-# Los datos del Estudio de contenido
+# Los datos de ConteniOS
 
-Este documento explica, en palabras sencillas, qué guarda la base de datos del Estudio, quién puede ver y cambiar cada cosa y qué reglas la protegen. Describe el estado **final**, después de ejecutar las once partes de `supabase/` en orden (`parte1_tablas.sql` … `parte11_metricas.sql`). Las partes posteriores cambian cosas de las anteriores; aquí se cuenta cómo queda todo al final y, cuando un campo llegó más tarde, se dice en qué parte.
+Este documento explica, en palabras sencillas, qué guarda la base de datos de ConteniOS, quién puede ver y cambiar cada cosa y qué reglas la protegen. Describe el estado **final**, después de ejecutar las once partes de `supabase/` en orden (`parte1_tablas.sql` … `parte11_metricas.sql`). Las partes posteriores cambian cosas de las anteriores; aquí se cuenta cómo queda todo al final y, cuando un campo llegó más tarde, se dice en qué parte.
 
 El guion de pruebas `supabase/pruebas_rls.sql` comprueba estas reglas con usuarios de cada rol.
 
@@ -118,7 +118,7 @@ La tabla central: cada pieza de contenido (reel, vídeo largo, carrusel o clip).
 | creado / actualizado | fecha y hora | Creación y último cambio (se pone solo). | 1 |
 | canal_id | id | Canal al que va. Tiene que ser del mismo espacio. | 5 |
 | pieza_madre | id | Preparado, aún sin uso en la app: enlaza la versión para otro canal con la pieza original. | 5 |
-| origen | texto (único) | Ruta de la ficha de la app anterior de la que vino (traspaso); vacío = creada en el Estudio. Sirve para repetir el traspaso sin duplicar. | 6 |
+| origen | texto (único) | Ruta de la ficha de la app anterior de la que vino (traspaso); vacío = creada en ConteniOS. Sirve para repetir el traspaso sin duplicar. | 6 |
 | publicado_url | texto (https) | Enlace a la publicación. | 6 |
 | editar | texto | Estado de la edición automática: `pedido`, `editando`, `corregir`, `hecho`, `dudas`, `error`, `espera`, `aprobado`; vacío = no está en el editor automático. | 8 |
 | estilo | texto (máx. 40, parte 10) | Estilo de edición elegido. | 8 |
@@ -254,8 +254,8 @@ Una fila por cosa publicada (un vídeo de YouTube o una publicación de Instagra
 | espacio_id + clave | id + texto | Juntos identifican la fila. La clave es el id de YouTube o «ig:» + código. |
 | red | texto | `youtube` o `instagram`. |
 | clase | texto | `largo`, `short`, `reel`, `clip_ig`, `carrusel` o `foto`. |
-| canal_id | id | Canal del Estudio, si se sabe. |
-| pieza_id | id | Pieza del Estudio, si se ha podido unir. |
+| canal_id | id | Canal de ConteniOS, si se sabe. |
+| pieza_id | id | Pieza de ConteniOS, si se ha podido unir. |
 | fecha / hora | fecha, texto `HH:MM` | Cuándo se publicó. |
 | titulo | texto (máx. 300) | Título. |
 | url | texto (máx. 500) | Enlace. |
@@ -337,7 +337,7 @@ Los **vídeos de ejemplo** de cada estilo: 1-3 clips de 5 s, sin sonido, en el c
 
 Los ven los miembros del espacio (la app pide enlaces firmados de 1 h); los escribe y los borra solo el editor automático.
 
-**En `estilos` (parte 15b):** `ficha` (json): la ficha corta para el Estudio, con `linea`, `cuando` y `rasgos`. La pone el editor automático (al crear un estilo, o con `estilos-semilla`); la sincronización de los archivos no la toca.
+**En `estilos` (parte 15b):** `ficha` (json): la ficha corta para ConteniOS, con `linea`, `cuando` y `rasgos`. La pone el editor automático (al crear un estilo, o con `estilos-semilla`); la sincronización de los archivos no la toca.
 
 ### estilos_peticiones (parte 15)
 
@@ -458,7 +458,7 @@ Todas comprueban quién eres antes de hacer nada. Sin sesión no se puede llamar
 
 **Revisión y correcciones** (solo el dueño, salvo cerrar correcciones)
 
-- `corregir(pieza, lista)`: manda correcciones sobre lo que está «Para revisar»; vuelve a `editando` y, si la editaba el Mac desde el Estudio, entra de nuevo en su cola como `corregir`.
+- `corregir(pieza, lista)`: manda correcciones sobre lo que está «Para revisar»; vuelve a `editando` y, si la editaba el Mac desde ConteniOS, entra de nuevo en su cola como `corregir`.
 - `marcar_correccion(corrección, hecha)`: dueño o editor asignado.
 - `aprobar(pieza)`: pasa a `listo` y cierra la edición automática (`aprobado`).
 

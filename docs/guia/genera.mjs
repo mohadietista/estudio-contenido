@@ -1,11 +1,11 @@
 // Imprime guia.html a PDF con Chrome sin ventana (A4, con fondos), en dos pasadas: la primera para saber en qué página
 // cae cada sección (paginas.py) y la segunda con esos números en el índice. Node 24 sin dependencias.
-// Uso: node genera.mjs [ruta del PDF final]   (por defecto, «Guía del Estudio de contenido.pdf» en esta carpeta)
+// Uso: node genera.mjs [ruta del PDF final]   (por defecto, «Guía de ConteniOS.pdf» en esta carpeta)
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 const DIR = path.dirname(new URL(import.meta.url).pathname);
-const SALIDA = process.argv[2] || path.join(DIR, 'Guía del Estudio de contenido.pdf');
+const SALIDA = process.argv[2] || path.join(DIR, 'Guía de ConteniOS.pdf');
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', DBG = 9242;
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const perfil = mkdtempSync(path.join(DIR, '.perfil-'));

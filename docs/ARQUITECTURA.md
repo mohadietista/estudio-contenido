@@ -1,6 +1,6 @@
-# Arquitectura del Estudio de contenido
+# Arquitectura de ConteniOS
 
-Cómo está hecho el Estudio, de qué piezas se compone y por dónde pasa cada cosa. Para el detalle de las tablas, `DATOS.md`;
+Cómo está hecho ConteniOS, de qué piezas se compone y por dónde pasa cada cosa. Para el detalle de las tablas, `DATOS.md`;
 para el día a día, `OPERACION.md`; para la seguridad, `SEGURIDAD.md`.
 
 ## 1. Las piezas del sistema
@@ -38,7 +38,7 @@ para el día a día, `OPERACION.md`; para la seguridad, `SEGURIDAD.md`.
 | **Orden `estudio`** | `trabajador/estudio_cli.py` (+ `trabajador/estudio`) | Crear y cambiar piezas desde Claude y sus skills, con las mismas comprobaciones que el chat. Ver `CLI.md`. |
 | **Google Drive** | Carpeta del editor, sincronizada en el Mac | Los vídeos (brutos, editados) viven aquí, nunca en Supabase. Las copias de seguridad también se guardan aquí. |
 | **La bóveda (Obsidian)** | Fuera del repositorio | La Panel (app anterior, ahora de respaldo) y sus tareas escriben ahí `Publicaciones.json`, `Metricas.json` y `Estadisticas.json`; el trabajador los **lee**. |
-| **Rutinas** | Nube (rutina de la Panel) y Mac (tarea de los domingos) | Calculan lo publicado y las métricas (YouTube por su API, Instagram por Metricool). El Estudio no llama a esas APIs. |
+| **Rutinas** | Nube (rutina de la Panel) y Mac (tarea de los domingos) | Calculan lo publicado y las métricas (YouTube por su API, Instagram por Metricool). ConteniOS no llama a esas APIs. |
 
 ## 2. Modos de la app
 
@@ -81,7 +81,7 @@ Moha sube el bruto a «1 · Brutos ESTUDIO» (Drive) ──►  trabajador `trab
 - El trabajador cuenta en `editor_estado` qué hace (latido, recogiendo, editando…), la cola y la actividad; la pestaña
   **Editor** lo enseña. Cada edición deja sus pasos en `ediciones`.
 - Un bruto que no casa con ninguna pieza se queda esperando y se avisa; nada se borra de Drive.
-- Lo pedido desde la Panel lo sigue haciendo el editor de siempre; lo pedido en el Estudio, este trabajador. Nunca los dos la
+- Lo pedido desde la Panel lo sigue haciendo el editor de siempre; lo pedido en ConteniOS, este trabajador. Nunca los dos la
   misma pieza.
 
 ### 3.3 Chat con Claude
@@ -108,13 +108,13 @@ Tarea de los domingos (controles 7/28 días) ─► Metricas.json ────�
 ```
 
 - La pestaña **Métricas** (dueño y editor con «ver todas») compara cada pieza con su mediana (por formato, a 7 días) y enseña
-  la cuenta por semana o mes. El Estudio solo lee esos JSON: no llama a YouTube, Metricool ni vidIQ.
+  la cuenta por semana o mes. ConteniOS solo lee esos JSON: no llama a YouTube, Metricool ni vidIQ.
 
 ### 3.5 Traspaso desde la Panel
 
 `herramientas/traspaso_panel.py` lee las fichas de contenido de la bóveda y genera un SQL (`traspaso_generado.sql`, fuera del
 repositorio: lleva textos de Moha) que se pega en Supabase. Es repetible: une por `piezas.origen` (la ruta de la ficha) y,
-desde la 0.6.0, **solo rellena lo vacío**. No toca lo creado en el Estudio ni lo que está en la papelera.
+desde la 0.6.0, **solo rellena lo vacío**. No toca lo creado en ConteniOS ni lo que está en la papelera.
 
 ### 3.6 Copias de seguridad
 
@@ -129,7 +129,7 @@ Restaurar todo o una pieza: `OPERACION.md`.
 
 ### 3.7 Una sola fuente (0.8)
 
-- Las piezas viven en el Estudio. Claude y las skills que crean o cambian piezas usan la orden `estudio` (`CLI.md`).
+- Las piezas viven en ConteniOS. Claude y las skills que crean o cambian piezas usan la orden `estudio` (`CLI.md`).
 - Obsidian puede recibir una **copia de solo lectura** de cada pieza (`04 Proyectos/@mohadietista/Estudio (copia)/AAAA-MM/`),
   apagada mientras convivan las fichas de la Panel.
 

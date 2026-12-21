@@ -1,7 +1,7 @@
 @font-face{font-family:"Inter";font-weight:400 800;src:url(fuentes/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2190-2193,U+2212,U+2215}
 @font-face{font-family:"Inter";font-weight:400 800;src:url(fuentes/inter-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+1E00-1EFF,U+2C60-2C7F,U+A720-A7FF}
 
-:root{--azul:#0077B6;--azul-osc:#005A8A;--azul-suave:#EAF4FA;--texto:#1C2430;--gris:#5B6672;--linea:#DFE3E8;--fondo:#F6F7F9;--ok:#1E7F4F;--ok-suave:#EAF6EF;--aviso:#A15C00;--aviso-suave:#FFF5E6;--rojo:#B3261E}
+:root{--azul:#5A3FA6;--azul-osc:#130E1F;--azul-suave:#EFEBF7;--texto:#130E1F;--gris:#5D5570;--linea:#E4DFEE;--fondo:#FAF9FC;--ok:#1E7F4F;--ok-suave:#EAF6EF;--aviso:#A15C00;--aviso-suave:#FFF5E6;--rojo:#B3261E}
 
 @page{size:A4;margin:20mm 19mm 22mm 19mm;
   @bottom-left{content:"Estudio de contenido · Guía de uso";font:500 8pt Inter,system-ui,sans-serif;color:#8A939D}
@@ -16,13 +16,14 @@ strong,b{font-weight:650}
 a{color:var(--azul);text-decoration:none}
 
 /* ---------- portada */
-.portada{page:portada;height:297mm;width:210mm;position:relative;background:#0B1B2A;color:#fff;overflow:hidden;break-after:page}
-.portada .banda{position:absolute;inset:0;background:radial-gradient(120% 80% at 100% 0%,rgba(0,119,182,.55),rgba(0,119,182,0) 60%),radial-gradient(90% 60% at 0% 100%,rgba(0,119,182,.25),rgba(0,119,182,0) 70%)}
+.portada{page:portada;height:297mm;width:210mm;position:relative;background:#130E1F;color:#EFEBF7;overflow:hidden;break-after:page}
+.portada .banda{position:absolute;inset:0;background:radial-gradient(120% 80% at 100% 0%,rgba(42,29,69,.95),rgba(42,29,69,0) 60%),radial-gradient(90% 60% at 0% 100%,rgba(168,149,219,.22),rgba(168,149,219,0) 70%)}
 .portada .dentro{position:absolute;left:22mm;right:22mm;top:30mm;bottom:24mm;display:flex;flex-direction:column}
-.portada .marca{display:flex;align-items:center;gap:10pt;font-weight:600;font-size:10pt;letter-spacing:.08em;text-transform:uppercase;color:#9CC9E4}
+.portada .marca{display:flex;align-items:center;gap:10pt;font-weight:600;font-size:10pt;letter-spacing:.08em;text-transform:uppercase;color:#A895DB}
 .portada .marca img{width:30pt;height:30pt;border-radius:7pt}
+.portada .logotipo{height:46pt;width:auto;display:block;align-self:flex-start;margin:58mm 0 4mm}
 .portada h1{font-size:40pt;line-height:1.05;letter-spacing:-.02em;font-weight:750;margin:58mm 0 6mm}
-.portada h1 span{display:block;color:#7FC4EA;font-weight:600;font-size:22pt;letter-spacing:-.01em;margin-top:5mm}
+.portada h1 span{display:block;color:#C8F031;font-weight:600;font-size:22pt;letter-spacing:-.01em;margin-top:5mm}
 .portada .entra{font-size:12pt;color:#C9D6E1;max-width:120mm;line-height:1.5}
 .portada .pie{margin-top:auto;display:flex;gap:16mm;border-top:1px solid rgba(255,255,255,.18);padding-top:6mm;font-size:9pt;color:#9FB0BF}
 .portada .pie b{display:block;color:#fff;font-size:11pt;font-weight:600;margin-top:1mm}
@@ -88,7 +89,7 @@ figcaption b{color:var(--texto)}
 .caja p:last-child,.caja ul:last-child{margin-bottom:0}
 .caja::before{position:absolute;left:4mm;top:3.3mm;width:5mm;height:5mm;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:8.4pt;color:#fff}
 .caja .tit{display:block;font-weight:700;margin-bottom:1mm}
-.consejo{background:var(--azul-suave);border:1px solid #CFE5F2}
+.consejo{background:var(--azul-suave);border:1px solid #DCD3EE}
 .consejo::before{content:"i";background:var(--azul);font-family:Georgia,serif;font-style:italic}
 .consejo .tit{color:var(--azul-osc)}
 .ojo{background:var(--aviso-suave);border:1px solid #F3DDB8}

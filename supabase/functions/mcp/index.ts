@@ -1,5 +1,5 @@
-// Conector del Estudio (fase 3, 0.9.2: leer y escribir) · Edge Function «mcp» de Supabase.
-// Servidor MCP remoto (HTTP «streamable», sin estado) para que cada persona use el Estudio desde su propia IA (Claude,
+// Conector de ConteniOS (fase 3, 0.9.2: leer y escribir) · Edge Function «mcp» de Supabase.
+// Servidor MCP remoto (HTTP «streamable», sin estado) para que cada persona use ConteniOS desde su propia IA (Claude,
 // ChatGPT…), entrando con su cuenta por el servidor OAuth 2.1 de Supabase Auth. Diseño: docs/CONECTOR.md.
 //
 // Paquetes (exportaciones comprobadas en los paquetes publicados el 21-12-2026, no de memoria):
@@ -43,7 +43,7 @@ function esquema(parametros: Record<string, any>) {
 
 export function servidor(sb: any, claims: any) {
   // 0.12.2: las instrucciones generales (iguales para todos; lo de cada espacio, en la herramienta «instrucciones_del_espacio»)
-  const s = new McpServer({ name: 'estudio', version: VERSION_CONECTOR }, { instructions: INSTRUCCIONES });
+  const s = new McpServer({ name: 'conteniOS', version: VERSION_CONECTOR }, { instructions: INSTRUCCIONES });
   for (const h of HERRAMIENTAS) {
     s.registerTool(h.nombre, { title: h.titulo, description: h.descripcion, inputSchema: esquema(h.parametros), annotations: h.anotaciones },
       async (args: any) => {
@@ -56,7 +56,7 @@ export function servidor(sb: any, claims: any) {
   return s;
 }
 
-const noAutorizado = () => new Response(JSON.stringify({ error: 'invalid_token', error_description: 'Este token no es de un conector del Estudio.' }),
+const noAutorizado = () => new Response(JSON.stringify({ error: 'invalid_token', error_description: 'Este token no es de un conector de ConteniOS.' }),
   { status: 401, headers: { 'content-type': 'application/json' } });
 
 export const manejar = withOAuthProtectedResource(

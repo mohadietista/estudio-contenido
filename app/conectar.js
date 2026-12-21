@@ -10,9 +10,9 @@ const ROL_TXT = { dueno: 'dueño', editor: 'editor', colaborador: 'colaborador' 
 
 // Lo que se pinta: una función pura (la prueba la llama sin navegador)
 export function paginaConsentimiento({ paso, cliente, usuario, espacios = [], error = '', demo = false }) {
-  const cab = `<div class="entrar conectar"><h1>Conectar tu IA al Estudio</h1>${demo ? '<p class="aviso info">Modo de prueba: esta petición es inventada y no se conecta nada.</p>' : ''}`;
+  const cab = `<div class="entrar conectar"><h1>Conectar tu IA a ConteniOS</h1>${demo ? '<p class="aviso info">Modo de prueba: esta petición es inventada y no se conecta nada.</p>' : ''}`;
   const err = error ? `<p class="aviso warn" role="alert">${esc(error)}</p>` : '';
-  if (paso === 'correo') return `${cab}<p class="muted">Entra con tu cuenta del Estudio para dar permiso.</p>${err}
+  if (paso === 'correo') return `${cab}<p class="muted">Entra con tu cuenta de ConteniOS para dar permiso.</p>${err}
     <label class="f">Tu correo<input class="inp" id="c-correo" type="email" autocomplete="email" inputmode="email"></label>
     <div class="botonera"><button class="btn primary" id="c-enviar">Enviarme el código</button></div></div>`;
   if (paso === 'codigo') return `${cab}<p class="muted">Te hemos mandado un código al correo. Escríbelo aquí.</p>${err}
@@ -20,13 +20,13 @@ export function paginaConsentimiento({ paso, cliente, usuario, espacios = [], er
     <div class="botonera"><button class="btn primary" id="c-entrar">Entrar</button></div></div>`;
   if (paso === 'pedir') {
     const nombre = (cliente && (cliente.name || cliente.client_name)) || 'Una aplicación';
-    return `${cab}${err}<p><b>${esc(nombre)}</b> quiere usar el Estudio con tu cuenta <b>${esc(usuario && usuario.email)}</b>.</p>
+    return `${cab}${err}<p><b>${esc(nombre)}</b> quiere usar ConteniOS con tu cuenta <b>${esc(usuario && usuario.email)}</b>.</p>
       <p class="muted">Podrá hacer lo mismo que tú en la app, con tus permisos y en tus espacios:</p>
       <ul class="c-esp">${espacios.length ? espacios.map(e => `<li>${esc(e.nombre)} · ${esc(ROL_TXT[e.rol] || e.rol)}</li>`).join('') : '<li>Todavía no perteneces a ningún espacio.</li>'}</ul>
-      <p class="help">Nunca podrá borrar (como mucho, mandar a la papelera), publicar en redes, escribir a nadie ni tocar el equipo o los permisos. Puedes quitarle el permiso cuando quieras desde tu IA o en Ajustes del Estudio.</p>
+      <p class="help">Nunca podrá borrar (como mucho, mandar a la papelera), publicar en redes, escribir a nadie ni tocar el equipo o los permisos. Puedes quitarle el permiso cuando quieras desde tu IA o en Ajustes de ConteniOS.</p>
       <div class="botonera"><button class="btn primary" id="c-permitir">Permitir</button><button class="btn ghost" id="c-denegar">No permitir</button></div></div>`;
   }
-  if (paso === 'hecho') return `${cab}<p>Listo. Vuelve a tu IA: ya puede usar el Estudio con tu cuenta.</p></div>`;
+  if (paso === 'hecho') return `${cab}<p>Listo. Vuelve a tu IA: ya puede usar ConteniOS con tu cuenta.</p></div>`;
   if (paso === 'denegado') return `${cab}<p>No se ha conectado nada. Puedes cerrar esta ventana.</p></div>`;
   return `${cab}${err || '<p class="aviso warn">Falta la petición de tu IA. Vuelve a ella y pulsa «Conectar» otra vez.</p>'}</div>`;
 }
