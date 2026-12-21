@@ -125,6 +125,14 @@ python3 pruebas/estilos_prueba.py
 
 Los **estilos de edición**: leer cada archivo (nombre, descripción, cuándo, montaje y reglas con fecha y frase), subirlos solo si cambian y archivar los que faltan. Usa copias de los archivos reales en una carpeta temporal (o unos de muestra si no están) y comprueba que los originales no se tocan y que ningún texto de estilo entra en el repositorio.
 
+### `pruebas/estilos_css_prueba.mjs` · 18 comprobaciones
+
+```sh
+node pruebas/estilos_css_prueba.mjs [rama base, por defecto main]
+```
+
+Que el CSS nuevo **no cambia nada de las pantallas de siempre**: pinta Inicio, Tablero, Calendario, Editor, Ajustes, Equipo, Métricas y dos fichas con el modo de prueba, las abre en Chrome sin ventana con el CSS de la rama base y con el de ahora, y compara los estilos calculados de cada elemento (también ::before y ::after) a 1440 y a 390 px. Lo de los estilos (su pestaña y su bloque en la ficha) no se compara. Sin Chrome, se salta.
+
 ### `pruebas/estilos_ejemplos_prueba.py` · 22 comprobaciones
 
 ```sh
@@ -232,7 +240,7 @@ Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera sa
   node pruebas/recorrido-demo.mjs && node pruebas/vistas-humo.mjs && node pruebas/app_seguridad.mjs && node pruebas/app_seguridad.mjs --marco \
   && python3 pruebas/trabajador_prueba.py && python3 pruebas/trabajador_edicion_prueba.py && python3 pruebas/trabajador_chat_prueba.py \
   && python3 pruebas/fuente_prueba.py && python3 pruebas/metricas_prueba.py && python3 pruebas/respaldo_prueba.py && python3 pruebas/salida_prueba.py \
-  && python3 pruebas/estilos_prueba.py && python3 pruebas/estilos_gestion_prueba.py && python3 pruebas/estilos_ejemplos_prueba.py
+  && python3 pruebas/estilos_prueba.py && python3 pruebas/estilos_gestion_prueba.py && python3 pruebas/estilos_ejemplos_prueba.py && node pruebas/estilos_css_prueba.mjs
   ```
 - [ ] Si ha cambiado algo de `supabase/`: ejecutada la parte nueva y `supabase/pruebas_rls.sql` sin ninguna `FALLA` (y con comprobaciones nuevas para lo nuevo).
 - [ ] Si han cambiado los límites del Claude del chat: `python3 pruebas/chat_limites_real.py` (gasta una llamada).

@@ -327,8 +327,13 @@ function motorDemo() {
         paso(x, x.accion === 'aceptar' ? 'Propuesta aceptada (copia de antes guardada)' : 'Propuesta descartada');
       } else if (x.accion === 'renombrar') { e.nombre = d.nombre; paso(x, 'Hecho (copia de antes guardada)'); }
       else if (x.accion === 'editar') { e.descripcion = d.descripcion; e.secciones = { ...e.secciones, montaje: d.montaje }; paso(x, 'Hecho (copia de antes guardada)'); }
-      else if (x.accion === 'archivar') { e.estado = 'archivado'; db.canales.forEach(c => { if (c.espacio_id === x.espacio_id && c.estilo_vertical === e.clave) c.estilo_vertical = null; if (c.espacio_id === x.espacio_id && c.estilo_largo === e.clave) c.estilo_largo = null; }); paso(x, 'Archivado: se puede recuperar'); }
-      else if (x.accion === 'recuperar' || x.accion === 'aprobar') { e.estado = 'activo'; paso(x, x.accion === 'aprobar' ? 'Aprobado: ya se puede elegir' : 'Recuperado'); }
+      else if (x.accion === 'archivar') { const q = []; e.estado = 'archivado';
+        db.canales.forEach(c => { if (c.espacio_id !== x.espacio_id) return; for (const campo of ['estilo_vertical', 'estilo_largo']) if (c[campo] === e.clave) { q.push({ id: c.id, campo }); c[campo] = null; } });
+        x.resultado = { canales: q }; paso(x, 'Archivado: se puede recuperar'); }
+      else if (x.accion === 'recuperar' || x.accion === 'aprobar') { e.estado = 'activo';
+        if (x.accion === 'recuperar') { const ult = db.estilos_peticiones.filter(y => y.espacio_id === x.espacio_id && y.clave === e.clave && y.accion === 'archivar' && y.estado === 'hecha').pop();
+          for (const k of ((ult || {}).resultado || {}).canales || []) { const c = db.canales.find(y => y.id === k.id); if (c && !c[k.campo]) c[k.campo] = e.clave; } }
+        paso(x, x.accion === 'aprobar' ? 'Aprobado: ya se puede elegir' : 'Recuperado'); }
       else if (x.accion === 'duplicar') { const clave = claveDe(d.nombre); db.estilos.push({ ...JSON.parse(JSON.stringify(e)), id: uid(), clave, nombre: d.nombre, estado: 'activo' }); paso(x, `Copia creada: ${d.nombre}`); x.resultado = { clave }; }
       x.estado = 'hecha'; cambio = true;
     }
@@ -459,7 +464,12 @@ function motorDemo() {
       db.estilos_peticiones.push(pr); if (pr._t < 0) avanzarPeticionesDemo(false); guardar(); return JSON.parse(JSON.stringify(pr));
     },
     hacerPeticionesDemo() { avanzarPeticionesDemo(true); },
-    async ejemplosEstilos() { return {}; },   // 0.12.0: los clips son de verdad (de Moha) y no van al repositorio: en la prueba, «Sin ejemplo todavía»
+    async ejemplosEstilos(esp) {   // 0.12.0: los de verdad son de Moha y no van al repositorio; aquí, dos clips inventados (un degradado) en tres estilos
+      if (!rolEn(esp)) return {};
+      const v = { url: 'demo/muestra-vertical.mp4', poster: 'demo/muestra-vertical.jpg' }, l = { url: 'demo/muestra-largo.mp4', poster: 'demo/muestra-largo.jpg' };
+      return { natural: [{ ...v, titulo: 'Pieza de prueba', detalle: 'clip inventado' }, { ...v, titulo: '', detalle: 'otro clip' }],
+        lista: [{ ...v, titulo: 'Lista de prueba', detalle: 'clip inventado' }], divulgativo: [{ ...l, titulo: 'Vídeo largo de prueba', detalle: 'clip inventado' }] };
+    },
     async estiloPorDefecto(canalId, formato, clave) {
       const c = db.canales.find(x => x.id === canalId); exigir(c && rolEn(c.espacio_id) === 'dueno', 'Solo el dueño elige el estilo por defecto de un canal.');
       if (clave) exigir(db.estilos.some(e => e.espacio_id === c.espacio_id && e.clave === clave && e.formato === formato && e.estado === 'activo'), 'Ese estilo no existe en el espacio (o no es de ese formato).');

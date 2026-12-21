@@ -40,7 +40,8 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 15. `parte15_estilos_gestion.sql` (gestionar los estilos desde el Estudio: crear, mejorar, renombrar, editar, archivar y
     duplicar, desde la 0.12.0). Sin pasos aparte: cada petición la hace el editor automático del ordenador.
 15b. `parte15b_estilos_ejemplos.sql` (la ficha corta y los vídeos de ejemplo de cada estilo, con su cubo privado, desde la
-    0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla <carpeta del diseño>`.
+    0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla` (lee la maqueta de
+    `~/Proyectos/Apps/_material-estudio/estilos-diseno`; se le puede dar otra carpeta).
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 

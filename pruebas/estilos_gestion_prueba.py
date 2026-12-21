@@ -284,6 +284,8 @@ pedir("archivar", "lista")
 hacer()
 ok((V / "_archivados" / "lista.md").exists() and not (V / "lista.md").exists() and fila("lista")["estado"] == "archivado", "pasa a «_archivados/» (no se borra) y sale de los selectores")
 ok(F.t["canales"][0]["estilo_vertical"] is None and F.t["canales"][1]["estilo_vertical"] == "natural", "el canal que lo tenía por defecto se queda sin él; los demás, igual")
+p_arch = next(x for x in F.t["estilos_peticiones"] if x["accion"] == "archivar" and x["clave"] == "lista")
+ok(p_arch["resultado"].get("canales") == [{"id": "C1", "campo": "estilo_vertical"}] and "deja de ser el de por defecto en 1 canal" in p_arch["pasos"][-1]["texto"], "y se apunta cuál era, para devolvérselo")
 p_ = {"id": "P1", "estilo": "lista", "formato": "reel", "canal_id": "C2"}
 ok(T.estilo_para_editar(sb, p_) == "natural", "una pieza con un estilo archivado se edita con el del canal")
 ok(T.estilo_para_editar(sb, {**p_, "canal_id": "C1"}) == "", "y si el canal no tiene, lo decide el editor")
@@ -291,6 +293,7 @@ ok(T.estilo_para_editar(sb, {**p_, "estilo": "natural"}) == "natural", "un estil
 pedir("recuperar", "lista")
 hacer()
 ok((V / "lista.md").exists() and fila("lista")["estado"] == "activo", "se recupera")
+ok(F.t["canales"][0]["estilo_vertical"] == "lista", "y vuelve a ser el de por defecto del canal que lo tenía")
 
 print("Duplicar")
 pedir("duplicar", "natural", {"nombre": "Natural con zooms"})

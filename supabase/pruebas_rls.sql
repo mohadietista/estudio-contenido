@@ -474,7 +474,8 @@ select pedir_estilo((select v from ids where k='esp'), 'archivar', 'de-ayman', '
 insert into resultado values ('estilos del Estudio: archivar lo archiva y lo quita de los canales', (select estado = 'archivado' from estilos where clave = 'de-ayman')
   and (select estilo_vertical is null from canales where id = (select v from ids where k='canal')));
 select pedir_estilo((select v from ids where k='esp'), 'recuperar', 'de-ayman', '{}');
-insert into resultado values ('estilos del Estudio: y se recupera', (select estado = 'activo' from estilos where clave = 'de-ayman'));
+insert into resultado values ('estilos del Estudio: y se recupera, y vuelve a ser el de por defecto del canal', (select estado = 'activo' from estilos where clave = 'de-ayman')
+  and (select estilo_vertical = 'de-ayman' from canales where id = (select v from ids where k='canal')));
 insert into ids select 'pe_mej2', (pedir_estilo((select v from ids where k='esp'), 'mejorar', 'de-ayman', '{"videos":["https://youtu.be/x"]}')).id;
 insert into resultado values ('estilos del Estudio: mejorar con vídeos queda pendiente (lo hará su editor)', (select estado = 'pendiente' from estilos_peticiones where id = (select v from ids where k='pe_mej2')));
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');

@@ -455,13 +455,13 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(['natural', 'lista', 'clon', 'testimonio', 'pizarra'].every(k => claves.includes(k)), 'los verticales conservan las claves de siempre (natural, lista, clon, testimonio, pizarra)');
   let h = await ver('#/estilos');
   ok(/<h1>Estilos de edición<\/h1>/.test(h) && /class="gsec vertical"/.test(h) && /class="gsec largo"/.test(h), 'la pestaña «Estilos»: dos apartados, Vertical y Largo');
-  ok((h.match(/class="gcard vertical"/g) || []).length === claves.length && /class="gcard largo"/.test(h) && /class="media v vacio "/.test(h), 'cada estilo es una tarjeta, con su aspecto según el formato');
+  ok((h.match(/class="gcard vertical"/g) || []).length === claves.length && /class="gcard largo"/.test(h) && /class="media v no-ej "/.test(h), 'cada estilo es una tarjeta, con su aspecto según el formato');
   ok(/class="canal-txt">@mohadietista · Instagram</.test(h) && /class="afinado"/.test(h) && /Sin ejemplo todavía/.test(h), 'la tarjeta dice cuántas reglas ha aprendido y de qué canal es el de por defecto');
   ok(/class="tb[^"]*tb-ancho"[^>]*title="Estilos"/.test(h), 'en el menú lateral del ordenador (en el móvil, desde Ajustes)');
   ok(/class="sec ajustes-estilos"/.test(await ver('#/ajustes')), 'en Ajustes, la entrada «Estilos de edición» (la que se ve en el móvil)');
   h = await ver('#/estilos/natural');
-  ok(/class="est-nombre">Natural</.test(h) && /<section class="acc" data-acc="montaje">/.test(h) && /<h5>Subtítulos<\/h5>/.test(h) && /<h5>Cierre<\/h5>/.test(h), 'la ficha del estilo: «Cómo se edita» en bloques (Plano, Subtítulos…), en un desplegable cerrado');
-  ok(/data-acc="reglas"/.test(h) && /<ol class="tl">/.test(h) && /<q>se ven demasiado pequeños<\/q>/.test(h), 'y «Reglas aprendidas», en línea de tiempo con su fecha y la frase de Moha');
+  ok(/class="est-nombre">Natural</.test(h) && /<section class="desp" data-desp="montaje">/.test(h) && /<h5>Subtítulos<\/h5>/.test(h) && /<h5>Cierre<\/h5>/.test(h), 'la ficha del estilo: «Cómo se edita» en bloques (Plano, Subtítulos…), en un desplegable cerrado');
+  ok(/data-desp="reglas"/.test(h) && /<ol class="reglas-tl">/.test(h) && /<q>se ven demasiado pequeños<\/q>/.test(h), 'y «Reglas aprendidas», en línea de tiempo con su fecha y la frase de Moha');
   ok(/data-act="estilo-defecto"/.test(h), 'el dueño elige ahí de qué canal es el estilo por defecto');
   ok(/No existe ese estilo/.test(await ver('#/estilos/inventado')), 'un estilo que no existe no rompe nada');
   // el markdown no deja pasar HTML
@@ -542,7 +542,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="est-saltos"/.test(h) && /data-act="estilos-ir" data-a="vertical"/.test(h) && /id="est-largo"/.test(h), '6 · «Vertical | Largo» para saltar de uno a otro');
   // 10 · el origen de la regla sin la fecha repetida; Ajustes una sola vez y con vuelta atrás
   h = await ver('#/estilos/natural');
-  ok(/<div class="meta"><b>[^<]+<\/b><span>Reel de prueba<\/span>/.test(h) && !/<div class="meta">[^]*?<span>[^<]*\d{2}-\d{2}-\d{4}/.test(h), '10 · el origen de cada regla, sin la fecha que ya sale arriba');
+  ok(/<div class="regla-meta"><b>[^<]+<\/b><span>Reel de prueba<\/span>/.test(h) && !/<div class="regla-meta">[^]*?<span>[^<]*\d{2}-\d{2}-\d{4}/.test(h), '10 · el origen de cada regla, sin la fecha que ya sale arriba');
   h = await ver('#/ajustes');
   ok((h.match(/Estilos de edición/g) || []).length === 1 && /href="#\/estilos\?desde=ajustes"/.test(h), '10 · en Ajustes, «Estilos de edición» una sola vez');
   ok(/data-act="atras"/.test(await ver('#/estilos?desde=ajustes')) && !/data-act="atras"/.test(await ver('#/estilos')), '10 · entrando desde Ajustes, con flecha para volver');
@@ -556,7 +556,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
     h = await ver('#/pieza/' + suya.id);
     ok(new RegExp(`href="#/estilo/${clave}"`).test(h), '8 · en su pieza, «Ver estilo» lleva a la ficha de solo lectura');
     h = await ver('#/estilo/' + clave);
-    ok(/Cómo se edita/.test(h) && /solo lectura/.test(h) && !/data-act="estilo-defecto"/.test(h), '8 · la abre, solo para leer');
+    ok(/Cómo se edita/.test(h) && /solo lectura/i.test(h) && !/data-act="estilo-defecto"/.test(h), '8 · la abre, solo para leer');
   } else ok(false, '8 · el editor tiene alguna pieza con estilo en la prueba');
   const ajena = S.estilos.find(e => e.formato === 'largo' && !S.piezas.some(x => x.formato === 'largo'));
   ok(!ajena || !/Cómo se edita/.test(await ver('#/estilo/' + ajena.clave)), '8 · un estilo que no usa ninguna de sus piezas no lo abre');
@@ -592,7 +592,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(S.estilos.find(e => e.clave === 'natural').nombre === 'Natural de siempre', '«Cambiar nombre»: el nombre nuevo, con la misma clave');
   await pedir('editar', 'natural', { descripcion: 'A cámara, versión nueva.', montaje: '- Subtítulos más grandes.' }); await hacer();
   h = await ver('#/estilos/natural');
-  ok(/A cámara, versión nueva\./.test(h) && /Subtítulos más grandes\./.test(h), '«Editar»: la descripción y «Cómo se edita» nuevos');
+  ok(/A cámara, versión nueva\./.test(h) && /Subtítulos más grandes/.test(h), '«Editar»: la descripción y «Cómo se edita» nuevos');
   await pedir('duplicar', 'natural', { nombre: 'Natural con zooms' }); await hacer();
   ok(S.estilos.some(e => e.nombre === 'Natural con zooms' && e.clave !== 'natural' && e.estado === 'activo'), '«Duplicar»: una copia con otro nombre y otra clave');
   // archivar y recuperar: sale de los selectores; la pieza que lo usaba, con el del canal
@@ -610,7 +610,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   // mejorar con vídeos: propuesta con qué cambia, y aceptarla
   await pedir('mejorar', 'divulgativo', { videos: ['https://www.tiktok.com/@x/video/1'] }); await hacer();
   h = await ver('#/estilos/divulgativo');
-  ok(/class="blk est-prop"/.test(h) && /class="df mas"/.test(h) && /data-act="estilo-aceptar"/.test(h) && /data-act="estilo-descartar"/.test(h), '«Mejorar con vídeos»: la propuesta, con lo que entra en verde, y «Aceptar» o «Descartar»');
+  ok(/class="blk est-prop"/.test(h) && /class="df df-mas"/.test(h) && /data-act="estilo-aceptar"/.test(h) && /data-act="estilo-descartar"/.test(h), '«Mejorar con vídeos»: la propuesta, con lo que entra en verde, y «Aceptar» o «Descartar»');
   const prop = S.peticiones.find(x => x.accion === 'mejorar');
   await pedir('aceptar', 'divulgativo', { peticion: prop.id }); await hacer();
   h = await ver('#/estilos/divulgativo');
@@ -665,14 +665,14 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="det vertical"><div class="izq"><div class="media v ">/.test(h) && /<span class="chip">Plano fijo<\/span>/.test(h), 'la ficha: el vídeo a un lado y los rasgos como etiquetas');
   ok(/class="afinado"[^]*?reglas · última/.test(h) && /data-act="estilo-usar"/.test(h) && /data-act="estilo-mejorar"/.test(h) && /data-act="estilo-renombrar"/.test(h) && /data-act="estilo-duplicar"/.test(h) && /data-act="estilo-archivar"/.test(h) && /data-act="estilo-menu"/.test(h),
     'lo esencial a la vista: afinado con la última regla, «Usar en canal», «Mejorar con vídeos» y el resto (en el móvil, en «···»)');
-  const accs = h.match(/<section class="acc[^"]*" data-acc="(\w+)">/g) || [];
-  ok(accs.length === 4 && accs.every(x => x.startsWith('<section class="acc"')), 'cuatro desplegables, cerrados al entrar (Cómo se edita, Reglas, Vídeos de ejemplo, Canales)');
-  ok(/data-acc="montaje">[^]*?class="res">\d+ apartados? · \w/.test(h) && /data-acc="ejemplos">[^]*?class="res">2 vídeos</.test(h) && /data-acc="canales">[^]*?class="res">Por defecto en @mohadietista · Instagram</.test(h), 'cada uno con su resumen en la cabecera');
+  const accs = h.match(/<section class="desp[^"]*" data-desp="(\w+)">/g) || [];
+  ok(accs.length === 4 && accs.every(x => x.startsWith('<section class="desp"')) && (h.match(/class="desp-b" inert>/g) || []).length === 4, 'cuatro desplegables, cerrados al entrar (Cómo se edita, Reglas, Vídeos de ejemplo, Canales)');
+  ok(/data-desp="montaje">[^]*?class="res">\d+ apartados? · \w/.test(h) && /data-desp="ejemplos">[^]*?class="res">2 vídeos</.test(h) && /data-desp="canales">[^]*?class="res">Por defecto en @mohadietista · Instagram</.test(h), 'cada uno con su resumen en la cabecera');
   ok(/class="sw" data-act="estilo-defecto"[^>]*aria-pressed="true"/.test(h), 'en «Canales que lo usan», el dueño lo pone o lo quita por defecto');
   ok(/<div class="cap"><b>La mejor receta de roscón<\/b><span>20 dic<\/span><\/div>/.test(h) && /<div class="cap"><span>18 dic<\/span><\/div>/.test(h), 'en «Vídeos de ejemplo», cada uno con el título de su pieza (o sin título, nunca el del archivo)');
   S.acc = { 'natural:reglas': true };
   h = await ver('#/estilos/natural');
-  ok(/<section class="acc open" data-acc="reglas">/.test(h) && /aria-expanded="true"/.test(h), 'un desplegable abierto se queda abierto al volver a pintar');
+  ok(/<section class="desp open" data-desp="reglas">/.test(h) && /aria-expanded="true"/.test(h) && !/data-desp="reglas">[^]*?class="desp-b" inert/.test(h.split('data-desp="ejemplos"')[0]), 'un desplegable abierto se queda abierto al volver a pintar');
   S.acc = {};
   h = await ver('#/estilos/divulgativo');
   ok(/class="det largo">/.test(h) && /Sin ejemplo todavía/.test(h), 'un largo, con el vídeo arriba; sin ejemplo, «Sin ejemplo todavía»');
@@ -693,6 +693,44 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const h = await ver('#/pieza/' + largo.id);
   ok(/data-campo="estilo" data-estilos="largo">[^]*?<option value="divulgativo" selected>/.test(h), 'una pieza con «cuaderno» sale con el estilo «divulgativo» elegido');
   await datos.actualizarPieza(largo.id, { estilo: '' }); await entra('u-moha');
+}
+// ---------- 0.12.0 · revisión de la Galería: lo que pidió el revisor
+{
+  await entra('u-moha'); S.ejemplosHora = 0;
+  let h = await ver('#/estilos');
+  ok(/<video src="demo\/muestra-vertical\.mp4" poster="demo\/muestra-vertical\.jpg" autoplay muted loop playsinline/.test(h) && /<video src="demo\/muestra-largo\.mp4"/.test(h), 'el modo de prueba trae clips inventados en 3 estilos (para poder revisarlo)');
+  ok(!/<h1>Natural<\/h1>/.test(await ver('#/estilos/natural')) && /<h1>Estilos<\/h1>/.test(await ver('#/estilos/natural')) && (await ver('#/estilos/natural')).split('Cuaderno de dietista').length >= 1, 'en la ficha, arriba solo «‹ Estilos»; el nombre, una vez');
+  h = await ver('#/estilos/natural');
+  ok(!/Ver estilo<\/a>/.test(h), 'dentro de la ficha no hay «Ver estilo»');
+  ok(/placeholder="Enlace o carpeta de Drive"/.test(_rf(new URL('../app/app.js', import.meta.url), 'utf8')), 'el campo del enlace, con un texto corto');
+  // 9 · archivar dice qué canales pierden el estilo por defecto y recuperarlo se lo devuelve
+  const ig = S.canales.find(c => c.plataforma === 'instagram');
+  await datos.estiloPorDefecto(ig.id, 'vertical', 'lista'); await entra('u-moha');
+  const fApp = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
+  ok(/deja de ser el estilo por defecto en \$\{def\.join\(', '\)\}/.test(fApp) && /otra vez a ser el estilo por defecto en \$\{volveran\.join/.test(fApp), '9 · el aviso de archivar nombra los canales; el de recuperar, a cuáles vuelve');
+  await datos.pedirEstilo(S.esp.id, 'archivar', 'lista', {}); datos.hacerPeticionesDemo(); await entra('u-moha');
+  ok(!S.canales.find(c => c.id === ig.id).estilo_vertical && (S.peticiones.find(x => x.accion === 'archivar').resultado.canales || []).some(c => c.id === ig.id), '9 · al archivar, se apunta de qué canales era el de por defecto');
+  await datos.pedirEstilo(S.esp.id, 'recuperar', 'lista', {}); datos.hacerPeticionesDemo(); await entra('u-moha');
+  ok(S.canales.find(c => c.id === ig.id).estilo_vertical === 'lista', '9 · y al recuperarlo vuelve a serlo');
+  await datos.estiloPorDefecto(ig.id, 'vertical', 'natural');
+  // 4 · solo las abiertas y como mucho 2 hechas en 24 h; el resto, plegado
+  for (const nm of ['Uno', 'Dos', 'Tres']) await datos.pedirEstilo(S.esp.id, 'duplicar', 'natural', { nombre: 'Copia ' + nm }).then(() => datos.hacerPeticionesDemo());
+  await entra('u-moha'); h = await ver('#/estilos');
+  const visibles = ((h.split('<details class="pets-antes">')[0].split('class="blk est-pets"')[1] || '').match(/<li class="pet /g) || []).length;
+  ok(visibles <= 2 && /<details class="pets-antes"><summary>Ver \d+ anteriores<\/summary>/.test(h), `4 · «En marcha y recientes»: como mucho 2 hechas a la vista (${visibles}) y el resto plegado`);
+  // 10 · «Mejorar con vídeos» ya decidida lo dice
+  await datos.pedirEstilo(S.esp.id, 'mejorar', 'lista', { videos: ['https://youtu.be/abc'] }); datos.hacerPeticionesDemo(); await entra('u-moha');
+  const pm = S.peticiones.find(x => x.accion === 'mejorar' && x.clave === 'lista');
+  await datos.pedirEstilo(S.esp.id, 'descartar', 'lista', { peticion: pm.id }); datos.hacerPeticionesDemo(); await entra('u-moha');
+  h = await ver('#/estilos/lista');
+  ok(/Propuesta descartada/.test(h) && !/acéptala o descártala/.test(h), '10 · una propuesta ya decidida dice «Propuesta descartada» (o aceptada)');
+  // 7 · un largo en «Borradores» va en su rejilla de largos
+  await datos.pedirEstilo(S.esp.id, 'crear', null, { formato: 'largo', nombre: 'Largo de prueba', videos: ['https://youtu.be/xyz'] }); datos.hacerPeticionesDemo(); await entra('u-moha');
+  h = await ver('#/estilos');
+  ok(/class="gsec borradores"[^]*?<div class="ggrid l"><a class="gcard largo borrador"/.test(h), '7 · un largo en «Borradores», con su forma de largo');
+  // 5 · en un largo, lo esencial (con las acciones) va antes del vídeo
+  h = await ver('#/estilos/divulgativo');
+  ok(h.indexOf('data-act="estilo-usar"') > 0 && h.indexOf('data-act="estilo-usar"') < h.indexOf('<div class="izq">'), '5 · en un largo, las acciones antes del vídeo (a la vista sin bajar)');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';

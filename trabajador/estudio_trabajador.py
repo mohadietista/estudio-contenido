@@ -24,7 +24,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py estilos [--forzar|--probar] sube los estilos de edición de la bóveda (vuelta, cada 5 min si cambian)
   python3 estudio_trabajador.py estilos-peticiones [--probar] hace lo que se pide desde «Estilos» (crear, mejorar, renombrar…)
   python3 estudio_trabajador.py estilos-ejemplos [--probar]  renueva los vídeos de ejemplo de los estilos (vuelta, cada hora)
-  python3 estudio_trabajador.py estilos-semilla <carpeta> [--forzar|--probar] fichas y clips iniciales desde el diseño «Galería» (una vez)
+  python3 estudio_trabajador.py estilos-semilla [carpeta] [--forzar|--probar] fichas y clips iniciales del diseño «Galería» (una vez; por defecto, _material-estudio/estilos-diseno)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -2422,16 +2422,26 @@ def _accion_rapida(sb, pet, esp, pasar):
         return {"copia": copia.name}
     if acc == "archivar":
         destino = _mover(archivo, base / "_archivados")
-        for campo in ("estilo_vertical", "estilo_largo"):   # el canal que lo tenía por defecto se queda sin él (sus piezas, con el del canal o el que decida el editor)
-            sb.cambiar_q("canales", {campo: None}, f"espacio_id=eq.{esp}&{campo}=eq.{urllib.parse.quote(pet['clave'])}")
-        pasar("Archivado: se puede recuperar")
-        return {"archivo": destino.name}
+        clave_q = urllib.parse.quote(pet["clave"])
+        quitados = []   # el canal que lo tenía por defecto se queda sin él; se apunta para devolvérselo al recuperarlo
+        for campo in ("estilo_vertical", "estilo_largo"):
+            quitados += [{"id": c["id"], "campo": campo} for c in sb.consulta("canales", f"select=id&espacio_id=eq.{esp}&{campo}=eq.{clave_q}")]
+            sb.cambiar_q("canales", {campo: None}, f"espacio_id=eq.{esp}&{campo}=eq.{clave_q}")
+        pasar("Archivado: se puede recuperar" + (f" (deja de ser el de por defecto en {len(quitados)} {'canal' if len(quitados) == 1 else 'canales'})" if quitados else ""))
+        return {"archivo": destino.name, "canales": quitados}
     if acc in ("recuperar", "aprobar"):
         if (base / archivo.name).exists():
             raise RuntimeError("Ya hay un estilo activo con ese archivo.")
         _mover(archivo, base)
-        pasar("Recuperado" if acc == "recuperar" else "Aprobado: ya se puede elegir")
-        return {}
+        devueltos = []
+        if acc == "recuperar":   # vuelve a ser el de por defecto de los canales que lo tenían, si no tienen otro
+            ult = sb.consulta("estilos_peticiones", f"select=resultado&espacio_id=eq.{esp}&clave=eq.{urllib.parse.quote(pet['clave'])}&accion=eq.archivar&estado=eq.hecha&order=actualizado.desc&limit=1")
+            for c in ((ult[0].get("resultado") or {}).get("canales") or []) if ult else []:
+                if c.get("campo") in ("estilo_vertical", "estilo_largo") and c.get("id"):
+                    sb.cambiar_q("canales", {c["campo"]: pet["clave"]}, f"id=eq.{c['id']}&espacio_id=eq.{esp}&{c['campo']}=is.null")
+                    devueltos.append(c)
+        pasar(("Recuperado" + (f" (vuelve a ser el de por defecto en {len(devueltos)} {'canal' if len(devueltos) == 1 else 'canales'})" if devueltos else "")) if acc == "recuperar" else "Aprobado: ya se puede elegir")
+        return {"canales": devueltos} if devueltos else {}
     if acc == "duplicar":
         nombre = datos["nombre"].strip()[:60]
         clave = _clave_nueva(nombre)
@@ -2557,6 +2567,7 @@ def peticiones_estilos(sb, probar=False, h=None):
 # FINAL de piezas del espacio de Moha que llevan ese estilo. Van al cubo privado `estilos-ejemplos` (parte 15b): nunca al
 # repositorio. Se miran cada hora y se renuevan cuando hay una pieza editada más nueva. Tope total: unos pocos MB.
 CUBO_EJEMPLOS = "estilos-ejemplos"
+DISENO_ESTILOS = Path(os.environ.get("ESTUDIO_DISENO_ESTILOS", HOME / "Proyectos/Apps/_material-estudio/estilos-diseno"))   # la maqueta del diseño «Galería», con sus clips
 EJEMPLOS_POR_ESTILO = 3
 EJEMPLOS_TOPE = int(os.environ.get("ESTUDIO_EJEMPLOS_TOPE", 25 * 1024 * 1024))   # 25 MB entre todos (cuota gratuita: 1 GB compartido)
 FASES_EDITADAS = ("para_revisar", "listo", "programado", "publicado")
@@ -3060,10 +3071,7 @@ def main(a, transporte=None):
         elif orden == "estilos-ejemplos":
             print(ejemplos_estilos(sb, probar="--probar" in a))
         elif orden == "estilos-semilla":
-            carpetas = [x for x in a[1:] if not x.startswith("--")]
-            if not carpetas:
-                print("Falta la carpeta del diseño: estudio_trabajador.py estilos-semilla <carpeta> [--forzar|--probar]")
-                return 2
+            carpetas = [x for x in a[1:] if not x.startswith("--")] or [str(DISENO_ESTILOS)]
             print(estilos_semilla(sb, carpetas[0], forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "estilos-peticiones":
             print(peticiones_estilos(sb, probar="--probar" in a))

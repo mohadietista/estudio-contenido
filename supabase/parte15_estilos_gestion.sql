@@ -77,7 +77,7 @@ end $$;
 
 create or replace function pedir_estilo(p_espacio uuid, p_accion text, p_clave text, p_datos jsonb) returns estilos_peticiones
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare e estilos; pr estilos_peticiones; d jsonb := coalesce(p_datos, '{}'::jsonb); n text := trim(coalesce(p_datos ->> 'nombre', '')); orig estilos_peticiones;
+declare e estilos; pr estilos_peticiones; c record; d jsonb := coalesce(p_datos, '{}'::jsonb); n text := trim(coalesce(p_datos ->> 'nombre', '')); orig estilos_peticiones;
 begin
   if not coalesce(mi_rol(p_espacio) = 'dueno', false) then perform _sin_permiso('solo el dueño gestiona los estilos'); end if;
   if coalesce(es_conector(), false) then raise exception 'El conector no puede cambiar eso: hazlo desde la app del Estudio' using errcode = '42501'; end if;
@@ -133,11 +133,25 @@ begin
       update estilos set descripcion = left(d ->> 'descripcion', 2000), secciones = jsonb_set(secciones, '{montaje}', to_jsonb(d ->> 'montaje')), actualizado = now() where id = e.id returning * into e;
       update estilos set contenido_md = _estilo_md(e) where id = e.id;
     elsif p_accion = 'archivar' then
+      -- se apuntan los canales que lo tenían por defecto, para devolvérselo al recuperarlo (revisión de la 0.12.0)
+      pr.resultado := jsonb_build_object('canales', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'campo', x.campo)) from (
+        select id, 'estilo_vertical' as campo from canales where espacio_id = p_espacio and estilo_vertical = e.clave
+        union all select id, 'estilo_largo' from canales where espacio_id = p_espacio and estilo_largo = e.clave) x), '[]'::jsonb));
       update estilos set estado = 'archivado', actualizado = now() where id = e.id;
       update canales set estilo_vertical = null where espacio_id = p_espacio and estilo_vertical = e.clave;
       update canales set estilo_largo = null where espacio_id = p_espacio and estilo_largo = e.clave;
     elsif p_accion in ('recuperar', 'aprobar') then
       update estilos set estado = 'activo', actualizado = now() where id = e.id;
+      if p_accion = 'recuperar' then   -- vuelve a ser el de por defecto donde lo era, si ese canal no tiene otro
+        for c in select x from estilos_peticiones ep, jsonb_array_elements(coalesce(ep.resultado -> 'canales', '[]'::jsonb)) x
+                 where ep.id = (select id from estilos_peticiones where espacio_id = p_espacio and clave = e.clave and accion = 'archivar' and estado = 'hecha' order by actualizado desc limit 1) loop
+          if c.x ->> 'campo' = 'estilo_vertical' then
+            update canales set estilo_vertical = e.clave where id::text = c.x ->> 'id' and espacio_id = p_espacio and estilo_vertical is null;
+          elsif c.x ->> 'campo' = 'estilo_largo' then
+            update canales set estilo_largo = e.clave where id::text = c.x ->> 'id' and espacio_id = p_espacio and estilo_largo is null;
+          end if;
+        end loop;
+      end if;
     elsif p_accion = 'duplicar' then
       pr.resultado := jsonb_build_object('clave', _clave_estilo(p_espacio, n));
       insert into estilos (espacio_id, clave, formato, nombre, descripcion, cuando, contenido_md, secciones, n_reglas, hash, origen_ruta, estado, origen)

@@ -1,0 +1,100 @@
+// Prueba de que el CSS de los estilos de edición no se sale de su sitio (revisión de la 0.12.0: `.canales`, `.tl` y `.rt`
+// rompían Calendario, Tablero, Inicio y la Actividad del Editor, y ninguna prueba lo veía).
+// Pinta las pantallas de siempre con el modo de prueba (como vistas-humo), las abre en Chrome sin ventana dos veces, con el
+// CSS de `main` y con el de esta rama, y compara los estilos calculados (getComputedStyle, también ::before y ::after) de
+// cada elemento, a 1440 y a 390 px. Lo de los estilos (su pestaña y su bloque en la ficha) no se compara: ahí sí cambia.
+// Sin Chrome, se salta (y lo dice). Uso: node pruebas/estilos_css_prueba.mjs [rama-base, por defecto main]
+import { execFileSync, execFile } from 'node:child_process';
+import { mkdtempSync, writeFileSync, symlinkSync, existsSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const CHROME = process.env.ESTUDIO_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
+const BASE = process.argv[2] || 'main';
+let n = 0, fallos = 0;
+const ok = (c, m) => { n++; if (!c) { fallos++; console.log('  FALLA', m); } else console.log('  ok  ', m); };
+if (!existsSync(CHROME)) { console.log(`Sin Chrome en ${CHROME}: esta prueba se salta (ESTUDIO_CHROME=<ruta> para darle otra).`); process.exit(0); }
+
+// 1. Pintar las pantallas de siempre (mismo DOM de mentira que vistas-humo)
+const mem = {};
+globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, key: i => Object.keys(mem)[i] ?? null, get length() { return Object.keys(mem).length; } };
+const app = { innerHTML: '', contains: () => false, querySelector: () => null, querySelectorAll: () => [], set onclick(f) {} };
+globalThis.location = { hash: '#/', origin: 'http://x', pathname: '/' };
+globalThis.window = { addEventListener() {}, ESTUDIO_CONFIG: {} };
+globalThis.document = { addEventListener() {}, querySelector: s => (s === '#app' ? app : null), querySelectorAll: () => [], body: { classList: { toggle() {} }, appendChild() {} },
+  documentElement: { dataset: {} }, activeElement: null, visibilityState: 'visible', createElement: () => ({ setAttribute() {}, remove() {} }) };
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.scrollTo = () => {}; globalThis.scrollY = 0; globalThis.history = { length: 1 };
+console.warn = () => {}; console.error = () => {};
+await import('../app/app.js');
+const { datos, S, pintar } = window.__estudio;
+const espera = () => new Promise(r => setTimeout(r, 30));
+await datos.entrarComo('u-moha');
+S.yo = await datos.sesion(); S.espacios = await datos.espacios(); S.esp = S.espacios[0];
+const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
+Object.assign(S, { miembros: m, piezas: p, perm: pe, canales: c, filtro: '', estilos: await datos.estilos(S.esp.id) });
+const enEd = (await datos.editorEstado(S.esp.id)).estado;
+const VISTAS = { inicio: '#/', tablero: '#/tablero', calendario: '#/calendario', editor: '#/editor', ajustes: '#/ajustes', equipo: '#/equipo', metricas: '#/metricas',
+  pieza: '#/pieza/' + enEd.pieza_id, pieza2: '#/pieza/' + p[0].id };
+const html = {};
+for (const [k, h] of Object.entries(VISTAS)) { location.hash = h; await pintar(); await espera(); html[k] = app.innerHTML; }
+
+// 2. El CSS de `main` y el de esta rama, en la misma carpeta (con las fuentes de la app), y una página por pantalla
+const dir = mkdtempSync(join(tmpdir(), 'estudio-css-'));
+symlinkSync(join(RAIZ, 'app', 'vendor'), join(dir, 'vendor'));
+let base = '';
+try { base = execFileSync('git', ['-C', RAIZ, 'show', `${BASE}:app/estilos.css`], { encoding: 'utf8', maxBuffer: 1e8 }); }
+catch (e) { console.log(`No encuentro app/estilos.css en «${BASE}»: esta prueba se salta.`); process.exit(0); }
+writeFileSync(join(dir, 'base.css'), base);
+writeFileSync(join(dir, 'rama.css'), readFileSync(join(RAIZ, 'app', 'estilos.css'), 'utf8'));
+const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo';   // lo de los estilos sí cambia
+const PROPS = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'text-transform', 'list-style-type', 'color', 'background-color', 'background-image',
+  'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'margin-top', 'margin-left', 'padding-top', 'padding-left', 'border-top-width', 'border-left-width', 'border-left-color',
+  'border-radius', 'width', 'height', 'gap', 'align-items', 'justify-content', 'overflow', 'white-space', 'opacity', 'box-shadow', 'transform', 'aspect-ratio', 'visibility'];
+const medir = `<script>
+Promise.all([...document.fonts].map(f => f.load().catch(() => {}))).then(() => document.fonts.ready).then(() => setTimeout(() => {
+const fuera = new Set(document.querySelectorAll(${JSON.stringify(NO_COMPARAR)}));
+const r = [];
+for (const el of document.querySelectorAll('#app *')) {
+  let x = el, salta = false; while (x) { if (fuera.has(x)) { salta = true; break; } x = x.parentElement; }
+  if (salta) continue;
+  const cs = getComputedStyle(el), b = getComputedStyle(el, '::before'), a = getComputedStyle(el, '::after');
+  r.push([el.tagName.toLowerCase() + (el.className && el.className.baseVal === undefined ? '.' + String(el.className).trim().split(/\\s+/).join('.') : ''),
+    ${JSON.stringify(PROPS)}.map(k => cs.getPropertyValue(k)).join('|'), b.content + '|' + b.display + '|' + b.position + '|' + b.width, a.content + '|' + a.display + '|' + a.position + '|' + a.width]);
+}
+document.getElementById('r').textContent = JSON.stringify(r);
+}, 50));
+<\/script>`;
+const pagina = (css, cuerpo) => `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${css}"><style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head>
+<body class="listo"><div id="app">${cuerpo}</div><pre id="r"></pre>${medir}</body></html>`;
+const chrome = (archivo, ancho) => new Promise(res => execFile(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--window-size=${ancho},900`, '--virtual-time-budget=8000',
+  '--dump-dom', 'file://' + archivo], { maxBuffer: 2e8, timeout: 60000 }, (e, out) => { const m = String(out || '').match(/<pre id="r">([\s\S]*?)<\/pre>/); res(m && m[1].trim() ? JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')) : null); }));
+
+// 3. Comparar, pantalla por pantalla y a los dos anchos
+for (const ancho of [1440, 390]) {
+  const trabajos = Object.entries(html).map(async ([k, cuerpo]) => {
+    const fb = join(dir, `${k}-${ancho}-base.html`), fr = join(dir, `${k}-${ancho}-rama.html`);
+    writeFileSync(fb, pagina('base.css', cuerpo)); writeFileSync(fr, pagina('rama.css', cuerpo));
+    const [a, b] = await Promise.all([chrome(fb, ancho), chrome(fr, ancho)]);
+    return [k, a, b];
+  });
+  for (const [k, a, b] of await Promise.all(trabajos)) {
+    if (!a || !b) { ok(false, `${k} a ${ancho} px: Chrome no ha devuelto la medida`); continue; }
+    const dif = [];
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if (!a[i] || !b[i]) { dif.push(`elemento ${i} falta`); continue; }
+      for (const j of [1, 2, 3]) if (a[i][j] !== b[i][j]) {
+        const va = a[i][j].split('|'), vb = b[i][j].split('|');
+        const props = j === 1 ? PROPS : ['content', 'display', 'position', 'width'];
+        const cual = props.map((p_, x) => va[x] !== vb[x] ? `${j === 2 ? '::before ' : j === 3 ? '::after ' : ''}${p_}: ${va[x]} → ${vb[x]}` : '').filter(Boolean).join('; ');
+        dif.push(`${a[i][0]} (${cual})`);
+      }
+    }
+    ok(!dif.length, `${k} a ${ancho} px: igual que en ${BASE} (${a.length} elementos)${dif.length ? ' · ' + dif.length + ' cambios: ' + dif.slice(0, 4).join(' | ') : ''}`);
+  }
+}
+rmSync(dir, { recursive: true, force: true });
+console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
+process.exit(fallos ? 1 : 0);
