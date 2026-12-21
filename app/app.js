@@ -1586,7 +1586,7 @@ async function onClick(b) {
     case 'reiniciar': if (await preguntar('¿Borrar los cambios y volver a los datos de prueba del principio?', 'Reiniciar', true)) { datos.reiniciarDemo(); Object.keys(localStorage).filter(k => /^estudio-(corr|chat):/.test(k)).forEach(k => localStorage.removeItem(k)); toast('Datos de prueba reiniciados'); return arrancar(); } return;
     case 'crear-espacio': return accion(b, async () => { await datos.crearEspacio($('#nuevo-esp').value); await arrancar(); }, 'Espacio creado');
     case 'nueva': return abrirNueva();
-    case 'tema': store.set('tema', b.dataset.t); const d = b.dataset.t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : b.dataset.t; document.documentElement.dataset.theme = d; return render(true);
+    case 'tema': store.set('tema', b.dataset.t); const d = b.dataset.t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : b.dataset.t; cambiarTema(d); return render(true);
     case 'cola-mover': {   // 0.13.5: pieza a pieza (parte 19); se queda donde estaba
       b.disabled = true;
       try { const r = await datos.moverEnCola(b.dataset.id, b.dataset.a); toast(r && r.posicion ? `Ahora es la ${r.posicion}.ª de ${r.total}: se sigue en la próxima edición` : 'Orden guardado'); await recargar(); render(true); }
@@ -1726,5 +1726,11 @@ async function onClick(b) {
   }
 }
 
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (store.get('tema', 'auto') === 'auto') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; });
+// 0.14.0 · cambiar de tema sin transiciones (si no, el botón principal destella: texto blanco sobre lima mientras cambia)
+function cambiarTema(t) {
+  const r = document.documentElement; if (r.classList) r.classList.add('sin-transiciones'); r.dataset.theme = t;
+  const quitar = () => { if (r.classList) r.classList.remove('sin-transiciones'); };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(quitar)); else setTimeout(quitar, 50);
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (store.get('tema', 'auto') === 'auto') cambiarTema(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); });
 arrancar().catch(e => { console.error(e); $('#app').innerHTML = `<div class="entrar"><h1>No se ha podido abrir</h1><p class="muted">${esc(e.message)}</p></div>`; });

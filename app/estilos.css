@@ -46,7 +46,8 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 40px}
 
 /* ---------- Botones y campos ---------- */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);
-  box-shadow:var(--shadow);font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;color:var(--text);transition:background .14s,border-color .14s}
+  box-shadow:var(--shadow);font-weight:600;font-size:15px;cursor:pointer;text-decoration:none;color:var(--text);transition:background .14s,border-color .14s,color .14s}
+:root.sin-transiciones *,:root.sin-transiciones *::before,:root.sin-transiciones *::after{transition:none!important}   /* al cambiar de tema, sin destellos (0.14.0) */
 .btn:hover{background:var(--card2)}
 .btn:disabled{opacity:.5;cursor:default}
 .btn svg.ui{width:18px;height:18px}
