@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 16 (15b incluida) y las 18 y 19.
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 17 (15b incluida).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -568,6 +568,115 @@ insert into resultado values ('ejemplos: ni el dueño los escribe a mano', pg_te
 insert into resultado values ('ejemplos: el archivo de otro espacio no se ve', (select count(*) = 0 from storage.objects where name like '00000000-0000-0000-0000-000000000000/%'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
 insert into resultado values ('ejemplos: quien no es del espacio no ve nada', (select count(*) = 0 from estilo_ejemplos) and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos'));
+
+-- Parte 17 · editor automático instalable: un código de un solo uso, un token por ordenador que solo vale para lo encargado
+-- a SU editor (o a los espacios de los que es dueño), que se quita desde la app, y nada más
+reset role; select set_config('request.jwt.claims', '', true);
+create temp table toks (k text primary key, v text) on commit drop;
+grant all on toks to authenticated, service_role, anon;
+grant all on resultado, ids to service_role, anon;
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into toks select 'cod_e1', editor_codigo_nuevo() ->> 'codigo';
+insert into resultado values ('editor: cada uno pide su código de alta (10 caracteres)', (select v ~ '^[A-Z2-9]{5}-[A-Z2-9]{5}$' from toks where k='cod_e1'));
+insert into resultado values ('editor: la app no canjea códigos ni llama a las funciones del editor', pg_temp.falla(format('select editor_canjear(%L, %L, %L)', (select v from toks where k='cod_e1'), 'x', 'mac'))
+  and pg_temp.falla('select editor_cola(''ested_' || repeat('0', 64) || ''')') and pg_temp.falla('select * from editor_codigos'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into toks select 'cod_d1', editor_codigo_nuevo() ->> 'codigo';
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000d1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
+insert into resultado values ('editor: un conector no pide códigos de alta', pg_temp.falla('select editor_codigo_nuevo()'));
+reset role; select set_config('request.jwt.claims', '', true);
+set role anon;
+insert into resultado values ('editor: con la clave pública no se llama a nada del editor', pg_temp.falla(format('select editor_canjear(%L, %L, %L)', (select v from toks where k='cod_e1'), 'x', 'mac')));
+reset role;
+set role service_role;
+insert into toks select 'tok_e1', editor_canjear((select v from toks where k='cod_e1'), 'Portátil de prueba', 'windows') ->> 'token';
+insert into toks select 'tok_d1', editor_canjear((select v from toks where k='cod_d1'), 'Ordenador de prueba', 'mac') ->> 'token';
+insert into resultado values ('editor: el código se cambia por un token, una sola vez', (select v ~ '^ested_[0-9a-f]{64}$' from toks where k='tok_e1')
+  and pg_temp.falla(format('select editor_canjear(%L, %L, %L)', (select v from toks where k='cod_e1'), 'otro', 'mac')));
+insert into resultado values ('editor: un código inventado no vale', pg_temp.falla('select editor_canjear(''AAAAA-BBBBB'', ''x'', ''mac'')'));
+reset role;
+insert into editor_codigos (huella, usuario_id, caduca) values (_sha256('CCCCCDDDDD'), '00000000-0000-0000-0000-0000000000e1', now() - interval '1 minute');
+insert into resultado values ('editor: en la base solo queda la huella del token', (select count(*) = 0 from editor_tokens where huella = (select v from toks where k='tok_e1'))
+  and (select count(*) = 1 from editor_tokens where huella = _sha256((select v from toks where k='tok_e1')) and usuario_id = '00000000-0000-0000-0000-0000000000e1' and sistema = 'windows'));
+insert into resultado values ('editor: al darse de alta, ya se puede elegir «su editor»', (select activo from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000e1'));
+set role service_role;
+insert into resultado values ('editor: un código caducado no vale', pg_temp.falla('select editor_canjear(''CCCCC-DDDDD'', ''x'', ''mac'')'));
+insert into resultado values ('editor: un token mal escrito o inventado no vale', pg_temp.falla('select editor_latido(''nada'', ''mac'')')
+  and pg_temp.falla('select editor_latido(''ested_' || repeat('a', 64) || ''', ''mac'')'));
+reset role;
+-- piezas: una encargada al editor de Ayman (e1), una idea del dueño y la de siempre del editor del dueño
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'p17_e1', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Para el editor de Ayman","fase":"grabado"}')).id;
+insert into ids select 'p17_idea', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Idea del dueño","fase":"idea"}')).id;
+select asignar_editor((select v from ids where k='p17_e1'), 'auto', '00000000-0000-0000-0000-0000000000e1');
+select mandar_a_editar((select v from ids where k='p17_e1'));
+reset role;
+set role service_role;
+insert into resultado values ('editor: su cola trae lo encargado a su editor y nada más', (select count(*) = 1 from jsonb_array_elements(editor_cola((select v from toks where k='tok_e1'))) x where x ->> 'id' = (select v from ids where k='p17_e1')::text)
+  and (select count(*) = 0 from jsonb_array_elements(editor_cola((select v from toks where k='tok_e1'))) x where x ->> 'id' <> (select v from ids where k='p17_e1')::text));
+insert into resultado values ('editor: la del dueño no sale en la cola de otro editor', (select count(*) = 0 from jsonb_array_elements(editor_cola((select v from toks where k='tok_d1'))) x where x ->> 'id' = (select v from ids where k='p17_e1')::text));
+select editor_recoger((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), '/trabajo/pieza-1');
+insert into resultado values ('editor: recoge el bruto de lo suyo', (select bruto_ruta = '/trabajo/pieza-1' from piezas where id = (select v from ids where k='p17_e1')));
+insert into resultado values ('editor: no recoge en piezas que no son suyas', pg_temp.falla(format('select editor_recoger(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p17_idea'), '/x'))
+  and pg_temp.falla(format('select editor_recoger(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p_claude'), '/x')));
+select editor_recoger((select v from toks where k='tok_d1'), (select v from ids where k='p17_idea'), '/trabajo/idea');
+insert into resultado values ('editor: el dueño recoge en las piezas de su espacio (y pasa a grabado)', (select bruto_ruta = '/trabajo/idea' and fase = 'grabado' from piezas where id = (select v from ids where k='p17_idea')));
+select editor_empezar((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), 'v1');
+insert into resultado values ('editor: empieza lo suyo (editando, con su edición)', (select editar = 'editando' and fase = 'editando' from piezas where id = (select v from ids where k='p17_e1'))
+  and (select not terminado from ediciones where pieza_id = (select v from ids where k='p17_e1')));
+insert into resultado values ('editor: su estado va en su fila, no en el del espacio de otro', (select estado ->> 'que' = 'editando' from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000e1')
+  and not exists (select 1 from editor_estado where espacio_id = (select v from ids where k='esp') and pieza_id = (select v from ids where k='p17_e1')));
+insert into resultado values ('editor: no empieza ni termina lo que no es suyo', pg_temp.falla(format('select editor_empezar(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p_claude'), 'v1'))
+  and pg_temp.falla(format('select editor_fin(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p_claude'), 'hecho')));
+do $$ begin for i in 1..45 loop perform editor_paso((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), 'Paso ' || i); end loop; end $$;
+insert into resultado values ('editor: sus pasos, como mucho los 40 últimos', (select jsonb_array_length(pasos) = 40 and pasos -> 39 ->> 'paso' = 'Paso 45' from ediciones where pieza_id = (select v from ids where k='p17_e1')));
+insert into toks select 'previa', editor_previa((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1')) ->> 'ruta';
+insert into resultado values ('editor: la vista previa, solo en la carpeta de su pieza', (select v like (select v from ids where k='esp')::text || '/' || (select v from ids where k='p17_e1')::text || '/%.mp4' from toks where k='previa')
+  and pg_temp.falla(format('select editor_previa_lista(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), (select v from ids where k='esp')::text || '/' || (select v from ids where k='p_claude')::text || '/' || repeat('a', 32) || '.mp4')));
+select editor_previa_lista((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), (select v from toks where k='previa'), 'final', 30);
+insert into resultado values ('editor: avisa de su vista previa', (select previa = (select v from toks where k='previa') and previa_tipo = 'final' from ediciones where pieza_id = (select v from ids where k='p17_e1')));
+select editor_fin((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), 'hecho', '', 'https://drive.google.com/file/d/edit/view', 'v1');
+insert into resultado values ('editor: termina lo suyo (para revisar, versión 1 con su enlace)', (select editar = 'hecho' and fase = 'para_revisar' and version_actual = 1 from piezas where id = (select v from ids where k='p17_e1'))
+  and (select count(*) = 1 from versiones where pieza_id = (select v from ids where k='p17_e1') and url like 'https://drive.google.com/%'));
+insert into resultado values ('editor: lo terminado ya no se toca (ni pasos ni fin)', pg_temp.falla(format('select editor_fin(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), 'hecho'))
+  and pg_temp.falla(format('select editor_paso(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), 'x')));
+select editor_latido((select v from toks where k='tok_e1'), 'windows');
+select editor_latido((select v from toks where k='tok_d1'), 'mac');
+insert into resultado values ('editor: su latido (y el del espacio, solo si es el dueño)', (select latido > now() - interval '1 minute' and sistema = 'windows' from editores_auto where usuario_id = '00000000-0000-0000-0000-0000000000e1')
+  and (select latido > now() - interval '1 minute' from editor_latido where espacio_id = (select v from ids where k='esp')));
+insert into resultado values ('editor: sus funciones solo las ejecuta la función «editor» (ni la app, ni el conector, ni la clave pública)', not exists (
+  select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and (p.proname like 'editor\_%' or p.proname in ('_editor', '_pieza_de_editor', '_editor_estado'))
+    and p.proname not in ('editor_codigo_nuevo', 'editor_quitar')
+    and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))));
+reset role;
+-- en la app: cada uno ve sus ordenadores (sin la huella) y los quita
+insert into toks select 'id_d1', id::text from editor_tokens where usuario_id = '00000000-0000-0000-0000-0000000000d1' limit 1;
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('editor: cada uno ve solo sus ordenadores, sin la huella', (select count(id) = 1 from editor_tokens) and pg_temp.falla('select huella from editor_tokens'));
+insert into resultado values ('editor: no quita los ordenadores de otro', pg_temp.falla(format('select editor_quitar(%L)', (select v from toks where k='id_d1'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('editor: el dueño tampoco ve los de los demás', (select count(id) = 1 from editor_tokens));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+select editor_quitar((select id from editor_tokens limit 1));
+reset role; set role service_role;
+insert into resultado values ('editor: «Quitar este ordenador» deja el token sin valer al momento', pg_temp.falla(format('select editor_latido(%L, %L)', (select v from toks where k='tok_e1'), 'mac')));
+reset role;
+-- quien sale del espacio, su editor deja de ver ese espacio
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into toks select 'cod_e1b', editor_codigo_nuevo() ->> 'codigo';
+reset role; set role service_role;
+insert into toks select 'tok_e1b', editor_canjear((select v from toks where k='cod_e1b'), 'Otro', 'mac') ->> 'token';
+reset role;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select asignar_editor((select v from ids where k='p17_idea'), 'auto', '00000000-0000-0000-0000-0000000000e1');
+select mandar_a_editar((select v from ids where k='p17_idea'));
+reset role;
+delete from miembros where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
+set role service_role;
+insert into resultado values ('editor: si sale del espacio, su editor deja de verlo', jsonb_array_length(editor_cola((select v from toks where k='tok_e1b'))) = 0
+  and pg_temp.falla(format('select editor_empezar(%L, %L, %L)', (select v from toks where k='tok_e1b'), (select v from ids where k='p17_idea'), 'v1')));
+reset role;
 
 reset role; select set_config('request.jwt.claims', '', true);
 -- Parte 18 · «Corregir aquí» hasta que se publica; «Editar» vuelve a abrir una pieza aprobada
