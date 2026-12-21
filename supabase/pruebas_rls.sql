@@ -660,7 +660,9 @@ insert into resultado values ('20: como mucho 5 títulos, uno elegido; una minia
 insert into storage.objects (bucket_id, name, owner) values ('miniaturas', (select v from ids where k='esp')::text || '/' || (select v from ids where k='t20')::text || '/m1.jpg', auth.uid());
 insert into resultado values ('20: el dueño sube la imagen de una miniatura a la carpeta de su pieza', (select count(*) = 1 from storage.objects where bucket_id = 'miniaturas'));
 insert into resultado values ('20: … pero no fuera de una pieza suya', pg_temp.falla(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'miniaturas', (select v from ids where k='esp')::text || '/00000000-0000-0000-0000-000000000000/x.jpg')));
+reset role;   -- el cubo se mira sin el rol de la persona (en Supabase, authenticated no ve storage.buckets)
 insert into resultado values ('20: el cubo es privado (2 MB, solo imágenes)', (select not public and file_size_limit = 2097152 and allowed_mime_types @> array['image/webp'] from storage.buckets where id = 'miniaturas'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 reset role; select set_config('request.jwt.claims', '', true);
 update miembros set permisos = permisos || '{"ver_todas_las_piezas": true}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
