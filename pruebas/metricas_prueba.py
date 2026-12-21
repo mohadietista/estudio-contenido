@@ -226,7 +226,7 @@ ok(T.sincronizar_metricas(sb, forzar=True) == "sin espacio para las métricas", 
 if reales:
     ok({n_: hashlib.sha1((PANEL_REAL / n_).read_bytes()).hexdigest() for n_ in NOMBRES} == huella_reales, "los JSON reales de la Panel no se han tocado")
 fuente = (Path(__file__).resolve().parent.parent / "trabajador/estudio_trabajador.py").read_text()
-bloque = fuente[fuente.index("# ================================================================== fase 2d"):fuente.index("RESPALDOS = Path(")]
+bloque = fuente[fuente.index("# ================================================================== fase 2d"):fuente.index("# ================================================================== fase 2e")]
 codigo = "\n".join(l.split("#")[0] for l in bloque.splitlines())   # sin los comentarios
 ok("write_text" not in codigo.replace('marca.write_text(firma)', '') and "open(" not in codigo and "urlopen" not in codigo
    and not any(x in codigo.lower() for x in ("googleapis", "metricool.com", "vidiq")),

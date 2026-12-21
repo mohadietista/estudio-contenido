@@ -20,6 +20,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py respaldo restaurar <fecha>               escribe el SQL para restaurarlo todo (no lo ejecuta)
   python3 estudio_trabajador.py respaldo restaurar <fecha> --pieza <id>  devuelve una pieza con lo suyo, sin pisar lo que haya
   python3 estudio_trabajador.py metricas [--forzar|--probar] sube lo publicado y las métricas de los JSON de la Panel (vuelta, si cambian)
+  python3 estudio_trabajador.py copia [--forzar|--probar]  copia de solo lectura de las piezas en Obsidian (si copia_obsidian=si)
   python3 estudio_trabajador.py latido
   python3 estudio_trabajador.py editor '{"que":"editando","detalle":"…","pieza_id":"…","evento":"…"}' [espacio]
   python3 estudio_trabajador.py inicio  <pieza_id> [vN]
@@ -440,6 +441,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None):
             sincronizar_metricas(sb)
         except Exception as e:   # noqa: BLE001  las métricas nunca paran la vuelta
             log_una_vez(f"metricas:{type(e).__name__}:{str(e)[:80]}", f"métricas: {e!r}")
+    if copia_activa() and _toca(CACHE / "copia.mira", COPIA_CADA):   # 2e: copia de solo lectura en Obsidian, si está encendida
+        try:
+            copia_obsidian(sb)
+        except Exception as e:   # noqa: BLE001  la copia nunca para la vuelta
+            log_una_vez(f"copia:{type(e).__name__}:{str(e)[:80]}", f"copia a Obsidian: {e!r}")
     if _toca(CACHE / "respaldo.marca", 24 * 3600, marcar=False) and not respaldo_en_marcha():
         (lanzar_respaldo or (lambda: _lanzar("respaldo")))()
 
@@ -1178,7 +1184,7 @@ def aplicar_acciones(sb, esp, autor, acciones, pide_aprobar=False):
                 redes = {"youtube": ["youtube"], "instagram": ["instagram", "shorts"], "tiktok": ["tiktok"]}.get((canal or {}).get("plataforma"), [])
                 nueva = sb.insertar("piezas", {"espacio_id": esp, "canal_id": canal["id"] if canal else None, "titulo": titulo, "formato": formato, "fase": fase,
                                                "fecha": _fecha_ok(a.get("fecha")), "hora": _hora_ok(a.get("hora")), "redes": redes, "creado_por": autor,
-                                               **{k: str(a.get(k) or "")[:8000] for k in ("idea", "guion_gancho", "guion_desarrollo", "guion_cta")}})
+                                               **{k: str(a.get(k) or "")[:8000] for k in ("idea", "guion_gancho", "guion_desarrollo", "guion_cta", "indicaciones")}})
                 lineas.append(f"✓ Pieza nueva «{titulo}»" + (f" para el {_fecha_txt(nueva.get('fecha'))}" if nueva and nueva.get("fecha") else ""))
             elif tipo == "campo":
                 p = pieza(a.get("pieza_id"))
@@ -1599,6 +1605,129 @@ def sincronizar_metricas(sb, forzar=False, probar=False):
     return res
 
 
+# ================================================================== fase 2e: copia de las piezas en Obsidian (0.8.0)
+# Desde el 21-12-2026 las piezas viven en el Estudio. Obsidian recibe una COPIA de solo lectura de cada pieza del espacio de
+# Moha (para buscar, enlazar y archivar), en su propia carpeta. No toca ni usa las fichas de la Panel. Está APAGADA mientras
+# no se ponga `copia_obsidian=si` en el archivo fijado: hasta que las bases y los scripts de la Panel no la filtren, saldría
+# repetida (ver «Propuesta 2e» en la nota del proyecto).
+COPIA_DIR = Path(os.environ.get("ESTUDIO_COPIA_DIR", PKM / "04 Proyectos/@mohadietista/Estudio (copia)"))
+COPIA_CADA = 300   # segundos entre una mirada y otra (solo se escribe lo que ha cambiado)
+APP_URL = "https://estudio.mohadietista.com"
+FASE_TXT = {"idea": "Idea", "guion": "Guion", "por_grabar": "Por grabar", "grabado": "Grabado", "editando": "Editando", "para_revisar": "Para revisar",
+            "listo": "Listo", "programado": "Programado", "publicado": "Publicado"}
+
+
+def copia_activa():
+    return _fijado().get("copia_obsidian", "").strip().lower() in ("si", "sí", "1", "true")
+
+
+def _yaml(v):
+    if v is None or v == "":
+        return ""
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return str(v)
+    if isinstance(v, list):
+        return "[" + ", ".join(json.dumps(str(x), ensure_ascii=False) for x in v) + "]"
+    s = str(v)
+    return s if re.fullmatch(r"[\w.:/@-]+", s) and not re.fullmatch(r"(true|false|null|yes|no|\d+)", s, re.I) else json.dumps(s, ensure_ascii=False)
+
+
+def nota_de_pieza(p, canal):
+    """El texto de la nota de una pieza (frontmatter + idea, guion e indicaciones). Solo lo de la pieza: nada de clientes."""
+    cuenta = (canal or {}).get("cuenta") or (canal or {}).get("nombre") or ""
+    fm = [("tipo", "contenido"), ("estudio_id", p["id"]), ("canal", cuenta.lstrip("@")), ("plataforma", (canal or {}).get("plataforma")),
+          ("formato", p.get("formato")), ("fase", p.get("fase")), ("fecha", p.get("fecha")), ("hora", p.get("hora")), ("url", p.get("publicado_url")),
+          ("redes", p.get("redes") or []), ("estudio_url", f"{APP_URL}/#/pieza/{p['id']}"), ("solo_lectura", True), ("actualizado", p.get("actualizado"))]
+    t = ["---"] + [f"{k}: {_yaml(v)}".rstrip() for k, v in fm] + ["---", "",
+         f"> [!info] Copia del Estudio · se edita en el Estudio",
+         f"> Esta nota la escribe el ordenador con lo que hay en el Estudio. Lo que cambies aquí se pierde en la siguiente copia: "
+         f"[abrir la pieza en el Estudio]({APP_URL}/#/pieza/{p['id']}).", "", f"# {p.get('titulo') or 'Sin título'}", "",
+         f"**{FASE_TXT.get(p.get('fase'), p.get('fase') or '')}**" + (f" · {p['fecha']}" + (f" {p['hora']}" if p.get("hora") else "") if p.get("fecha") else " · sin fecha")
+         + (f" · {(canal or {}).get('nombre')}" if canal else ""), ""]
+    for k, n in (("idea", "Idea"), ("guion_gancho", "Gancho"), ("guion_desarrollo", "Desarrollo"), ("guion_cta", "Llamada a la acción"), ("indicaciones", "Indicaciones")):
+        if (p.get(k) or "").strip():
+            t += [f"## {n}", "", p[k].strip(), ""]
+    if p.get("publicado_url"):
+        t += ["## Publicada", "", p["publicado_url"], ""]
+    return "\n".join(t).rstrip() + "\n"
+
+
+def ruta_copia(p):
+    """«AAAA-MM/Título · id8.md» (por su fecha; sin fecha, por cuándo se creó). Siempre dentro de la carpeta de la copia."""
+    mes = (p.get("fecha") or str(p.get("creado") or "")[:10] or "sin fecha")[:7]
+    if not re.fullmatch(r"\d{4}-\d{2}", mes):
+        mes = "Sin fecha"
+    nombre = f"{nombre_limpio(p.get('titulo') or 'Sin título', 80)} · {p['id'][:8]}.md"
+    r = (COPIA_DIR / mes / nombre).resolve()
+    if not str(r).startswith(str(COPIA_DIR.resolve()) + os.sep):
+        raise RuntimeError(f"ruta fuera de la copia: {r}")
+    return r
+
+
+def copia_obsidian(sb, forzar=False, probar=False):
+    """Escribe (o quita) las notas de las piezas que han cambiado desde la última copia. Devuelve un resumen."""
+    if not copia_activa() and not probar:
+        return "copia a Obsidian apagada (copia_obsidian=si en el archivo fijado para encenderla)"
+    esp = metricas_espacio(sb)
+    if not esp:
+        return "sin espacio para la copia"
+    estado_f = CACHE / "copia-obsidian.json"
+    try:
+        estado = json.loads(estado_f.read_text())
+    except (OSError, ValueError):
+        estado = {}
+    if forzar:
+        estado = {k: {**v, "actualizado": None} for k, v in estado.items()}
+    piezas = sb.consulta("piezas", f"select=*&espacio_id=eq.{esp}&limit=5000")
+    cmap = {c["id"]: c for c in sb.consulta("canales", f"select=id,nombre,cuenta,plataforma&espacio_id=eq.{esp}")}
+    hechas, quitadas, plan, vivas = 0, 0, [], set()
+    for p in piezas:
+        if p.get("borrado"):
+            continue
+        vivas.add(p["id"])
+        e = estado.get(p["id"]) or {}
+        destino = ruta_copia(p)
+        if e.get("actualizado") == p.get("actualizado") and e.get("ruta") == str(destino) and destino.exists():
+            continue
+        plan.append(("escribir", destino))
+        if not probar:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            tmp = destino.with_suffix(".md.tmp")
+            tmp.write_text(nota_de_pieza(p, cmap.get(p.get("canal_id"))), encoding="utf-8")
+            os.replace(tmp, destino)
+            viejo = e.get("ruta")
+            if viejo and viejo != str(destino):   # cambió de título o de mes: fuera la nota de antes (solo la nuestra)
+                _quitar_copia(Path(viejo))
+            estado[p["id"]] = {"actualizado": p.get("actualizado"), "ruta": str(destino)}
+        hechas += 1
+    for pid in [k for k in estado if k not in vivas]:   # a la papelera o borrada: su copia, fuera
+        plan.append(("quitar", Path(estado[pid].get("ruta") or "")))
+        if not probar:
+            _quitar_copia(Path(estado[pid].get("ruta") or ""))
+            estado.pop(pid)
+        quitadas += 1
+    if probar:
+        return f"PRUEBA (no se ha escrito nada): {hechas} notas se escribirían y {quitadas} se quitarían en {COPIA_DIR}"
+    CACHE.mkdir(parents=True, exist_ok=True)
+    estado_f.write_text(json.dumps(estado))
+    res = f"copia a Obsidian: {hechas} notas escritas, {quitadas} quitadas"
+    if hechas or quitadas:
+        log(res)
+    return res
+
+
+def _quitar_copia(ruta_):
+    """Solo borra notas de la carpeta de la copia, y solo si son copias (llevan su estudio_id): nunca otra cosa."""
+    try:
+        r = ruta_.resolve()
+        if str(r).startswith(str(COPIA_DIR.resolve()) + os.sep) and r.suffix == ".md" and "\nestudio_id: " in r.read_text(encoding="utf-8")[:2000]:
+            r.unlink()
+    except OSError:
+        pass
+
+
 RESPALDOS = Path(os.environ.get("ESTUDIO_RESPALDOS", HOME / "Library/Application Support/estudio-respaldos"))
 # En Drive, en «Mi unidad/2. ÁREAS/COPIAS DE SEGURIDAD/Estudio de contenido» (la carpeta «2. ÁREAS» ya existe; el resto se crea)
 DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / "COPIAS DE SEGURIDAD" / "Estudio de contenido"))
@@ -1838,7 +1967,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia"):
         print(__doc__)
         return 0
     try:
@@ -1887,6 +2016,8 @@ def main(a, transporte=None):
                     print(f"SQL para restaurarlo todo: {sql_restaurar(a[2])}")
             else:
                 print(respaldo(sb))
+        elif orden == "copia":
+            print(copia_obsidian(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "metricas":
             print(sincronizar_metricas(sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "cola":
@@ -1898,7 +2029,7 @@ def main(a, transporte=None):
             log_una_vez(f"vuelta:{type(e).__name__}:{str(e)[:80]}", f"{orden}: {e!r}")
         else:
             log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0

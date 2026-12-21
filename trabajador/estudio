@@ -1,0 +1,6 @@
+#!/bin/sh
+# `estudio`: las piezas del Estudio de contenido desde la terminal (0.8.0). Se instala con un enlace:
+#   ln -s ~/Proyectos/Apps/estudio-contenido/trabajador/estudio ~/.local/bin/estudio
+# Ayuda: estudio --help
+real=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
+exec python3 "$(dirname "$real")/estudio_cli.py" "$@"
