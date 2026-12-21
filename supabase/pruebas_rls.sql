@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 17b (15b incluida).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 19 (15b y 17b incluidas).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
