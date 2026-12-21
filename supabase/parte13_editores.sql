@@ -63,6 +63,7 @@ begin
   end if;
   return new;
 end $$;
+revoke execute on function piezas_editor_auto() from public, anon, authenticated;   -- solo la usa el disparador
 drop trigger if exists piezas_editor_auto on piezas;
 create trigger piezas_editor_auto before insert or update of asignado_claude, editor_auto_de, espacio_id on piezas
   for each row execute function piezas_editor_auto();
