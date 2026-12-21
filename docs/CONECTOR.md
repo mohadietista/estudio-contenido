@@ -106,7 +106,7 @@ confirmación); las que escriben, no (las dos piden permiso). Cada una dice en s
 | `asignar` | Quién edita: una persona o el editor automático | RPC `asignar` («asignar piezas») |
 | `mandar_a_editar` / `quitar_de_la_cola` | Al editor automático, con estilo e indicaciones | RPC `mandar_a_editar` / `cancelar_edicion` (dueño) |
 | `subir_editado` / `mandar_a_revisar` | Enlace de la versión nueva | RPC `subir_editado` / `listo_para_revisar` (dueño o quien edita) |
-| `corregir` | Correcciones por minuto sobre lo que está para revisar | RPC `corregir` (dueño) |
+| `corregir` | Correcciones por minuto sobre la última versión editada, hasta que se publica (0.13.4) | RPC `corregir` (dueño) |
 | `marcar_correccion` | Hecha o no | RPC `marcar_correccion` (dueño o quien edita) |
 | `escribir_en_el_chat` | Un mensaje en el chat de la pieza (nunca «a Claude») | `insert mensajes` con RLS |
 | `a_la_papelera` | Borrar = papelera 30 días | RPC `a_la_papelera` (dueño) |

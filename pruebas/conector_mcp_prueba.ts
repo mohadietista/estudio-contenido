@@ -9,7 +9,7 @@ const ok = (c: unknown, m: string) => { n++; if (c) console.log('  ok  ', m); el
 const E = '11111111-1111-1111-1111-111111111111', U = '00000000-0000-0000-0000-0000000000d1';
 const piezas = [{ id: '33333333-3333-3333-3333-000000000001', espacio_id: E, titulo: 'Creatina en 30 segundos', fase: 'guion', fecha: '2026-12-23', hora: '20:00', formato: 'reel', borrado: null }];
 const apuntes: string[] = [], corregidas: any[] = [];
-piezas.push({ id: '33333333-3333-3333-3333-000000000002', espacio_id: E, titulo: 'Para revisar', fase: 'para_revisar', fecha: null, hora: null, formato: 'reel', borrado: null } as any);
+piezas.push({ id: '33333333-3333-3333-3333-000000000002', espacio_id: E, titulo: 'Para revisar', fase: 'para_revisar', fecha: null, hora: null, formato: 'reel', borrado: null, version_actual: 1 } as any);
 const fake: any = {
   from(tabla: string) {
     let filas: any[] = tabla === 'miembros' ? [{ rol: 'dueno', usuario_id: U, espacios: { id: E, nombre: 'Moha' } }] : tabla === 'piezas' ? piezas.map(p => ({ ...p }))
@@ -35,10 +35,10 @@ const rpc = async (id: number, method: string, params: any = {}) => {
   return { status: r.status, json: JSON.parse(linea ? linea.slice(5) : t) };
 };
 const ini = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'prueba', version: '1' } });
-ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'estudio' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «estudio» con sus instrucciones (${ini.status})`);
+ok(ini.status === 200 && ini.json.result?.serverInfo?.name === 'conteniOS' && /mis_espacios/.test(ini.json.result?.instructions || ''), `initialize: servidor «conteniOS» con sus instrucciones (${ini.status})`);
 const ins = ini.json.result?.instructions || '';
-ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio»/.test(ins) && /Publicar ni programar nada en redes/.test(ins) && ini.json.result?.serverInfo?.version === '0.12.2',
-  'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.12.2');
+ok(/Antes de cambiar nada, di/.test(ins) && /llama a «instrucciones_del_espacio»/.test(ins) && /Publicar ni programar nada en redes/.test(ins) && ini.json.result?.serverInfo?.version === '0.13.4',
+  'initialize: las instrucciones generales enteras (enseñar antes de cambiar, leer las del espacio, nunca publicar) y la versión 0.13.4');
 const lista = await rpc(2, 'tools/list');
 const nombres = (lista.json.result?.tools || []).map((t: any) => t.name);
 ok(nombres.length === 26 && nombres.includes('pedir_estilo_nuevo') && nombres.includes('mejorar_estilo') && nombres.includes('poner_estilo') && nombres.includes('metricas') && nombres.includes('corregir') && nombres.includes('a_la_papelera') && nombres.includes('instrucciones_del_espacio'), `tools/list: las 26 herramientas (10 de leer y 16 de escribir)`);

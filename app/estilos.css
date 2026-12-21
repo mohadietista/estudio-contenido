@@ -234,7 +234,7 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .borrador{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .corr{display:flex;gap:8px;align-items:flex-start}
 .corr .min{flex:none;font-variant-numeric:tabular-nums;font-weight:700;font-size:13px;background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:2px 7px;margin-top:8px;min-width:48px;text-align:center}
-.corr textarea.inp{min-height:44px}
+.corr textarea.inp{min-height:44px;flex:1;min-width:0}
 .corr .iconbtn{margin-top:3px}
 .clist{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .clist li{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--card)}
@@ -576,6 +576,18 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .vlinks{display:flex;justify-content:center;margin-top:8px}
 .vlinks .enlace{width:auto}
 .revctl{margin-top:10px;border-top:1px solid var(--line2);padding-top:10px}
+/* 0.13.4 · «Corregir aquí» debajo del vídeo (Moha: «un botón más bonito […] que no esté pegado justo a la parte alta del cuadro del vídeo») */
+.corr-aqui{margin-top:13px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.corr-aqui .borrador{align-self:stretch;margin-top:2px}
+.corr-aqui .botonera{margin-top:2px}
+.btn-corr{min-height:38px;padding:7px 14px;font-size:14.5px;gap:8px}
+.btn-corr .min-pill{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;line-height:1;padding:4px 8px;border-radius:999px;background:color-mix(in srgb,currentColor 16%,transparent);opacity:.9}
+.corr-ocupado{display:flex;align-items:center;gap:8px;margin:0;color:var(--muted);font-size:14px}
+.corr .inp.minuto{flex:none;width:68px;text-align:center;font-variant-numeric:tabular-nums;font-weight:600;padding-left:6px;padding-right:6px}
+.vlinks.bajo{justify-content:flex-start;margin-top:10px;font-size:13px}
+.vlinks.bajo .enlace{font-size:13px;padding:5px 10px;min-height:0;gap:6px}
+.vlinks.bajo .enlace svg.ui{width:16px;height:16px}
+@media (max-width:999px){.corr-aqui .btn-corr{align-self:stretch}}
 .plegable>summary{list-style:none;cursor:pointer;margin-bottom:0}
 .plegable>summary::-webkit-details-marker{display:none}
 .plegable>summary>svg.ui:last-child{width:16px;height:16px;color:var(--muted);transition:transform .15s}

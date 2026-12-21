@@ -168,7 +168,7 @@ ok(c == 1 and "hora no válida" in o and F.t["piezas"][0]["hora"] == "19:30", "h
 c, o = estudio("mandar-editar", "creatina", "--estilo", "natural")
 ok(c == 0 and F.t["piezas"][0]["editar"] == "pedido" and F.t["piezas"][0]["asignado_claude"] is True, "mandar a editar (con estilo)")
 c, o = estudio("mandar-editar", "00000003")
-ok(c == 1 and "ya está editada" in o, "lo publicado no se manda a editar")
+ok(c == 1 and "ya está publicada" in o, "lo publicado no se manda a editar")
 c, o = estudio("actualizar", "creatina", "--fase", "guion")
 ok(c == 1 and "cola del editor" in o, "lo que está en la cola del editor no cambia de fase a mano")
 

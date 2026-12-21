@@ -110,7 +110,7 @@ function supabaseDe(uid) {
     if (nombre === 'cancelar_edicion') { if (!esDueno) return NO; pz.editar = null; return { data: null, error: null }; }
     if (nombre === 'subir_editado') { if (!edita) return NO; pz.version_actual = (pz.version_actual || 0) + 1; BD.versiones.push({ pieza_id: pz.id, n: pz.version_actual, url: a.p_url, nota: a.p_nota }); pz.fase = 'editando'; return { data: null, error: null }; }
     if (nombre === 'listo_para_revisar') { if (!edita) return NO; pz.fase = 'para_revisar'; return { data: null, error: null }; }
-    if (nombre === 'corregir') { if (!esDueno || pz.fase !== 'para_revisar') return NO; for (const c of a.p_lista) BD.correcciones.push({ id: `55555555-5555-5555-5555-${String(900 + BD.correcciones.length).padStart(12, '0')}`, pieza_id: pz.id, version: pz.version_actual, minuto: c.minuto === '' ? null : c.minuto, texto: c.texto, hecha: false }); pz.fase = 'editando'; return { data: null, error: null }; }
+    if (nombre === 'corregir') { if (!esDueno || pz.fase === 'publicado' || pz.editar === 'editando') return NO; for (const c of a.p_lista) BD.correcciones.push({ id: `55555555-5555-5555-5555-${String(900 + BD.correcciones.length).padStart(12, '0')}`, pieza_id: pz.id, version: pz.version_actual, minuto: c.minuto === '' ? null : c.minuto, texto: c.texto, hecha: false }); pz.fase = 'editando'; return { data: null, error: null }; }
     if (nombre === 'marcar_correccion') { const c = BD.correcciones.find(x => x.id === a.p_correccion); const p2 = c && BD.piezas.find(p => p.id === c.pieza_id); if (!p2 || !(rol(p2.espacio_id) === 'dueno' || p2.asignado_a === uid)) return NO; c.hecha = a.p_hecha; return { data: null, error: null }; }
     if (nombre === 'a_la_papelera') { if (!esDueno) return NO; pz.borrado = 'ahora'; return { data: null, error: null }; }
     if (nombre === 'pedir_estilo') {   // parte 15: solo el dueño; el conector, solo crear o mejorar (peticiones)
@@ -252,7 +252,12 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 ({ r: w } = await como('ayman', 'mandar_a_revisar', { pieza_id: P(2) })); ok(!w.error && BD.piezas.find(p => p.id === P(2)).fase === 'para_revisar', 'mandar_a_revisar');
 ({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ minuto: '0:12', texto: 'Sube la música' }, { texto: 'Cambia el final' }] }));
 ok(!w.error && BD.correcciones.filter(c => c.pieza_id === P(2) && !c.hecha).length === 3 && BD.correcciones.some(c => c.minuto === 12), 'corregir: con el minuto (0:12 → 12 s) y sin minuto');
-({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ texto: 'otra' }] })); ok(w.error && /Para revisar/.test(w.texto), 'corregir: solo lo que está para revisar');
+BD.piezas.find(p => p.id === P(2)).fase = 'listo';
+({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ texto: 'otra' }] })); ok(w.error && /pulsa «Editar»/.test(w.texto), 'corregir: lo aprobado, no (se abre con «Editar» en la app)');
+({ r: w } = await como('moha', 'mandar_a_editar', { pieza_id: P(2) })); ok(w.error && /pulsa «Editar»/.test(w.texto), 'mandar_a_editar: lo aprobado, tampoco');
+BD.piezas.find(p => p.id === P(2)).fase = 'publicado';
+({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ texto: 'otra' }] })); ok(w.error && /publicada/.test(w.texto), 'corregir: hasta que se publica (publicada, no)');
+BD.piezas.find(p => p.id === P(2)).fase = 'editando';
 ({ r: w } = await como('moha', 'corregir', { pieza_id: P(2), correcciones: [{ minuto: '99:99', texto: 'x' }] })); ok(w.error, 'corregir: minuto imposible');
 const cid = BD.correcciones.find(c => c.pieza_id === P(2) && !c.hecha).id;
 ({ r: w } = await como('sara', 'marcar_correccion', { correccion_id: cid, hecha: true })); ok(w.error && !BD.correcciones.find(c => c.id === cid).hecha, 'marcar_correccion: quien no edita la pieza, no');
