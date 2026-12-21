@@ -35,13 +35,6 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 12. `parte12_conector.sql` (el conector por persona, desde la 0.9.0) y, después, `pruebas_conector.sql`.
 13. `parte13_editores.sql` (quién edita cada pieza y los editores automáticos por persona, desde la 0.10.0).
     Después, `parte13b_editores.sql` (cambiar quién edita saca la pieza de la cola).
-17. `parte17_editor_instalable.sql` (el editor automático instalable: códigos de alta, ordenadores y lo que puede hacer
-    un editor, desde la 0.13.0). Después, desplegar la función **`editor`** (`supabase/functions/editor/`, los dos archivos)
-    con **«Verify JWT» apagado**: el editor no manda un JWT de Supabase sino su token, que comprueba la parte 17.
-17b. `parte17b_editor_estilos.sql` (con qué estilo edita el editor instalable cada pieza, desde la 0.13.0). Volver a
-    desplegar la función `editor` (tiene la acción «estilo»).
-16. `parte16_instrucciones_ia.sql` (instrucciones para la IA del espacio y de cada persona, desde la 0.12.2). No depende
-    de la 14 ni de la 15: se puede pasar en cuanto esté la 12.
 14. `parte14_estilos.sql` (los estilos de edición y el de por defecto de cada canal, desde la 0.11.0). Sin pasos aparte:
     los sube el editor automático desde los archivos de estilo de las skills.
 15. `parte15_estilos_gestion.sql` (gestionar los estilos desde ConteniOS: crear, mejorar, renombrar, editar, archivar y
@@ -53,6 +46,13 @@ En el proyecto: **SQL Editor → New query**. Pega y ejecuta (**Run**), uno detr
 15b. `parte15b_estilos_ejemplos.sql` (la ficha corta y los vídeos de ejemplo de cada estilo, con su cubo privado, desde la
     0.12.0). Después, una vez: `python3 trabajador/estudio_trabajador.py estilos-semilla` (lee la maqueta de
     `~/Proyectos/Apps/_material-estudio/estilos-diseno`; se le puede dar otra carpeta).
+16. `parte16_instrucciones_ia.sql` (instrucciones para la IA del espacio y de cada persona, desde la 0.12.2). No depende
+    de la 14 ni de la 15: se puede pasar en cuanto esté la 12.
+17. `parte17_editor_instalable.sql` (el editor automático instalable: códigos de alta, ordenadores y lo que puede hacer
+    un editor, desde la 0.13.0). Después, desplegar la función **`editor`** (`supabase/functions/editor/`, los dos archivos)
+    con **«Verify JWT» apagado**: el editor no manda un JWT de Supabase sino su token, que comprueba la parte 17.
+17b. `parte17b_editor_estilos.sql` (con qué estilo edita el editor instalable cada pieza, desde la 0.13.0). Volver a
+    desplegar la función `editor` (tiene la acción «estilo»).
 
 Cada uno debe terminar con «Success». Se pueden volver a ejecutar sin romper nada.
 
