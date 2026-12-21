@@ -212,13 +212,13 @@ npm install --prefix ~/.cache/estudio-pglite @electric-sql/pglite   # una vez (n
 node pruebas/sql_prueba.mjs
 ```
 
-Corre **todas las partes** y `supabase/pruebas_rls.sql` en PGlite (Postgres de verdad, en WebAssembly) con un remedo mínimo de Supabase (`auth.uid()`, los roles y `storage`). Da lo mismo que en Supabase (190/190 con la parte 16; 233/233 con la 17). Sin PGlite, se salta. **Cada parte nueva se prueba aquí antes de pasarla en Supabase.**
+Corre **todas las partes** y `supabase/pruebas_rls.sql` en PGlite (Postgres de verdad, en WebAssembly) con un remedo mínimo de Supabase (`auth.uid()`, los roles y `storage`). Da lo mismo que en Supabase (190/190 con la parte 16; 237/237 con la 17). Sin PGlite, se salta. **Cada parte nueva se prueba aquí antes de pasarla en Supabase.**
 
 ### `pruebas/editor_funcion_prueba.mjs` · 28 comprobaciones
 
 La función `editor`: lo que no necesita base (método, JSON, token, acciones, datos) y, con PGlite, un recorrido entero contra la parte 17 de verdad (alta con el código, cola, recoger, empezar, pasos, vista previa firmada, fin, lo ajeno y quitar el ordenador).
 
-## Permisos en Supabase: `supabase/pruebas_rls.sql` · 233 comprobaciones
+## Permisos en Supabase: `supabase/pruebas_rls.sql` · 237 comprobaciones
 
 Comprueba las reglas de acceso (RLS) de la base de datos de verdad, haciendo de cada persona como hace Supabase con su sesión.
 

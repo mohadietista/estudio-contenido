@@ -1381,7 +1381,7 @@ async function vistaAjustes() {
           <div class="fila-codigo"><b class="codigo">${esc(cod.codigo)}</b><button class="btn sm" data-act="editor-copiar" data-codigo="${esc(cod.codigo)}">${ico('copy')}Copiar</button></div>
           <span class="small muted">Vale una sola vez. Caduca en <b class="cuenta" data-cuenta="${esc(cod.caduca)}">${esc(cuentaAtras(cod.caduca))}</b>.</span>
           <span class="small muted">Escríbelo en el instalador, en tu ordenador. El instalador llega en la próxima versión.</span>
-          <div class="botonera"><button class="btn sm ghost" data-act="editor-instalar">${ico('refresh')}Pedir otro</button></div></div>`
+          <div class="botonera"><button class="btn sm ghost" data-act="editor-instalar" data-otro="1">${ico('refresh')}Pedir otro</button></div></div>`
         : `<div class="botonera"><button class="btn primary" data-act="editor-instalar">${ico('lock')}Conseguir código de instalación</button></div>
           <p class="help">Lo usarás en tu ordenador, con el instalador (llega en la próxima versión).</p>`}
     </section>`;
@@ -1618,7 +1618,11 @@ async function onClick(b) {
     case 'estilo-mejorar': case 'estilo-renombrar': case 'estilo-editar': case 'estilo-duplicar': case 'estilo-archivar':
     case 'estilo-recuperar': case 'estilo-aprobar': case 'estilo-aceptar': case 'estilo-descartar': return accionEstilo(b, b.dataset.act);
     case 'guardar-instr-ia': return accion(b, async () => { const t = $('#ia-espacio').value; await datos.guardarInstruccionesIA(S.esp.id, t); S.esp.instrucciones_ia = t.trim(); }, 'Instrucciones guardadas');
-    case 'editor-instalar': return accion(b, async () => { S.codigoEditor = await datos.editorCodigo(); }, null);
+    case 'editor-instalar': {   // sin saltar arriba: se queda donde estaba y enseña el código
+      b.disabled = true;
+      try { S.codigoEditor = await datos.editorCodigo(b.dataset.otro === '1'); render(true); const c = $('.codigo-editor'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      catch (e) { toast(e instanceof SinPermiso ? 'Sin permiso: ' + e.message : e.message || String(e), 1); b.disabled = false; }
+      return; }
     case 'editor-copiar': try { await navigator.clipboard.writeText(b.dataset.codigo); toast('Código copiado'); } catch (e) { toast('No se ha podido copiar: selecciónalo y cópialo a mano', true); } return;
     case 'editor-quitar': { if (!(await preguntar(`¿Quitar «${b.dataset.nombre}»? Su editor automático deja de funcionar al momento; para volver a usarlo, se instala otra vez.`, 'Quitar', true))) return;
       return accion(b, () => datos.quitarOrdenador(b.dataset.id), 'Ordenador quitado'); }

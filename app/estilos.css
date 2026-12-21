@@ -588,7 +588,7 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .vlinks.bajo .enlace{font-size:13px;padding:5px 10px;min-height:0;gap:6px}
 .vlinks.bajo .enlace svg.ui{width:16px;height:16px}
 @media (max-width:999px){.corr-aqui .btn-corr{align-self:stretch}}
-.plegable>summary{list-style:none;cursor:pointer;margin-bottom:0}
+.plegable>summary{list-style:none;cursor:pointer;margin-bottom:0;display:flex;align-items:center;gap:8px}
 .plegable>summary::-webkit-details-marker{display:none}
 .plegable>summary>svg.ui:last-child{width:16px;height:16px;color:var(--muted);transition:transform .15s}
 .plegable[open]>summary{margin-bottom:6px}

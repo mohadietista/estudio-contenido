@@ -841,7 +841,11 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/data-act="editor-copiar" data-codigo="[A-Z2-9-]{11}"/.test(h) && /data-act="editor-instalar"[^>]*>[^]*?Pedir otro/.test(h) && /en tu ordenador/.test(h), '«Copiar» y «Pedir otro»; y que se usa en tu ordenador');
   await datos.editorCodigo(); await datos.editorCodigo();
   let tope = ''; try { await datos.editorCodigo(); } catch (e) { tope = e.message; }
-  ok(/3 códigos sin usar/.test(tope), 'como mucho 3 códigos vivos'); 
+  ok(/^Ya tienes 3 códigos sin usar/.test(tope), 'como mucho 3 códigos vivos (y el aviso no dice «Sin permiso»)');
+  const fuente0140 = (await import('node:fs')).readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
+  const otro = await datos.editorCodigo(true);
+  ok(otro.codigo && !!(await datos.editorCodigo()), '«Pedir otro» anula los que no ha usado: luego se puede pedir más');
+  ok(/data-act="editor-instalar" data-otro="1"/.test(h) && /case 'editor-instalar': \{[^]*?render\(true\)[^]*?scrollIntoView/.test(fuente0140), '«Conseguir código» y «Pedir otro» no saltan arriba y enseñan el código'); 
   S.codigoEditor = { codigo: 'AAAAA-BBBBB', caduca: new Date(Date.now() - 1000).toISOString() };
   ok(!/AAAAA-BBBBB/.test(await ver('#/ajustes')), 'un código caducado ya no se enseña');
   S.codigoEditor = null;

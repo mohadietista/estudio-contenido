@@ -427,10 +427,10 @@ function motorDemo() {
     },
     async sobreMi() { return ((db.instrucciones_persona || {})[yo()] || ''); },
     // 0.14.0 · «Mi editor automático» (parte 17): el código de alta, mis ordenadores y quitarlos. En la prueba, inventados.
-    async editorCodigo() {
-      exigir(puedeTenerEditor(yo()), 'Sin permiso: el editor automático es del dueño o de un editor del espacio.');
-      const vivos = (db.editor_codigos || []).filter(c => c.usuario_id === yo() && Date.parse(c.caduca) > Date.now());
-      exigir(vivos.length < 3, 'Ya tienes 3 códigos sin usar: espera unos minutos o usa uno de ellos.');
+    async editorCodigo(anular = false) {   // anular: «Pedir otro» (los que no ha usado dejan de valer)
+      exigir(puedeTenerEditor(yo()), 'el editor automático es del dueño o de un editor del espacio.');
+      const vivos = anular ? [] : (db.editor_codigos || []).filter(c => c.usuario_id === yo() && Date.parse(c.caduca) > Date.now());
+      if (vivos.length >= 3) throw new Error('Ya tienes 3 códigos sin usar: espera unos minutos o usa uno de ellos.');
       const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 10; i++) c += abc[Math.floor(Math.random() * 32)];
       const r = { codigo: c.slice(0, 5) + '-' + c.slice(5), caduca: new Date(Date.now() + 10 * 60e3).toISOString() };
       db.editor_codigos = [...vivos, { usuario_id: yo(), caduca: r.caduca }]; guardar(); return r;
@@ -479,7 +479,10 @@ function motorDemo() {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño cambia los roles.');
       const m = db.miembros.find(m => m.id === miembroId && m.espacio_id === esp); if (!m) throw new Error('No existe.');
       if (m.rol === 'dueno' && rol !== 'dueno' && db.miembros.filter(x => x.espacio_id === esp && x.rol === 'dueno').length < 2) throw new Error('El espacio tiene que tener al menos un dueño.');
-      m.rol = rol; m.permisos = { ...PERMISOS_DEFECTO[rol] }; guardar(); // al cambiar de rol vuelven sus permisos por defecto
+      m.rol = rol; m.permisos = { ...PERMISOS_DEFECTO[rol] };   // al cambiar de rol vuelven sus permisos por defecto
+      if (rol === 'colaborador' && m.usuario_id) db.piezas.filter(p => p.espacio_id === esp && p.editor_auto_de === m.usuario_id).forEach(p => {   // como la parte 17
+        p.asignado_claude = false; p.editor_auto_de = null; if (p.editar !== 'hecho') p.editar = null; });
+      guardar();
     },
     async cambiarPermisos(esp, miembroId, permisos) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño cambia los permisos.');
@@ -842,7 +845,7 @@ function motorSupabase(cfg) {
       return error || !data ? '' : (data.texto || '');
     },
     async guardarSobreMi(texto) { ok(await sb.rpc('guardar_sobre_mi', { p_texto: texto || '' })); },
-    async editorCodigo() { return ok(await sb.rpc('editor_codigo_nuevo')); },   // parte 17
+    async editorCodigo(anular = false) { return ok(await sb.rpc('editor_codigo_nuevo', { p_anular: !!anular })); },   // parte 17
     async misOrdenadores() {
       const { data, error } = await sb.from('editor_tokens').select('id, nombre, sistema, creado, ultimo_uso, revocado').order('creado', { ascending: false });
       return error ? [] : (data || []);

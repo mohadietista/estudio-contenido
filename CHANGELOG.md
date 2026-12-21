@@ -16,9 +16,11 @@ Moha, sobre Amal: «Mejor su editor propio». Cada persona tendrá su editor aut
   - **Un colaborador no tiene editor automático**: no pide código (ni por la API), no canjea uno, no sale en el selector y `asignar_editor('auto')` lo rechaza, como ya hacía con «a mano». Su token habría leído guiones y notas.
   - **Sin ningún ordenador**, su editor deja de poder elegirse y sale «(sin ordenador)» en el selector; lo encargado se queda donde está. El editor de siempre (el del dueño, con su clave) no se apaga.
   - El editor **no cambia el bruto de una pieza que se está editando**.
+  - **Quien pasa de editor a colaborador** deja de ver su cola y sus candidatas, y `cambiar_rol` devuelve lo encargado a su editor a «sin asignar» (fuera de la cola).
+  - **«Pedir otro»** anula los códigos que no ha usado (ya no se topa con el límite de 3 enseñando solo el último); «Conseguir código» y «Pedir otro» no saltan arriba; «Quitados hace tiempo», en una línea.
   - **Límites**: 5 canjes fallidos en 15 minutos desde una IP (o 200 entre todas) y se espera (429); los 3 códigos vivos, con cerrojo por persona.
   - Ajustes → «Mi editor automático»: el **«Editor de siempre»** con su última señal; el botón es **«Conseguir código de instalación»** (el instalador llega en la próxima versión; se usa en tu ordenador); el código tiene **«Copiar», cuenta atrás, desaparece al caducar y «Pedir otro»**; los ordenadores quitados hace más de 3 días, plegados; el aviso vacío, en su caja como el de la papelera.
-- **Pruebas**: `pruebas_rls.sql` 233 (43 nuevas: el código, el canje, que el token solo toca lo suyo, quitarlo y salir del espacio); `editor_funcion_prueba.mjs` 28 (la función entera **contra la parte 17 de verdad**, en PGlite); `sql_prueba.mjs` nueva: corre **todas las partes y `pruebas_rls.sql` en PGlite** (Postgres en WebAssembly, con un remedo de Supabase), así cada parte se prueba aquí antes de pasarla en Supabase; `vistas-humo` 288 (14 nuevas).
+- **Pruebas**: `pruebas_rls.sql` 237 (47 nuevas: el código, el canje, que el token solo toca lo suyo, quitarlo y salir del espacio); `editor_funcion_prueba.mjs` 28 (la función entera **contra la parte 17 de verdad**, en PGlite); `sql_prueba.mjs` nueva: corre **todas las partes y `pruebas_rls.sql` en PGlite** (Postgres en WebAssembly, con un remedo de Supabase), así cada parte se prueba aquí antes de pasarla en Supabase; `vistas-humo` 292 (16 nuevas).
 
 ## 0.13.5 · 21-12-2026 · Elegir el orden de la cola de edición
 

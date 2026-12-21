@@ -86,7 +86,9 @@ $$;
 
 -- ================================================================== 2. desde la app: pedir un código, ver y quitar ordenadores
 -- Un código de 10 caracteres (sin letras que se confundan) que vale 10 minutos. Como mucho 3 vivos por persona.
-create or replace function editor_codigo_nuevo() returns jsonb
+-- p_anular («Pedir otro» en la app): los códigos que aún no ha usado dejan de valer, y queda solo el nuevo.
+drop function if exists editor_codigo_nuevo();
+create or replace function editor_codigo_nuevo(p_anular boolean default false) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare abc text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; b bytea := uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid()); c text := ''; i int; v_caduca timestamptz := now() + interval '10 minutes';
 begin
@@ -94,7 +96,7 @@ begin
   if coalesce(es_conector(), false) then raise exception 'El conector no puede cambiar eso: hazlo desde la app de ConteniOS' using errcode = '42501'; end if;
   if not _puede_tener_editor(auth.uid()) then perform _sin_permiso('el editor automático es del dueño o de un editor del espacio'); end if;
   perform pg_advisory_xact_lock(hashtext('editor_codigo_nuevo'), hashtext(auth.uid()::text));   -- dos peticiones a la vez no saltan el límite de 3
-  delete from editor_codigos where usuario_id = auth.uid() and (caduca < now() or usado is not null);
+  delete from editor_codigos where usuario_id = auth.uid() and (caduca < now() or usado is not null or coalesce(p_anular, false));
   if (select count(*) from editor_codigos where usuario_id = auth.uid()) >= 3 then
     raise exception 'Ya tienes 3 códigos sin usar: espera unos minutos o usa uno de ellos.'; end if;
   for i in 0..9 loop c := c || substr(abc, (get_byte(b, i) % 32) + 1, 1); end loop;
@@ -212,7 +214,7 @@ begin
       'guion', jsonb_build_object('gancho', p.guion_gancho, 'desarrollo', p.guion_desarrollo, 'cta', p.guion_cta),
       'correcciones', coalesce((select jsonb_agg(jsonb_build_object('minuto', c.minuto, 'texto', c.texto) order by c.minuto nulls first) from correcciones c where c.pieza_id = p.id and not c.hecha), '[]'::jsonb))
       order by p.orden_edicion nulls last, p.editar_pedido nulls last)
-    from piezas p join miembros m on m.espacio_id = p.espacio_id and m.usuario_id = t.usuario_id
+    from piezas p join miembros m on m.espacio_id = p.espacio_id and m.usuario_id = t.usuario_id and m.rol in ('dueno', 'editor')   -- quien pasa a colaborador ya no ve su cola
     where p.borrado is null and p.asignado_claude and p.editor_auto_de = t.usuario_id and p.editar in ('pedido', 'corregir')), '[]'::jsonb);
 end $$;
 
@@ -222,7 +224,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare t editor_tokens := _editor(p_token);
 begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'espacio_id', p.espacio_id, 'titulo', p.titulo, 'formato', p.formato, 'fase', p.fase, 'fecha', p.fecha) order by p.fecha nulls last)
-    from piezas p join miembros m on m.espacio_id = p.espacio_id and m.usuario_id = t.usuario_id
+    from piezas p join miembros m on m.espacio_id = p.espacio_id and m.usuario_id = t.usuario_id and m.rol in ('dueno', 'editor')
     where p.borrado is null and coalesce(p.editar, '') <> 'editando'
       and ((p.asignado_claude and p.editor_auto_de = t.usuario_id) or (m.rol = 'dueno' and fase_orden(p.fase) <= fase_orden('grabado')))), '[]'::jsonb);
 end $$;
@@ -372,6 +374,23 @@ $$;
 revoke execute on function editores_auto_del_espacio(uuid) from public, anon;
 grant execute on function editores_auto_del_espacio(uuid) to authenticated;
 
+-- Cambiar de rol (la de la parte 3) y, si pasa a colaborador, lo encargado a su editor automático vuelve a «sin asignar» y
+-- sale de la cola: un colaborador no tiene editor automático (revisión de la 0.14.0).
+create or replace function cambiar_rol(p_miembro uuid, p_rol text) returns void language plpgsql security definer set search_path = public as $$
+declare m miembros := _dueno_del_miembro(p_miembro);
+begin
+  if p_rol not in ('dueno', 'editor', 'colaborador') then raise exception 'Rol desconocido.'; end if;
+  if m.rol = 'dueno' and p_rol <> 'dueno' and (select count(*) from miembros where espacio_id = m.espacio_id and rol = 'dueno') < 2 then
+    raise exception 'El espacio tiene que tener al menos un dueño.'; end if;
+  update miembros set rol = p_rol, permisos = permisos_defecto(p_rol) where id = p_miembro;  -- vuelven los permisos del rol
+  if p_rol = 'colaborador' and m.usuario_id is not null then
+    perform _accion();
+    update piezas set asignado_claude = false, editor_auto_de = null,
+      editar = case when editar = 'hecho' then editar else null end
+      where espacio_id = m.espacio_id and editor_auto_de = m.usuario_id;
+  end if;
+end $$;
+
 -- Mi editor: si tengo el de siempre (para enseñarlo en Ajustes con su última señal)
 create or replace function mi_editor_de_siempre() returns jsonb
 language sql stable security definer set search_path = public, pg_temp as $$
@@ -390,5 +409,5 @@ revoke execute on function editor_canjear(text, text, text, text), editor_latido
 grant execute on function editor_canjear(text, text, text, text), editor_latido(text, text), editor_cola(text), editor_candidatas(text), editor_recoger(text, uuid, text),
   editor_empezar(text, uuid, text), editor_paso(text, uuid, text), editor_fin(text, uuid, text, text, text, text), editor_previa(text, uuid),
   editor_previa_lista(text, uuid, text, text, numeric) to service_role;
-revoke execute on function editor_codigo_nuevo(), editor_quitar(uuid) from public, anon;
-grant execute on function editor_codigo_nuevo(), editor_quitar(uuid) to authenticated;
+revoke execute on function editor_codigo_nuevo(boolean), editor_quitar(uuid) from public, anon;
+grant execute on function editor_codigo_nuevo(boolean), editor_quitar(uuid) to authenticated;

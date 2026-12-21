@@ -717,6 +717,26 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 select asignar_editor((select v from ids where k='p17_idea'), 'auto', '00000000-0000-0000-0000-0000000000e1');
 select mandar_a_editar((select v from ids where k='p17_idea'));
 reset role;
+-- si pasa a colaborador, su editor deja de ver su cola y lo encargado vuelve a «sin asignar»
+insert into toks select 'mi_e1', id::text from miembros where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select cambiar_rol((select v from toks where k='mi_e1')::uuid, 'colaborador');
+reset role;
+insert into resultado values ('editor: al pasar a colaborador, lo encargado a su editor vuelve a «sin asignar» y sale de la cola',
+  (select not asignado_claude and editor_auto_de is null and editar is null from piezas where id = (select v from ids where k='p17_idea')));
+reset role;
+update piezas set asignado_claude = true, editor_auto_de = '00000000-0000-0000-0000-0000000000e1', editar = 'pedido' where id = (select v from ids where k='p17_idea');   -- como si se hubiera quedado (a mano)
+set role service_role;
+insert into resultado values ('editor: un colaborador no ve su cola ni sus candidatas, aunque le quede algo encargado', jsonb_array_length(editor_cola((select v from toks where k='tok_e1b'))) = 0
+  and jsonb_array_length(editor_candidatas((select v from toks where k='tok_e1b'))) = 0
+  and pg_temp.falla(format('select editor_empezar(%L, %L, %L)', (select v from toks where k='tok_e1b'), (select v from ids where k='p17_idea'), 'v1')));
+reset role;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select cambiar_rol((select v from toks where k='mi_e1')::uuid, 'editor');
+reset role;
+set role service_role;
+insert into resultado values ('editor: … y al volver a editor, ve otra vez lo encargado a su editor', jsonb_array_length(editor_cola((select v from toks where k='tok_e1b'))) = 1);
+reset role;
 delete from miembros where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
 set role service_role;
 insert into resultado values ('editor: si sale del espacio, su editor deja de verlo', jsonb_array_length(editor_cola((select v from toks where k='tok_e1b'))) = 0
@@ -726,6 +746,11 @@ reset role;
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 select editor_codigo_nuevo(); select editor_codigo_nuevo(); select editor_codigo_nuevo();
 insert into resultado values ('editor: el cuarto código seguido no se da (como mucho 3 vivos)', pg_temp.falla('select editor_codigo_nuevo()'));
+insert into toks select 'cod_otro', editor_codigo_nuevo(true) ->> 'codigo';
+reset role;
+insert into resultado values ('editor: «Pedir otro» anula los que no ha usado y deja solo el nuevo', (select count(*) = 1 from editor_codigos where usuario_id = '00000000-0000-0000-0000-0000000000d1' and usado is null)
+  and exists (select 1 from editor_codigos where huella = _sha256(replace((select v from toks where k='cod_otro'), '-', ''))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 reset role;
 insert into resultado values ('editor: … y el límite va con cerrojo, para que dos peticiones a la vez no lo salten',
   (select prosrc like '%pg_advisory_xact_lock%' from pg_proc where proname = 'editor_codigo_nuevo'));
