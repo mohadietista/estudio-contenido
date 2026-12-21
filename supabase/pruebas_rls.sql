@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 19 (15b incluida).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 17b (15b incluida).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -757,6 +757,10 @@ insert into resultado values ('editor: sus funciones solo las ejecuta la funció
   where n.nspname = 'public' and (p.proname like 'editor\_%' or p.proname in ('_editor', '_pieza_de_editor', '_editor_estado'))
     and p.proname not in ('editor_codigo_nuevo', 'editor_quitar')
     and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))));
+reset role;
+set role service_role;
+insert into resultado values ('editor: con qué estilo se edita lo suyo (parte 17b), y lo ajeno no', (editor_estilo((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1')) ? 'clave')
+  and pg_temp.falla(format('select editor_estilo(%L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p_claude'))));
 reset role;
 -- en la app: cada uno ve sus ordenadores (sin la huella) y los quita
 insert into toks select 'id_d1', id::text from editor_tokens where usuario_id = '00000000-0000-0000-0000-0000000000d1' limit 1;

@@ -25,7 +25,7 @@ ok((await llamar(nada, { accion: 'borrar_todo' }, TOK)).estado === 400, 'una acc
 ok((await llamar(nada, { accion: 'empezar', pieza: 'no-es-un-id' }, TOK)).estado === 400, 'una pieza que no es un id, no (sin llamar a la base)');
 ok((await llamar(nada, { accion: 'fin', pieza: '00000000-0000-0000-0000-000000000001', resultado: 'hecho', url: 'http://inseguro' }, TOK)).estado === 400, 'el enlace del editado, solo https');
 ok((await llamar(nada, 'x'.repeat(70000), TOK)).estado === 413, 'nada demasiado grande');
-ok(Object.keys(ACCIONES).sort().join() === 'candidatas,cola,empezar,fin,latido,paso,previa,previa_lista,recoger', 'solo las acciones del editor (nada de borrar, del chat ni del equipo)');
+ok(Object.keys(ACCIONES).sort().join() === 'candidatas,cola,empezar,estilo,fin,latido,paso,previa,previa_lista,recoger', 'solo las acciones del editor (nada de borrar, del chat ni del equipo)');
 const fuente = readFileSync(new URL('../supabase/functions/editor/acciones.js', import.meta.url), 'utf8');
 const idx = readFileSync(new URL('../supabase/functions/editor/index.ts', import.meta.url), 'utf8');
 ok(!/console\.(log|error|warn)/.test(fuente) && !/SERVICE_ROLE/.test(fuente), 'la lógica no escribe registros (ni el token) ni toca la clave de servicio');
@@ -86,6 +86,13 @@ if (!hayPglite()) {
   r = await llamar(sb, { accion: 'cola' }, token);
   ok(r.estado === 200 && r.j.datos.length === 1 && r.j.datos[0].id === pz && r.j.datos[0].titulo === 'Reel de Ayman', 'cola: solo lo encargado a su editor');
   ok((await llamar(sb, { accion: 'recoger', pieza: pz, ruta: 'C:\\Users\\ayman\\EstudioEditor\\trabajo\\reel' }, token)).estado === 200, 'recoger: une el bruto a su pieza (también con rutas de Windows)');
+  r = await llamar(sb, { accion: 'estilo', pieza: pz }, token);
+  ok(r.estado === 200 && r.j.datos.clave === null, 'estilo: sin estilo ni el canal, lo decide el editor');
+  await db.exec(`insert into estilos (espacio_id, clave, formato, nombre, descripcion, secciones, contenido_md, origen) values ('${esp}', 'mio', 'vertical', 'Mío', 'A cámara', '{"montaje": "- Subtítulos grandes."}', '# Estilo: Mío', 'estudio')`);
+  await como(D1); await db.query('update piezas set estilo = $1 where id = $2', ['mio', pz]); await fuera();
+  r = await llamar(sb, { accion: 'estilo', pieza: pz }, token);
+  ok(r.estado === 200 && r.j.datos.clave === 'mio' && r.j.datos.origen === 'estudio' && /Subtítulos grandes/.test(r.j.datos.montaje), 'estilo: el de la pieza, con su texto de la fila del Estudio');
+  ok((await llamar(sb, { accion: 'estilo', pieza: ajena }, token)).estado === 403, 'estilo: el de una pieza ajena, no');
   ok((await llamar(sb, { accion: 'empezar', pieza: pz, version: 'v1' }, token)).estado === 200, 'empezar');
   ok((await llamar(sb, { accion: 'paso', pieza: pz, texto: 'Cortando silencios' }, token)).estado === 200, 'un paso');
   r = await llamar(sb, { accion: 'previa', pieza: pz }, token);

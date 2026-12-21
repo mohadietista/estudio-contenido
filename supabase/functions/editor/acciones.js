@@ -36,6 +36,7 @@ export const ACCIONES = {
     return ['editor_fin', { p_pieza: pieza(a.pieza), p_resultado: a.resultado, p_dudas: texto(a.dudas, 4000, 'dudas', { opcional: true }) || '', p_url: url, p_nota: texto(a.nota, 300, 'nota', { opcional: true }) || '' }];
   },
   previa: a => ['editor_previa', { p_pieza: pieza(a.pieza) }],
+  estilo: a => ['editor_estilo', { p_pieza: pieza(a.pieza) }],   // parte 17b: con qué estilo se edita (de la fila del Estudio)
   previa_lista: a => {
     if (!['corte', 'montaje', 'final'].includes(a.tipo || 'final')) throw new Mal('«tipo»: corte, montaje o final.');
     const seg = a.seg == null ? null : Number(a.seg);
