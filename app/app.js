@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.16.2';
+export const VERSION = '0.17.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -633,7 +633,7 @@ async function vistaPieza(id) {
       <input type="checkbox" data-act="corr-hecha" data-id="${c.id}" ${c.hecha ? 'checked' : ''} ${cierraCorr ? '' : 'disabled'} aria-label="Hecha"><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>
       <span class="ct">${esc(c.texto)}<span class="cm">${esc((persona(c.autor_id) || {}).nombre || '')} · ${esc(fechaHora(c.creado))}${c.hecha ? (!faseAntes(p.fase, 'listo') && c.hecha_por && c.hecha_por !== p.asignado_a && (persona(c.hecha_por) || {}).rol === 'dueno' ? ` · no hizo falta: cerrada al aprobar${c.hecha_en ? ' el ' + esc(fechaHora(c.hecha_en)) : ''}` : ` · hecha por ${esc((persona(c.hecha_por) || {}).nombre || '')}`) : ''}</span></span></li>`).join('')}</ul>`).join('')}</section>` : '';
 
-  const versiones = p.versiones.length ? `<section class="blk"><div class="bhd"><h2>${ico('list')}Versiones</h2></div><ul class="versiones">${p.versiones.slice().reverse().map(v => `<li><span class="vn">v${v.n}</span><div class="grow"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.nota || 'Sin nota')}</a><div class="small muted">${esc((persona(v.subida_por) || {}).nombre || '')} · ${esc(fechaHora(v.creado))}</div></div></li>`).join('')}</ul></section>` : '';
+  const versiones = p.versiones.length ? `<details class="blk plegable versiones-blk"${p.versiones.length <= 2 ? ' open' : ''}><summary class="bhd"><h2>${ico('list')}Versiones <span class="tcnt">${p.versiones.length}</span></h2><span class="grow"></span>${ico('down')}</summary><ul class="versiones">${p.versiones.slice().reverse().map(v => `<li><span class="vn">v${v.n}</span><div class="grow"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.nota || 'Sin nota')}</a><div class="small muted">${esc((persona(v.subida_por) || {}).nombre || '')} · ${esc(fechaHora(v.creado))}</div></div></li>`).join('')}</ul></details>` : '';
 
   // Propiedades (como en Notion)
   const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
@@ -691,14 +691,17 @@ async function vistaPieza(id) {
   const hueco = `<section class="blk hueco ${vert ? 'vert' : 'hor'}"><div class="hueco-in"><span class="hueco-ic">${ico(huecoEstado[0])}</span><b>${esc(huecoEstado[1])}</b>${huecoEstado[2] ? `<span>${esc(huecoEstado[2])}</span>` : ''}</div></section>`;
   const resultados = await bloqueResultados(p);
   const tFinal = ((p.titulos || []).find(t => t.elegido && t.texto) || {}).texto;
-  const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${ancho ? '' : videoResumen}<div class="rgrid${ancho && !bloqueVideo && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !bloqueVideo && !carr ? `<div class="rmedia">${hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
+  const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${ancho ? '' : videoResumen}<div class="rgrid${ancho && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !carr ? `<div class="rmedia">${videoResumen || hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
   // 0.13.5 · las indicaciones de una pieza que edita una persona a mano, a la vista en Edición (para quien la edita y para el dueño)
   const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || dueno)
     ? `<section class="blk ind-persona"><div class="bhd"><h2>${ico('list')}Indicaciones para ${mia ? 'ti' : esc(nombreEditor(p))}</h2></div>${textoBloque('indicaciones', '', p.indicaciones, dueno, 'Qué cortar, qué poner en pantalla, referencias… (con «Corregir aquí» se añaden con su minuto)')}</section>` : '';
-  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${ancho ? '' : bloqueVideo}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${cajaMac}${bloqueClips(p, dueno, petClips)}${correcciones}${versiones}${edicion}`;
+  // 0.17.0 · Moha: «organiza la página mejor para que esté el video arriba y lo demás abajo […] que quede bien bonito, bien
+  // organizado y fácil de usarse». Nada fijo con «sticky»: todo se ve bajando la página, con cualquier número de correcciones.
+  const zonaRev = bloqueVideo || correcciones ? `<div class="rev-zona ${vert ? 'vert' : 'hor'}${bloqueVideo && correcciones ? ' dos' : ''}">${bloqueVideo ? `<div class="rev-video">${bloqueVideo}</div>` : ''}${correcciones ? `<div class="rev-lista">${correcciones}</div>` : ''}</div>` : '';
+  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${zonaRev}${cajaMac}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${versiones}${edicion}${bloqueClips(p, dueno, petClips)}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;
-  const conVideo = ancho && bloqueVideo;
+  const conVideo = false;   // 0.17.0: el vídeo va dentro de Edición (arriba) y en Resumen; ya no hay columna fija
   const deColab = p.creado_por && p.creado_por !== S.yo.id && (persona(p.creado_por) || {}).rol === 'colaborador';
   const meta = `<div class="pmeta">${fasePill(p.fase)}<span class="pm">${esc(formatoNombre(p.formato))}</span>${deColab ? `<span class="pm">${ico('bulb')}Idea de ${esc(persona(p.creado_por).nombre)}</span>` : ''}${canalDe(p.canal_id) ? chipCanal(p.canal_id, true) : ''}${p.fecha ? `<span class="pm">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}<span class="pm">${quienEdita(p, true)}</span>${(p.redes || []).length ? `<span class="pm">${redesHtml(p.redes)}</span>` : ''}${p.pieza_madre ? `<span class="pm sale-de">${ico('film')}Sale de: ${S.piezas.some(x => x.id === p.pieza_madre) ? linkPieza(p.pieza_madre) : 'un vídeo largo'}</span>` : ''}</div>`;
   return `${bandaDemo()}<header class="top ficha-top"><div class="hrow"><button class="iconbtn" data-act="atras" aria-label="Atrás">${ico('back')}</button>

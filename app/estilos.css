@@ -1139,3 +1139,21 @@ textarea.inp.crece{field-sizing:content;min-height:40px;resize:none;overflow:hid
 .pet-quien{font-size:12.5px;color:var(--muted);margin-top:2px}
 .pedido-por{margin:10px 0 6px;overflow-wrap:anywhere}
 .est-espera{align-self:center}
+/* ---------------------------------------------------------------- 0.17.0 · Edición: el vídeo arriba y lo demás debajo */
+.rev-zona{display:grid;gap:16px;align-items:start;margin-top:14px}
+.rev-zona>div>.blk:first-child{margin-top:0}
+.rev-zona .fvideo{margin-top:0}
+.rev-zona .borrador{max-height:min(38vh,360px);overflow:auto;overscroll-behavior:contain}
+.rev-zona .borrador:empty{display:none}
+#corrs .clist{margin-bottom:4px}
+@media (min-width:1000px){
+  .rev-zona.dos.hor{grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr)}
+  .rev-zona.dos.vert{grid-template-columns:minmax(320px,420px) minmax(0,1fr)}
+  .rev-zona .fv.hor video,.rev-zona .fv.hor iframe{max-height:calc(100vh - 330px)}
+  .rev-zona .fv.vert video,.rev-zona .fv.vert iframe{max-height:calc(100vh - 430px);min-height:300px;max-width:100%}
+  .rev-zona.dos .rev-lista #corrs{max-height:calc(100vh - 170px);overflow:auto;overscroll-behavior:contain;position:relative}
+  .rev-zona.dos .rev-lista #corrs>.bhd{position:sticky;top:-14px;background:var(--card);z-index:1;padding-top:2px}
+  .fpanel[data-panel="resumen"] .rmedia .fvideo-res{margin-top:14px}
+}
+@media (max-width:999px){.rev-zona{grid-template-columns:minmax(0,1fr)}}
+.versiones-blk>summary h2 .tcnt{margin-left:6px}

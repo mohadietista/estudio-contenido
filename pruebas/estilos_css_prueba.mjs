@@ -48,6 +48,24 @@ const largo = (S.estilos.find(e => e.formato === 'largo' && e.estado === 'activo
 const ESTILOS_375 = { galeria: '#/estilos', 'estilo con propuesta': '#/estilos/natural', ...(largo ? { 'estilo largo': '#/estilos/' + largo } : {}), equipo: '#/equipo', ajustes: '#/ajustes' };
 const html375 = {};
 for (const [k, h] of Object.entries(ESTILOS_375)) { location.hash = h; await pintar(); await espera(); html375[k] = app.innerHTML; }
+// 0.17.0 · la ficha en Edición con 10 correcciones (Moha: en el ordenador no se podía bajar por la columna del vídeo)
+const tier = (await datos.piezas(S.esp.id)).find(x => /Tier list/.test(x.titulo));
+await datos.subirEditado(tier.id, 'https://drive.google.com/file/d/abc123/view', 'v1'); await datos.listoParaRevisar(tier.id);
+await datos.corregir(tier.id, Array.from({ length: 10 }, (_, i) => ({ minuto: 5 + i * 7, texto: `Corrección ${i + 1}: quita el silencio y sube un poco la música en esta parte, que se oye bajita` })));
+await datos.subirEditado(tier.id, 'https://drive.google.com/file/d/abc124/view', 'v2'); await datos.listoParaRevisar(tier.id);
+S.piezas = await datos.piezas(S.esp.id);
+// … y 10 más escribiéndose con «Corregir aquí» (el borrador, debajo del vídeo: es lo que hacía crecer la columna fija)
+localStorage.setItem('estudio-corr:' + tier.id, JSON.stringify(Array.from({ length: 10 }, (_, i) => ({ minuto: 3 + i * 5, texto: `Nueva corrección ${i + 1}, todavía sin mandar` }))));
+const PANTALLAS = [];   // [nombre, html, ancho]
+for (const ancho of [375, 1440]) {
+  globalThis.matchMedia = q => ({ matches: /min-width:\s*1000px/.test(q) ? ancho >= 1000 : false, addEventListener() {} });
+  for (const t of ['edicion', 'resumen']) {
+    localStorage.setItem('estudio-tab:' + tier.id, JSON.stringify(t));
+    location.hash = '#/pieza/' + tier.id; await pintar(); await espera();
+    PANTALLAS.push([`ficha (${t}, 10 correcciones)`, app.innerHTML, ancho]);
+  }
+}
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 
 // 2. El CSS de `main` y el de esta rama, en la misma carpeta (con las fuentes de la app), y una página por pantalla
 const dir = mkdtempSync(join(tmpdir(), 'estudio-css-'));
@@ -57,7 +75,7 @@ try { base = execFileSync('git', ['-C', RAIZ, 'show', `${BASE}:app/estilos.css`]
 catch (e) { console.log(`No encuentro app/estilos.css en «${BASE}»: esta prueba se salta.`); process.exit(0); }
 writeFileSync(join(dir, 'base.css'), base);
 writeFileSync(join(dir, 'rama.css'), readFileSync(join(RAIZ, 'app', 'estilos.css'), 'utf8'));
-const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo, .ia-instr, .ia-yo, .tb-brand, .tb-pie, .av.sin, .corr-aqui, .vlinks, .revctl, .blk.auto, .mi-editor, main.ajustes, .paquete, .nc-mini, .sacar, .sale-de, main.equipo';   // 0.16.0: Equipo, cada interruptor con su explicación, a propósito   // 0.14.0: Ajustes, reordenado a propósito   // 0.13.4: «Corregir aquí» debajo del vídeo (y el bloque de edición sin «Indicar aquí»)   // 0.13.0: el logotipo de ConteniOS (y el pie, que baja con él) y el avatar de «Sin asignar» cambian a propósito   // lo nuevo (estilos e instrucciones para la IA) sí cambia
+const NO_COMPARAR = '.estilos, .est-pieza, .sel-estilo, .ajustes-estilos, .crear-estilo, .ia-instr, .ia-yo, .tb-brand, .tb-pie, .av.sin, .corr-aqui, .vlinks, .revctl, .blk.auto, .mi-editor, main.ajustes, .paquete, .nc-mini, .sacar, .sale-de, main.equipo, .rev-zona, .versiones-blk';   // 0.17.0: Edición, el vídeo arriba y lo demás debajo (a propósito)   // 0.16.0: Equipo, cada interruptor con su explicación, a propósito   // 0.14.0: Ajustes, reordenado a propósito   // 0.13.4: «Corregir aquí» debajo del vídeo (y el bloque de edición sin «Indicar aquí»)   // 0.13.0: el logotipo de ConteniOS (y el pie, que baja con él) y el avatar de «Sin asignar» cambian a propósito   // lo nuevo (estilos e instrucciones para la IA) sí cambia
 const PROPS = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'text-transform', 'list-style-type',
   'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'margin-top', 'margin-left', 'padding-top', 'padding-left', 'border-top-width', 'border-left-width',
   'border-radius', 'width', 'height', 'gap', 'align-items', 'justify-content', 'overflow', 'white-space', 'opacity', 'transform', 'aspect-ratio', 'visibility'];
@@ -108,23 +126,28 @@ for (const ancho of [1440, 390]) {
 }
 // 4. A 375 px (el móvil más estrecho), nada más ancho que la pantalla: la página no se corta por la derecha. Chrome sin
 // ventana no baja de 500 px de ancho, así que la pantalla va en un iframe de 375 (srcdoc: mismo origen, se puede medir dentro).
-const conIframe = cuerpo => {
+const conIframe = (cuerpo, ancho = 375) => {
   const dentro = `<!doctype html><html lang="es" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="rama.css"><style>*,*::before,*::after{animation:none!important;transition:none!important}</style></head><body class="listo"><div id="app">${cuerpo}</div></body></html>`;
   const attr = dentro.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><iframe id="f" style="width:375px;height:900px;border:0" srcdoc="${attr}"></iframe><pre id="r"></pre>
+  return `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><iframe id="f" style="width:${ancho}px;height:900px;border:0" srcdoc="${attr}"></iframe><pre id="r"></pre>
 <script>document.getElementById('f').addEventListener('load', () => { const d = document.getElementById('f').contentDocument, v = d.defaultView;
   Promise.all([...d.fonts].map(f => f.load().catch(() => {}))).then(() => d.fonts.ready).then(() => setTimeout(() => {
-    const w = v.innerWidth, anchos = [...d.querySelectorAll('#app *')].filter(e => e.getBoundingClientRect().right > w + 1 && v.getComputedStyle(e).position !== 'fixed');
-    document.getElementById('r').textContent = JSON.stringify([[d.documentElement.scrollWidth, w, anchos.slice(0, 4).map(e => e.tagName.toLowerCase() + '.' + String(e.className).trim().split(/\s+/).join('.'))]]);
+    const w = v.innerWidth, h = v.innerHeight, nom = e => e.tagName.toLowerCase() + '.' + String(e.className).trim().split(/\s+/).join('.');
+    const vis = e => e.getClientRects().length > 0;
+    const anchos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && e.getBoundingClientRect().right > w + 1 && v.getComputedStyle(e).position !== 'fixed');
+    // lo que se queda fijo al bajar (sticky o fixed) y es más alto que la pantalla: lo de abajo nunca se vería (el fallo de la 0.16)
+    const atascos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && ['sticky', 'fixed'].includes(v.getComputedStyle(e).position) && !e.closest('.tabbar') && e.getBoundingClientRect().height > h - 40);   // el menú lateral es fijo a propósito (y baja por su cuenta)
+    document.getElementById('r').textContent = JSON.stringify([[d.documentElement.scrollWidth, w, anchos.slice(0, 4).map(nom), atascos.slice(0, 4).map(nom)]]);
   }, 80)); });<\/script></body></html>`;
 };
-for (const [k, cuerpo] of Object.entries(html375)) {
-  const f = join(dir, `${k.replace(/\s+/g, '-')}-375.html`);
-  writeFileSync(f, conIframe(cuerpo));
-  let r = await chrome(f, 800); if (!r) r = await chrome(f, 800);
-  if (!r) { ok(false, `${k} a 375 px: Chrome no ha devuelto la medida`); continue; }
-  const [[sw, w, anchos]] = r;
-  ok(w === 375 && sw <= w && !anchos.length, `${k} a 375 px: nada se sale por la derecha (la página mide ${sw} de ${w})${anchos.length ? ' · más anchos: ' + anchos.join(', ') : ''}`);
+for (const [k, cuerpo, ancho] of [...Object.entries(html375).map(([k, c]) => [k, c, 375]), ...PANTALLAS]) {
+  const f = join(dir, `${k.replace(/[^a-z0-9]+/gi, '-')}-${ancho}.html`);
+  writeFileSync(f, conIframe(cuerpo, ancho));
+  let r = await chrome(f, ancho + 100); if (!r) r = await chrome(f, ancho + 100);
+  if (!r) { ok(false, `${k} a ${ancho} px: Chrome no ha devuelto la medida`); continue; }
+  const [[sw, w, anchos, atascos]] = r;
+  ok(w === ancho && sw <= w && !anchos.length, `${k} a ${ancho} px: nada se sale por la derecha (la página mide ${sw} de ${w})${anchos.length ? ' · más anchos: ' + anchos.join(', ') : ''}`);
+  ok(!atascos.length, `${k} a ${ancho} px: nada fijo más alto que la pantalla (todo se ve bajando)${atascos.length ? ' · ' + atascos.join(', ') : ''}`);
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));

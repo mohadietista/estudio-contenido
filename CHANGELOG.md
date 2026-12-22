@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.17.0 · 22-12-2026 · Edición, ordenada: el vídeo arriba y lo demás debajo
+
+Moha: «organiza la página mejor para que esté el video arriba y lo demás abajo.. te dejo que organices la página como mejor quieras, eso si, que quede bien bonito, bien organizado y fácil de usarse».
+
+- **Se podía quedar algo sin ver**: en el ordenador, el vídeo iba en una columna fija («sticky») y, al crecer lo que se escribía con «Corregir aquí», lo de abajo nunca llegaba a la pantalla. Ya no hay columna fija: todo se ve bajando la página, en el móvil y en el ordenador, con cualquier número de correcciones.
+- **Edición, arriba, la zona de revisión**: el vídeo grande con «Corregir aquí · m:ss» y lo que estás escribiendo justo debajo (con su propio scroll si es largo, para no perder el vídeo de vista) y, al lado en el ordenador, la lista de correcciones con su propio scroll. Debajo, en orden de uso: lo que está haciendo el editor automático, las indicaciones, el estilo, «Pasarla al editor» o «Volver a mandar», las versiones (plegables), el bruto y el editado a mano y, al final, **«Sacar clips»**. En el móvil, el mismo orden en una columna. El minuto en vivo, «Mandar correcciones», «Aprobar», «Editar» y lo publicado de solo lectura, como estaban.
+- **Resumen, en el ordenador**: el vídeo al lado de «Lo esencial» (antes iba en la columna fija de todas las pestañas). Las pestañas no cambian de sitio. Títulos y miniatura siguen en Guion.
+- **Pruebas**: `estilos_css_prueba` 36 (la ficha con 10 correcciones mandadas y 10 escribiéndose, en Edición y en Resumen, a 375 y a 1440 px: nada se sale por la derecha y nada fijo es más alto que la pantalla; con la columna de antes, falla); `vistas-humo` (el orden de Edición y sin columna fija).
+
 ## 0.16.2 · 21-12-2026 · El editor automático numera bien las versiones de lo que vino de la Panel
 
 - **El trabajador del Mac** cuenta también las exportaciones con otro nombre que haya en `export/` de la carpeta de trabajo (las de la Panel, «2026-12-20 - … v3.mp4»). Antes la corrección del V16 salió como «v1», escribió la dirección encima de la v1 original y el archivo no llevaba número; ahora la siguiente sería la v4 y la dirección va a `direccion/v4`. El número de versión de la pieza es el mismo que el del archivo. Lo que se llama «Estudio - …» sigue contando como antes (un intento que falló a medias no sube el número). `recoger_brutos.py` (el editor de siempre) no cambia.

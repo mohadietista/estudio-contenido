@@ -1096,6 +1096,22 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha'); await datos.pedirEstilo(esp, 'descartar', 'lista', { peticion: (S.peticiones || []).find(x => x.accion === 'mejorar' && x.clave === 'lista' && x.estado === 'hecha' && !(x.resultado || {}).decision).id });
   datos.hacerPeticionesDemo(); await entra('u-moha');
 }
+// ---------- 0.17.0 · Edición: el vídeo arriba con «Corregir aquí» y las correcciones; lo demás debajo; «Sacar clips», al final
+{
+  await entra('u-moha');
+  const L = S.piezas.find(x => x.formato === 'largo' && (x.version_actual > 0 || x.editado_url)) || S.piezas.find(x => x.formato === 'largo');
+  const R = S.piezas.find(x => x.fase === 'para_revisar' && x.formato !== 'largo' && x.formato !== 'carrusel');
+  for (const p of [L, R].filter(Boolean)) {
+    localStorage.setItem('estudio-tab:' + p.id, JSON.stringify('edicion'));
+    const h = await ver('#/pieza/' + p.id);
+    const panel = (h.split('data-panel="edicion"')[1] || '').split('data-panel="chat"')[0];
+    const pos = t => panel.indexOf(t);
+    ok(!/fcol-video/.test(h) && !/ficha con-video/.test(h), `«${p.titulo}»: sin columna fija del vídeo`);
+    if (/class="rev-zona/.test(panel)) ok(pos('class="rev-zona') < pos('Estilo de edición') || pos('Estilo de edición') < 0, `«${p.titulo}»: la zona de revisión, lo primero de Edición`);
+    if (pos('clips-hijos') > 0 || pos('Sacar clips') > 0) ok(['Versiones', 'Bruto y editado a mano', 'Estilo de edición'].every(t => pos(t) < 0 || pos(t) < Math.max(pos('clips-hijos'), pos('Sacar clips'))), `«${p.titulo}»: «Sacar clips», al final`);
+  }
+  if (R) { const h = await ver('#/pieza/' + R.id); ok(/class="rev-zona[^"]*"><div class="rev-video">[^]*?id="btn-corr"/.test(h), '«Corregir aquí», debajo del vídeo, en la zona de revisión'); }
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
