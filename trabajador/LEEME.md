@@ -72,8 +72,9 @@ Code, obligatorio). Detalle en `docs/SEGURIDAD.md` §4. Lo que cambia al editar:
 - **El progreso va por el buzón** (`directo_buzon.py`, mismas órdenes que `directo_estudio.py`): el Claude lo deja en
   `.directo/buzon.jsonl` y el trabajador lo pasa a ConteniOS cada 5 s. `directo_estudio.py` sigue para las sesiones a mano.
 - **Sin GPU dentro**: el trabajador transcribe antes el bruto entero (`transcripcion_completa.json` o `transcripcion_toma_N.json`)
-  y cada montaje antes de revisarlo (`direccion/vN/transcripcion_montaje_N.json`); otras transcripciones las pide Claude por el
-  buzón (`gpu`). Para codificar, libx264 (VideoToolbox no va dentro del sandbox).
+  y cada montaje antes de revisarlo (`direccion/vN/transcripcion_montaje_N.json`); lo demás que necesita la GPU lo pide Claude
+  por el buzón (`gpu`) y el trabajador lo ejecuta fuera: transcribir, repeticiones, `clon.py`, `cortar_clips.py` y la
+  exportación con VideoToolbox, con argumentos comprobados (`scripts_gpu()`, `hacer_gpu()`). Dentro, libx264.
 - **Hyperframes**: funciona (npm y sus fuentes de Google por la red permitida; su turno de render en `.directo/`).
 - **Sin Registro ni git ni skill**: las reglas de gusto de una corrección quedan en `REGLAS_PROPUESTAS.md`.
 - Diagnóstico: `ESTUDIO_EDICION_SANDBOX=0` lanza sin sandbox (menos seguro, y entonces Python solo con los scripts de la lista).

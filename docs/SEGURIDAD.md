@@ -103,9 +103,13 @@ Claude interviene de dos formas, las dos en el Mac de Moha y con límites:
     los demás MCP del Mac, ninguno. Sus ayudantes (animador, revisor, documentalista), sin web.
   - **El buzón** (`directo_buzon.py`): el Claude que edita no habla con Supabase ni tiene claves; deja los pasos y la vista
     previa en `.directo/buzon.jsonl` y el trabajador los pasa a ConteniOS (una vista previa, solo si es un vídeo de SU carpeta).
-    Lo que necesita la GPU (mlx-whisper; dentro del sandbox macOS no la da) lo pide por el buzón: el trabajador ejecuta fuera
-    solo uno de tres scripts (transcribir, transcribir por palabra, repeticiones) y solo con archivos de esa carpeta. La
-    transcripción completa del bruto y la del montaje (para la revisión) las hace antes el trabajador.
+    Lo que necesita la GPU (mlx-whisper, Vision, VideoToolbox; dentro del sandbox macOS no la da) lo pide por el buzón y el
+    trabajador lo ejecuta fuera, solo de una lista fija (`scripts_gpu()`): transcribir, transcribir por palabra, repeticiones,
+    `clon.py` (preparar y montar), `cortar_clips.py` y la exportación con VideoToolbox (una orden de ffmpeg que arma él). Nada
+    de órdenes libres: archivos y carpetas dentro de la carpeta de esa pieza, el `clon.json` sin recursos fuera de `recursos/`,
+    el `clips.json` con todas sus rutas dentro, filtros de ffmpeg que no leen archivos (ni `movie`, ni `drawtext`, ni `lut3d`…),
+    y nada si hay un enlace (simbólico o duro) que salga de la carpeta. La transcripción completa del bruto y la del montaje
+    (para la revisión) las hace antes el trabajador. Probado de verdad: `pruebas/gpu_buzon_prueba.py`.
   - **Qué es orden y qué es dato**: delante de cada prompt, un apartado que lo dice. Órdenes: el prompt, las indicaciones (las
     escribe solo el dueño: lo impone la base) y las correcciones **del dueño** (el trabajador mira el rol de quien las
     escribió). El título, la idea y el guion van en la ficha entre delimitadores (`<<<DATOS … <<<FIN>>>`, que no se pueden

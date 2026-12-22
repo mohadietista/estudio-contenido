@@ -138,7 +138,8 @@ ok([(x[0], x[1].name, x[2]) for x in previas] == [("P1", "corte.mp4", "corte")],
 print("La GPU, fuera del sandbox: solo los scripts de la lista y con archivos de su carpeta")
 gpu_s = tmp / "gpu_falso.py"
 gpu_s.write_text("import sys, json; from pathlib import Path; Path(sys.argv[-1]).write_text(json.dumps(sys.argv[1:])); print('hecho')\n")
-T.scripts_gpu = lambda: {"transcribir_bruto": gpu_s}
+_lista_real = T.scripts_gpu()
+T.scripts_gpu = lambda: {**_lista_real, "transcribir_bruto": ("venv", gpu_s)}
 T.editor_de_siempre().PY_TRANSCRIBIR = Path(sys.executable)
 try:
     T.args_gpu(trabajo, ["/etc/hosts"])
@@ -156,6 +157,39 @@ for bad in (["../fuera.json"], ["x; rm -rf /"], [".directo/gpu-1.fin"]):
 (trabajo / ".directo").mkdir(exist_ok=True)
 T.hacer_gpu(trabajo, "ab12", ["curl", "x"])
 ok((trabajo / ".directo/gpu-ab12.fin").read_text() == "2" and "no conozco ese script" in (trabajo / ".directo/gpu-ab12.log").read_text(), "un script que no es de la lista no se ejecuta")
+import shutil as _sh  # noqa: E402
+ok(set(T.scripts_gpu()) == {"transcribir_bruto", "repeticiones", "transcribir_por_palabra", "clon", "cortar_clips", "exportar_videotoolbox"},
+   "la lista de lo que va fuera: transcribir, repeticiones, clon, cortar_clips y la exportación con VideoToolbox (nada más)")
+for f_, que in ((lambda: T.args_clon(trabajo, ["preparar", str(tmp)]), "clon con otra carpeta"),
+                (lambda: T.args_clon(trabajo, ["borrar", str(trabajo)]), "clon con otra orden"),
+                (lambda: T.args_clon(trabajo, ["montar", str(trabajo), "; rm"]), "clon con un argumento raro"),
+                (lambda: T.args_cortar_clips(trabajo, ["/etc/hosts"]), "cortar_clips con un JSON de fuera"),
+                (lambda: T.filtro_ok("movie=/etc/hosts"), "un filtro que lee un archivo"),
+                (lambda: T.filtro_ok("drawtext=textfile=x"), "drawtext"),
+                (lambda: T.orden_videotoolbox(trabajo, ["export/corte.mp4", "../../fuera.mp4"]), "exportar fuera"),
+                (lambda: T.orden_videotoolbox(trabajo, ["export/corte.mp4", "export/v.mp4", "--bitrate", "999"]), "un bitrate absurdo")):
+    try:
+        f_()
+        ok(False, f"rechaza {que}")
+    except ValueError:
+        ok(True, f"rechaza {que}")
+ok(T.filtro_ok("colorlevels=rimin=0.05:gimin=0.05,eq=gamma_r=0.97,colorchannelmixer=gg=1.02") and T.orden_videotoolbox(trabajo, ["export/corte.mp4", "export/v.mp4"])[-1] == str(trabajo.resolve() / "export/v.mp4"),
+   "… y acepta el color del acabado y una exportación dentro")
+(trabajo / "clon").mkdir(exist_ok=True)
+(trabajo / "clon/clon.json").write_text(json.dumps({"turnos": [], "cta": {"recurso": "../../../etc/hosts"}}))
+try:
+    T.args_clon(trabajo, ["montar", str(trabajo)])
+    ok(False, "un clon.json con un recurso fuera de recursos/, rechazado")
+except ValueError:
+    ok(True, "un clon.json con un recurso fuera de recursos/, rechazado")
+_sh.rmtree(trabajo / "clon")
+os.symlink("/etc", trabajo / "fuera")
+T.hacer_gpu(trabajo, "cd34", ["transcribir_bruto", "export/corte.mp4", "tr2.json"])
+ok((trabajo / ".directo/gpu-cd34.fin").read_text() == "2" and "enlaces" in (trabajo / ".directo/gpu-cd34.log").read_text(), "con un enlace hacia fuera en la carpeta, no se ejecuta nada")
+(trabajo / "fuera").unlink()
+os.link(trabajo / "export/corte.mp4", trabajo / "duro.mp4")
+ok(T.enlaces_fuera(trabajo), "… tampoco con un enlace duro")
+(trabajo / "duro.mp4").unlink()
 falso.write_text(falso.read_text().replace('print("ok")', f"""r = subprocess.run([sys.executable, {str(T.BUZON)!r}, "gpu", str(Path(os.getcwd()) / "ficha.md"), "transcribir_bruto", "export/corte.mp4", "tr.json"], capture_output=True, text=True)
 print("gpu", r.returncode, r.stdout.strip()[-40:])"""))
 codigo, salida = T.lanzar_edicion("hola", "medium", 0.1, 10, trabajo, sb=None, pieza_id=None)

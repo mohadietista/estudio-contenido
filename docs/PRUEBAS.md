@@ -112,7 +112,18 @@ python3 pruebas/trabajador_chat_prueba.py
 
 El **chat con Claude** del trabajador, con un `lanzar()` falso que escribe la respuesta y el `acciones.json` como lo haría Claude. Comprueba: sin nada pendiente no lanza nada; respuesta y acciones válidas en el chat de una pieza; acciones que no pasan la comprobación se rechazan; si falla, la pregunta queda en «error» (la app enseña «Reintentar»); solo contesta al dueño y varias preguntas seguidas dan una respuesta; lo que se quedó «pensando» se recupera; cerrojo propio; seguridad (un editor que intenta colar órdenes en el chat, aprobar solo si el dueño lo pide claramente); y `--probar` no lanza a Claude ni toca nada.
 
-### `pruebas/edicion_limites_prueba.py` · 35 comprobaciones (0.18.0)
+### `pruebas/gpu_buzon_prueba.py` · 16 comprobaciones (0.18.0, unos 3 min, sin Claude)
+
+```sh
+python3 pruebas/gpu_buzon_prueba.py
+```
+
+Lo que necesita la GPU, **por el buzón y de verdad**, con vídeos de prueba cortos: transcribir por palabra, `clon.py preparar` y
+`montar`, `cortar_clips.py` (short) y la exportación con VideoToolbox salen bien; y se rechazan un script que no es de la lista,
+rutas fuera de la carpeta, un `clon.json` con un recurso fuera de `recursos/`, un `clips.json` con el export fuera, un color que
+lee un archivo o un id con ruta, y una carpeta con un enlace hacia fuera. Sin el editor de siempre, se salta.
+
+### `pruebas/edicion_limites_prueba.py` · 48 comprobaciones (0.18.0)
 
 ```sh
 python3 pruebas/edicion_limites_prueba.py

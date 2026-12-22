@@ -881,6 +881,7 @@ def ficha_de_trabajo(p, trabajo, corrs, otras=()):
 HERRAMIENTAS_DIR = Path(os.environ.get("ESTUDIO_HERRAMIENTAS", HOME / "Proyectos/Herramientas"))
 BIBLIOTECA = Path(os.environ.get("ESTUDIO_BIBLIOTECA", HOME / "Proyectos/Contenido/Youtube/_Biblioteca común"))
 BUZON = Path(__file__).resolve().parent / "directo_buzon.py"
+PY_SISTEMA = Path(os.environ.get("ESTUDIO_PY_SISTEMA", "/usr/bin/python3"))   # el de cortar_clips.py (necesita PIL)
 CLAUDE_JSON = Path(os.environ.get("ESTUDIO_CLAUDE_JSON", HOME / ".claude.json"))
 PLUGINS_HYPERFRAMES = Path(os.environ.get("ESTUDIO_PLUGIN_HYPERFRAMES", HOME / ".claude/plugins/cache/hyperframes/hyperframes"))
 SANDBOX_EDICION = os.environ.get("ESTUDIO_EDICION_SANDBOX", "1") != "0"   # 0 = sin sandbox (solo para diagnosticar: menos seguro)
@@ -917,13 +918,22 @@ PATH ya lleva ffmpeg), los scripts de Python del editor, de la skill, de la bibl
 trabajo, `npx hyperframes` y `python3 {buzon}` para avisar de cada paso y mandar la vista previa. Llama a los scripts con su \
 ruta completa y una orden por línea (sin `cd … &&` delante). Si algo no te deja, sigue con lo más parecido y apúntalo en \
 NOTAS.md.
-- Dentro de estos límites no hay tarjeta gráfica: ni mlx-whisper ni VideoToolbox. Las transcripciones de siempre ya las ha \
-hecho el Mac (`transcripcion_completa.json`, o `transcripcion_toma_N.json` si hay varias tomas; y, para la revisión, \
-`direccion/vN/transcripcion_montaje_N.json`): úsalas en vez de volver a transcribir. Si necesitas otra (un tramo, por \
-palabra, repeticiones), pídesela al Mac, que la hace fuera y esta orden espera (ponle a la terminal 600000 ms de tiempo): \
-`python3 {buzon} gpu "{nota}" transcribir_bruto <vídeo> <salida.json>`, `… gpu "{nota}" transcribir_por_palabra <vídeo> \
-<salida.txt>` o `… gpu "{nota}" repeticiones <audio.wav> [INICIO FIN …] --json <salida.json>` (archivos de tu carpeta). Para \
-codificar vídeo, `-c:v libx264 -crf 17 -preset medium` (o `-crf 18`) en vez de `h264_videotoolbox`/`hevc_videotoolbox`.
+- Dentro de estos límites no hay tarjeta gráfica: ni mlx-whisper, ni Vision, ni VideoToolbox. Las transcripciones de \
+siempre ya las ha hecho el Mac (`transcripcion_completa.json`, o `transcripcion_toma_N.json` si hay varias tomas; y, para la \
+revisión, `direccion/vN/transcripcion_montaje_N.json`): úsalas en vez de volver a transcribir. Lo que necesita la tarjeta \
+gráfica se lo pides al Mac, que lo hace fuera con los scripts de siempre y esta orden espera (ponle a la terminal 600000 ms de \
+tiempo; si dice «Sigue en marcha», vuelve a esperar con `python3 {buzon} esperar "{nota}" <id>`). Archivos y carpetas, de tu \
+carpeta de trabajo:
+  - `python3 {buzon} gpu "{nota}" transcribir_bruto <vídeo> <salida.json>` · `… transcribir_por_palabra <vídeo> <salida.txt>` \
+· `… repeticiones <audio.wav> [INICIO FIN …] --json <salida.json>`
+  - estilo clon: `… gpu "{nota}" clon preparar {trabajo}` y `… gpu "{nota}" clon montar {trabajo} [N …] [--sin-iconos] \
+[--solo-exportar]` (en `clon/clon.json`, los recursos por su nombre, de `recursos/`, sin rutas)
+  - clips de un largo: `… gpu "{nota}" cortar_clips <clips.json> [--solo ID] [--formato short|franjas|horizontal]` (en el \
+JSON, `export`, `bruto`, `transcripcion` y `salida` dentro de tu carpeta; el color, un filtro sin archivos)
+  - exportación final con VideoToolbox: `… gpu "{nota}" exportar_videotoolbox <entrada> <salida.mp4> [--bitrate 14] [--hevc] \
+[--filtro "<color>"] [--audio copiar|aac]`
+  Dentro, para codificar, `-c:v libx264 -crf 17 -preset medium`. No dejes enlaces (`ln`) en tu carpeta: si hay uno que sale de \
+ella, el Mac no ejecuta nada.
 - En esta edición NO escribas en el Registro de Claude ni subas la bóveda con git (no puedes; el Mac apunta la edición en la \
 pieza), y no cambies la skill: si de una corrección sale una regla de gusto, escríbela en `{trabajo}/REGLAS_PROPUESTAS.md` \
 (con la frase de Moha y la fecha) y Moha decide si va al estilo.
@@ -1081,52 +1091,223 @@ def atender_buzon(sb, pieza_id, trabajo, leido=0):
 
 
 def scripts_gpu():
-    """Los scripts del editor que necesitan la tarjeta gráfica (mlx-whisper) y que el trabajador ejecuta FUERA del sandbox
-    cuando el Claude que edita los pide por el buzón (dentro, macOS no le da la GPU). Solo estos, y con el Python de transcribir."""
-    return {"transcribir_bruto": EDITOR_DIR / "transcribir_bruto.py", "repeticiones": EDITOR_DIR / "repeticiones.py",
-            "transcribir_por_palabra": BIBLIOTECA / "Plantillas/clips_cortos/transcribir_por_palabra.py"}
+    """Lo que necesita la tarjeta gráfica (mlx-whisper, Vision, VideoToolbox) y que el trabajador ejecuta FUERA del sandbox
+    cuando el Claude que edita lo pide por el buzón (dentro, macOS no le da la GPU). Solo esto: nombre → (Python con el que se
+    ejecuta, script fijo del editor). `exportar_videotoolbox` no es un script: es una orden de ffmpeg que arma el trabajador."""
+    return {"transcribir_bruto": ("venv", EDITOR_DIR / "transcribir_bruto.py"), "repeticiones": ("venv", EDITOR_DIR / "repeticiones.py"),
+            "transcribir_por_palabra": ("venv", BIBLIOTECA / "Plantillas/clips_cortos/transcribir_por_palabra.py"),
+            "clon": ("venv", EDITOR_DIR / "clon/clon.py"),
+            "cortar_clips": ("sistema", BIBLIOTECA / "Plantillas/clips_cortos/cortar_clips.py"),
+            "exportar_videotoolbox": ("ffmpeg", None)}
+
+
+RUTA_OK = re.compile(r"[\w ./,()+·'&-]{1,300}")   # una ruta normal: nada de ; | $ ` ni comillas dobles (aunque no pase por la shell)
+
+
+def ruta_dentro(trabajo, a, existe=False):
+    """La ruta `a` (relativa a la carpeta de trabajo o absoluta), resuelta, si cae DENTRO de la carpeta de trabajo (y no en
+    `.directo`, donde el trabajador deja lo suyo). Si no: ValueError."""
+    trabajo = Path(trabajo).resolve()
+    a = str(a or "")
+    if not RUTA_OK.fullmatch(a):
+        raise ValueError(f"ruta no válida: {a[:120]}")
+    r_ = (trabajo / Path(a).expanduser()).resolve()
+    if not r_.is_relative_to(trabajo) or ".directo" in r_.relative_to(trabajo).parts:
+        raise ValueError(f"fuera de la carpeta de trabajo: {a[:120]}")
+    if existe and not r_.exists():
+        raise ValueError(f"no existe: {a[:120]}")
+    return r_
 
 
 def args_gpu(trabajo, args):
-    """Los argumentos de un script de la GPU, comprobados: opciones (--json), números (12.5, 1:02) o rutas DENTRO de la
-    carpeta de trabajo (resueltas). Cualquier otra cosa: ValueError."""
-    trabajo = Path(trabajo).resolve()
+    """Los argumentos de un script de transcripción, comprobados: opciones (--json), números (12.5, 1:02) o rutas DENTRO de
+    la carpeta de trabajo (resueltas). Cualquier otra cosa: ValueError."""
     out = []
     for a in args:
         a = str(a)
         if re.fullmatch(r"--?[a-z][a-z-]{0,20}", a) or re.fullmatch(r"[0-9]+(\.[0-9]+)?(:[0-9]+(\.[0-9]+)?)?", a):
             out.append(a)
-            continue
-        if not re.fullmatch(r"[\w ./,()+·-]{1,300}", a):   # una ruta normal (nada de ; | $ ` ni comillas, aunque no pase por la shell)
-            raise ValueError(f"argumento no válido: {a[:120]}")
-        r_ = (trabajo / a).resolve() if not Path(a).is_absolute() else Path(a).resolve()
-        if not r_.is_relative_to(trabajo) or ".directo" in r_.parts:
-            raise ValueError(f"fuera de la carpeta de trabajo: {a[:120]}")
-        out.append(str(r_))
+        else:
+            out.append(str(ruta_dentro(trabajo, a)))
     return out
 
 
+# Un filtro de ffmpeg (el color del acabado, el del audio): solo filtros que no leen ni escriben archivos ni hablan con nada
+FILTRO_PROHIBIDO = re.compile(r"movie|file|sendcmd|zmq|ladspa|lv2|frei0r|lut3d|lut1d|haldclut|subtitles|\bass\b|drawtext|ocr|vidstab|libplacebo|dnn|lensfun|coreimage|openclsrc", re.I)
+
+
+def filtro_ok(f):
+    f = str(f or "")
+    if not f:
+        return ""
+    if len(f) > 600 or not re.fullmatch(r"[\w=:,.\-+*/()' ]+", f) or FILTRO_PROHIBIDO.search(f) or "/" in re.sub(r"\d/\d", "", f):
+        raise ValueError(f"filtro de ffmpeg no permitido: {f[:120]}")
+    return f
+
+
+def _nombre_ok(n, que):
+    if not isinstance(n, str) or not re.fullmatch(r"[\w .()+-]{1,80}", n) or n.startswith("."):
+        raise ValueError(f"{que} no válido: {str(n)[:80]}")
+    return n
+
+
+def args_clon(trabajo, args):
+    """clon.py preparar|montar CARPETA [N …] [--sin-iconos] [--solo-exportar]. La carpeta, la de trabajo (o una de dentro);
+    al montar, su clon.json no puede nombrar recursos fuera de su carpeta `recursos/`."""
+    if not args or args[0] not in ("preparar", "montar") or len(args) < 2:
+        raise ValueError("clon: preparar|montar <carpeta de trabajo> [N …] [--sin-iconos] [--solo-exportar]")
+    carpeta = ruta_dentro(trabajo, args[1], existe=True)
+    resto = []
+    for a in args[2:]:
+        if a in ("--sin-iconos", "--solo-exportar") or re.fullmatch(r"[0-9]{1,3}", str(a)):
+            resto.append(str(a))
+        else:
+            raise ValueError(f"clon: argumento no válido: {str(a)[:60]}")
+    if args[0] == "montar":
+        try:
+            cfg = json.loads((carpeta / "clon" / "clon.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ValueError("clon: falta clon/clon.json o no es JSON") from None
+        cta = cfg.get("cta") or {}
+        if not isinstance(cta, dict):
+            raise ValueError("clon: «cta» no válido")
+        for k in ("recurso", "whoosh"):
+            if cta.get(k) is not None:
+                _nombre_ok(cta[k], f"clon: cta.{k}")   # un nombre de archivo de recursos/, nunca una ruta
+        for ic in cfg.get("iconos") or []:
+            if not isinstance(ic, dict) or len(str(ic.get("emoji", ""))) > 8 or len(str(ic.get("palabras", ""))) > 80:
+                raise ValueError("clon: icono no válido")
+    return [args[0], str(carpeta), *resto]
+
+
+def args_cortar_clips(trabajo, args):
+    """cortar_clips.py SPEC.json [--solo ID] [--formato short|franjas|horizontal]. El JSON se comprueba entero: export, bruto,
+    transcripción y salida, DENTRO de la carpeta de trabajo; los filtros de color y de audio, sin leer archivos; los ids y las
+    letras, nombres sin rutas."""
+    if not args:
+        raise ValueError("cortar_clips: <clips.json> [--solo ID] [--formato short|franjas|horizontal]")
+    spec_p = ruta_dentro(trabajo, args[0], existe=True)
+    try:
+        spec = json.loads(spec_p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError("cortar_clips: el JSON no se puede leer") from None
+    if not isinstance(spec, dict) or not isinstance(spec.get("clips"), list):
+        raise ValueError("cortar_clips: el JSON no tiene «clips»")
+    for k in ("export", "bruto", "transcripcion", "salida"):
+        if spec.get(k) is not None:
+            spec[k] = str(ruta_dentro(trabajo, spec[k], existe=k != "salida"))
+    for k in ("color", "color_export", "audio_filtro"):
+        if spec.get(k):
+            filtro_ok(spec[k])
+    for c in spec["clips"]:
+        if not isinstance(c, dict) or not re.fullmatch(r"[\w-]{1,60}", str(c.get("id", ""))):
+            raise ValueError("cortar_clips: cada clip necesita un «id» sencillo (letras, números, - y _)")
+    h = spec.get("horizontal") or {}
+    for parte in ("titulo", "sub"):
+        if isinstance(h, dict) and isinstance(h.get(parte), dict) and h[parte].get("fuente") is not None:
+            _nombre_ok(h[parte]["fuente"], f"cortar_clips: horizontal.{parte}.fuente")
+    resto, i = [], 1
+    while i < len(args):
+        a = str(args[i])
+        if a == "--solo" and i + 1 < len(args) and re.fullmatch(r"[\w-]{1,60}", str(args[i + 1])):
+            resto += [a, str(args[i + 1])]
+            i += 2
+        elif a == "--formato" and i + 1 < len(args) and args[i + 1] in ("short", "franjas", "horizontal"):
+            resto += [a, str(args[i + 1])]
+            i += 2
+        else:
+            raise ValueError(f"cortar_clips: argumento no válido: {a[:60]}")
+    return [str(spec_p), *resto]
+
+
+def orden_videotoolbox(trabajo, args):
+    """La exportación con VideoToolbox: ENTRADA SALIDA.mp4 [--bitrate 4-60] [--hevc] [--filtro F] [--audio copiar|aac].
+    La arma el trabajador: ffmpeg con estos argumentos y ninguno más (el filtro, sin leer archivos)."""
+    R_ = editor_de_siempre()
+    if len(args) < 2:
+        raise ValueError("exportar_videotoolbox: <entrada> <salida.mp4> [--bitrate 14] [--hevc] [--filtro F] [--audio copiar|aac]")
+    ent, sal = ruta_dentro(trabajo, args[0], existe=True), ruta_dentro(trabajo, args[1])
+    if sal.suffix.lower() not in (".mp4", ".mov", ".m4v") or sal == ent:
+        raise ValueError("exportar_videotoolbox: la salida, un .mp4/.mov nuevo")
+    bitrate, hevc, filtro, audio, i = "14", False, "", "copiar", 2
+    while i < len(args):
+        a = str(args[i])
+        if a == "--hevc":
+            hevc, i = True, i + 1
+            continue
+        v = str(args[i + 1]) if i + 1 < len(args) else ""
+        if a == "--bitrate" and re.fullmatch(r"[0-9]{1,2}(\.[0-9])?", v) and 4 <= float(v) <= 60:
+            bitrate = v
+        elif a == "--filtro":
+            filtro = filtro_ok(v)
+        elif a == "--audio" and v in ("copiar", "aac"):
+            audio = v
+        else:
+            raise ValueError(f"exportar_videotoolbox: argumento no válido: {a[:40]}")
+        i += 2
+    return [str(R_.FFMPEG), "-v", "error", "-y", "-i", str(ent), *(["-vf", filtro] if filtro else []), "-map", "0:v:0", "-map", "0:a:0?",
+            "-c:v", "hevc_videotoolbox" if hevc else "h264_videotoolbox", "-b:v", f"{bitrate}M", *(["-tag:v", "hvc1"] if hevc else []),
+            "-c:a", "copy" if audio == "copiar" else "aac", *([] if audio == "copiar" else ["-b:a", "192k"]), "-movflags", "+faststart", str(sal)]
+
+
+def enlaces_fuera(trabajo):
+    """Enlaces (simbólicos o duros) de la carpeta de trabajo que apuntan fuera: lo que se ejecuta fuera del sandbox podría
+    leer con ellos un archivo que Claude no puede leer. Devuelve sus rutas (vacío = nada raro)."""
+    trabajo = Path(trabajo).resolve()
+    malos = []
+    for raiz, dirs, archivos in os.walk(trabajo, followlinks=False):
+        for n in dirs + archivos:
+            f = Path(raiz) / n
+            try:
+                if f.is_symlink():
+                    if not f.resolve().is_relative_to(trabajo):
+                        malos.append(f)
+                elif f.is_file() and f.stat().st_nlink > 1:
+                    malos.append(f)
+            except OSError:
+                malos.append(f)
+    return malos
+
+
 def hacer_gpu(trabajo, ident, args):
-    """Ejecuta un script de scripts_gpu() fuera del sandbox (sin red ni claves que no tenga ya el trabajador), con su salida en
-    `.directo/gpu-<id>.log` y su código en `.directo/gpu-<id>.fin`, que espera directo_buzon.py."""
+    """Ejecuta una orden de scripts_gpu() fuera del sandbox (sin red ni claves que no tenga ya el trabajador), con su salida
+    en `.directo/gpu-<id>.log` y su código en `.directo/gpu-<id>.fin`, que espera directo_buzon.py. Antes comprueba la orden
+    (script de la lista, argumentos y archivos de su carpeta) y que en la carpeta no haya enlaces que salgan de ella."""
     import subprocess   # noqa: PLC0415
     trabajo = Path(trabajo).resolve()
     d = trabajo / ".directo"
     R_ = editor_de_siempre()
-    script = scripts_gpu().get(args[0])
+    lista = scripts_gpu()
+    nombre = str(args[0]) if args else ""
     try:
-        if not script or not script.exists():
-            raise ValueError(f"no conozco ese script ({str(args[0])[:40]}): {', '.join(scripts_gpu())}")
-        resto = args_gpu(trabajo, args[1:])
+        if nombre not in lista:
+            raise ValueError(f"no conozco ese script ({nombre[:40]}): {', '.join(lista)}")
+        cual = lista[nombre]
+        inter, script = cual if isinstance(cual, tuple) else ("venv", cual)
+        if script is not None and not Path(script).exists():
+            raise ValueError(f"no está {script.name} en este ordenador")
+        malos = enlaces_fuera(trabajo)
+        if malos:
+            raise ValueError("hay enlaces en la carpeta de trabajo que salen de ella: " + ", ".join(str(m.relative_to(trabajo)) for m in malos[:5]))
+        if nombre == "clon":
+            resto = args_clon(trabajo, args[1:])
+        elif nombre == "cortar_clips":
+            resto = args_cortar_clips(trabajo, args[1:])
+        elif nombre == "exportar_videotoolbox":
+            resto = orden_videotoolbox(trabajo, args[1:])
+        else:
+            resto = args_gpu(trabajo, args[1:])
         env = {k: v for k, v in _env_claude().items() if k != "CLAUDE_CODE_OAUTH_TOKEN"}
         env["PATH"] = f"{R_.FFMPEG.parent}:{env.get('PATH', '/usr/bin:/bin')}"
-        r_ = subprocess.run([str(R_.PY_TRANSCRIBIR), str(script), *resto], cwd=str(trabajo), capture_output=True, text=True, timeout=3600, env=env)
+        orden = resto if inter == "ffmpeg" else [str(R_.PY_TRANSCRIBIR if inter == "venv" else PY_SISTEMA), str(script), *resto]
+        r_ = subprocess.run(orden, cwd=str(trabajo), capture_output=True, text=True, timeout=3 * 3600, env=env)
         texto, codigo = (r_.stdout or "")[-6000:] + (r_.stderr or "")[-3000:], r_.returncode
     except (ValueError, OSError, subprocess.SubprocessError) as e:
         texto, codigo = f"No se ha hecho: {e}", 2
+    d.mkdir(exist_ok=True)
     (d / f"gpu-{ident}.log").write_text(texto, encoding="utf-8")
     (d / f"gpu-{ident}.fin").write_text(str(codigo))
-    log(f"gpu {args[0]} en {trabajo.name}: {codigo}")
+    log(f"gpu {nombre[:40]} en {trabajo.name}: {codigo}")
 
 
 def transcribir_antes(trabajo, videos, salidas):
