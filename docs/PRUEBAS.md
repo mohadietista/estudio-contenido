@@ -112,6 +112,31 @@ python3 pruebas/trabajador_chat_prueba.py
 
 El **chat con Claude** del trabajador, con un `lanzar()` falso que escribe la respuesta y el `acciones.json` como lo haría Claude. Comprueba: sin nada pendiente no lanza nada; respuesta y acciones válidas en el chat de una pieza; acciones que no pasan la comprobación se rechazan; si falla, la pregunta queda en «error» (la app enseña «Reintentar»); solo contesta al dueño y varias preguntas seguidas dan una respuesta; lo que se quedó «pensando» se recupera; cerrojo propio; seguridad (un editor que intenta colar órdenes en el chat, aprobar solo si el dueño lo pide claramente); y `--probar` no lanza a Claude ni toca nada.
 
+### `pruebas/edicion_limites_prueba.py` · 35 comprobaciones (0.18.0)
+
+```sh
+python3 pruebas/edicion_limites_prueba.py
+```
+
+Los **límites del Claude que edita**, con un `claude` falso que apunta con qué orden, ajustes y entorno lo lanzan y deja órdenes en
+el buzón: nunca `bypassPermissions` (modo `--restricted`, `dontAsk`, sandbox obligatorio y sin salirse); escribe solo en su carpeta
+y no escribe lo que lee; no lee la bóveda, `~/.config`, `~/.ssh` ni otros repositorios; sin red salvo npm y las fuentes de Google;
+la terminal solo con su lista; de ChatCut solo montar; los ayudantes sin web; la ficha con el título, la idea, el guion y las
+correcciones ajenas entre delimitadores (que no se cierran desde dentro); el buzón (un paso llega; una vista previa solo de su
+carpeta); la GPU fuera del sandbox solo con los scripts de la lista y archivos de su carpeta; sin nuestras variables en su
+entorno; y el chat y los clips solo con su lista de lectura.
+
+### `pruebas/edicion_limites_real.py` · 17 comprobaciones (manual: gasta una llamada corta a Claude)
+
+```sh
+python3 pruebas/edicion_limites_real.py
+```
+
+Lo mismo con **Claude de verdad**, en una carpeta de trabajo temporal: puede ffprobe, ffmpeg (libx264), un script suyo, escribir en
+su carpeta, el buzón, transcribir por el buzón y renderizar con Hyperframes; no puede leer un canario de `~/.config` ni de otro
+repositorio, escribir fuera ni en la skill, la red, curl, ni ver el token de Claude; y VideoToolbox y mlx-whisper no van dentro
+(por eso la GPU va por el buzón). 17/17 el 22-12-2026. Sin probar aquí: ChatCut (necesita la app) y una edición entera.
+
 ### `pruebas/fuente_prueba.py` · 39 comprobaciones
 
 ```sh

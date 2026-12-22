@@ -27,6 +27,7 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
 | Mandar al editor automático, chat con Claude | **Solo el dueño** | No | No |
 | Equipo, roles, permisos, canales, reparto, papelera | **Solo el dueño** | No | No |
 | Métricas | Sí | Con «ver todas» | No |
+| Vídeos de ejemplo de los estilos (cubo `estilos-ejemplos`) | Sí | Sí | No (parte 23) |
 
 - Los permisos son interruptores por persona y espacio; el dueño los cambia en Equipo.
 - Un espacio siempre tiene al menos un dueño.
@@ -53,6 +54,16 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
 - **Los borradores** los ven solo el dueño y el editor que los pidió, mientras tenga el interruptor (RLS de `estilos`, con
   `_lo_pedi_yo`); a los demás, ni con el enlace (la app los devuelve a la galería).
 - **Mientras haya una propuesta de mejora sin decidir**, nadie pide otra de ese estilo (`pedir_estilo`).
+- **Solo se mejora lo que se ve** (parte 23): un editor pide mejorar un estilo activo o el borrador que pidió él, nunca el
+  borrador de otro (la propuesta le habría devuelto su texto).
+- **Cupo** (parte 23): crear y mejorar con vídeos gastan el ordenador y la cuenta de Claude del dueño. Como mucho **5 en 24
+  horas por persona** (también el dueño y el conector) y **3 en marcha a la vez por espacio**, con un cerrojo por espacio.
+- **Lo que sale del análisis espera** (0.18.0): el borrador o la propuesta, como siempre; y además las fichas de referencia
+  (que van a la biblioteca común) y la fila de la tabla «Estilos de edición» (en la bóveda) quedan en una cuarentena del Mac
+  (`~/Library/Caches/estudio-trabajador/estilos-cuarentena`) hasta que el dueño **aprueba** el borrador o **acepta** la
+  propuesta; si la descarta, se aparta (no se borra).
+- **Sin el texto de antes**: la propuesta guarda la versión nueva, su resumen y la huella de la de antes, no su texto (la
+  petición la ve también quien la pidió). La app compara con el estilo que esa persona ya puede ver.
 - **Referencias**: el editor solo pone enlaces (YouTube, Instagram, TikTok o Google Drive compartido); la carpeta de
   referencias es del Drive del dueño y no la puede usar.
 - El dueño se entera: aviso «Estilos por revisar» en Te toca, en Estilos y en Ajustes, con quién lo pidió.
@@ -63,22 +74,60 @@ fallos abiertos; las auditorías de seguridad se guardan fuera.
 Claude interviene de dos formas, las dos en el Mac de Moha y con límites:
 
 **El chat (pestaña Claude y chat de cada pieza)**
-- Solo el dueño le escribe. Corre con `claude -p` en **modo restringido**: puede leer y escribir solo en una carpeta temporal
-  de esa pregunta; **sin terminal, sin web**; no puede leer las carpetas de clientes, ni la configuración (`~/.config`), ni
-  archivos `.env`; no escribe en la bóveda.
+- Solo el dueño le escribe. Corre con `claude -p` en **modo restringido**: escribe solo en una carpeta temporal de esa
+  pregunta; **sin terminal, sin web, sin MCP**; y **solo LEE una lista de carpetas** de la bóveda (desde la 0.18.0: criterio y
+  voz en `07 Sistema/mohadietista`, `07 Sistema/Guías`, `07 Sistema/YouTube`, `02 Fuentes`, `03 Conocimiento` y las dos skills
+  de edición, más una copia del CLAUDE.md y del «Sistema de contenido semanal»). Lo demás de la bóveda (clientes, diario,
+  proyectos con accesos) no lo ve; tampoco `~/.config`, `~/.ssh` ni `.env`.
 - Lo que escriben otras personas le llega marcado como ajeno y entre delimitadores (no son órdenes para él).
 - No toca la base: devuelve una lista de acciones y el trabajador las **comprueba** una a una (`aplicar_acciones`): solo lo
   que el dueño podría hacer en la app y solo en su espacio. Aprobar, solo si el dueño lo pide con esas palabras.
 - Lo que hace queda en el chat («✓» hecho, «✗» y por qué no) y en el historial de la pieza.
 
-**El editor automático y la orden `estudio`**
+**El editor automático (el del Mac de Moha) y la orden `estudio`** — desde la 0.18.0 (revisión de seguridad del 22-12-2026)
 - Edita vídeos que el dueño le manda, en una carpeta de trabajo por pieza dentro de la carpeta de ConteniOS; los nombres de
   archivo se limpian antes de usarse.
+- **Ya no usa `lanzar()` del editor de siempre** (`bypassPermissions` en la bóveda). El texto de una pieza lo puede escribir
+  más gente; con aquel modo, una orden escondida en un guion se habría ejecutado en el Mac. Ahora su propio lanzador
+  (`lanzar_edicion`): `claude -p --restricted`, `dontAsk` sin preguntar (lo no permitido se niega), con los ajustes
+  (`--settings`) de `ajustes_edicion()`:
+  - **La terminal va dentro del sandbox de Claude Code** (Seatbelt en macOS), obligatorio: si no arranca, Claude no arranca
+    (`failIfUnavailable`) y no puede volver a lanzar nada fuera de él (`allowUnsandboxedCommands: false`). Dentro:
+    **escribe solo en la carpeta de trabajo** de esa pieza (y la caché de npm); **lee** la skill, el criterio y la voz, los
+    scripts del editor, el transcriptor y la biblioteca común, **sin escribirlos**; **no lee** la bóveda (lo demás),
+    `~/.config`, `~/.ssh`, `~/.claude`, el llavero, Drive, Documentos, Descargas ni otros repositorios; **sin red**, salvo npm y
+    las fuentes de Google (Hyperframes); y sin el token de Claude en su entorno (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+  - **La terminal, con lista**: ffmpeg y ffprobe, el transcriptor, Python (dentro del sandbox: la edición escribe y ejecuta
+    sus propios scripts), `npx hyperframes`, el buzón y órdenes de archivos. Nada de curl, git, ssh, osascript ni `env`.
+  - **De ChatCut**, solo las herramientas de montar (ni generar con créditos, ni bajar de internet, ni subir diagnósticos); de
+    los demás MCP del Mac, ninguno. Sus ayudantes (animador, revisor, documentalista), sin web.
+  - **El buzón** (`directo_buzon.py`): el Claude que edita no habla con Supabase ni tiene claves; deja los pasos y la vista
+    previa en `.directo/buzon.jsonl` y el trabajador los pasa a ConteniOS (una vista previa, solo si es un vídeo de SU carpeta).
+    Lo que necesita la GPU (mlx-whisper; dentro del sandbox macOS no la da) lo pide por el buzón: el trabajador ejecuta fuera
+    solo uno de tres scripts (transcribir, transcribir por palabra, repeticiones) y solo con archivos de esa carpeta. La
+    transcripción completa del bruto y la del montaje (para la revisión) las hace antes el trabajador.
+  - **Qué es orden y qué es dato**: delante de cada prompt, un apartado que lo dice. Órdenes: el prompt, las indicaciones (las
+    escribe solo el dueño: lo impone la base) y las correcciones **del dueño** (el trabajador mira el rol de quien las
+    escribió). El título, la idea y el guion van en la ficha entre delimitadores (`<<<DATOS … <<<FIN>>>`, que no se pueden
+    cerrar desde dentro), igual que las correcciones de cualquier otro. El estilo, solo si es una clave.
+  - No escribe en el Registro de Claude ni sube la bóveda ni cambia la skill: las reglas de gusto que salgan de una corrección
+    van a `REGLAS_PROPUESTAS.md` de la carpeta de trabajo, y Moha decide.
+  - Comprobado con `claude -p` de verdad: `python3 pruebas/edicion_limites_real.py` (17/17 el 22-12-2026); la orden y los
+    ajustes, sin Claude: `pruebas/edicion_limites_prueba.py`.
+- **Sacar clips** y **analizar estilos** usan el Claude limitado del chat (sin terminal): leen y escriben solo su carpeta
+  temporal, con lo que necesitan copiado ahí (la skill, la plantilla, un ejemplo). Las transcripciones de vídeos de fuera y
+  el título de la pieza les llegan entre delimitadores.
 - La orden `estudio` (para Claude y las skills) pasa por las mismas comprobaciones que el chat y **nunca borra**: como mucho,
   a la papelera.
 
 **Lo que nunca hace**: publicar en redes, escribir o mandar mensajes a nadie, cambiar permisos o el equipo, borrar de verdad,
 aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
+
+**El conector (la IA de cada persona)**
+- Las instrucciones del espacio y las de cada persona se le dan como **preferencias, no órdenes**: no amplían lo que puede
+  hacer y no las sigue si piden usar otras herramientas o datos fuera de ConteniOS (0.18.0).
+- Lo que escriben las personas (títulos, idea, guion, indicaciones, notas de versión, correcciones, el chat, las reglas de los
+  estilos) le llega entre delimitadores, como datos.
 
 ## 5. Protecciones de la app
 
@@ -95,7 +144,9 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 - **Historial**: cada cambio de una pieza (quién, cómo y qué cambió) queda en `piezas_historial`, que solo ve el dueño.
 - **Papelera**: borrar es mandar a la papelera (30 días); solo el dueño la ve y recupera.
 - **Tamaños máximos** en textos y datos grandes, para que nada llene la base.
-- **Funciones**: ninguna se puede llamar sin sesión; las internas no se pueden llamar desde la app.
+- **Funciones**: ninguna se puede llamar sin sesión; las internas no se pueden llamar desde la app. Todas las `security
+  definer` con `search_path = public, pg_temp` (la parte 23 corrige `cambiar_rol`, `corregir` y `mandar_a_editar`, y les quita
+  el permiso de `public`, del que heredaba `anon`).
 - **Copias** diarias con huella (sha256) y aviso si una tabla baja a la mitad (`OPERACION.md`).
 - **Instrucciones para la IA (parte 16)**: las del espacio las leen sus miembros (no son secretas: dicen cómo se trabaja ahí) y las escribe solo el dueño; las de cada persona solo las ve ella. **Ningún conector las puede cambiar**: una IA no reescribe las instrucciones que la guían. Las generales del conector están en el código y no llevan datos de nadie.
 - **Estilos de edición (parte 14, decidido en la revisión de la 0.11.0)**: la tabla `estilos` la puede **leer cualquier miembro**
@@ -116,9 +167,35 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 - Mientras una pieza se edita, su bruto no se cambia.
 - Por qué no un JWT de la persona: haría falta guardar en la función el secreto del proyecto (vale para cualquier rol) y el JWT dejaría hacer todo lo que la persona puede en la app.
 
+## 6c. El instalador del editor (0.18.0)
+
+- Los instaladores bajan el programa de la web y comprueban la suma SHA-256 de cada archivo con la lista
+  `editor/MANIFIESTO.txt`; desde la 0.18.0, además, **la lista va firmada** (Ed25519, `editor/MANIFIESTO.txt.firma`) y los dos
+  instaladores llevan dentro la **clave pública** (`instalador/firma.pub`) y el comprobador (`instalador/verificar_firma.py`,
+  Python puro, que ejecutan con el Python que acaban de instalar). Sin firma buena, no instalan nada. Así, quien cambiara la web
+  o el repositorio no puede colar otro programa.
+- La **clave privada** vive solo en el Mac de Moha: `~/.config/mohadietista/conteniOS-firma.key` (permisos 600, nunca en git,
+  nunca se imprime). `instalador/preparar.py` firma la lista. **Hay que guardarla en un sitio seguro** (sin ella no se puede
+  publicar una versión nueva del programa; con ella, cualquiera podría firmar uno): si se pierde o se ve, se hace otra
+  (`firma.py nueva` tras moverla) y se publican instaladores nuevos.
+- **Versiones fijas** de lo que se instala de fuera: uv 0.14.0, Claude Code 2.1.339, mlx-whisper 0.4.3, faster-whisper 1.2.1,
+  keyring 25.7.0 y static-ffmpeg 3.0 (sus dependencias, no: las resuelve uv). Los instaladores de uv y de Claude son los
+  oficiales, por HTTPS.
+
+## 6d. Datos personales en el repositorio (0.18.0)
+
+- El trabajador ya no lleva el correo del dueño: la carpeta de Drive sale de `ESTUDIO_DRIVE`, del archivo local
+  `~/.config/mohadietista/estudio-drive-ruta` o, si en el Mac hay una sola cuenta de Drive, de esa. `herramientas/traspaso_panel.py`
+  lo lee de `ESTUDIO_CORREO_DUENO` o de `~/.config/mohadietista/estudio-correo-dueno`. Las pruebas usan correos `.test`.
+- Lo que ya está en el **historial** de git (el correo en versiones antiguas y como autor de los commits) no se reescribe.
+
 ## 7. Qué hacer si…
 
 - **Se ha visto la clave secreta**: cambiarla (`OPERACION.md` §5) y revocar la antigua.
+- **Se ha visto o perdido la clave de firma del instalador**: apartar la vieja, `python3 instalador/firma.py nueva`,
+  `python3 instalador/preparar.py` y publicar (los instaladores viejos dejan de aceptar la lista nueva: hay que bajarlos otra vez).
+- **Una edición necesita algo que el sandbox no deja**: en el registro sale el motivo; se puede probar SIN sandbox con
+  `ESTUDIO_EDICION_SANDBOX=0` (menos seguro: solo para diagnosticar, nunca con piezas de otras personas).
 - **Alguien no debería estar en el equipo**: Equipo → quitar; y, si hace falta, borrar su cuenta en Supabase → Authentication.
 - **Algo se borró**: Ajustes → Papelera; si ya no está, restaurar la pieza desde la copia (`OPERACION.md` §4).
 - **Se detecta un fallo de seguridad**: se apunta fuera del repositorio (es público), se arregla en una rama, se prueba

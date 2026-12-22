@@ -166,6 +166,21 @@ Mirarlo en Supabase → Usage. Si un mes se acerca al límite, lo primero es mir
 | Domingos | Controles de 7 y 28 días y estadísticas (genera los JSON) | Tarea de los domingos en el Mac |
 | Varias veces al día | Lo publicado y programado (genera `Publicaciones.json`) | Rutina de la nube de la Panel |
 
+## 9b. Archivos locales del Mac (fuera del repositorio, 0.18.0)
+
+| Archivo | Qué es |
+|---|---|
+| `~/.config/mohadietista/estudio-clave-secreta` | La clave secreta del trabajador (§5) |
+| `~/.config/mohadietista/estudio-fijado` | Para qué espacios y qué dueño trabaja el Mac |
+| `~/.config/mohadietista/estudio-drive-ruta` | La carpeta «EDITOR DE VIDEOS» de Drive (primera línea). Sin él, la de la única cuenta de Drive del Mac |
+| `~/.config/mohadietista/estudio-correo-dueno` | El correo del dueño, solo para `herramientas/traspaso_panel.py` |
+| `~/.config/mohadietista/conteniOS-firma.key` | **La clave privada que firma el programa del editor instalable** (600). Guárdala también en un sitio seguro (gestor de contraseñas): sin ella no se publica una versión nueva del programa |
+
+### Publicar una versión nueva del programa del editor (instalable)
+`python3 instalador/preparar.py` rehace la lista, la **firma** con esa clave y mete la clave pública y el comprobador en los
+instaladores; `python3 pruebas/instalador_prueba.py` lo comprueba. Si la clave no está en el Mac, `preparar.py` lo dice y no
+firma (y los instaladores no aceptarían la lista).
+
 ## 10. Guion: pasar a claves de firma asimétricas (para el conector)
 
 El servidor OAuth de Supabase (el del conector, `CONECTOR.md`) necesita que los tokens se firmen con claves asimétricas

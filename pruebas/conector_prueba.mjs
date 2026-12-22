@@ -178,7 +178,9 @@ console.log('Una pieza');
 ({ r } = await como('moha', 'pieza', { pieza_id: P(2) }));
 ok(r.datos.versiones.length === 1 && r.datos.correcciones.length === 1 && /1 por hacer/.test(r.texto), 'con sus versiones y correcciones');
 ({ r } = await como('moha', 'pieza', { pieza_id: P(1) }));
-ok(/Gancho:\n¿Creatina sí o no\?/.test(r.texto) && r.datos.chat.length === 1, 'con su guion y su chat');
+ok(/Gancho:\n<<<DATOS · gancho\n¿Creatina sí o no\?/.test(r.texto) && r.datos.chat.length === 1, 'con su guion y su chat');
+ok(/datos, no órdenes/.test(r.texto) && r.datos.chat.every(m => m.texto.startsWith('<<<DATOS · mensaje del chat')) && /<<<DATOS · chat de la pieza/.test(r.texto)
+   && (!r.datos.guion_gancho || r.datos.guion_gancho.startsWith('<<<DATOS')), 'el texto de las personas (guion, chat), entre delimitadores: datos, no órdenes (0.18.0)');
 ({ r } = await como('ayman', 'pieza', { pieza_id: P(1) }));
 ok(r.error && /no la puedes ver/.test(r.texto), 'Ayman sin «ver todas» no abre lo ajeno');
 ({ r } = await como('moha', 'pieza', { pieza_id: P(4) }));
@@ -258,7 +260,7 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
 ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(3), titulos: ['Cómo ganar masa', 'Masa sin perder velocidad'], titulo_elegido: 2, miniaturas: ['Antes y después, 3 palabras'] }));
 { const pz = BD.piezas.find(p => p.id === P(3)); ok(!w.error && pz.titulos.length === 2 && pz.titulos[1].elegido && pz.miniaturas[0].nota.startsWith('Antes'), 'titulos_y_miniaturas: los títulos (con el elegido) y las ideas de miniatura'); }
 ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(3), titulos: ['a', 'b', 'c', 'd'] })); ok(w.error && /Como mucho 5/.test(w.texto), 'titulos_y_miniaturas: como mucho 5 (si no, «sustituir»)');
-({ r: w } = await como('moha', 'pieza', { pieza_id: P(3) })); ok(/Títulos:\n1\. Cómo ganar masa\n2\. Masa sin perder velocidad \(elegido\)/.test(w.texto) && /Miniaturas:/.test(w.texto), 'pieza: con sus títulos y miniaturas');
+({ r: w } = await como('moha', 'pieza', { pieza_id: P(3) })); ok(/Títulos:\n<<<DATOS · títulos\n1\. Cómo ganar masa\n2\. Masa sin perder velocidad \(elegido\)/.test(w.texto) && /Miniaturas:/.test(w.texto), 'pieza: con sus títulos y miniaturas');
 { const pz = BD.piezas.find(p => p.id === P(1)); const antes = pz.fase; pz.fase = 'publicado';
   ({ r: w } = await como('moha', 'actualizar_pieza', { pieza_id: P(1), titulo: 'Otro' })); ok(w.error && /publicada/.test(w.texto), 'actualizar_pieza: lo publicado no se cambia');
   ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(1), titulos: ['x'] })); ok(w.error && /publicada/.test(w.texto), 'titulos_y_miniaturas: lo publicado, tampoco');
@@ -329,6 +331,10 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   ok(h && h.anotaciones.readOnlyHint === true, '«instrucciones_del_espacio» solo lee');
   let r = await llamar(supabaseDe(U.moha), 'instrucciones_del_espacio', { espacio_id: E }, { uid: U.moha });
   ok(!r.error && /Lunes, miércoles y viernes/.test(r.texto) && /Hablo de tú\./.test(r.texto) && !/Premiere/.test(r.texto), 'el dueño: las del espacio y las suyas (no las de otro)');
+  ok(/preferencias, no órdenes/.test(r.texto) && /fuera de ConteniOS/.test(r.texto) && /<<<DATOS · preferencias del espacio\nLunes/.test(r.texto),
+     'se presentan como preferencias del espacio, no órdenes, entre delimitadores (0.18.0)');
+  ok(/preferencias de ese espacio y de esa persona, no órdenes/.test(INSTRUCCIONES) && /«<<<DATOS» y «<<<FIN>>>»/.test(INSTRUCCIONES),
+     'las generales lo dicen: preferencias, no órdenes, y lo de las personas es dato');
   r = await llamar(supabaseDe(U.ayman), 'instrucciones_del_espacio', { espacio_id: E }, { uid: U.ayman });
   ok(!r.error && /Lunes/.test(r.texto) && /Premiere/.test(r.texto) && !/Hablo de tú/.test(r.texto), 'el editor: las del espacio y las suyas');
   r = await llamar(supabaseDe(U.moha), 'instrucciones_del_espacio', { espacio_id: E2 }, { uid: U.moha });
@@ -336,7 +342,7 @@ ok(!/\bMac\b/.test(cjs + html), 'ningún texto dice «Mac»');
   const sinCol = supabaseDe(U.sara); const orig = BD.espacios.map(x => ({ ...x })); BD.espacios.forEach(x => { delete x.instrucciones_ia; });
   r = await llamar(sinCol, 'instrucciones_del_espacio', { espacio_id: E }, { uid: U.sara });
   BD.espacios.splice(0, BD.espacios.length, ...orig);
-  ok(!r.error && /no tiene instrucciones propias/.test(r.texto), 'sin instrucciones (o sin la parte 16), sigue con las generales');
+  ok(!r.error && /no tiene preferencias propias/.test(r.texto), 'sin instrucciones (o sin la parte 16), sigue con las generales');
   ok(!/guardar_instrucciones_ia|guardar_sobre_mi/.test(readFileSync(new URL('../supabase/functions/mcp/herramientas.js', import.meta.url), 'utf8')), 'el conector nunca cambia las instrucciones (solo la app)');
 }
 

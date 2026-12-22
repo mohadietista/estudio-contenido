@@ -14,6 +14,7 @@ Uso:  python3 herramientas/traspaso_panel.py [--boveda RUTA] [--salida RUTA]
 """
 import argparse
 import datetime as dt
+import os
 import re
 import sys
 from collections import Counter
@@ -26,7 +27,20 @@ except ImportError:  # pragma: no cover
 
 AQUI = Path(__file__).resolve().parent.parent
 BOVEDA = Path("/Users/moha/Proyectos/PKM")
-CORREO_DUENO = "mohadietista@gmail.com"
+# 0.18.0 (revisión de seguridad): el repositorio es público; el correo del dueño sale de ESTUDIO_CORREO_DUENO o de la primera
+# línea del archivo local ~/.config/mohadietista/estudio-correo-dueno (fuera del repositorio)
+
+
+def _correo_dueno():
+    if os.environ.get("ESTUDIO_CORREO_DUENO"):
+        return os.environ["ESTUDIO_CORREO_DUENO"].strip().lower()
+    try:
+        return next((x.strip() for x in (Path.home() / ".config/mohadietista/estudio-correo-dueno").read_text().splitlines() if x.strip()), "").lower()
+    except OSError:
+        return ""
+
+
+CORREO_DUENO = _correo_dueno()
 NOMBRE_ESPACIO = "Moha"
 DRIVE_BRUTOS = "https://drive.google.com/drive/folders/1ncIfHI3IbTcl4aVnhtPvwO8W7VNCmVYY"     # «1 · Brutos para Ayman (el Mac no los toca)»
 DRIVE_EDITADOS = "https://drive.google.com/drive/folders/1FzqZ7MHzTy4Y3DPHxsdYXtu7CbOztTAz"   # «2 · Editados para revisar»
@@ -325,6 +339,8 @@ def main():
     ap.add_argument("--boveda", type=Path, default=BOVEDA)
     ap.add_argument("--salida", type=Path, default=AQUI / "supabase" / "traspaso_generado.sql")
     a = ap.parse_args()
+    if not re.fullmatch(r"[^@\s']+@[^@\s']+\.[a-z]{2,}", CORREO_DUENO):
+        sys.exit("Falta el correo del dueño: ESTUDIO_CORREO_DUENO o ~/.config/mohadietista/estudio-correo-dueno (fuera del repositorio).")
     fichas, fuera = recoger(a.boveda)
     a.salida.write_text(generar(fichas))
     nombres = {"yt": "@mohadietista YouTube", "zouri": "Moha Zouri YouTube", "ig": "@mohadietista Instagram"}

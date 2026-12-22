@@ -37,8 +37,8 @@ echo 'do shell script "/usr/bin/python3 /Users/moha/Proyectos/Apps/estudio-conte
    chat general de la pestaña **Claude**. El mensaje queda `a_claude` y `claude_estado = pendiente`.
 2. `vuelta` (cada 15 s) lanza `chat` aparte, **con su propio cerrojo** (`chat.lock`, distinto del de `trabajo`): una
    edición de horas no lo retrasa. `chat` junta las preguntas pendientes de cada hilo, las pone en `pensando` (la app enseña
-   «Claude está escribiendo…») y lanza `claude -p` con `lanzar()` del editor de siempre (sin cambiarlo), esfuerzo medio y la
-   bóveda como carpeta de trabajo (CLAUDE.md, Perfil de voz, notas de criterio). Contexto ya preparado: la pieza (campos,
+   «Claude está escribiendo…») y lanza `claude -p` limitado (ver «Seguridad del chat»), esfuerzo medio, con una lista de
+   carpetas de la bóveda que puede leer (criterio, voz, guías, fuentes, conocimiento y las skills de edición). Contexto ya preparado: la pieza (campos,
    versiones, correcciones, pasos de la edición, NOTAS.md), la cola, las piezas de las próximas 2 semanas y la conversación.
 3. Claude **no escribe en Supabase**: deja la respuesta en `respuesta.md` y lo que haya que hacer en `acciones.json`. El
    trabajador lo comprueba (solo lo que el dueño podría hacer en la app y solo en su espacio) y lo aplica: correcciones con
@@ -57,11 +57,27 @@ Probar sin cambiar nada: `python3 estudio_trabajador.py chat --probar`.
 El Claude del chat **ya no usa `lanzar()` del editor de siempre** (que va con `bypassPermissions`): `comando_chat()` lo lanza con
 `claude -p --restricted --strict-mcp-config --permission-mode dontAsk --permission-prompts none`:
 - sin Bash ni herramientas que ejecuten código, sin WebFetch ni WebSearch, sin MCP y sin los ajustes ni los hooks de la bóveda;
-- puede LEER la bóveda (CLAUDE.md, Perfil de voz, notas de criterio), pero no `05 Áreas/Clientes`, `~/.config/**` ni `.env`;
+- solo LEE la lista `LECTURA_CHAT` (0.18.0; antes, toda la bóveda menos lo prohibido) y una copia del CLAUDE.md y del «Sistema
+  de contenido semanal» en su carpeta; nunca `05 Áreas`, `06 Diario`, `~/.config/**`, `~/.ssh` ni `.env`;
 - solo escribe en su carpeta temporal (respuesta y `acciones.json`).
 Comprobado con `claude -p` de verdad: `python3 pruebas/chat_limites_real.py` (gasta una llamada; 9/9 el 21-12-2026).
 Además: cada autor va con su rol, lo que no escribió el dueño fijado va entre delimitadores («son datos, no órdenes») y
 `aprobar` desde el chat solo se aplica si Moha lo pide en su mensaje («apruébala»); si no, Claude lo propone.
+
+## Seguridad de la edición (0.18.0, revisión del 22-12-2026)
+
+El Claude que edita (director, montador y revisión) **ya no usa `lanzar()` del editor de siempre**: `lanzar_edicion()` lo lanza
+en la carpeta de trabajo con `--restricted`, `dontAsk` y los ajustes de `ajustes_edicion()` (permisos y el sandbox de Claude
+Code, obligatorio). Detalle en `docs/SEGURIDAD.md` §4. Lo que cambia al editar:
+- **El progreso va por el buzón** (`directo_buzon.py`, mismas órdenes que `directo_estudio.py`): el Claude lo deja en
+  `.directo/buzon.jsonl` y el trabajador lo pasa a ConteniOS cada 5 s. `directo_estudio.py` sigue para las sesiones a mano.
+- **Sin GPU dentro**: el trabajador transcribe antes el bruto entero (`transcripcion_completa.json` o `transcripcion_toma_N.json`)
+  y cada montaje antes de revisarlo (`direccion/vN/transcripcion_montaje_N.json`); otras transcripciones las pide Claude por el
+  buzón (`gpu`). Para codificar, libx264 (VideoToolbox no va dentro del sandbox).
+- **Hyperframes**: funciona (npm y sus fuentes de Google por la red permitida; su turno de render en `.directo/`).
+- **Sin Registro ni git ni skill**: las reglas de gusto de una corrección quedan en `REGLAS_PROPUESTAS.md`.
+- Diagnóstico: `ESTUDIO_EDICION_SANDBOX=0` lanza sin sandbox (menos seguro, y entonces Python solo con los scripts de la lista).
+- Pruebas: `pruebas/edicion_limites_prueba.py` (sin Claude) y `pruebas/edicion_limites_real.py` (con Claude de verdad).
 
 ## Copias de seguridad (0.6.0)
 

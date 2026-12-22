@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.17.0';
+export const VERSION = '0.18.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -1463,9 +1463,9 @@ function bloquePropuesta(e) {
   if (!pr || !puedeCrearEstilos()) return '';
   const r = pr.resultado, ocupado = !!abiertaDe(e.clave);
   if (!esDueno()) return `<section class="blk est-prop"><div class="bhd"><h2>${ico('spark')}Propuesta de mejora</h2><span class="grow"></span><span class="faint small">${esc(horaCorta(pr.creado))}</span></div>
-    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}${lineaPedido(pr)}<p class="help">La acepta o la descarta el dueño.</p></section>`;
+    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes || e.contenido_md || '', r.propuesta)}${lineaPedido(pr)}<p class="help">La acepta o la descarta el dueño.</p></section>`;
   return `<section class="blk est-prop"><div class="bhd"><h2>${ico('spark')}Propuesta de mejora</h2><span class="grow"></span><span class="faint small">${esc(horaCorta(pr.creado))}</span></div>
-    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes, r.propuesta)}
+    ${r.resumen ? md(r.resumen) : ''}${verDiferencias(r.antes || e.contenido_md || '', r.propuesta)}
     ${lineaPedido(pr)}<div class="botonera"><button class="btn primary" data-act="estilo-aceptar" data-clave="${esc(e.clave)}" data-peticion="${pr.id}" ${ocupado ? 'disabled' : ''}>${ico('check')}Aceptar</button>
       <button class="btn ghost" data-act="estilo-descartar" data-clave="${esc(e.clave)}" data-peticion="${pr.id}" ${ocupado ? 'disabled' : ''}>Descartar</button></div>
     <p class="help">Al aceptar se guarda una copia del estilo de antes.</p></section>`;

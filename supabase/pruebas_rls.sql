@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 21 (15b y 17b incluidas).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 23 (15b y 17b incluidas).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -535,6 +535,7 @@ insert into resultado values ('22: con el interruptor apagado otra vez, el edito
   and (select count(*) from estilos_peticiones) = 0);
 select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000e1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
 reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set creado = now() - interval '2 days' where creado_por = '00000000-0000-0000-0000-0000000000e1';   -- el cupo de la parte 23 no estorba aquí
 update miembros set permisos = permisos || '{"crear_estilos": true}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
 select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000e1', 'role', 'authenticated', 'client_id', 'cliente-prueba')::text, true), set_config('role', 'authenticated', true);
 insert into resultado values ('22: por el conector, el editor con el interruptor también pide (y solo crear o mejorar)',
@@ -544,6 +545,67 @@ reset role; select set_config('request.jwt.claims', '', true);
 update miembros set permisos = permisos - 'crear_estilos' where espacio_id = (select v from ids where k='esp');   -- como estaban, para lo de abajo
 update estilos_peticiones set estado = 'hecha' where espacio_id = (select v from ids where k='esp') and estado in ('pendiente', 'en_marcha');
 delete from estilos where espacio_id = (select v from ids where k='esp') and clave in ('base-22', 'borrador-22', 'borrador-otro');
+
+-- Parte 23 · seguridad (0.18.0): mejorar solo lo que se ve, cupo de peticiones, funciones sin `public` y vídeos de ejemplo
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha', creado = now() - interval '2 days' where espacio_id = (select v from ids where k='esp');
+update miembros set permisos = permisos || '{"crear_estilos": true}' where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000e1';
+insert into estilos (espacio_id, clave, formato, nombre, descripcion, secciones, origen, estado)
+  values ((select v from ids where k='esp'), 'base-23', 'vertical', 'Base 23', 'Activo', '{"montaje": "- Cortes."}', 'estudio', 'activo'),
+         ((select v from ids where k='esp'), 'borr-23-mio', 'vertical', 'Borrador del editor', 'Suyo', '{"montaje": "- Cortes."}', 'estudio', 'borrador'),
+         ((select v from ids where k='esp'), 'borr-23-otro', 'vertical', 'Borrador del dueño', 'Secreto del dueño', '{"montaje": "- Cortes."}', 'estudio', 'borrador');
+insert into estilos_peticiones (espacio_id, accion, datos, estado, resultado, creado_por, creado)
+  values ((select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Borrador del editor"}', 'hecha', '{"clave":"borr-23-mio"}', '00000000-0000-0000-0000-0000000000e1', now() - interval '2 days');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('23: el editor no pide mejorar el borrador de otro (no lo ve: la propuesta le daría su texto)',
+  pg_temp.falla(format('select pedir_estilo(%L, %L, %L, %L)', (select v from ids where k='esp'), 'mejorar', 'borr-23-otro', '{"videos":["https://youtu.be/y1"]}'))
+  and (select count(*) = 0 from estilos_peticiones where clave = 'borr-23-otro'));
+insert into resultado values ('23: … sí uno activo y el borrador que pidió él',
+  (select estado = 'pendiente' from pedir_estilo((select v from ids where k='esp'), 'mejorar', 'base-23', '{"videos":["https://youtu.be/y2"]}'))
+  and (select estado = 'pendiente' from pedir_estilo((select v from ids where k='esp'), 'mejorar', 'borr-23-mio', '{"videos":["https://youtu.be/y3"]}')));
+insert into ids select 'pe23c', (pedir_estilo((select v from ids where k='esp'), 'crear', null, '{"formato":"vertical","nombre":"Tercero 23","videos":["https://youtu.be/y4"]}')).id;
+insert into resultado values ('23: como mucho 3 estilos o mejoras en marcha a la vez en el espacio (el cuarto, no)',
+  pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Cuarto 23","videos":["https://youtu.be/y5"]}')));
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha' where espacio_id = (select v from ids where k='esp') and estado in ('pendiente', 'en_marcha');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+select pedir_estilo((select v from ids where k='esp'), 'crear', null, '{"formato":"vertical","nombre":"Cuarto 23","videos":["https://youtu.be/y5"]}');
+select pedir_estilo((select v from ids where k='esp'), 'crear', null, '{"formato":"vertical","nombre":"Quinto 23","videos":["https://youtu.be/y6"]}');
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha' where espacio_id = (select v from ids where k='esp') and estado in ('pendiente', 'en_marcha');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('23: como mucho 5 al día por persona (el sexto, no, aunque no haya ninguno en marcha)',
+  (select count(*) = 5 from estilos_peticiones where creado_por = '00000000-0000-0000-0000-0000000000e1' and creado > now() - interval '24 hours')
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Sexto 23","videos":["https://youtu.be/y7"]}')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('23: … el cupo es de cada persona (el dueño aún pide)',
+  (select estado = 'pendiente' from pedir_estilo((select v from ids where k='esp'), 'mejorar', 'base-23', '{"videos":["https://youtu.be/y8"]}')));
+insert into resultado values ('23: el cupo y el «en marcha» se comprueban con un cerrojo por espacio',
+  (select prosrc like '%pg_advisory_xact_lock%' and prosrc like '%24 hours%' from pg_proc where proname = 'pedir_estilo'));
+reset role; select set_config('request.jwt.claims', '', true);
+update estilos_peticiones set estado = 'hecha', creado = now() - interval '2 days' where espacio_id = (select v from ids where k='esp');
+update miembros set permisos = permisos - 'crear_estilos' where espacio_id = (select v from ids where k='esp');
+delete from estilos where espacio_id = (select v from ids where k='esp') and clave in ('base-23', 'borr-23-mio', 'borr-23-otro');
+insert into resultado values ('23: cambiar_rol, corregir y mandar_a_editar, con search_path = public, pg_temp',
+  (select bool_and(array_to_string(proconfig, ',') like '%search_path=public, pg_temp%') and count(*) = 3 from pg_proc
+   where proname in ('cambiar_rol', 'corregir', 'mandar_a_editar') and pronamespace = 'public'::regnamespace));
+insert into resultado values ('23: … y anon no las ejecuta (tampoco por public)',
+  not has_function_privilege('anon', 'cambiar_rol(uuid, text)', 'execute') and not has_function_privilege('anon', 'corregir(uuid, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'mandar_a_editar(uuid, text, text)', 'execute')
+  and has_function_privilege('authenticated', 'corregir(uuid, jsonb)', 'execute'));
+insert into storage.objects (bucket_id, name) values ('estilos-ejemplos', (select v from ids where k='esp')::text || '/natural/prueba23.mp4');
+insert into estilo_ejemplos (espacio_id, estilo_clave, video) values ((select v from ids where k='esp'), 'natural', (select v from ids where k='esp')::text || '/natural/prueba23.mp4');
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('23: el colaborador no ve los vídeos de ejemplo de los estilos (ni el archivo ni la fila)',
+  (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos' and name like '%prueba23%')
+  and (select count(*) = 0 from estilo_ejemplos where espacio_id = (select v from ids where k='esp')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('23: … el editor sí', (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos' and name like '%prueba23%')
+  and (select count(*) = 1 from estilo_ejemplos where espacio_id = (select v from ids where k='esp')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('23: … y el dueño también', (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos' and name like '%prueba23%'));
+reset role; select set_config('request.jwt.claims', '', true);
+delete from estilo_ejemplos where video like '%prueba23%'; delete from storage.objects where name like '%prueba23%';
 
 update estilos_peticiones set estado = 'hecha' where accion = 'mejorar' and clave = 'divulgativo' and estado = 'pendiente';   -- que no estorbe a las pruebas de abajo
 -- «aceptar» una propuesta: el editor automático la deja hecha; el dueño la acepta una vez
@@ -657,8 +719,11 @@ insert into storage.objects (bucket_id, name) values ('estilos-ejemplos', (selec
 update estilos set ficha = '{"linea": "A cámara", "rasgos": ["Plano fijo"]}' where espacio_id = (select v from ids where k='esp') and clave = 'natural';
 insert into resultado values ('ejemplos: el cubo es privado', (select not public from storage.buckets where id = 'estilos-ejemplos'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
-insert into resultado values ('ejemplos: el colaborador ve los de su espacio (fila, archivo y ficha)', (select count(*) = 1 from estilo_ejemplos)
-  and (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos') and (select ficha ->> 'linea' = 'A cámara' from estilos where clave = 'natural'));
+insert into resultado values ('ejemplos: el colaborador ve la ficha del estilo, pero no los vídeos de ejemplo (parte 23: solo dueño y editores)', (select count(*) = 0 from estilo_ejemplos)
+  and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos') and (select ficha ->> 'linea' = 'A cámara' from estilos where clave = 'natural'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('ejemplos: el editor ve los de su espacio (fila y archivo)', (select count(*) = 1 from estilo_ejemplos)
+  and (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into resultado values ('ejemplos: ni el dueño los escribe a mano', pg_temp.falla(format('insert into estilo_ejemplos (espacio_id, estilo_clave, video) values (%L, %L, %L)', (select v from ids where k='esp'), 'lista', 'x'))
   and pg_temp.filas('update estilo_ejemplos set titulo = ''x''') = 0 and pg_temp.filas('delete from estilo_ejemplos') = 0 and pg_temp.filas('update estilos set ficha = ''{}''') = 0);

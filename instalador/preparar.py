@@ -4,14 +4,21 @@ editor o un instalador, y la prueba pruebas/instalador_prueba.py comprueba que e
 
   editor/MANIFIESTO.txt                    la lista del programa con la suma SHA-256 de cada archivo (los instaladores la
                                            bajan de la web y comprueban cada archivo antes de usarlo)
+  editor/MANIFIESTO.txt.firma              su firma Ed25519 (0.18.0), con la clave privada del Mac de Moha
+                                           (~/.config/mohadietista/conteniOS-firma.key; instalador/firma.py). Los instaladores no
+                                           usan la lista si la firma no vale con la clave pública que llevan dentro
+  (y dentro de los instaladores)           la clave pública de instalador/firma.pub y el comprobador instalador/verificar_firma.py
   instalador/ConteniOS-editor-Mac.zip      «Instalar editor ConteniOS.command» dentro de un zip, para que conserve el
                                            permiso de ejecutarse (un .command descargado suelto no se abre con doble clic)
   instalador/Instalar-editor-ConteniOS.bat la cabecera de cmd + instalar-windows.ps1, en un solo archivo con saltos CRLF
 
-Uso: python3 instalador/preparar.py [--comprobar]   (con --comprobar no escribe nada: sale con 1 si algo no está al día)
+Uso: python3 instalador/preparar.py [--comprobar]   (con --comprobar no escribe nada: sale con 1 si algo no está al día; la
+firma no se rehace, se comprueba con la clave pública: así vale sin la clave privada)
 """
+import base64
 import hashlib
 import io
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -19,6 +26,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 RAIZ = Path(__file__).resolve().parent.parent
 INST = RAIZ / "instalador"
+sys.path.insert(0, str(INST))
+import firma as FIRMA  # noqa: E402
 COMMAND = "Instalar editor ConteniOS.command"
 ZIP = INST / "ConteniOS-editor-Mac.zip"
 BAT = INST / "Instalar-editor-ConteniOS.bat"
@@ -42,6 +51,37 @@ def manifiesto():
     return ("\n".join(lineas) + "\n").encode()
 
 
+def _con_firma(texto, ps):
+    """El instalador con la clave pública de firma.pub y el comprobador de verificar_firma.py dentro (0.18.0)."""
+    pub = FIRMA.PUBLICA.read_text().split()[0]
+    ver = (INST / "verificar_firma.py").read_text(encoding="utf-8").rstrip("\n") + "\n"
+    if ps:
+        texto = re.sub(r"^\$FIRMA_PUB = '[0-9a-f]*'$", f"$FIRMA_PUB = '{pub}'", texto, count=1, flags=re.M)
+        return re.sub(r"(?ms)^\$VERIFICADOR = @'\n.*?^'@$", lambda m: "$VERIFICADOR = @'\n" + ver + "'@", texto, count=1)
+    texto = re.sub(r'^FIRMA_PUB="[0-9a-f]*"$', f'FIRMA_PUB="{pub}"', texto, count=1, flags=re.M)
+    return re.sub(r"(?ms)(<<'VERIFICADOR'[^\n]*\n).*?^VERIFICADOR$", lambda m: m.group(1) + ver + "VERIFICADOR", texto, count=1)
+
+
+def command():
+    return _con_firma((INST / COMMAND).read_text(encoding="utf-8"), False).encode("utf-8")
+
+
+def ps1():
+    return _con_firma((INST / "instalar-windows.ps1").read_text(encoding="utf-8"), True).encode("utf-8")
+
+
+def firma():
+    """La firma de la lista. Con la clave privada, se hace (Ed25519 es determinista: la misma lista, la misma firma); sin
+    ella, vale la que hay si cuadra con la lista nueva y la clave pública."""
+    man = manifiesto()
+    hecha = RAIZ / "editor" / "MANIFIESTO.txt.firma"
+    if FIRMA.CLAVE.exists():
+        return (base64.b64encode(FIRMA.firmar(FIRMA.leer_semilla(), man)).decode() + "\n").encode()
+    if hecha.exists() and FIRMA.vale(FIRMA.publica(), man, base64.b64decode(hecha.read_text().strip())):
+        return hecha.read_bytes()
+    return b"(sin firmar: falta la clave privada de firma en este ordenador)\n"
+
+
 def zip_mac():
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
@@ -49,19 +89,20 @@ def zip_mac():
         info.external_attr = (0o100755 << 16)   # archivo normal, ejecutable
         info.create_system = 3                  # Unix: así se respeta el permiso al descomprimir
         info.compress_type = zipfile.ZIP_DEFLATED
-        z.writestr(info, (INST / COMMAND).read_bytes())
+        z.writestr(info, command())
     return b.getvalue()
 
 
 def bat():
-    ps = (INST / "instalar-windows.ps1").read_text(encoding="utf-8")
+    ps = ps1().decode("utf-8")
     assert ps.startswith("#PS1-INICIO"), "instalar-windows.ps1 tiene que empezar por la marca #PS1-INICIO"
     assert CABECERA_BAT.isascii()
     texto = CABECERA_BAT + ps
     return texto.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
 
 
-SALIDAS = {RAIZ / "editor" / "MANIFIESTO.txt": manifiesto, ZIP: zip_mac, BAT: bat}
+SALIDAS = {INST / COMMAND: command, INST / "instalar-windows.ps1": ps1, RAIZ / "editor" / "MANIFIESTO.txt": manifiesto,
+           RAIZ / "editor" / "MANIFIESTO.txt.firma": firma, ZIP: zip_mac, BAT: bat}
 
 
 def main(argv):
@@ -69,6 +110,12 @@ def main(argv):
     viejos = []
     for ruta, hacer in SALIDAS.items():
         datos = hacer()
+        if ruta.name.endswith(".firma") and datos.startswith(b"(sin firmar"):
+            viejos.append(ruta.relative_to(RAIZ))
+            if not comprobar:
+                print("No se puede firmar la lista: falta la clave privada (~/.config/mohadietista/conteniOS-firma.key).")
+                return 1
+            continue
         if ruta.exists() and ruta.read_bytes() == datos:
             continue
         viejos.append(ruta.relative_to(RAIZ))

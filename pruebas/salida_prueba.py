@@ -33,7 +33,7 @@ class Contador:
     """Supabase de juguete: responde con filas plausibles y cuenta peticiones y bytes (de ida y de vuelta)."""
     def __init__(self):
         pieza = {"id": "P1", "espacio_id": "E1", "titulo": "Una pieza con su título", "editar": None, "fase": "grabado"}
-        self.t = {"miembros": [{"espacio_id": "E1", "usuario_id": "U-MOHA", "email": "mohadietista@gmail.com", "rol": "dueno"}],
+        self.t = {"miembros": [{"espacio_id": "E1", "usuario_id": "U-MOHA", "email": "dueno@prueba.test", "rol": "dueno"}],
                   "piezas": [dict(pieza, id=f"P{i}", titulo=f"Pieza {i} " + "x" * 40) for i in range(30)],
                   "editor_estado": [{"espacio_id": "E1", "que": "esperando", "pedidos": [], "hecho": [{"hora": "x", "texto": "y" * 80}] * 30}],
                   "editor_latido": [], "mensajes": [], "ediciones": [], "canales": []}

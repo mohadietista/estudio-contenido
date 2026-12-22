@@ -16,6 +16,10 @@ PROGRAMA="$BASE/programa"
 PY="${CONTENIOS_PY:-$BASE/python/bin/python}"
 UV="$BASE/uv/uv"
 TOTAL=7
+# 0.18.0 (revisión de seguridad): versiones fijas de lo que se instala de fuera, y la clave PÚBLICA con la que se comprueba la
+# firma de la lista del programa (la pone instalador/preparar.py desde instalador/firma.pub; la privada nunca sale del Mac de Moha)
+UV_VERSION="0.14.0"; CLAUDE_VERSION="2.1.339"; MLX_WHISPER="mlx-whisper==0.4.3"; FASTER_WHISPER="faster-whisper==1.2.1"; STATIC_FFMPEG="static-ffmpeg==3.0"
+FIRMA_PUB="78dcf585b6e50d7a9a9c7e5707d5f6a765d1ea89ad07954075018f532954e17e"
 export UV_PYTHON_INSTALL_DIR="$BASE/uv-python" UV_CACHE_DIR="$BASE/uv-cache" UV_NO_PROGRESS=1
 
 clear 2>/dev/null
@@ -35,7 +39,7 @@ fallo() {
   read -r -p "  Pulsa Intro para cerrar. " _ <"$TTY"
   exit 1
 }
-bajar() { curl -fsSL --retry 3 --connect-timeout 20 "$1" -o "$2"; }
+bajar() { rm -f "$2"; curl -fsSL --retry 3 --connect-timeout 20 "$1" -o "$2" && [ -f "$2" ]; }   # 0.18.0: con un 404, curl puede salir con 0 sin dejar el archivo
 
 [ "$(uname -s)" = "Darwin" ] || fallo "Este instalador es para Mac." "En Windows, usa «Instalar-editor-ConteniOS.bat»."
 mkdir -p "$BASE" || fallo "No puedo crear la carpeta «$BASE»."
@@ -51,7 +55,7 @@ else
 paso "Herramienta para instalar Python"
 if [ -x "$UV" ]; then bien "ya estaba"
 else
-  bajar "https://astral.sh/uv/install.sh" "$BASE/uv-install.sh" || fallo "No he podido descargar el instalador de Python." "Vuelve a probar en un rato."
+  bajar "https://astral.sh/uv/$UV_VERSION/install.sh" "$BASE/uv-install.sh" || fallo "No he podido descargar el instalador de Python." "Vuelve a probar en un rato."
   env UV_INSTALL_DIR="$BASE/uv" INSTALLER_NO_MODIFY_PATH=1 sh "$BASE/uv-install.sh" >/dev/null 2>&1
   rm -f "$BASE/uv-install.sh"
   [ -x "$UV" ] || fallo "No se ha instalado la herramienta de Python." "Vuelve a abrir este archivo."
@@ -69,7 +73,7 @@ fi
 
 # 3 · El transcriptor (para saber qué se dice en cada vídeo)
 paso "Transcriptor de voz (lo más largo: puede tardar varios minutos)"
-if [ "$(uname -m)" = "arm64" ]; then TR=mlx-whisper; MOD=mlx_whisper; else TR=faster-whisper; MOD=faster_whisper; fi
+if [ "$(uname -m)" = "arm64" ]; then TR="$MLX_WHISPER"; MOD=mlx_whisper; else TR="$FASTER_WHISPER"; MOD=faster_whisper; fi
 if "$PY" -c "import $MOD" 2>/dev/null; then bien "ya estaba"
 else
   "$UV" pip install --quiet --python "$PY" "$TR" >"$BASE/pip.log" 2>&1 || fallo "No he podido instalar el transcriptor ($TR)." "Comprueba que hay sitio en el disco (unos 2 GB) y vuelve a abrir este archivo."
@@ -81,7 +85,7 @@ fi
 paso "ffmpeg (monta los vídeos)"
 FF="$(command -v ffmpeg || true)"; FP="$(command -v ffprobe || true)"
 if [ -z "$FF" ] || [ -z "$FP" ]; then
-  "$UV" pip install --quiet --python "$PY" static-ffmpeg >>"$BASE/pip.log" 2>&1 || fallo "No he podido instalar ffmpeg." "Vuelve a abrir este archivo."
+  "$UV" pip install --quiet --python "$PY" "$STATIC_FFMPEG" >>"$BASE/pip.log" 2>&1 || fallo "No he podido instalar ffmpeg." "Vuelve a abrir este archivo."
   RUTAS="$("$PY" -c 'import static_ffmpeg.run as r; a, b = r.get_or_fetch_platform_executables_else_raise(); print(a); print(b)' 2>>"$BASE/pip.log")"
   FF="$(printf '%s\n' "$RUTAS" | sed -n 1p)"; FP="$(printf '%s\n' "$RUTAS" | sed -n 2p)"
 fi
@@ -93,6 +97,94 @@ fi
 paso "Programa del editor"
 NUEVO="$BASE/programa.nuevo"; rm -rf "$NUEVO"; mkdir -p "$NUEVO"
 bajar "$WEB/editor/MANIFIESTO.txt" "$NUEVO/MANIFIESTO.txt" || fallo "No he podido descargar el programa del editor." "Vuelve a probar en un rato."
+bajar "$WEB/editor/MANIFIESTO.txt.firma" "$NUEVO/MANIFIESTO.txt.firma" || fallo "No he podido descargar la firma del programa del editor." "Vuelve a probar en un rato."
+# La firma de la lista, antes de usar ninguna línea (0.18.0). El comprobador va aquí dentro: lo copia instalador/preparar.py
+"$PY" - "$FIRMA_PUB" "$NUEVO/MANIFIESTO.txt" "$NUEVO/MANIFIESTO.txt.firma" >/dev/null <<'VERIFICADOR' || fallo "La lista del programa no lleva una firma válida de ConteniOS: no la instalo." "No sigas. Avisa a quien te pasó el editor (puede que alguien haya cambiado la web)."
+# Comprueba la firma Ed25519 (RFC 8032) de la lista del programa del editor (0.18.0). Python puro, sin nada que instalar: los
+# instaladores lo llevan DENTRO (entre sus marcas VERIFICADOR) y lo ejecutan con el Python que acaban de poner, antes de usar
+# ninguna línea de la lista. Uso: python verificar_firma.py <clave pública hex> <MANIFIESTO.txt> <MANIFIESTO.txt.firma>
+# Sale con 0 si la firma vale; con 1 si no. instalador/preparar.py copia este archivo en los instaladores (no se edita allí).
+import base64
+import hashlib
+import sys
+
+P = 2 ** 255 - 19
+Q = 2 ** 252 + 27742317777372353535851937790883648493
+D = -121665 * pow(121666, P - 2, P) % P
+RAIZ_M1 = pow(2, (P - 1) // 4, P)
+
+
+def _suma(a, b):
+    A, B = (a[1] - a[0]) * (b[1] - b[0]) % P, (a[1] + a[0]) * (b[1] + b[0]) % P
+    C, E = 2 * a[3] * b[3] * D % P, 2 * a[2] * b[2] % P
+    e, f, g, h = B - A, E - C, E + C, B + A
+    return (e * f % P, g * h % P, f * g % P, e * h % P)
+
+
+def _por(s, a):
+    r = (0, 1, 1, 0)
+    while s > 0:
+        if s & 1:
+            r = _suma(r, a)
+        a, s = _suma(a, a), s >> 1
+    return r
+
+
+def _x(y, signo):
+    if y >= P:
+        return None
+    x2 = (y * y - 1) * pow(D * y * y + 1, P - 2, P) % P
+    if x2 == 0:
+        return None if signo else 0
+    x = pow(x2, (P + 3) // 8, P)
+    if (x * x - x2) % P:
+        x = x * RAIZ_M1 % P
+    if (x * x - x2) % P:
+        return None
+    return P - x if (x & 1) != signo else x
+
+
+def _punto(b):
+    if len(b) != 32:
+        return None
+    y = int.from_bytes(b, "little")
+    s, y = y >> 255, y & ((1 << 255) - 1)
+    x = _x(y, s)
+    return None if x is None else (x, y, 1, x * y % P)
+
+
+_GY = 4 * pow(5, P - 2, P) % P
+G = (_x(_GY, 0), _GY, 1, _x(_GY, 0) * _GY % P)
+
+
+def _igual(a, b):
+    return (a[0] * b[2] - b[0] * a[2]) % P == 0 and (a[1] * b[2] - b[1] * a[2]) % P == 0
+
+
+def vale(publica, mensaje, firma):
+    if len(publica) != 32 or len(firma) != 64:
+        return False
+    A, R = _punto(publica), _punto(firma[:32])
+    s = int.from_bytes(firma[32:], "little")
+    if A is None or R is None or s >= Q:
+        return False
+    h = int.from_bytes(hashlib.sha512(firma[:32] + publica + mensaje).digest(), "little") % Q
+    return _igual(_por(s, G), _suma(R, _por(h, A)))
+
+
+if __name__ == "__main__":
+    try:
+        pub = bytes.fromhex(sys.argv[1].strip())
+        with open(sys.argv[2], "rb") as f:
+            msg = f.read()
+        with open(sys.argv[3], "rb") as f:
+            firma = base64.b64decode(f.read().strip(), validate=True)
+        ok = vale(pub, msg, firma)
+    except Exception:   # noqa: BLE001  cualquier cosa rara es «no vale»
+        ok = False
+    print("firma: bien" if ok else "firma: NO VALE")
+    sys.exit(0 if ok else 1)
+VERIFICADOR
 while read -r suma ruta; do
   case "$suma" in ''|\#*) continue ;; esac
   case "$ruta" in estudio_editor/*.py) ;; *) fallo "La lista del programa no es válida ($ruta)." ;; esac
@@ -112,7 +204,7 @@ CLAUDE="$(command -v claude || true)"; [ -n "$SALTAR" ] && CLAUDE="true"; [ -z "
 if [ -z "$CLAUDE" ]; then
   dice "Lo instalo con el instalador oficial de Claude…"
   bajar "https://claude.ai/install.sh" "$BASE/claude-install.sh" || fallo "No he podido descargar Claude Code." "Vuelve a probar en un rato."
-  bash "$BASE/claude-install.sh" >"$BASE/claude-install.log" 2>&1; rm -f "$BASE/claude-install.sh"
+  bash "$BASE/claude-install.sh" "$CLAUDE_VERSION" >"$BASE/claude-install.log" 2>&1; rm -f "$BASE/claude-install.sh"
   [ -x "$HOME/.local/bin/claude" ] && CLAUDE="$HOME/.local/bin/claude"
   [ -n "$CLAUDE" ] || fallo "No se ha instalado Claude Code." "Vuelve a abrir este archivo."
 fi

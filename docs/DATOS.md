@@ -341,7 +341,7 @@ La ven los miembros del espacio. Nadie la escribe desde la app ni desde el conec
 
 ### estilo_ejemplos (parte 15b)
 
-Los **vídeos de ejemplo** de cada estilo: 1-3 clips de 5 s, sin sonido, en el cubo **privado** `estilos-ejemplos` (ruta `<espacio>/<estilo>/<huella>.mp4` y su `.jpg`).
+Los **vídeos de ejemplo** de cada estilo: 1-3 clips de 5 s, sin sonido, en el cubo **privado** `estilos-ejemplos` (ruta `<espacio>/<estilo>/<huella>.mp4` y su `.jpg`). Desde la parte 23 (0.18.0) los ven (la fila y el archivo) el **dueño y los editores** del espacio, no los colaboradores (`soy_dueno_o_editor_de`).
 
 | Campo | Tipo | Qué es |
 |---|---|---|

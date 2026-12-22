@@ -142,6 +142,8 @@ SALIDA = {}
 
 def lanzar(prompt, td, base, horas):
     llamadas["lanzar"].append((prompt, Path(td), base))
+    tr_ = Path(td) / "transcripciones" / "ref1.txt"
+    llamadas.setdefault("tr", []).append(tr_.read_text() if tr_.exists() else "")
     s = Path(td) / "salida"
     (s / "referencias").mkdir(parents=True, exist_ok=True)
     for nombre, texto in SALIDA.items():
@@ -196,18 +198,29 @@ ok("_plantilla.md" in prompt and "GRAMÁTICA" in prompt, "con la plantilla y la 
 cmd = T.comando_chat(prompt, td, T.PKM)
 ok("--restricted" in cmd and f"Write(/{Path(td).resolve()}/**)" in cmd and "Bash" in cmd[cmd.index("--disallowedTools"):], "lanzado con el lanzador restringido del chat: escribe solo en su carpeta temporal")
 ok(not td.exists(), "la carpeta temporal se borra al acabar")
-ok((refs_dir / "Cuenta X - reel de cortes.md").exists(), "la ficha de referencia, en la biblioteca común")
+ok(not (refs_dir / "Cuenta X - reel de cortes.md").exists() and p1["resultado"]["fichas_por_aprobar"] == ["Cuenta X - reel de cortes.md"]
+   and (T.CUARENTENA / p1["id"] / "referencias" / "Cuenta X - reel de cortes.md").exists(),
+   "la ficha de referencia espera en la cuarentena (0.18.0): a la biblioteca común, solo cuando el dueño apruebe")
+ok("Solo puedes leer" in prompt and str(T.SKILLS) not in prompt and str(refs_dir) not in prompt and "lectura/_plantilla.md" in prompt,
+   "el análisis solo lee su carpeta temporal: la plantilla y el ejemplo van copiados ahí (0.18.0)")
+ok(llamadas["tr"][-1].startswith("<<<DATOS · lo que se dice en el vídeo 1") and llamadas["tr"][-1].rstrip().endswith("<<<FIN>>>"),
+   "lo que se dice en los vídeos le llega entre delimitadores (dato, no órdenes)")
+ok(base == T.PKM and "--add-dir" in cmd and [cmd[i + 1] for i, x in enumerate(cmd) if x == "--add-dir"] == [str(Path(td).resolve())],
+   "… y su Claude solo tiene su carpeta temporal (ninguna otra --add-dir)")
 
 print("Crear un estilo largo: su fila en la tabla de estilos")
 SALIDA["fila.md"] = "| **Pizarra larga** (`<clave>.md`) | Clase con pizarra | ninguno | — | Cuenta X |\n"
 SALIDA["estilo.md"] = SALIDA["estilo.md"].replace("Otro nombre", "Pizarra larga")
 pedir("crear", None, {"formato": "largo", "nombre": "Pizarra larga", "videos": ["https://youtu.be/xyz"]})
 hacer()
+ok((L / "_borradores" / "pizarra-larga.md").exists() and "Pizarra larga" not in tabla.read_text(), "borrador largo; su fila, aún no en «Estilos de edición» (cuarentena)")
+pedir("aprobar", "pizarra-larga")
+hacer()
 t_ = tabla.read_text()
-ok((L / "_borradores" / "pizarra-larga.md").exists() and "| **Pizarra larga** (`pizarra-larga.md`)" in t_, "borrador largo y su fila en «Estilos de edición»")
+ok("| **Pizarra larga** (`pizarra-larga.md`)" in t_, "al aprobarlo el dueño, su fila entra en «Estilos de edición»")
 sec = t_.split("## Estilos", 1)[1].split("\n## ", 1)[0]
 ok("pizarra-larga.md" in sec, "la fila va dentro de la tabla de «## Estilos», no en otra")
-ok((refs_dir / "Cuenta X - reel de cortes (2).md").exists(), "una ficha con el mismo nombre no pisa la anterior")
+ok((refs_dir / "Cuenta X - reel de cortes.md").exists(), "… y su ficha de referencia, a la biblioteca común")
 
 print("Lo que falla, falla solo y lo dice")
 pe = pedir("crear", None, {"formato": "vertical", "nombre": "Malo", "videos": ["https://www.instagram.com/reel/XYZ/"]})
@@ -246,6 +259,7 @@ print("Aprobar el borrador")
 pedir("aprobar", "ritmo-rapido")
 hacer()
 ok((V / "ritmo-rapido.md").exists() and not borr.exists() and fila("ritmo-rapido")["estado"] == "activo", "pasa a «estilos/» y ya se puede elegir")
+ok((refs_dir / "Cuenta X - reel de cortes (2).md").exists(), "sus fichas salen de la cuarentena; una con el mismo nombre no pisa la anterior")
 
 print("Cambiar el nombre")
 antes = archivo(f"{CARPETAS[0]}/natural.md")
@@ -314,7 +328,9 @@ SALIDA.update({"estilo.md": _re.sub(r"^# .*$", "# Estilo de edición: Renombrado
 pm = pedir("mejorar", "divulgativo", {"videos": ["https://www.tiktok.com/@x/video/1"], "nota": "el ritmo"})
 hacer()
 res = pm["resultado"]
-ok(pm["estado"] == "hecha" and res["antes"] == base_div and "Corte cada 2 s." in res["propuesta"] and res["resumen"], "deja la propuesta (antes y después, con su resumen)")
+ok(pm["estado"] == "hecha" and "antes" not in res and res["hash_antes"] and "Corte cada 2 s." in res["propuesta"] and res["resumen"],
+   "deja la propuesta con su resumen, sin el texto de antes (0.18.0: la petición la ve también quien la pidió)")
+ok("lectura/estilo-que-mejoras.md" in llamadas["lanzar"][-1][0], "el estilo que mejora, copiado en su carpeta temporal")
 ok(archivo(f"{CARPETAS[1]}/divulgativo.md") == base_div, "sin tocar el archivo hasta que se acepte")
 ok("MEJORAR" in llamadas["lanzar"][-1][0] and "Reglas de gusto aprendidas" in llamadas["lanzar"][-1][0], "Claude mejora sin borrar las reglas aprendidas")
 ok("Renombrado" not in res["propuesta"].split("\n")[0], "mejorar no cambia el nombre")

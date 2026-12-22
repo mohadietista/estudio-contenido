@@ -56,7 +56,8 @@ def lanzar_falso(prompt, esfuerzo, horas, turnos):
     return 0, "ok"
 
 
-R.lanzar = lanzar_falso
+R.lanzar = lambda *a, **k: (_ for _ in ()).throw(AssertionError("el Estudio no usa lanzar() del editor de siempre"))
+T.lanzar_edicion = lambda prompt, esfuerzo, horas, turnos, trabajo, sb=None, pieza_id=None: lanzar_falso(prompt, esfuerzo, horas, turnos)   # 0.18.0
 n = fallos = 0
 
 
@@ -71,7 +72,7 @@ def ok(c, m):
 class Falso:
     """PostgREST y Storage de juguete con los filtros que usa el trabajador: eq., in.(…), is.null/true/false y order."""
     def __init__(self):
-        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"}], "espacios": [{"id": "E1", "nombre": "Moha"}],
+        self.t = {"miembros": [{"espacio_id": "E1", "email": "dueno@prueba.test", "rol": "dueno", "usuario_id": "U-MOHA"}], "espacios": [{"id": "E1", "nombre": "Moha"}],
                   "canales": [{"id": "C-IG", "espacio_id": "E1", "plataforma": "instagram", "activo": True, "orden": 2},
                               {"id": "C-YT", "espacio_id": "E1", "plataforma": "youtube", "activo": True, "orden": 0}],
                   "piezas": [], "editor_estado": [], "editor_latido": [], "ediciones": [], "versiones": [], "correcciones": [], "clips_peticiones": []}
@@ -160,7 +161,7 @@ def lanzar_clips(prompt, esfuerzo, horas, turnos):
     return 0, "ok"
 
 
-R.lanzar = lanzar_clips
+T.lanzar_chat = lambda prompt, td, base=None, horas=0.4, leer=None: lanzar_clips(prompt, "high", horas, 60)   # 0.18.0: el Claude limitado (sin terminal)
 
 print("Una petición «Sacar clips»: propuestas con el método del paso 11")
 T.trabajo(sb)
@@ -168,8 +169,9 @@ pet = F.t["clips_peticiones"][0]
 ok(pet["estado"] == "lista" and len(pet["propuestas"]) == 2, f"lista, con 2 propuestas (la de 3 s, fuera) · {pet['estado']} {pet.get('error')}")
 ok(pet["propuestas"][0]["desde_txt"] == "0:02" and pet["propuestas"][0]["hasta_txt"] == "0:26" and pet["propuestas"][0]["estilo"] == "natural" and pet["propuestas"][1]["estilo"] == "",
    "cada una con su minuto, su gancho, por qué y el estilo (uno que no existe, vacío)")
-ok(PROMPTS_C and "11 · Reutilizar el vídeo" in PROMPTS_C[0] and "editar-video-youtube/SKILL.md" in PROMPTS_C[0] and "transcripcion.txt" in PROMPTS_C[0],
-   "Claude lee el paso 11 de la skill (la única fuente) y la transcripción del editado")
+ok(PROMPTS_C and "11 · Reutilizar el vídeo" in PROMPTS_C[0] and "SKILL-editar-video-youtube.md" in PROMPTS_C[0] and "transcripcion.txt" in PROMPTS_C[0],
+   "Claude lee el paso 11 de la skill (la única fuente, copiada en su carpeta al momento: 0.18.0) y la transcripción del editado")
+ok("<<<DATOS · título de la pieza" in PROMPTS_C[0], "el título de la pieza le llega como dato, no como orden (0.18.0)")
 F.t["clips_peticiones"].append({"id": "P2", "espacio_id": "E1", "pieza_id": "0000000b-0000-0000-0000-000000000000", "estado": "pedida", "propuestas": [], "error": "", "creado": "2026-12-21T11:00:00"})
 F.t["piezas"].append({**largo, "id": "0000000b-0000-0000-0000-000000000000", "titulo": "Otro sin editado aquí", "bruto_ruta": None})
 T.trabajo(sb)

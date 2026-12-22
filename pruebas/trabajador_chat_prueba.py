@@ -50,14 +50,14 @@ class R:   # el editor de siempre, falso: solo lanzar()
 
 
 T.R = R
-T.lanzar_chat = lambda prompt, td, base=None, horas=0.4: R.lanzar(prompt, "medium", 0.4, 80)   # el lanzador limitado, falso
+T.lanzar_chat = lambda prompt, td, base=None, horas=0.4, leer=None: R.lanzar(prompt, "medium", 0.4, 80)   # el lanzador limitado, falso
 
 
 class Falso:
     """PostgREST de juguete: eq., in.(…), is.null/true/false, not.is.null, order (con .desc) y limit."""
     def __init__(self):
         self.ids = 0
-        self.t = {"miembros": [{"espacio_id": "E1", "email": "mohadietista@gmail.com", "rol": "dueno", "usuario_id": "U-MOHA"},
+        self.t = {"miembros": [{"espacio_id": "E1", "email": "dueno@prueba.test", "rol": "dueno", "usuario_id": "U-MOHA"},
                                {"espacio_id": "E1", "email": "ayman@x.test", "rol": "editor", "usuario_id": "U-AYMAN"}],
                   "espacios": [{"id": "E1", "nombre": "Moha"}], "perfiles": [{"id": "U-MOHA", "nombre": "Moha"}, {"id": "U-AYMAN", "nombre": "Ayman"}],
                   "canales": [{"id": "C-IG", "espacio_id": "E1", "nombre": "@mohadietista", "plataforma": "instagram", "cuenta": "", "activo": True, "orden": 2}],
