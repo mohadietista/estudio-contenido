@@ -590,3 +590,42 @@ Los límites de la parte 10 y de la parte 11 se añadieron como «no validados»
 ## clips_peticiones (parte 21)
 
 Una petición «Sacar clips» de un vídeo largo: `estado` (pedida, trabajando, lista, hecha, error), `propuestas` (de 3 a 6: `desde`, `hasta`, `desde_txt`, `hasta_txt`, `duracion`, `gancho`, `porque`, `estilo`, `titulo`), `error`. La ve quien ve la pieza; la piden y eligen las funciones `pedir_clips` y `elegir_clips` (el dueño); la cambia el trabajador.
+
+
+## El método de la 0.19.0: clips con tramos y «No me convence» (parte 24)
+
+Cada propuesta de `clips_peticiones.propuestas` (hasta 8, < 60 kB) lleva `titulo`, `problema`, `solucion`, `porque`, `cierre`,
+`gancho` (la primera frase que se oye), `gancho_pantalla` (el texto de los 3 primeros segundos), `tramos` (de 1 a 4
+`{desde, hasta, desde_txt, hasta_txt, texto}`, en el orden del montaje), `duracion`, `juez` (`puntos` de gancho, problema, solución,
+«solo» y cierre, y una `nota`) y, si hace falta grabar el gancho, `graba`. También `desde`/`hasta` (el primer tramo), para lo de antes.
+Una propuesta descartada con «No me convence» lleva `rechazada` (el motivo). Las de `carruseles_peticiones` llevan además
+`problema`, `solucion`, `juez` y, si el revisor marca algo, `avisos` (`[{diapo, aviso}]`). Cada diapositiva lleva el segundo del que sale
+(`t_arriba`/`t_abajo` en pantalla dividida, `t` en texto en negro).
+
+`piezas.clip_de` (< 8 kB): `{desde, hasta, tramos[], gancho, gancho_pantalla, graba}`; las de antes, solo `{desde, hasta, gancho}`
+(un tramo). `elegir_clips(peticion, elegidas, titulos, canal, ganchos)`: `ganchos` es el texto en pantalla corregido, en el orden
+de `elegidas`; una propuesta con `graba` crea el clip en «Por grabar».
+
+`propuestas_rechazos`: `espacio_id`, `pieza_id`, `tipo` (`clip` o `carrusel`), `resumen` (título, gancho y problema), `motivo`
+(`gancho`, `nada`, `contado` u `otro`), `nota` (≤ 500), `creado_por`, `creado`. La ve solo el dueño; se escribe solo con
+`rechazar_propuesta(tipo, peticion, i, motivo, nota)` (el dueño, en una petición «lista»). El trabajador lee las 40 últimas del
+espacio y se las pasa, como datos, al editor y al juez.
+
+## carruseles_peticiones y piezas.carrusel (parte 24, 0.19.0)
+
+Una petición «Sacar carruseles» de un vídeo largo ya aprobado (aparte de la de los clips: pueden ir a la vez):
+`estado` (pedida, trabajando, lista, hecha, error), `propuestas` (de 2 a 4, como mucho 6: `tipo` frase|guardar, `titulo`, `porque`,
+`pie` y `diapos`: en «frase», `arriba`, `abajo`, `t_arriba`, `t_abajo`; en «guardar», `titulo` y `texto`, la primera es la portada
+y la última el cierre), `error`, `pedida_por`. Una sola viva por pieza. La ve quien ve la pieza; la escribe el trabajador.
+RPC: `pedir_carruseles(pieza)` (el dueño, vídeo largo aprobado), `elegir_carruseles(peticion, elegidas, canal)` (el dueño;
+`elegidas` = `[{i, titulo, diapos, pie, hueco}]` con el texto ya revisado; un hueco es una pieza carrusel prevista y vacía del
+espacio: en idea o guion, sin vídeo madre, sin versiones y sin carrusel) y `descartar_carruseles(peticion)`.
+
+`piezas.carrusel` (jsonb, < 40 kB): `tipo`, `diapos`, `pie`, `de` (petición y propuesta), y lo que pone el trabajador al montarlo:
+`imagenes` (rutas del cubo), `drive` (la carpeta en «2 · Editados para revisar») , `version` y `fotos` (los fotogramas elegidos).
+Desde la app o el conector no se escribe a mano (disparadores `piezas_carrusel_quieto` y `piezas_carrusel_nuevo`): solo
+`elegir_carruseles`, con su propia marca `estudio.carrusel` (no la de las demás acciones: `crear_pieza` copia lo que le pasen),
+y el trabajador.
+
+Cubo `carruseles` (privado, solo JPEG, 1 MB por imagen): `<espacio>/<pieza>/v<N>-<NN>.jpg`, unos 140 kB cada una (1080×1350).
+Las ve quien ve la pieza; las sube y las borra solo el trabajador; al montar una versión nueva se borran las de la anterior.

@@ -58,7 +58,7 @@ class Falso:
                   "metricas_cuenta": [{"espacio_id": "E1", "estadisticas": {"youtube": {"suscriptores": 187}}, "cuenta_ig": {}}],
                   "editores_auto": [{"usuario_id": "U1", "nombre": "Editor automático", "activo": True}],
                   "instrucciones_persona": [{"usuario_id": "U1", "texto": "De tú."}],
-                  "clips_peticiones": [], "editor_tokens": [{"id": "T1", "usuario_id": "U1", "huella": "a" * 64, "nombre": "Portátil", "sistema": "windows"}],
+                  "clips_peticiones": [], "carruseles_peticiones": [], "propuestas_rechazos": [], "editor_tokens": [{"id": "T1", "usuario_id": "U1", "huella": "a" * 64, "nombre": "Portátil", "sistema": "windows"}],
                   "estilo_ejemplos": [{"id": "X1", "espacio_id": "E1", "estilo_clave": "natural", "video": "E1/natural/a.mp4"}],
                   "estilos": [{"id": "S1", "espacio_id": "E1", "clave": "natural", "formato": "vertical", "nombre": "Natural", "secciones": {}}],
                   "estilos_peticiones": [{"id": "Q1", "espacio_id": "E1", "accion": "renombrar", "clave": "natural", "estado": "hecha"}]}

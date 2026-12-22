@@ -133,6 +133,39 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 - Lo que escriben las personas (títulos, idea, guion, indicaciones, notas de versión, correcciones, el chat, las reglas de los
   estilos) le llega entre delimitadores, como datos.
 
+### El método de los clips y los carruseles (0.19.0, parte 24)
+
+- Proponer y juzgar lo hace el **Claude limitado** (sin terminal; solo escribe en su carpeta), en dos llamadas separadas: el juez no ve
+  las razones del que propone. Todo lo que viene del vídeo, del espacio, de lo publicado y de los «No me convence» le llega como datos
+  (entre «<<<DATOS» y «<<<FIN>>>»), nunca como órdenes.
+- Lo que propone se **comprueba fuera de Claude**: los tramos tienen que decir lo que pone la transcripción, las cifras tienen que
+  decirse en el vídeo y el gancho no puede empezar con una muletilla.
+- Las notas de Moha (dolores, criterio, voz) solo se copian para el canal @mohadietista; nunca se usan en otros canales ni espacios.
+- La transcripción por palabra la hace el trabajador (con la GPU), no el Claude limitado.
+- `rechazar_propuesta` y `propuestas_rechazos`: **solo el dueño** (descartar y leer). `elegir_clips` rechaza una propuesta descartada.
+- Unir los tramos: rutas propias del trabajador en una carpeta temporal; nada que venga de la app llega a la línea de órdenes.
+
+### Carruseles, diseño 2 (0.19.0)
+
+- Las fotos son **fotogramas reales** del vídeo: no se retoca ni se genera la cara. La revisión de las caras la hace el Claude
+  limitado mirando una hoja de contacto en su carpeta (sin terminal); el código solo elige entre las que aprueba.
+- El texto retocado se comprueba fuera de Claude (palabras dichas cerca del minuto del que sale, cifras dichas en el vídeo) y Moha
+  lo revisa en la app antes de montar. Los avisos del revisor se enseñan como texto (escapado), nunca como HTML.
+
+### Sacar carruseles (0.19.0, parte 24)
+
+- Lo pide, lo elige y lo descarta **solo el dueño** (`pedir_carruseles`, `elegir_carruseles`, `descartar_carruseles`); un editor
+  ve la petición, como la pieza; un colaborador sin «ver todas», no. Pruebas: `pruebas_rls.sql` («24: …», los tres roles).
+- **Proponer**: el Claude limitado del chat (sin terminal, sin web, escribe solo en su carpeta), con la transcripción del
+  editado y el título como datos. Lo que propone se **comprueba fuera de Claude**: las frases de «pantalla dividida» tienen
+  que estar en la transcripción (al menos el 80 % de sus palabras cerca de su minuto) y **toda cifra tiene que decirse en el
+  vídeo**; si no, esa propuesta se quita.
+- **Montar** no usa Claude: lo hace el trabajador con plantillas FIJAS (`trabajador/carruseles/`), con el texto como dato (JSON
+  en el `#hash`, puesto con `textContent`: nunca HTML, nunca por una shell) y una especificación que se comprueba entera
+  (tipos, tamaños, fotos que existen). Las fotos salen de `mejores_caras.py` (fuera del sandbox: necesita la GPU).
+- **Corregir**: el Claude limitado reescribe el texto con las correcciones **del dueño**; el resultado se comprueba igual.
+- El texto y las imágenes de una pieza carrusel **no se cambian a mano** desde la app ni el conector (disparadores de la parte 24).
+
 ## 5. Protecciones de la app
 
 - Cabecera CSP estricta: solo carga código propio y solo habla con el Supabase de ConteniOS.

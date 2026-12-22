@@ -878,6 +878,134 @@ insert into resultado values ('21: lo publicado no se cambia (ni título, ni tí
   and pg_temp.falla(format('update piezas set guion_gancho = %L where id = %L', 'x', (select v from ids where k='c21_reel'))));
 reset role; select set_config('request.jwt.claims', '', true);
 
+-- Parte 24 · sacar carruseles de un vídeo largo: pedir, proponer (el trabajador), elegir con el texto revisado (o en un hueco)
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'c24', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Vídeo largo para carruseles","fase":"grabado","formato":"largo"}')).id;
+insert into ids select 'c24_reel', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Reel 24","fase":"grabado","formato":"reel"}')).id;
+insert into ids select 'hueco24', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Carrusel de prueba 1","fase":"idea","formato":"carrusel","fecha":"2026-12-25"}')).id;
+insert into ids select 'lleno24', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Carrusel con guion","fase":"guion","formato":"carrusel"}')).id;
+insert into resultado values ('24: sin editar no se sacan carruseles; y de un reel, tampoco', pg_temp.falla(format('select pedir_carruseles(%L)', (select v from ids where k='c24')))
+  and pg_temp.falla(format('select pedir_carruseles(%L)', (select v from ids where k='c24_reel'))));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set version_actual = 1, editado_url = 'https://drive.google.com/file/d/largo24/view', fase = 'para_revisar' where id = (select v from ids where k='c24');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: sin aprobar, todavía no', pg_temp.falla(format('select pedir_carruseles(%L)', (select v from ids where k='c24'))));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set fase = 'listo' where id = (select v from ids where k='c24');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'p24', (pedir_carruseles((select v from ids where k='c24'))).id;
+insert into resultado values ('24: el dueño pide carruseles de su vídeo aprobado (una sola petición viva)', (select v from ids where k='p24') = (pedir_carruseles((select v from ids where k='c24'))).id
+  and (select count(*) = 1 from carruseles_peticiones where pieza_id = (select v from ids where k='c24')));
+insert into resultado values ('24: los carruseles van aparte de los clips (se pueden pedir los dos a la vez)', (pedir_clips((select v from ids where k='c24'))).id is not null and (select count(*) = 1 from carruseles_peticiones where pieza_id = (select v from ids where k='c24')));
+insert into resultado values ('24: sin propuestas todavía no se elige', pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), '[{"i":0}]')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into ids select 'x24', (crear_pieza((select v from ids where k='esp'), '{"titulo":"x24","fase":"idea","formato":"carrusel","carrusel":{"tipo":"frase","diapos":[{"arriba":"a"},{"arriba":"b"}]}}')).id;
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: nadie escribe un carrusel a mano en una pieza (ni al crearla)', pg_temp.falla(format('update piezas set carrusel = %L where id = %L', '{"tipo":"frase","diapos":[]}', (select v from ids where k='hueco24')))
+  and (select carrusel is null from piezas where id = (select v from ids where k='x24')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('24: un editor ve la petición pero no pide, ni elige, ni descarta', (select count(*) = 1 from carruseles_peticiones where id = (select v from ids where k='p24'))
+  and pg_temp.falla(format('select pedir_carruseles(%L)', (select v from ids where k='c24'))) and pg_temp.falla(format('select descartar_carruseles(%L)', (select v from ids where k='p24')))
+  and pg_temp.filas(format('update carruseles_peticiones set estado = %L', 'hecha')) = 0);
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('24: un colaborador sin ver todas las piezas no ve la petición ni pide', (select count(*) = 0 from carruseles_peticiones)
+  and pg_temp.falla(format('select pedir_carruseles(%L)', (select v from ids where k='c24'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('24: alguien de otro espacio no ve la petición', (select count(*) = 0 from carruseles_peticiones));
+reset role; select set_config('request.jwt.claims', '', true);
+update carruseles_peticiones set estado = 'lista', propuestas = '[{"tipo":"frase","titulo":"Dormir más no es perder el tiempo","porque":"Se entiende solo","pie":"Lo que nadie te dice","diapos":[{"arriba":"Si quieres rendir mejor","abajo":"tienes que dormir más","t_arriba":61,"t_abajo":63},{"arriba":"pero no a lo loco","abajo":"con cabeza","t_arriba":65,"t_abajo":66}]},{"tipo":"guardar","titulo":"3 claves para descansar mejor","porque":"Para guardar","pie":"Guárdalo","diapos":[{"titulo":"3 claves para descansar mejor","texto":"siendo luchador"},{"titulo":"1. Come más","texto":"un poco cada semana"},{"titulo":"2. Entrena fuerza","texto":"dos días"},{"titulo":"Guárdalo","texto":"y compártelo"}]},{"tipo":"frase","titulo":"El tercero","porque":"x","pie":"","diapos":[{"arriba":"a","abajo":"b"},{"arriba":"c","abajo":"d"}]}]' where id = (select v from ids where k='p24');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('24: un editor no elige aunque haya propuestas', pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), '[{"i":0}]')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: elegir solo propuestas que existen, sin repetir y con texto válido',
+  pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), '[{"i":0},{"i":0}]'))
+  and pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), '[{"i":7}]'))
+  and pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), '[{"i":0,"diapos":[{"arriba":"solo una"}]}]'))
+  and pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), '[{"i":0,"diapos":[{"arriba":"","abajo":""},{"arriba":"x"}]}]')));
+insert into resultado values ('24: un hueco tiene que ser un carrusel previsto y vacío (no uno con guion de otro vídeo)',
+  pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), format('[{"i":0,"hueco":"%s"}]', (select v from ids where k='c24'))))
+  and pg_temp.falla(format('select elegir_carruseles(%L, %L)', (select v from ids where k='p24'), format('[{"i":0,"hueco":"%s"},{"i":1,"hueco":"%s"}]', (select v from ids where k='hueco24'), (select v from ids where k='hueco24')))));
+select elegir_carruseles((select v from ids where k='p24'), format('[{"i":0,"titulo":"Dormir más no es perder el tiempo","diapos":[{"arriba":"Si quieres rendir mejor","abajo":"tienes que dormir más"},{"arriba":"pero con cabeza","abajo":"no a lo loco"}],"hueco":"%s"},{"i":1}]', (select v from ids where k='hueco24'))::jsonb);
+insert into resultado values ('24: elegir rellena el hueco elegido (hereda su fecha) con el texto revisado, unido al vídeo y en la cola',
+  (select titulo = 'Dormir más no es perder el tiempo' and fecha = '2026-12-25' and pieza_madre = (select v from ids where k='c24') and fase = 'editando' and editar = 'pedido' and asignado_claude
+          and carrusel ->> 'tipo' = 'frase' and carrusel -> 'diapos' -> 1 ->> 'arriba' = 'pero con cabeza' from piezas where id = (select v from ids where k='hueco24')));
+insert into resultado values ('24: … y crea una pieza nueva para el otro, en Instagram, con su texto',
+  (select count(*) = 1 from piezas where pieza_madre = (select v from ids where k='c24') and formato = 'carrusel' and titulo = '3 claves para descansar mejor' and carrusel ->> 'tipo' = 'guardar'
+          and jsonb_array_length(carrusel -> 'diapos') = 4 and 'instagram' = any(redes)));
+insert into resultado values ('24: la petición queda hecha y se puede pedir otra', (select estado = 'hecha' from carruseles_peticiones where id = (select v from ids where k='p24'))
+  and (pedir_carruseles((select v from ids where k='c24'))).id <> (select v from ids where k='p24'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: el texto de un carrusel hecho no se cambia a mano (se corrige)', pg_temp.falla(format('update piezas set carrusel = %L where id = %L', '{"tipo":"guardar","diapos":[]}', (select v from ids where k='hueco24'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('24: un editor ve los carruseles hechos, como las demás piezas', (select count(*) = 2 from piezas where pieza_madre = (select v from ids where k='c24') and formato = 'carrusel'));
+-- las diapositivas: en el cubo privado «carruseles»; las ve quien ve la pieza y nadie de la app las sube
+reset role; select set_config('request.jwt.claims', '', true);
+insert into storage.objects (bucket_id, name, owner) values ('carruseles', (select v from ids where k='esp')::text || '/' || (select v from ids where k='hueco24')::text || '/v1-01.jpg', null);
+insert into resultado values ('24: el cubo de las diapositivas es privado y solo de jpg ligeros', (select not public and file_size_limit <= 1048576 and allowed_mime_types = array['image/jpeg'] from storage.buckets where id = 'carruseles'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: el dueño ve la diapositiva y no sube ninguna (lo hace el trabajador)', (select count(*) = 1 from storage.objects where bucket_id = 'carruseles')
+  and pg_temp.falla(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'carruseles', (select v from ids where k='esp')::text || '/' || (select v from ids where k='hueco24')::text || '/v9-01.jpg')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000a1');
+insert into resultado values ('24: alguien de otro espacio no ve las diapositivas', (select count(*) = 0 from storage.objects where bucket_id = 'carruseles'));
+reset role; select set_config('request.jwt.claims', '', true);
+-- un carrusel parado (sin caras buenas o con un error de montaje) y sin versión montada: el dueño lo pasa a texto en negro o lo reintenta
+update piezas set editar = 'dudas', editor_dudas = 'No lo monto en pantalla dividida', carrusel = carrusel || '{"fotos":[1,2,3,4]}' where id = (select v from ids where k='hueco24');
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('24: un editor no rehace un carrusel', pg_temp.falla(format('select rehacer_carrusel(%L, true)', (select v from ids where k='hueco24'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('24: un colaborador tampoco', pg_temp.falla(format('select rehacer_carrusel(%L, true)', (select v from ids where k='hueco24'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select rehacer_carrusel((select v from ids where k='hueco24'), true);
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: «Hacerlo en texto negro» sin versión montada: título y texto sin perder nada, sin fotos y otra vez en la cola',
+  (select carrusel ->> 'tipo' = 'guardar' and carrusel -> 'diapos' -> 0 ->> 'titulo' = 'Si quieres rendir mejor' and carrusel -> 'diapos' -> 0 ->> 'texto' = 'tienes que dormir más'
+          and carrusel -> 'diapos' -> 1 ->> 'titulo' = 'pero con cabeza' and carrusel -> 'diapos' -> 1 ->> 'texto' = 'no a lo loco' and carrusel -> 'fotos' is null
+          and editar = 'pedido' and editor_dudas = '' and coalesce(version_actual, 0) = 0 from piezas where id = (select v from ids where k='hueco24')));
+insert into resultado values ('24: si no está parado, no hace falta (ni se puede) rehacerlo', pg_temp.falla(format('select rehacer_carrusel(%L, false)', (select v from ids where k='hueco24'))));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set editar = 'error', editor_dudas = 'El montaje no terminó' where id = (select v from ids where k='hueco24');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select rehacer_carrusel((select v from ids where k='hueco24'), false);
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: «Volver a intentarlo» tras un error: a la cola con el mismo texto', (select editar = 'pedido' and carrusel ->> 'tipo' = 'guardar' from piezas where id = (select v from ids where k='hueco24')));
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set editar = 'error', version_actual = 1 where id = (select v from ids where k='hueco24');
+insert into correcciones (pieza_id, version, texto) values ((select v from ids where k='hueco24'), 1, 'Cambia el cierre');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select rehacer_carrusel((select v from ids where k='hueco24'), false);
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24: … y si se paró aplicando una corrección, se reintenta la corrección', (select editar = 'corregir' from piezas where id = (select v from ids where k='hueco24')));
+reset role; select set_config('request.jwt.claims', '', true);
+
+-- Parte 24 (método de la 0.19.0) · clips con su gancho: de 1 a 4 tramos en el orden del montaje, texto en pantalla, «Graba este
+-- gancho» y «No me convence»
+reset role; select set_config('request.jwt.claims', '', true);
+update clips_peticiones set estado = 'hecha' where pieza_id = (select v from ids where k='c24');
+with x as (insert into clips_peticiones (espacio_id, pieza_id, estado, propuestas) values ((select v from ids where k='esp'), (select v from ids where k='c24'), 'lista', '[{"titulo":"Cenas tarde y duermes mal","problema":"Duerme y no descansa","gancho":"Duermo ocho horas y me levanto cansado…","gancho_pantalla":"¿Cenas tarde y duermes mal?","tramos":[{"desde":0,"hasta":13.2},{"desde":132,"hasta":139},{"desde":293,"hasta":326}],"duracion":53,"desde":0,"hasta":13.2,"desde_txt":"0:00","hasta_txt":"0:13"},{"titulo":"Cena antes","problema":"Se levanta cansado","graba":"¿Te levantas cansado? Mira esto.","gancho_pantalla":"Te levantas sin energía","tramos":[{"desde":487,"hasta":513}],"duracion":30,"desde":487,"hasta":513,"desde_txt":"8:07","hasta_txt":"8:33"},{"titulo":"Otro","problema":"x","tramos":[{"desde":10,"hasta":40}],"duracion":30,"desde":10,"hasta":40}]') returning id) insert into ids select 'pc24', id from x;
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('24 (método): un editor no descarta propuestas', pg_temp.falla(format('select rechazar_propuesta(%L, %L, 2, %L)', 'clip', (select v from ids where k='pc24'), 'gancho')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('24 (método): un colaborador, tampoco', pg_temp.falla(format('select rechazar_propuesta(%L, %L, 2, %L)', 'clip', (select v from ids where k='pc24'), 'gancho')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24 (método): «No me convence» necesita un motivo de la lista', pg_temp.falla(format('select rechazar_propuesta(%L, %L, 2, %L)', 'clip', (select v from ids where k='pc24'), 'porque sí')));
+select rechazar_propuesta('clip', (select v from ids where k='pc24'), 2, 'nada', 'no explica qué hacer');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('24 (método): «No me convence» se guarda (y la propuesta queda marcada)',
+  (select count(*) = 1 from propuestas_rechazos where tipo = 'clip' and motivo = 'nada' and nota = 'no explica qué hacer' and resumen like 'Otro%')
+  and (select propuestas -> 2 ->> 'rechazada' = 'nada' from clips_peticiones where id = (select v from ids where k='pc24')));
+insert into resultado values ('24 (método): una propuesta descartada ya no se puede hacer', pg_temp.falla(format('select elegir_clips(%L, %L)', (select v from ids where k='pc24'), '{2}')));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('24 (método): los «No me convence», solo los ve el dueño', (select count(*) = 0 from propuestas_rechazos));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+select elegir_clips((select v from ids where k='pc24'), '{0,1}', array['', 'Cena antes'], null, array['¿Duermes y no descansas?', '']);
+insert into resultado values ('24 (método): el clip guarda sus tramos en el orden del montaje y el texto en pantalla corregido',
+  (select jsonb_array_length(clip_de -> 'tramos') = 3 and (clip_de -> 'tramos' -> 1 ->> 'desde')::numeric = 132 and clip_de ->> 'gancho_pantalla' = '¿Duermes y no descansas?'
+          and fase = 'editando' and editar = 'pedido' and indicaciones like '%del 0:00 al 0:13, luego del 2:12 al 2:19, luego del 4:53 al 5:26%' from piezas where pieza_madre = (select v from ids where k='c24') and titulo = 'Cenas tarde y duermes mal'));
+insert into resultado values ('24 (método): «Graba este gancho»: el clip espera la grabación (por grabar), con la frase en las indicaciones; el texto en pantalla, vaciado a propósito, queda vacío',
+  (select fase = 'por_grabar' and clip_de ->> 'graba' = '¿Te levantas cansado? Mira esto.' and indicaciones like '%tienes que grabar%' and clip_de ->> 'gancho_pantalla' is null and indicaciones not like '%Texto en pantalla%' from piezas where pieza_madre = (select v from ids where k='c24') and titulo = 'Cena antes'));
+reset role; select set_config('request.jwt.claims', '', true);
+
 -- Parte 17 · editor automático instalable: un código de un solo uso, un token por ordenador que solo vale para lo encargado
 -- a SU editor (o a los espacios de los que es dueño), que se quita desde la app, y nada más
 reset role; select set_config('request.jwt.claims', '', true);

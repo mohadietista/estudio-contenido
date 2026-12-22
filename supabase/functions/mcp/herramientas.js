@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.18.0';
+export const VERSION_CONECTOR = '0.19.0';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -337,13 +337,19 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
   {   // 0.14.2 (parte 21) · Moha: «lo de los clips que salgan los mejores momentos y poder elegir cuál quiero»
     nombre: 'sacar_clips', titulo: 'Sacar clips de un vídeo largo',
-    descripcion: 'Pide al editor automático los mejores momentos de un vídeo largo ya editado para sacar clips. Si ya los ha propuesto, los enseña numerados (minuto, duración, gancho, por qué y título) para elegir con «elegir_clips». Solo el dueño.',
+    descripcion: 'Pide al editor automático reels sacados de un vídeo largo ya aprobado: cada uno con su gancho y resolviendo un problema del público (de 1 a 4 tramos del vídeo, de 25 a 60 s), revisados aparte antes de enseñarlos. Si ya los ha propuesto, los enseña numerados (problema, gancho, texto en pantalla, solución, tramos y duración) para elegir con «elegir_clips». Solo el dueño.',
     parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: ESCRIBE,
     async ejecutar(sb, a) {
       const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,formato');
       if (p.formato !== 'largo') mal('Los clips se sacan de un vídeo largo.');
       const ult = (await q(sb.from('clips_peticiones').select('id, estado, propuestas, error').eq('pieza_id', p.id).order('creado', { ascending: false }).limit(1)) || [])[0];
-      if (ult && ult.estado === 'lista') return { texto: `Propuestas de clips de «${p.titulo}» (elige con «elegir_clips»):\n` + ult.propuestas.map((x, i) => `${i + 1}. ${x.desde_txt}–${x.hasta_txt} (${x.duracion || Math.round(x.hasta - x.desde)} s) · «${x.titulo}» · gancho: «${x.gancho}» · ${x.porque}${x.estilo ? ' · estilo ' + x.estilo : ''}`).join('\n'), datos: ult };
+      if (ult && ult.estado === 'lista') {   // 0.19.0: con el problema, el gancho, el texto en pantalla, la solución y los tramos en el orden del montaje
+        const tramos = x => (Array.isArray(x.tramos) && x.tramos.length ? x.tramos : [{ desde_txt: x.desde_txt, hasta_txt: x.hasta_txt }]).map(t => `${t.desde_txt}–${t.hasta_txt}`).join(' → ');
+        const lista = ult.propuestas.map((x, i) => `${i + 1}. «${x.titulo}» · ${tramos(x)} (${x.duracion || Math.round(x.hasta - x.desde)} s)${x.rechazada ? ' · DESCARTADA («No me convence»)' : ''}`
+          + (x.problema ? `\n   Problema: ${x.problema}` : '') + (x.graba ? `\n   Gancho que hay que grabar: «${x.graba}»` : x.gancho ? `\n   Gancho: «${x.gancho}»` : '')
+          + (x.gancho_pantalla ? `\n   Texto en pantalla: ${x.gancho_pantalla}` : '') + (x.solucion ? `\n   Solución: ${x.solucion}` : x.porque ? `\n   ${x.porque}` : '')).join('\n');
+        return { texto: `Propuestas de clips de «${p.titulo}» (elige con «elegir_clips»):\n` + ajeno('propuestas de clips (salen del vídeo)', lista), datos: ult };
+      }
       if (ult && ['pedida', 'trabajando'].includes(ult.estado)) return { texto: `El editor automático ya está buscando los mejores momentos de «${p.titulo}»: vuelve a mirar en un rato.`, datos: ult };
       const r = await q(sb.rpc('pedir_clips', { p_pieza: p.id }));
       return hecho(`Pedido: el editor automático buscará los mejores momentos de «${p.titulo}» y los propondrá.`, r);
@@ -362,6 +368,41 @@ const HERRAMIENTAS_ESCRIBIR = [
       if (!el.length || el.some(n => n < 1 || n > ult.propuestas.length)) mal(`Elige números del 1 al ${ult.propuestas.length}.`);
       const r = await q(sb.rpc('elegir_clips', { p_peticion: ult.id, p_elegidas: el.map(n => n - 1), p_titulos: Array.isArray(a.titulos) ? a.titulos : null, p_canal: a.canal_id || null }));
       return hecho(`${el.length} ${el.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático («${p.titulo}»).`, r);
+    },
+  },
+  {   // 0.19.0 (parte 24) · Moha (22-12-2026), sobre sacar los carruseles de cada vídeo como los clips: «Sí, añádelo»
+    nombre: 'sacar_carruseles', titulo: 'Sacar carruseles de un vídeo largo',
+    descripcion: 'Pide al editor automático carruseles de Instagram sacados de un vídeo largo ya aprobado: «pantalla dividida» (dos fotos de Moha y una frase en cada mitad, con sus palabras) y «texto en negro» (fondo negro y texto blanco, una idea por diapositiva). Cada uno cuenta una idea de principio a fin. Si ya los ha propuesto, los enseña numerados con el texto de cada diapositiva para elegir con «elegir_carruseles» (el texto se puede retocar en la app antes de hacerlos). Solo el dueño.',
+    parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,formato');
+      if (p.formato !== 'largo') mal('Los carruseles se sacan de un vídeo largo.');
+      const ult = (await q(sb.from('carruseles_peticiones').select('id, estado, propuestas, error').eq('pieza_id', p.id).order('creado', { ascending: false }).limit(1)) || [])[0];
+      if (ult && ult.estado === 'lista') {
+        const diapo = (x, d, k) => x.tipo === 'frase' ? `   ${k + 1}. ${d.arriba || ''} / ${d.abajo || ''}` : `   ${k + 1}. ${d.titulo || ''}${d.texto ? ' — ' + d.texto : ''}`;
+        const lista = ult.propuestas.map((x, i) => `${i + 1}. «${x.titulo}» · ${x.tipo === 'frase' ? 'pantalla dividida' : 'texto en negro'}${x.rechazada ? ' · DESCARTADA («No me convence»)' : ''}${x.problema ? `\n   Problema: ${x.problema}` : ''}${x.solucion ? `\n   Solución: ${x.solucion}` : x.porque ? ' · ' + x.porque : ''}\n${(x.diapos || []).map((d, k) => diapo(x, d, k) + (x.avisos || []).filter(v => +v.diapo === k + 1).map(v => `\n      Aviso: ${v.aviso}`).join('')).join('\n')}${x.pie ? `\n   Publicación: ${x.pie}` : ''}`).join('\n');
+        return { texto: `Propuestas de carruseles de «${p.titulo}» (elige con «elegir_carruseles»; Moha saca 2 por vídeo):\n` + ajeno('propuestas de carruseles (salen del vídeo)', lista), datos: ult };
+      }
+      if (ult && ['pedida', 'trabajando'].includes(ult.estado)) return { texto: `El editor automático ya está preparando los carruseles de «${p.titulo}»: vuelve a mirar en un rato.`, datos: ult };
+      const r = await q(sb.rpc('pedir_carruseles', { p_pieza: p.id }));
+      return hecho(`Pedido: el editor automático propondrá carruseles de «${p.titulo}». Primero se aprueba el texto y después se montan.`, r);
+    },
+  },
+  {
+    nombre: 'elegir_carruseles', titulo: 'Elegir los carruseles',
+    descripcion: 'De las propuestas de «sacar_carruseles», hace los elegidos (por su número, 1, 2…) con el texto tal cual (para retocar el texto o usar un hueco ya previsto en el calendario, mejor en la app): cada uno es una pieza carrusel unida al vídeo, en Instagram, directa a la cola del editor automático, que lo monta; las demás se descartan. Títulos opcionales en el mismo orden. Solo el dueño.',
+    parametros: { pieza_id: { tipo: 'uuid' }, elegidos: { tipo: 'enteros', min: 1, max: 6, n: 6 }, titulos: { tipo: 'textos', n: 6, max: 150, opcional: true } },
+    anotaciones: ESCRIBE,
+    async ejecutar(sb, a) {
+      const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,formato');
+      const ult = (await q(sb.from('carruseles_peticiones').select('id, estado, propuestas').eq('pieza_id', p.id).order('creado', { ascending: false }).limit(1)) || [])[0];
+      if (!ult || ult.estado !== 'lista') mal('No hay propuestas por elegir: pide antes «sacar_carruseles».');
+      const el = (Array.isArray(a.elegidos) ? a.elegidos : []).map(Number).filter(n => Number.isInteger(n));
+      if (!el.length || el.some(n => n < 1 || n > ult.propuestas.length)) mal(`Elige números del 1 al ${ult.propuestas.length}.`);
+      if (new Set(el).size !== el.length) mal('Has repetido un número.');
+      const tits = Array.isArray(a.titulos) ? a.titulos : [];
+      const r = await q(sb.rpc('elegir_carruseles', { p_peticion: ult.id, p_elegidas: el.map((n, k) => ({ i: n - 1, ...(tits[k] ? { titulo: String(tits[k]).slice(0, 150) } : {}) })), p_canal: null }));
+      return hecho(`${el.length} ${el.length === 1 ? 'carrusel, a la cola' : 'carruseles, a la cola'} del editor automático («${p.titulo}»): los monta y los tendrás «Para revisar».`, r);
     },
   },
   {   // 0.14.1 (parte 20) · Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos»
@@ -625,7 +666,7 @@ Nunca
 Herramientas
 - Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
-- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura) y, de un vídeo largo ya editado, «sacar_clips» y «elegir_clips»; «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
+- Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura) y, de un vídeo largo ya editado, «sacar_clips» y «elegir_clips», y de uno ya aprobado, «sacar_carruseles» y «elegir_carruseles» (primero se aprueba el texto; después se montan); «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
 - Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
 - Quitar: «a_la_papelera».

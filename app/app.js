@@ -1,8 +1,8 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.18.2';
+export const VERSION = '0.19.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -178,7 +178,7 @@ async function arrancar() {
       else if (tabla === 'canales') pendiente.canales = true;
       else if (tabla === 'editor_estado' || tabla === 'ediciones') { if (v === 'editor' || v === 'pieza') pendiente.pintar = true; }
       else if (tabla === 'mensajes' || tabla === 'versiones') { if (v === 'pieza' || v === 'claude') pendiente.pintar = true; }
-      else if (tabla === 'clips_peticiones') { if (v === 'pieza') pendiente.pintar = true; }   // 0.14.2: las propuestas de clips, al llegar
+      else if (tabla === 'clips_peticiones' || tabla === 'carruseles_peticiones') { if (v === 'pieza') pendiente.pintar = true; }   // 0.14.2: las propuestas de clips (0.19.0: y de carruseles), al llegar
       else pendiente.todo = true;   // miembros, o sin tabla
       clearTimeout(t); t = setTimeout(aplicar, 150);
     });
@@ -311,7 +311,7 @@ const ideasVistas = () => new Set(store.get('ideas-vistas:' + (S.esp && S.esp.id
 const teTocaYo = ps => { const v = ideasVistas(); return teToca(ps, rol(), S.yo.id).filter(t => t.tipo !== 'idea' || !v.has(t.pieza.id)); };
 function filaTeToca(t0) {
   const t = t0.tipo === 'idea' ? { ...t0, texto: `Nueva idea de ${(persona(t0.pieza.creado_por) || {}).nombre || 'alguien del equipo'}` } : t0;
-  const p = t.pieza; const i = { revisar: 'eye', dudas: 'info', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload', mandar: 'spark', idea: 'bulb' }[t.tipo];
+  const p = t.pieza; const i = { revisar: 'eye', dudas: 'info', corregir: 'edit', editar: 'film', asignar: 'user', bruto: 'upload', mandar: 'spark', idea: 'bulb', gancho: 'upload' }[t.tipo];
   return `<a class="fila" href="#/pieza/${p.id}"><span class="tt-ico ${t.tipo}">${ico(i)}</span><div class="grow"><div class="t">${esc(p.titulo)}</div>
     <div class="s">${chipCanal(p.canal_id)}<span>${esc(t.texto)}</span>${p.fecha ? `<span class="tt-f">${ico('cal')}${esc(fecha(p.fecha))}${p.hora ? ' · ' + esc(p.hora) : ''}</span>` : ''}</div></div>${ico('right')}</a>`;
 }
@@ -381,7 +381,7 @@ function reglaDia(i) {
   }).join('');
 }
 function sinFechaCal() {   // 0.14.2
-  const xs = conFiltro(S.piezas || []).filter(p => !p.fecha && !p.borrado && p.fase !== 'publicado' && !faseAntes(p.fase, 'grabado'));
+  const xs = conFiltro(S.piezas || []).filter(p => !p.fecha && !p.borrado && p.fase !== 'publicado' && (!faseAntes(p.fase, 'grabado') || esperaGancho(p)));   // 0.19.0: y los clips que esperan su gancho
   if (!xs.length) return '';
   return `<details class="blk sin-fecha"${xs.length <= 6 ? ' open' : ''}><summary class="bhd"><h2>${ico('cal')}Sin fecha <span class="cnt">${xs.length}</span></h2><span class="grow"></span>${ico('down')}</summary>
     <p class="help" style="margin-top:0">Grabadas, editándose o listas que aún no tienen día de salida (los clips nuevos, aquí). Ponles fecha en su ficha.</p>
@@ -534,6 +534,8 @@ async function guardarPaquete(a, el) {
 async function vistaPieza(id) {
   const p = await datos.pieza(id); S.pieza = p;
   const petClips = p.formato === 'largo' ? await datos.peticionClips(id).catch(() => null) : null; S.petClips = petClips;
+  const petCarr = p.formato === 'largo' && datos.peticionCarruseles ? await datos.peticionCarruseles(id).catch(() => null) : null; S.petCarr = petCarr;   // 0.19.0
+  const carrUrls = p.carrusel && (p.carrusel.imagenes || []).length ? await datos.urlsCarrusel(p.carrusel.imagenes).catch(() => ({})) : {};
   const miniUrls = await datos.urlsMiniaturas((p.miniaturas || []).map(m => m.ruta)).catch(() => ({}));
   Object.assign(S.miniUrls = S.miniUrls || {}, miniUrls);
   if (rol() === 'dueno' && p.creado_por && p.creado_por !== S.yo.id && p.fase === 'idea') { const v = ideasVistas(); if (!v.has(id)) { v.add(id); store.set('ideas-vistas:' + S.esp.id, [...v].slice(-300)); } }
@@ -544,7 +546,7 @@ async function vistaPieza(id) {
   const r = rol(), mia = p.asignado_a === S.yo.id, dueno = r === 'dueno';
   const editaFicha = p.fase !== 'publicado' && (dueno || (r === 'colaborador' && p.creado_por === S.yo.id && p.fase === 'idea'));   // 0.14.2: lo publicado, de solo lectura
   const carr = p.formato === 'carrusel';
-  const subeBruto = p.fase !== 'publicado' && (dueno || r === 'colaborador' || (r === 'editor' && mia));   // 0.13.4: publicada, nadie (ni el dueño)
+  const subeBruto = p.fase !== 'publicado' && !esperaGancho(p) && (dueno || r === 'colaborador' || (r === 'editor' && mia));   // 0.19.0: el gancho grabado, por la carpeta   // 0.13.4: publicada, nadie (ni el dueño)
   const subeEditado = p.fase !== 'publicado' && (dueno || (r === 'editor' && mia && faseAntes(p.fase, 'para_revisar') && (p.bruto_url || !faseAntes(p.fase, 'grabado'))));
   const marcaListo = (dueno || (r === 'editor' && mia)) && p.editado_url && ['grabado', 'editando'].includes(p.fase);
   const cierraCorr = dueno || (r === 'editor' && mia);
@@ -557,8 +559,13 @@ async function vistaPieza(id) {
   const bTab = (t, txt, prim = true, ir = '', solo = false) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${esc(t)}"${ir ? ` data-ir="${esc(ir)}"` : ''}${solo ? ' data-solo="1"' : ''}>${esc(txt)}</button>`;
   let toca = null; // [icono, título, detalle, botones, tono]
   if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, carr ? 'Mira el diseño y apunta lo que cambiarías, o apruébalo.' : 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#btn-corr'), ''];
+  else if (dueno && ['dudas', 'error'].includes(p.editar) && carr && p.carrusel) toca = ['info', p.editar === 'dudas' ? 'El carrusel no se ha podido montar' : 'El montaje del carrusel no terminó', p.editor_dudas || '',
+    (p.carrusel.tipo === 'frase' ? `<button class="btn sm primary" data-act="carr-rehacer" data-negro="1">${ico('file')}Hacerlo en texto negro</button>` : '')
+    + `<button class="btn sm${p.carrusel.tipo === 'frase' ? '' : ' primary'}" data-act="carr-rehacer">${ico('refresh')}Volver a intentarlo</button>`, 'warn'];   // 0.19.0: sin versión montada, también
   else if (dueno && ['dudas', 'error'].includes(p.editar)) toca = ['info', p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó', p.editor_dudas || '', bTab('edicion', 'Ver y volver a mandar'), 'warn'];
   else if (p.editar === 'editando') toca = ['film', 'Editándose', ultimoPaso, bTab('edicion', 'Ver los pasos', false, '', true), 'acc'];
+  else if (esperaGancho(p)) toca = ['upload', 'Te toca: graba el gancho', `«${p.clip_de.graba}» (3-5 s, a cámara). Súbelo como «${archivoGancho(p)}» a ${dondeBruto(p)}: el editor automático lo pone delante del clip.`,
+    S.esp.drive_brutos ? `<a class="btn sm primary" href="${esc(S.esp.drive_brutos)}" target="_blank" rel="noopener noreferrer">${ico('folder')}Abrir la carpeta</a>` : '', 'entero'];
   else if (['pedido', 'corregir'].includes(p.editar)) toca = ['clock', p.editar === 'corregir' ? 'Corrección en cola del editor automático' : 'En cola del editor automático', p.bruto_ruta ? 'Empieza en cuanto le toque.' : cortaSolo(p) ? cortaSolo(p) + '.' : 'Falta el bruto: súbelo a ' + dondeBruto(p) + '.', bTab('edicion', 'Ver', false), ''];
   else if (r === 'editor' && mia && p.fase === 'editando' && abiertas.length) toca = ['edit', `Te toca corregir: ${abiertas.length} ${abiertas.length === 1 ? 'corrección' : 'correcciones'}`, 'Márcalas como hechas, sube la versión nueva y pulsa «Subir y mandar a revisar».', bTab('edicion', 'Corregir', true, '#corrs'), ''];
   else if (r === 'editor' && mia && ['grabado', 'editando'].includes(p.fase)) toca = ['film', 'Te toca editar', p.bruto_url ? 'Descarga el bruto, edítalo y pulsa «Subir y mandar a revisar».' : 'Falta el bruto: avisa por el chat de la pieza.', bTab('edicion', 'Editar', true, '', true), ''];
@@ -707,12 +714,12 @@ async function vistaPieza(id) {
     ${fila('link', 'Redes', redesTxt ? `<div class="rredes">${redesTxt}</div>` : `<p class="rtx vacio-t">Sin redes</p>`)}
     ${p.publicado_url && !esInstagram(p.publicado_url) ? fila('check', 'Publicado', enlace(p.publicado_url, 'Ver la publicación')) : ''}</section>`;   // en Instagram ya está la tarjeta del vídeo
   // El hueco del vídeo cuando todavía no hay: dice en qué está la pieza
-  const huecoEstado = p.editar === 'editando' ? ['film', 'Editándose…', ultimoPaso] : ['pedido', 'corregir'].includes(p.editar) ? ['clock', 'En cola del editor automático', p.bruto_ruta ? '' : cortaSolo(p) || 'Falta el bruto']
+  const huecoEstado = esperaGancho(p) ? ['upload', 'Te toca: graba el gancho', `Súbelo como «${archivoGancho(p)}»`] : p.editar === 'editando' ? ['film', 'Editándose…', ultimoPaso] : ['pedido', 'corregir'].includes(p.editar) ? ['clock', 'En cola del editor automático', p.bruto_ruta ? '' : cortaSolo(p) || 'Falta el bruto']
     : p.bruto_ruta || p.bruto_url ? ['download', 'Bruto recogido', p.asignado_a ? (p.asignado_a === S.yo.id ? 'Lo editas tú' : `Lo edita ${nombreEditor(p)}`) : 'Sin editar todavía'] : faseAntes(p.fase, 'grabado') ? ['film', 'Sin grabar', faseNombre(p.fase)] : ['film', faseNombre(p.fase), ''];
   const hueco = `<section class="blk hueco ${vert ? 'vert' : 'hor'}"><div class="hueco-in"><span class="hueco-ic">${ico(huecoEstado[0])}</span><b>${esc(huecoEstado[1])}</b>${huecoEstado[2] ? `<span>${esc(huecoEstado[2])}</span>` : ''}</div></section>`;
   const resultados = await bloqueResultados(p);
   const tFinal = ((p.titulos || []).find(t => t.elegido && t.texto) || {}).texto;
-  const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${ancho ? '' : videoResumen}<div class="rgrid${ancho && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !carr ? `<div class="rmedia">${videoResumen || hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
+  const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${carr && p.carrusel ? bloqueCarrusel(p, carrUrls) : ''}${ancho ? '' : videoResumen}<div class="rgrid${ancho && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !carr ? `<div class="rmedia">${videoResumen || hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
   // 0.13.5 · las indicaciones de una pieza que edita una persona a mano, a la vista en Edición (para quien la edita y para el dueño)
   const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || (dueno && p.fase !== 'publicado'))
@@ -722,13 +729,13 @@ async function vistaPieza(id) {
   // 0.17.0 (revisión): en el ordenador, lo que se está escribiendo va a la derecha, encima de lo enviado; a la izquierda solo el
   // vídeo, «Corregir aquí», «Mandar» y «Aprobar», y cabe en una pantalla. Los reels, siempre a unos 420 px con lo demás al lado.
   const escribiendo = ancho && corrCtl && /btn-corr/.test(corrCtl) ? `<section class="blk escribiendo"${borr.length ? '' : ' hidden'}><div class="bhd"><h2>${ico('edit')}Lo que estás escribiendo</h2></div>${borradorHtml}</section>` : '';
-  const resto = `${cajaMac}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${versiones}${edicion}${bloqueClips(p, dueno, petClips)}`;
+  const resto = `${cajaMac}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${versiones}${edicion}${bloqueClips(p, dueno, petClips, petCarr)}`;
   const derecha = `${escribiendo}${correcciones}`;
   const zonaRev = !bloqueVideo ? derecha : ancho && vert
     ? `<div class="rev-zona vert"><div class="rev-video">${bloqueVideo}</div><div class="rev-lista">${derecha}${resto}</div></div>`
     : `<div class="rev-zona ${vert ? 'vert' : 'hor'}${ancho && derecha ? ' dos' : ''}"><div class="rev-video">${bloqueVideo}</div>${derecha ? `<div class="rev-lista">${derecha}</div>` : ''}</div>`;
   const edicionVacia = carr && !subeEditado && !(marcaListo && !abiertas.length);   // 10 · «El diseño», solo si hay algo que hacer ahí
-  const edicionTab = carr ? `${corrCtl ? `<section class="blk corr-carr"><div class="bhd"><h2>${ico('edit')}Correcciones del diseño</h2></div>${corrCtl}</section>` : ''}${correcciones}${versiones}${edicionVacia ? '' : edicion}`
+  const edicionTab = carr ? `${bloqueCarrusel(p, carrUrls)}${corrCtl ? `<section class="blk corr-carr"><div class="bhd"><h2>${ico('edit')}Correcciones del diseño</h2></div>${corrCtl}</section>` : ''}${correcciones}${versiones}${edicionVacia ? '' : edicion}`
     : `${zonaRev}${ancho && vert && bloqueVideo ? '' : resto}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;
   const conVideo = false;   // 0.17.0: el vídeo va dentro de Edición (arriba) y en Resumen; ya no hay columna fija
@@ -841,14 +848,19 @@ function actualizarCorr() {
 }
 // 0.14.2 · «Sacar clips» (Moha: «lo de los clips que salgan los mejores momentos y poder elegir cuál quiero […] y ya se quedan
 // listos»): en el vídeo largo ya editado, el dueño pide los clips; el editor propone los mejores momentos; se marcan y se hacen.
-const cortaSolo = p => p.clip_de && !p.bruto_ruta ? `Se corta solo del vídeo largo (${mmss(p.clip_de.desde)}–${mmss(p.clip_de.hasta)})` : '';   // 0.14.2
-function bloqueClips(p, dueno, pet) {
+const cortaSolo = p => p.clip_de && p.clip_de.graba && !p.bruto_ruta ? `Graba el gancho («${String(p.clip_de.graba)}») y súbelo: el resto se corta solo del vídeo largo (${tramosTxt(p.clip_de)})`
+  : p.clip_de && !p.bruto_ruta ? `Se corta solo del vídeo largo (${tramosTxt(p.clip_de)})`
+  : p.formato === 'carrusel' && p.carrusel && !p.bruto_ruta ? 'Se monta solo con el texto aprobado' : '';   // 0.14.2 clips; 0.19.0 carruseles
+function bloqueClips(p, dueno, pet, petCarr) {
   if (p.formato !== 'largo') return '';
   const hijos = S.piezas.filter(x => x.pieza_madre === p.id);
   const hayEd = (p.version_actual || 0) > 0 || !!p.editado_url;
   if (!hijos.length && !(dueno && hayEd)) return '';
-  const lista = hijos.length ? `<div class="clips-hijos"><label class="f">Clips de este vídeo</label><div class="lista">${hijos.map(x => `<a class="fila" href="#/pieza/${esc(x.id)}"><span class="tt-ico">${ico('corto')}</span><div class="grow"><div class="t">${esc(x.titulo)}</div><div class="s">${x.clip_de ? `${mmss(x.clip_de.desde)}–${mmss(x.clip_de.hasta)} · ` : ''}${esc((canalDe(x.canal_id) || {}).nombre || '')}</div></div>${pillPieza(x)}</a>`).join('')}</div></div>` : '';
-  let cuerpo = '';
+  const filaHijo = x => `<a class="fila" href="#/pieza/${esc(x.id)}"><span class="tt-ico">${ico(x.formato === 'carrusel' ? 'file' : 'corto')}</span><div class="grow"><div class="t">${esc(x.titulo)}</div><div class="s">${x.clip_de ? `${tramosTxt(x.clip_de)} · ` : ''}${x.formato === 'carrusel' && x.carrusel ? `${x.carrusel.tipo === 'frase' ? 'Pantalla dividida' : 'Texto en negro'} · ` : ''}${x.fecha ? esc(fecha(x.fecha)) + ' · ' : ''}${esc((canalDe(x.canal_id) || {}).nombre || '')}</div></div>${pillPieza(x)}</a>`;
+  const hClips = hijos.filter(x => x.formato !== 'carrusel'), hCarr = hijos.filter(x => x.formato === 'carrusel');
+  const lista = (hClips.length ? `<div class="clips-hijos"><label class="f">Clips de este vídeo</label><div class="lista">${hClips.map(filaHijo).join('')}</div></div>` : '')
+    + (hCarr.length ? `<div class="clips-hijos"><label class="f">Carruseles de este vídeo</label><div class="lista">${hCarr.map(filaHijo).join('')}</div></div>` : '');
+  let cuerpo = '';   // los clips (0.14.2)
   const estado = pet && pet.estado;
   if (dueno && hayEd && faseAntes(p.fase, 'listo') && !['pedida', 'trabajando', 'lista'].includes(estado)) cuerpo = `<p class="help" style="margin-top:0">Cuando lo apruebes podrás sacar sus clips: se sacan del vídeo ya aprobado.</p>`;
   else if (dueno && hayEd) {
@@ -856,24 +868,146 @@ function bloqueClips(p, dueno, pet) {
     else if (estado === 'lista') {
       const verticales = (S.canales || []).filter(c => c.plataforma !== 'youtube' || /short/i.test(c.nombre || ''));
       const porDefecto = (verticales.find(c => c.plataforma === 'instagram') || verticales[0] || {}).id;
-      cuerpo = `<p class="help" style="margin-top:0">Marca los que quieres y ponles título: cada uno será un clip en la cola del editor automático. Los que no marques se descartan.</p>
-      <div class="clips-prop">${pet.propuestas.map((x, i) => `<div class="clip-prop"><label class="clip-sel"><input type="checkbox" data-clip-i="${i}" checked aria-label="Hacer este clip"></label>
-        <div class="grow"><textarea class="inp clip-tit crece" rows="1" data-clip-tit="${i}" maxlength="150" aria-label="Título del clip">${esc(String(x.titulo || '').replace(/\*/g, ''))}</textarea>
-        <div class="small muted">${esc(x.desde_txt)}–${esc(x.hasta_txt)} · ${esc(String(x.duracion || Math.round(x.hasta - x.desde)))} s${x.estilo ? ' · estilo ' + esc(x.estilo) : ''}</div>
-        <div class="small">«${esc(x.gancho)}»</div>${x.porque ? `<div class="small muted">${esc(x.porque)}</div>` : ''}</div>
-        <button class="btn sm" data-act="clip-ver" data-desde="${x.desde}" data-hasta="${x.hasta}">${ico('play')}Ver</button></div>`).join('')}</div>
+      cuerpo = propuestasClips(pet) + `
       ${verticales.length > 1 ? `<label class="f">Canal de los clips<select class="inp" id="clips-canal">${verticales.map(c => `<option value="${esc(c.id)}"${c.id === porDefecto ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>` : ''}
-      <div class="botonera"><button class="btn primary" data-act="clips-hacer">${ico('film')}<span class="clips-txt">Hacer estos clips (${pet.propuestas.length})</span></button><button class="btn ghost" data-act="clips-descartar" data-id="${esc(pet.id)}">Descartar</button></div>`;
-    } else cuerpo = `${estado === 'error' && pet.error ? `<div class="aviso warn">${ico('info')}<div>${esc(pet.error)}</div></div>` : ''}<p class="help" style="margin-top:0">El editor automático busca los mejores momentos del editado (con el método de siempre para los clips) y te los propone para que elijas.</p>
-      <div class="botonera"><button class="btn" data-act="clips-pedir">${ico('spark')}Sacar clips</button></div>`;
+      <div class="botonera"><button class="btn primary" data-act="clips-hacer"${vivas(pet).some(i => clipDe(pet, i).on) ? '' : ' disabled'}>${ico('film')}<span class="clips-txt">Hacer estos clips (${vivas(pet).filter(i => clipDe(pet, i).on).length})</span></button><button class="btn" data-act="buscar-otros" data-tipo="clip" data-id="${esc(pet.id)}">${ico('spark')}Buscar otros</button><button class="btn ghost" data-act="clips-descartar" data-id="${esc(pet.id)}">Descartar</button></div>`;
+    } else cuerpo = `${estado === 'error' && pet.error ? `<div class="aviso warn">${ico('info')}<div>${esc(pet.error)}</div></div>` : ''}<p class="help" style="margin-top:0">El editor automático busca en el editado los problemas que resuelve el vídeo y te propone reels con su gancho (de 25 a 60 s). Antes de enseñártelos los revisa aparte: solo ves los que pasan.</p>
+      <div class="botonera"><button class="btn" data-act="clips-pedir">${ico(estado === 'error' ? 'refresh' : 'spark')}${estado === 'error' ? 'Reintentar' : 'Sacar clips'}</button></div>`;
   }
-  return `<section class="blk sacar"><div class="bhd"><h2>${ico('corto')}Sacar contenido</h2></div>${cuerpo}${lista}</section>`;
+  // 0.19.0 · los carruseles, aparte (una petición puede estar en marcha mientras la otra ya tiene propuestas)
+  let cuerpoCarr = '';
+  const ec = petCarr && petCarr.estado;
+  if (dueno && hayEd && !faseAntes(p.fase, 'listo')) {
+    if (ec === 'pedida' || ec === 'trabajando') cuerpoCarr = `<p class="corr-ocupado">${ico('clock')}${ec === 'trabajando' ? 'El editor está preparando los carruseles…' : 'Pedido: el editor automático propondrá los carruseles en cuanto pueda.'}</p>`;
+    else if (ec === 'lista') cuerpoCarr = propuestasCarrusel(petCarr);
+    else cuerpoCarr = `${ec === 'error' && petCarr.error ? `<div class="aviso warn">${ico('info')}<div>${esc(petCarr.error)}</div></div>` : ''}<p class="help" style="margin-top:0">El editor propone carruseles que resuelven un problema del vídeo, con la portada como gancho: «pantalla dividida» (dos fotos tuyas y una frase) y «texto en negro». Los revisa aparte antes de enseñártelos. Primero apruebas el texto; después se montan.</p>
+      <div class="botonera"><button class="btn" data-act="carr-pedir">${ico(ec === 'error' ? 'refresh' : 'file')}${ec === 'error' ? 'Reintentar' : 'Sacar carruseles'}</button></div>`;
+  }
+  const sub = (t, html) => html ? `<div class="sacar-sub"><h3>${t}</h3>${html}</div>` : '';
+  return `<section class="blk sacar"><div class="bhd"><h2>${ico('corto')}Sacar contenido</h2></div>${cuerpoCarr ? sub('Clips', cuerpo) + sub('Carruseles', cuerpoCarr) : cuerpo}${lista}</section>`;
+}
+// 0.19.0 · las propuestas de carruseles: se marcan (2 por defecto, lo que saca Moha por vídeo) y se corrige ahí mismo el título y
+// el texto de cada diapositiva (o se quita una). Lo retocado se guarda en este navegador hasta «Hacer estos carruseles».
+const huecosCarrusel = () => (S.piezas || []).filter(x => x.formato === 'carrusel' && ['idea', 'guion'].includes(x.fase) && !x.pieza_madre && !(x.version_actual > 0) && !x.editado_url && !x.carrusel && !x.borrado)
+  .sort((a, b) => String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')));
+const carrEdit = pet => store.get('carr:' + pet.id, {});
+const clipEdit = pet => store.get('clip:' + pet.id, {});
+function clipDe(pet, i) {   // 0.19.0 · la propuesta de clip i con lo que haya retocado Moha (sobrevive a volver a pintar)
+  const x = pet.propuestas[i], e = clipEdit(pet)[i] || {};
+  return { on: !x.rechazada && (e.on != null ? e.on : true), titulo: e.titulo != null ? e.titulo : String(x.titulo || '').replace(/\*/g, ''), gp: e.gp != null ? e.gp : x.gancho_pantalla || '' };
+}
+function guardarClip(el) {
+  const pet = S.petClips; if (!pet) return;
+  const i = +(el.dataset.clipI ?? el.dataset.clipTit ?? el.dataset.clipGp), st = clipEdit(pet), e = { ...(st[i] || {}) };
+  if (el.dataset.clipI != null) e.on = el.checked; else if (el.dataset.clipTit != null) e.titulo = el.value; else e.gp = el.value;
+  st[i] = e; store.set('clip:' + pet.id, st);
+}
+function carrDe(pet, i) {   // la propuesta i con lo que haya retocado Moha
+  const x = pet.propuestas[i], e = carrEdit(pet)[i] || {};
+  return { on: !x.rechazada && (e.on != null ? e.on : i < 2), titulo: e.titulo != null ? e.titulo : x.titulo || '', pie: e.pie != null ? e.pie : x.pie || '', hueco: e.hueco || '', diapos: e.diapos || x.diapos || [], tocada: !!(e.titulo != null || e.pie != null || e.diapos) };
+}
+const movil = () => typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
+// 0.19.0 · el «se abre una cada vez» (name) solo en el móvil; si cambia el tamaño con la ficha abierta, se ajusta sin volver a pintar
+if (typeof matchMedia === 'function' && typeof document !== 'undefined') {
+  const mq = matchMedia('(max-width: 600px)');
+  const ajustar = () => document.querySelectorAll('details.clip-det, details.carr-det').forEach(d => {
+    const n = d.classList.contains('clip-det') ? 'clip-det' : 'carr-det';
+    if (mq.matches) { d.setAttribute('name', n); d.open = false; }
+    else { d.removeAttribute('name'); if (n === 'clip-det') d.open = true; }
+  });
+  if (mq.addEventListener) mq.addEventListener('change', ajustar);
+}
+// 0.19.0 · los tramos de un clip, en el orden del montaje (los de antes, un solo tramo)
+function tramosDe(x) { return (x && Array.isArray(x.tramos) && x.tramos.length ? x.tramos : x && x.desde != null ? [{ desde: x.desde, hasta: x.hasta }] : []).map(t => ({ desde: +t.desde, hasta: +t.hasta })); }
+function tramosTxt(x) { return tramosDe(x).map(t => `${mmss(t.desde)}–${mmss(t.hasta)}`).join(' → '); }
+const vivas = pet => pet.propuestas.map((x, i) => i).filter(i => !pet.propuestas[i].rechazada);
+const MOTIVOS = [['gancho', 'Gancho flojo'], ['nada', 'No resuelve nada'], ['contado', 'Ya lo he contado'], ['otro', 'Otro']];
+// «No me convence»: el motivo (y una nota, si quiere) se guarda y lo leen el editor y el revisor la próxima vez
+function noConvence(tipo, pet, i) {
+  return `<details class="nmc"><summary class="btn sm ghost">${ico('x')}No me convence</summary><div class="nmc-caja" role="group" aria-label="Por qué no te convence">
+    <div class="nmc-motivos">${MOTIVOS.map(([v, t], k) => `<label class="chip"><input type="radio" name="nmc-${tipo}-${i}" value="${v}"${k === 0 ? ' checked' : ''}>${t}</label>`).join('')}</div>
+    <input class="inp" maxlength="500" placeholder="Si quieres, dime por qué (opcional)" data-nmc-nota="${tipo}-${i}" aria-label="Por qué no te convence (opcional)">
+    <div class="botonera"><button class="btn sm" data-act="prop-rechazar" data-tipo="${tipo}" data-id="${esc(pet.id)}" data-i="${i}">Descartar esta</button></div></div></details>`;
+}
+function rechazadaTxt(x) { const m = MOTIVOS.find(([v]) => v === x.rechazada); return `<p class="small muted nmc-hecho">${ico('x')}Descartada: ${esc(m ? m[1].toLowerCase() : 'otro motivo')}. Se tendrá en cuenta la próxima vez.</p>`; }
+function propuestasClips(pet) {
+  const viejas = pet.propuestas.length && pet.propuestas.every(x => !x.problema && !Array.isArray(x.tramos));
+  return `${viejas ? `<div class="aviso">${ico('info')}<div>Estas propuestas son del método anterior: no dicen qué problema resuelven ni las ha revisado nadie aparte. Pulsa «Buscar otros» para que vengan con el método nuevo.</div></div>` : ''}
+    <p class="help" style="margin-top:0">Marca los que quieres: cada uno será un clip en la cola del editor automático. Puedes cambiar el título y el texto en pantalla. Los que no marques se descartan.</p>
+    <div class="clips-prop">${pet.propuestas.map((x, i) => { const ts = tramosDe(x), dur = x.duracion || Math.round(ts.reduce((a, t) => a + t.hasta - t.desde, 0)), ed = clipDe(pet, i);
+      const ab = movil() ? '' : ' open';   // 0.19.0: en el móvil, plegadas (y se abre una cada vez)
+      return `<div class="clip-prop${x.rechazada ? ' fuera' : ''}"><label class="clip-sel"><input type="checkbox" data-clip-i="${i}"${x.rechazada ? ' disabled' : ed.on ? ' checked' : ''} aria-label="Hacer este clip"></label>
+      <div class="grow"><textarea class="inp clip-tit crece" rows="1" data-clip-tit="${i}" maxlength="150" aria-label="Título del clip"${x.rechazada ? ' disabled' : ''}>${esc(ed.titulo)}</textarea>
+        <details class="clip-det"${movil() ? ' name="clip-det"' : ''}${ab}><summary>${ico('list')}${x.problema ? 'Problema, gancho y solución' : 'Detalles'} · ${esc(String(dur))}\u00a0s<span class="grow"></span>${ico('down')}</summary>
+        ${x.problema ? `<div class="clip-linea"><span class="clip-et">Problema</span>${esc(x.problema)}</div>` : ''}
+        ${x.graba ? `<div class="clip-linea"><span class="clip-et">Graba este gancho</span>«${esc(x.graba)}» <span class="muted">(3-5 s a cámara; el clip espera en «Por grabar» hasta que lo subas)</span></div>`
+          : x.gancho ? `<div class="clip-linea"><span class="clip-et">Gancho</span>«${esc(x.gancho)}»</div>` : ''}
+        ${x.problema || x.gancho_pantalla ? `<label class="clip-linea clip-gp"><span class="clip-et">Texto en pantalla</span><input class="inp" maxlength="90" data-clip-gp="${i}" value="${esc(ed.gp)}" placeholder="Los 3 primeros segundos" aria-label="Texto en pantalla de los 3 primeros segundos"${x.rechazada ? ' disabled' : ''}></label>` : ''}
+        ${x.solucion ? `<div class="clip-linea"><span class="clip-et">Solución</span>${esc(x.solucion)}</div>` : ''}
+        <div class="small muted">${esc(tramosTxt(x))} · ${esc(String(dur))}\u00a0s${ts.length > 1 ? ` · ${ts.length}\u00a0tramos` : ''}</div>
+        ${!x.problema && x.porque ? `<div class="small muted">${esc(x.porque)}</div>` : ''}</details>
+        ${x.rechazada ? rechazadaTxt(x) : `<div class="clip-acc"><button class="btn sm" data-act="clip-ver" data-tramos="${esc(ts.map(t => t.desde + '-' + t.hasta).join(','))}">${ico('play')}Ver</button>${noConvence('clip', pet, i)}</div>`}</div></div>`; }).join('')}</div>
+`;
+}
+function propuestasCarrusel(pet) {
+  const huecos = huecosCarrusel();
+  const n = pet.propuestas.filter((x, i) => !x.rechazada && carrDe(pet, i).on).length;
+  // 0.19.0 · lo que el revisor marca de una diapositiva (una cifra o una comparación a la que le falta una condición)
+  const aviso = (x, k) => (x.avisos || []).filter(a => +a.diapo === k + 1).map(a => `<p class="carr-aviso">${ico('info')}<span>${esc(a.aviso)}</span></p>`).join('');
+  const minuto = t => t != null ? `<span class="small muted carr-min">Sale del <button class="ir-min" data-act="ir-min" data-s="${Math.floor(t)}">${esc(mmss(t))}</button></span>` : '';
+  const diapo = (x, i, d, k, total) => x.tipo === 'frase'
+    ? `<div class="carr-dp"><span class="carr-dp-n">${k + 1}</span><div class="grow carr-dp-txt">
+        <textarea class="inp crece" rows="1" maxlength="200" data-carr="${i}" data-k="${k}" data-c="arriba" aria-label="Diapositiva ${k + 1}, arriba">${esc(d.arriba || '')}</textarea>
+        <textarea class="inp crece" rows="1" maxlength="200" data-carr="${i}" data-k="${k}" data-c="abajo" aria-label="Diapositiva ${k + 1}, abajo">${esc(d.abajo || '')}</textarea>
+        ${minuto(d.t_arriba)}${aviso(x, k)}</div>
+      <button class="iconbtn" data-act="carr-quitar" data-i="${i}" data-k="${k}" aria-label="Quitar la diapositiva ${k + 1}"${total <= 2 ? ' disabled' : ''}>${ico('x')}</button></div>`
+    : `<div class="carr-dp"><span class="carr-dp-n">${k + 1}</span><div class="grow carr-dp-txt"><span class="carr-dp-rol">${k === 0 ? 'Portada' : k === total - 1 ? 'Cierre' : ''}</span>
+        <textarea class="inp crece carr-dp-tit" rows="1" maxlength="150" data-carr="${i}" data-k="${k}" data-c="titulo" aria-label="Título de la diapositiva ${k + 1}">${esc(d.titulo || '')}</textarea>
+        <textarea class="inp crece" rows="1" maxlength="580" data-carr="${i}" data-k="${k}" data-c="texto" aria-label="Texto de la diapositiva ${k + 1}">${esc(d.texto || '')}</textarea>${minuto(d.t)}${aviso(x, k)}</div>
+      <button class="iconbtn" data-act="carr-quitar" data-i="${i}" data-k="${k}" aria-label="Quitar la diapositiva ${k + 1}"${total <= 2 ? ' disabled' : ''}>${ico('x')}</button></div>`;
+  return `<p class="help" style="margin-top:0">Marca los que quieres y corrige aquí el texto: no se monta nada hasta que pulses «Hacer estos carruseles». Los que no marques se descartan.</p>
+    <div class="carr-props">${pet.propuestas.map((x, i) => { const c = carrDe(pet, i); if (x.rechazada) return `<div class="carr-prop fuera">
+      <div class="carr-cab"><label class="clip-sel"><input type="checkbox" disabled aria-label="Descartada"></label><div class="grow"><span class="pill">${x.tipo === 'frase' ? 'Pantalla dividida' : 'Texto en negro'}</span>
+        <div class="t">${esc(c.titulo)}</div>${rechazadaTxt(x)}</div></div></div>`;
+      return `<div class="carr-prop${c.on ? ' on' : ''}">
+      <div class="carr-cab"><label class="clip-sel"><input type="checkbox" data-carr-on="${i}" ${c.on ? 'checked' : ''} aria-label="Hacer este carrusel"></label>
+        <div class="grow"><span class="pill">${x.tipo === 'frase' ? 'Pantalla dividida' : 'Texto en negro'}</span>
+        <textarea class="inp clip-tit crece" rows="1" maxlength="150" data-carr="${i}" data-c="titulo-pieza" aria-label="Título del carrusel">${esc(c.titulo)}</textarea>
+        ${x.problema ? `<div class="clip-linea"><span class="clip-et">Problema</span>${esc(x.problema)}</div>` : ''}
+        ${x.solucion ? `<div class="clip-linea"><span class="clip-et">Solución</span>${esc(x.solucion)}</div>` : ''}
+        ${!x.problema && x.porque ? `<div class="small muted">${esc(x.porque)}</div>` : ''}${(x.avisos || []).length ? `<p class="carr-aviso">${ico('info')}<span>El revisor ha marcado ${x.avisos.length === 1 ? 'una cifra o comparación' : x.avisos.length + ' cifras o comparaciones'} (${x.avisos.map(v => 'diapositiva ' + (+v.diapo)).join(', ')}): míralo antes de hacerlo.</span></p>` : ''}<div class="clip-acc">${noConvence('carrusel', pet, i)}</div></div></div>
+      <details class="carr-det"${movil() ? ' name="carr-det"' : ''}${c.on && !movil() ? ' open' : ''}><summary>${ico('list')}${c.diapos.length} diapositivas${c.tocada ? ' · retocado' : ''}<span class="grow"></span>${ico('down')}</summary>
+        ${x.tipo === 'guardar' ? '<p class="help" style="margin:6px 0 0">Fondo negro y texto blanco: una idea por diapositiva, en grande.</p>' : ''}<div class="carr-dps">${c.diapos.map((d, k) => diapo(x, i, d, k, c.diapos.length)).join('')}</div>
+        <label class="f">Texto de la publicación<textarea class="inp crece" rows="2" maxlength="2200" data-carr="${i}" data-c="pie">${esc(c.pie)}</textarea></label>
+        ${huecos.length ? `<label class="f">Dónde va<select class="inp" data-carr-hueco="${i}"><option value="">Pieza nueva (sin fecha)</option>${huecos.map(h => `<option value="${esc(h.id)}"${c.hueco === h.id ? ' selected' : ''}>Usar el hueco «${esc(h.titulo)}»${h.fecha ? ' · ' + esc(fecha(h.fecha)) : ''}</option>`).join('')}</select></label>
+          <p class="help">Un hueco es un carrusel ya previsto y vacío: hereda su fecha y no sale duplicado.</p>` : ''}
+        ${c.tocada ? `<button class="btn sm ghost" data-act="carr-restaurar" data-i="${i}">${ico('undo')}Volver al texto propuesto</button>` : ''}
+      </details></div>`; }).join('')}</div>
+    <div class="botonera"><button class="btn primary" data-act="carr-hacer"${n ? '' : ' disabled'}>${ico('file')}<span class="carr-txt">Hacer estos carruseles (${n})</span></button><button class="btn" data-act="buscar-otros" data-tipo="carrusel" data-id="${esc(pet.id)}">${ico('spark')}Buscar otros</button><button class="btn ghost" data-act="carr-descartar" data-id="${esc(pet.id)}">Descartar</button></div>`;
+}
+// 0.19.0 · el carrusel de una pieza: las diapositivas montadas (deslizando), descargarlas, su carpeta de Drive y el texto
+function bloqueCarrusel(p, urls) {
+  const car = p.carrusel; if (!car || !Array.isArray(car.diapos)) return '';
+  const imgs = (car.imagenes || []).map(r => (urls || {})[r]).filter(Boolean), nom = String(p.titulo || 'carrusel').replace(/[^\wáéíóúñü -]+/gi, '').trim().slice(0, 60) || 'carrusel';
+  const corrigiendo = imgs.length && ['corregir', 'editando'].includes(p.editar) && (car.version || 0) > 0;
+  const aviso = corrigiendo ? `<p class="corr-ocupado">${ico('clock')}${p.editar === 'editando' ? 'Corrigiéndose ahora: estas son las diapositivas de la versión ' + car.version + '.' : 'Se está corrigiendo (en la cola del editor automático): estas son las diapositivas de la versión ' + car.version + '.'}</p>` : '';
+  const vista = imgs.length && (corrigiendo || !['pedido', 'corregir', 'editando'].includes(p.editar))
+    ? aviso + `<div class="carr-vista"><button class="iconbtn carr-flecha" data-act="carr-mover" data-n="-1" aria-label="Diapositiva anterior">${ico('left')}</button>
+      <div class="carr-tira" tabindex="0" role="group" aria-label="Diapositivas del carrusel">${imgs.map((u, i) => `<figure class="carr-diapo"><img src="${esc(u.ver)}" alt="Diapositiva ${i + 1} de ${imgs.length}" loading="lazy" width="1080" height="1350">
+        <figcaption><span>${i + 1} / ${imgs.length}</span><a class="btn sm ghost" href="${esc(u.bajar)}" download="${esc(nom)} ${i + 1}.jpg">${ico('download')}Descargar</a></figcaption></figure>`).join('')}</div>
+      <button class="iconbtn carr-flecha" data-act="carr-mover" data-n="1" aria-label="Diapositiva siguiente">${ico('right')}</button></div>`
+    : `<p class="corr-ocupado">${ico('clock')}${p.editar === 'editando' ? 'Montándose…' : ['pedido', 'corregir'].includes(p.editar) ? 'Se monta solo con el texto aprobado, en cuanto le toque al editor automático.' : p.editar === 'error' ? 'El montaje no terminó: mira el aviso de arriba.' : 'Todavía sin montar.'}</p>`;
+  const enlaces = car.drive ? `<div class="vlinks"><a class="enlace sm" href="${esc(car.drive)}" target="_blank" rel="noopener noreferrer">${ico('folder')}Ver en Drive (para descargarlas todas)</a></div>` : '';
+  const texto = `<details class="plegable carr-texto"><summary>${ico('list')}Texto de las ${car.diapos.length} diapositivas<span class="grow"></span>${ico('down')}</summary><ol class="carr-lista">${car.diapos.map(d => car.tipo === 'frase'
+    ? `<li>${esc(d.arriba || '')}<br><span class="muted">${esc(d.abajo || '')}</span></li>` : `<li><b>${esc(d.titulo || '')}</b>${d.texto ? '<br>' + esc(d.texto) : ''}</li>`).join('')}</ol>
+    ${car.pie ? `<label class="f">Texto de la publicación</label><p class="carr-pie">${esc(car.pie)}</p><button class="btn sm ghost" data-act="carr-copiar-pie">${ico('copy')}Copiar el texto</button>` : ''}</details>`;
+  return `<section class="blk carr-blk"><div class="bhd"><h2>${ico('file')}${car.tipo === 'frase' ? 'Pantalla dividida' : 'Texto en negro'}</h2><span class="grow"></span>${car.version ? `<span class="pill">v${car.version}</span>` : ''}</div>${vista}${enlaces}${texto}</section>`;
 }
 function bloqueAuto(p, dueno) {
   const puedeMandar = puedeMandarA(p, dueno);
   if (!p.editar && !puedeMandar) return '';
-  const [t, c] = EDITAR_TXT[p.editar] || ['Sin pedir', ''];
-  const enCola = ['pedido', 'corregir'].includes(p.editar);
+  const [t, c] = esperaGancho(p) ? ['Te toca: graba el gancho', 'warn'] : EDITAR_TXT[p.editar] || ['Sin pedir', ''];
+  const enCola = ['pedido', 'corregir'].includes(p.editar) && !esperaGancho(p);
   const grupo = enCola ? ordenCola(S.piezas).filter(x => !!x.bruto_ruta === !!p.bruto_ruta) : [];   // con bruto, o esperándolo
   const pos = grupo.findIndex(x => x.id === p.id) + 1;
   const moverAqui = enCola && grupo.length > 1 && puedeOrdenarCola() ? `<div class="botonera mover-cola">
@@ -882,7 +1016,9 @@ function bloqueAuto(p, dueno) {
       ${pos > 1 ? `<button class="btn sm ghost" data-act="cola-mover" data-id="${esc(p.id)}" data-a="primera">${ico('flag')}Que sea la siguiente</button>` : ''}</div>` : '';
   const largo = p.formato === 'largo';
   let info = '';
-  if (enCola && !p.bruto_ruta && p.clip_de) info = `<p class="help">${esc(cortaSolo(p))}: el editor automático lo saca del editado y lo edita en vertical.</p>`;
+  if (esperaGancho(p)) info = `<div class="gancho-graba"><p class="t">«${esc(p.clip_de.graba)}»</p><p class="help">Grábalo a cámara (3-5 s, en vertical si puedes) y súbelo con este nombre: <b>${esc(archivoGancho(p))}</b>, a ${esc(dondeBruto(p))}. El editor automático lo recoge, lo pone delante de los tramos del vídeo largo y edita el clip.</p>
+    ${S.esp.drive_brutos ? `<a class="btn sm" href="${esc(S.esp.drive_brutos)}" target="_blank" rel="noopener noreferrer">${ico('folder')}Abrir la carpeta de Drive</a>` : '<p class="help">Pon el enlace de esa carpeta en Ajustes para tener aquí el botón.</p>'}</div>`;
+  else if (enCola && !p.bruto_ruta && p.clip_de) info = `<p class="help">${esc(cortaSolo(p))}: el editor automático lo saca del editado y lo edita en vertical.</p>`;
   else if (enCola && !p.bruto_ruta) info = (grupo.length > 1 ? `<p class="help">Es la <b>${pos}.ª</b> de las que esperan el bruto.</p>` : '') + `<p class="help">Falta el bruto: súbelo a ${esc(dondeBruto(p))} (mejor con el título de la pieza en el nombre del archivo). El editor automático lo recoge, lo une a esta pieza y la edita.</p>`;
   else if (enCola) info = `<p class="help">Es la <b>${pos}.ª</b> de la cola${grupo.length > 1 ? ` (de ${grupo.length})` : ''}. El editor automático hace las ediciones de una en una.</p>`;
   info += moverAqui;
@@ -890,7 +1026,7 @@ function bloqueAuto(p, dueno) {
   // Las indicaciones van aquí, al lado del botón (Moha, 21-12-2026: «pon las indicaciones al lado del botón»); se guardan al mandar
   const ind = puedeMandar ? `<label class="f">Indicaciones para el editor<textarea class="inp" id="ind-ed" data-campo="indicaciones" placeholder="Qué cortar, qué poner en pantalla, referencias… (por ejemplo: al final, «Comenta ROSCÓN»)">${esc(p.indicaciones || '')}</textarea></label>` : '';
   const ctl = puedeMandar ? `${ind}<div class="subida">
-      <button class="btn primary" data-act="mandar-editar">${ico('film')}${p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
+      <button class="btn${esperaGancho(p) ? '' : ' primary'}" data-act="mandar-editar">${ico('film')}${esperaGancho(p) ? 'Guardar las indicaciones' : p.editar && !enCola ? 'Volver a mandar a editar' : enCola ? 'Actualizar el pedido' : 'Mandar a editar'}</button>
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
     <p class="help">${formatoEstilo(p.formato) ? 'Con el estilo que se ve arriba. ' : ''}La edita el editor automático (lo edita, lo revisa y lo corrige solo) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
   if (p.asignado_a && !p.asignado_claude && !p.editar) return `<details class="blk plegable auto"><summary class="bhd"><h2>${ico('spark')}Pasarla al editor automático</h2><span class="grow"></span>${ico('down')}</summary>${info}${ctl}</details>`;
@@ -1731,6 +1867,23 @@ function abrirNueva() {
 }
 
 // ------------------------------------------------------------------ eventos
+// 0.19.0 · lo retocado en las propuestas de carruseles se guarda al escribir (sin volver a pintar: no se pierde el foco)
+function guardarCarr(el) {
+  const pet = S.petCarr; if (!pet) return;
+  const st = carrEdit(pet), i = +(el.dataset.carr ?? el.dataset.carrOn ?? el.dataset.carrHueco), c = carrDe(pet, i), e = { ...(st[i] || {}) };
+  if (el.dataset.carrOn != null) { e.on = el.checked; const box = el.closest('.carr-prop'); if (box) { box.classList.toggle('on', el.checked); const d = $('.carr-det', box); if (d && el.checked) d.open = true; } }
+  else if (el.dataset.carrHueco != null) e.hueco = el.value;
+  else if (el.dataset.c === 'titulo-pieza') e.titulo = el.value;
+  else if (el.dataset.c === 'pie') e.pie = el.value;
+  else { const ds = c.diapos.map(d => ({ ...d })); if (ds[+el.dataset.k]) ds[+el.dataset.k][el.dataset.c] = el.value; e.diapos = ds; }
+  st[i] = e; store.set('carr:' + pet.id, st);
+  const n = pet.propuestas.filter((x, k) => !x.rechazada && carrDe(pet, k).on).length, bt = $('[data-act="carr-hacer"]');
+  if (bt) { bt.disabled = !n; const t = $('.carr-txt', bt); if (t) t.textContent = `Hacer estos carruseles (${n})`; }
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('input', ev => { const el = ev.target; if (el && el.dataset && el.dataset.carr != null) guardarCarr(el); if (el && el.dataset && (el.dataset.clipTit != null || el.dataset.clipGp != null)) guardarClip(el); });
+  document.addEventListener('change', ev => { const el = ev.target; if (el && el.dataset && (el.dataset.carrOn != null || el.dataset.carrHueco != null)) guardarCarr(el); if (el && el.dataset && el.dataset.clipI != null) guardarClip(el); });
+}
 function enlazar(app) {
   // Vídeo: el minuto sigue al vídeo; se recuerda por dónde ibas si la ficha se vuelve a pintar
   const v = $('#vv', app) || $('#vp', app), pill = $('#min-vivo', app);
@@ -1742,7 +1895,7 @@ function enlazar(app) {
 
   // Borrador de correcciones: se guarda en este dispositivo hasta mandarlo
   const caja = $('#borrador', app); if (caja) [...caja.children].forEach(enlazarCorr);
-  $$('[data-clip-i]', app).forEach(x => x.addEventListener('change', () => { const t = $('.clips-txt'); if (t) t.textContent = `Hacer estos clips (${$$('[data-clip-i]').filter(y => y.checked).length})`; }));
+  $$('[data-clip-i]', app).forEach(x => x.addEventListener('change', () => { const t = $('.clips-txt'); if (t) t.textContent = `Hacer estos clips (${$$('[data-clip-i]').filter(y => y.checked && !y.disabled).length})`; }));
   const ch = $('#chtx', app);
   if (ch) {
     ch.addEventListener('input', () => store.set(ch.dataset.k || ('chat:' + S.pieza.id), ch.value));
@@ -1814,21 +1967,67 @@ async function onClick(b) {
   switch (a) {
     case 'estilo-play': return;   // lo hace app.onclick (necesita el evento para no abrir la tarjeta)
     case 'atras': return history.length > 1 ? history.back() : go('#/');
+    case 'carr-pedir': return accionQuieta(b, () => datos.pedirCarruseles(id), 'Pedido: el editor propondrá los carruseles');
+    case 'carr-descartar': if (!(await preguntar('¿Descartar estas propuestas de carruseles?', 'Descartar'))) return; store.del('carr:' + b.dataset.id); return accionQuieta(b, () => datos.descartarCarruseles(b.dataset.id), 'Propuestas descartadas');
+    case 'carr-quitar': {   // quitar una diapositiva de una propuesta (se guarda en este navegador hasta hacerlo)
+      const pet = S.petCarr; if (!pet) return; const i = +b.dataset.i, k = +b.dataset.k, st = carrEdit(pet), c = carrDe(pet, i);
+      if (c.diapos.length <= 2) return; st[i] = { ...(st[i] || {}), diapos: c.diapos.filter((_, x) => x !== k) }; store.set('carr:' + pet.id, st); return render(true);
+    }
+    case 'carr-restaurar': { const pet = S.petCarr; if (!pet) return; const st = carrEdit(pet); const on = (st[+b.dataset.i] || {}).on; st[+b.dataset.i] = on != null ? { on } : {}; store.set('carr:' + pet.id, st); return render(true); }
+    case 'carr-hacer': {
+      const pet = S.petCarr; if (!pet) return;
+      const el = pet.propuestas.map((x, i) => ({ i, x, c: carrDe(pet, i) })).filter(x => x.c.on && !x.x.rechazada);   // las descartadas, nunca
+      if (!el.length) { toast('Marca al menos un carrusel', 1); return; }
+      const hs = el.map(x => x.c.hueco).filter(Boolean); if (new Set(hs).size !== hs.length) { toast('Has elegido el mismo hueco para dos carruseles', 1); return; }
+      const elegidas = el.map(({ i, c }) => ({ i, titulo: c.titulo.trim(), pie: c.pie.trim(), diapos: c.diapos.map(d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]))), ...(c.hueco ? { hueco: c.hueco } : {}) }));
+      return accionQuieta(b, async () => { const r = await datos.elegirCarruseles(pet.id, elegidas, null); store.del('carr:' + pet.id); return r; },
+        `${el.length} ${el.length === 1 ? 'carrusel, a la cola' : 'carruseles, a la cola'} del editor automático: los monta y los tendrás «Para revisar»`);
+    }
+    case 'carr-rehacer': {   // 0.19.0 · un carrusel parado: a texto en negro (sin fotos) o volver a intentarlo
+      const negro = !!b.dataset.negro;
+      if (negro && !(await preguntar('¿Hacerlo en texto negro? Cada diapositiva pasa a título (lo de arriba) y texto (lo de abajo), sin fotos.', 'Hacerlo en texto negro'))) return;
+      return accionQuieta(b, () => datos.rehacerCarrusel(id, negro), negro ? 'Pasado a texto en negro: se monta en cuanto le toque' : 'Otra vez en la cola del editor automático');
+    }
+    case 'carr-mover': { const t = b.parentNode.querySelector('.carr-tira'); if (t) t.scrollBy({ left: (+b.dataset.n) * t.clientWidth * 0.9, behavior: 'smooth' }); return; }
+    case 'carr-copiar-pie': { const t = (S.pieza && S.pieza.carrusel && S.pieza.carrusel.pie) || ''; try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { toast('No se ha podido copiar', 1); } return; }
     case 'clips-pedir': return accionQuieta(b, () => datos.pedirClips(id), 'Pedido: el editor buscará los mejores momentos');
-    case 'clips-descartar': if (!(await preguntar('¿Descartar estas propuestas?', 'Descartar'))) return; return accionQuieta(b, () => datos.descartarClips(b.dataset.id), 'Propuestas descartadas');
+    case 'clips-descartar': if (!(await preguntar('¿Descartar estas propuestas?', 'Descartar'))) return; store.del('clip:' + b.dataset.id); return accionQuieta(b, () => datos.descartarClips(b.dataset.id), 'Propuestas descartadas');
     case 'clips-hacer': {
       const pet = S.petClips; if (!pet) return;
       const idx = $$('[data-clip-i]').filter(x => x.checked).map(x => +x.dataset.clipI);
       if (!idx.length) { toast('Marca al menos un clip', 1); return; }
       const tits = idx.map(i => ($(`[data-clip-tit="${i}"]`) || {}).value || '');
-      return accionQuieta(b, () => datos.elegirClips(pet.id, idx, tits, ($('#clips-canal') || {}).value || null), `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
+      const gps = idx.map(i => { const g = $(`[data-clip-gp="${i}"]`); return g ? g.value.trim() : null; });   // vacío = sin texto en pantalla; null = el propuesto
+      return accionQuieta(b, async () => { const r = await datos.elegirClips(pet.id, idx, tits, ($('#clips-canal') || {}).value || null, gps); store.del('clip:' + pet.id); return r; }, `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
     }
-    case 'clip-ver': {   // el tramo, en el vídeo de la ficha: salta al principio y para al final
-      const v = $('#vv') || $('#vp'); const d = +b.dataset.desde, h = +b.dataset.hasta;
-      if (!v) { toast(`Con la vista de Drive no se puede saltar: ve al ${mmss(d)}`, 1); return; }
-      v.currentTime = d; const parar = () => { if (v.currentTime >= h) { v.pause(); v.removeEventListener('timeupdate', parar); } };
-      v.addEventListener('timeupdate', parar); v.play().catch(() => {}); v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    case 'clip-ver': {   // 0.19.0: los tramos, en el orden del montaje, en el vídeo de la ficha (salta de uno a otro y para al final)
+      const v = $('#vv') || $('#vp');
+      const ts = String(b.dataset.tramos || `${b.dataset.desde}-${b.dataset.hasta}`).split(',').map(x => x.split('-').map(Number)).filter(t => t.length === 2 && t[1] > t[0]);
+      if (!ts.length) return;
+      if (!v) { toast(`Con la vista de Drive no se puede saltar: ve al ${ts.map(t => mmss(t[0])).join(', luego al ')}`, 1); return; }
+      if (v._parar) v.removeEventListener('timeupdate', v._parar);
+      if (v._soltar) v.removeEventListener('pause', v._soltar);
+      if (v._mira) v.removeEventListener('seeking', v._mira);
+      let k = 0; v.currentTime = ts[0][0];
+      const soltar = () => { if (v._parar) v.removeEventListener('timeupdate', v._parar); v.removeEventListener('pause', v._soltar); v.removeEventListener('seeking', v._mira); v._parar = v._soltar = v._mira = null; };
+      let saltando = true;   // los saltos que hace «Ver» no cuentan como que lo has movido tú
+      v._parar = () => { saltando = false; if (v.currentTime < ts[k][1]) return; k += 1; if (k < ts.length) { saltando = true; v.currentTime = ts[k][0]; return; } soltar(); v.pause(); };
+      v._soltar = () => { if (k < ts.length) soltar(); };
+      v._mira = () => { if (!saltando) soltar(); };
+      v.addEventListener('timeupdate', v._parar); v.addEventListener('pause', v._soltar); v.addEventListener('seeking', v._mira); v.play().catch(() => {}); v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
+    }
+    case 'prop-rechazar': {   // «No me convence»
+      const t = b.dataset.tipo, i = +b.dataset.i, motivo = (($$(`input[name="nmc-${t}-${i}"]`).find(x => x.checked)) || {}).value || 'otro';
+      const nota = (($(`[data-nmc-nota="${t}-${i}"]`) || {}).value || '').trim();
+      return accionQuieta(b, () => datos.rechazarPropuesta(t, b.dataset.id, i, motivo, nota), 'Descartada: se tendrá en cuenta la próxima vez');
+    }
+    case 'buscar-otros': {   // descarta estas y pide otras (con lo que no te convenció, ya guardado)
+      if (!(await preguntar(b.dataset.tipo === 'clip' ? '¿Buscar otros clips? Estas propuestas se descartan.' : '¿Buscar otros carruseles? Estas propuestas se descartan.', 'Buscar otros'))) return;
+      const esClip = b.dataset.tipo === 'clip';
+      store.del((esClip ? 'clip:' : 'carr:') + b.dataset.id);
+      return accionQuieta(b, async () => { await (esClip ? datos.descartarClips(b.dataset.id) : datos.descartarCarruseles(b.dataset.id)); return esClip ? datos.pedirClips(id) : datos.pedirCarruseles(id); },
+        'Pedido: el editor buscará otros');
     }
     case 'tit-add': case 'tit-quitar': case 'mini-quitar': case 'mini-enlace': return guardarPaquete(a, b);
     case 'entrar-como': await datos.entrarComo(b.dataset.id); location.hash = '#/'; return arrancar();

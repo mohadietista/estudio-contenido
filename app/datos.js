@@ -66,10 +66,15 @@ const limpiarUrl = u => { u = String(u || '').trim(); if (!u) return null; if (!
 
 // ------------------------------------------------------------------ «Te toca»: avisos dentro de la app, por rol
 // Se calcula igual con los dos motores a partir de las piezas que ve cada uno.
+// 0.19.0 · un clip con «Graba este gancho» que aún no tiene la grabación: le toca a Moha grabarlo (y no está «en cola»)
+export const esperaGancho = p => !!(p && p.formato === 'clip' && p.clip_de && p.clip_de.graba && !p.bruto_ruta && !p.borrado && ['pedido', 'corregir'].includes(p.editar));
+export const tituloGancho = t => String(t || 'clip').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim();   // igual que nombre_gancho() del trabajador
+export const archivoGancho = p => `Gancho - ${tituloGancho(p && p.titulo)}.mov`;
 export function teToca(piezas, rol, yo) {
   const out = [];
   for (const p of piezas) {
     const mia = p.asignado_a === yo;
+    if (rol === 'dueno' && esperaGancho(p)) { out.push({ pieza: p, tipo: 'gancho', texto: 'Graba el gancho: «' + String(p.clip_de.graba).slice(0, 80) + '»' }); continue; }
     if (rol === 'dueno') {
       if (p.fase === 'para_revisar') out.push({ pieza: p, tipo: 'revisar', texto: 'Revisar el editado' + (p.version_actual > 1 ? ` (versión ${p.version_actual})` : '') });
       else if (['grabado', 'por_grabar'].includes(p.fase) && !p.asignado_a && !p.asignado_claude && p.fecha) out.push({ pieza: p, tipo: 'asignar', texto: 'Asignar quién la edita' });
@@ -84,12 +89,12 @@ export function teToca(piezas, rol, yo) {
     if (rol === 'dueno' && p.fase === 'idea' && p.creado_por && p.creado_por !== yo) out.push({ pieza: p, tipo: 'idea', texto: 'Nueva idea' });
     if (rol === 'colaborador' && p.fase === 'por_grabar' && !p.bruto_url) out.push({ pieza: p, tipo: 'bruto', texto: 'Subir el bruto cuando esté grabado' });
   }
-  const peso = { revisar: 0, dudas: 1, mandar: 2, corregir: 3, editar: 4, asignar: 5, idea: 6, bruto: 7 };
+  const peso = { revisar: 0, dudas: 1, gancho: 2, mandar: 2, corregir: 3, editar: 4, asignar: 5, idea: 6, bruto: 7 };
   return out.sort((a, b) => (peso[a.tipo] - peso[b.tipo]) || String(a.pieza.fecha || '9').localeCompare(String(b.pieza.fecha || '9')));
 }
 
 // Tablas que se escuchan en tiempo real (todas llevan espacio_id desde la parte 10: filtro por espacio en el servidor)
-const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones', 'clips_peticiones'];   // 0.14.2: las propuestas de clips llegan solas
+const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones', 'clips_peticiones', 'carruseles_peticiones'];   // 0.14.2: las propuestas de clips llegan solas; 0.19.0: y las de carruseles
 // Al salir no queda nada de esta persona en el navegador (borradores, correo, espacio, filtros…), salvo el tema (L5)
 export function borrarLocal(guardar = []) {
   try {
@@ -246,6 +251,24 @@ function estilosDemo(esp) {
 }
 
 // 0.12.0 · las mismas comprobaciones que `pedir_estilo` (parte 15)
+// 0.19.0 · una diapositiva de carrusel dibujada (solo el modo de prueba: en la app de verdad son las imágenes del montaje)
+const xmlEsc = t => String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+function lineasSvg(t, max) { const out = []; let l = ''; for (const w of String(t || '').replace(/\*/g, '').split(/\s+/)) { if ((l + ' ' + w).trim().length > max && l) { out.push(l); l = w; } else l = (l + ' ' + w).trim(); } if (l) out.push(l); return out.slice(0, 4); }
+function svgDiapo(car, k) {
+  const d = (car.diapos || [])[k] || {}, n = (car.diapos || []).length;
+  let cuerpo;
+  if (car.tipo === 'frase') {
+    const mitad = (y, t, c) => `<rect y="${y}" width="1080" height="675" fill="${c}"/><g font-family="Arial" font-weight="900" font-size="58" fill="#fff" stroke="#000" stroke-width="10" paint-order="stroke" text-anchor="middle">${lineasSvg(t, 26).map((l, i, a) => `<text x="540" y="${y + 640 - (a.length - 1 - i) * 66}">${xmlEsc(l)}</text>`).join('')}</g>`;
+    cuerpo = mitad(0, d.arriba, '#3a4a5c') + mitad(675, d.abajo, '#2d3a48');
+  } else {
+    const tl = lineasSvg(d.titulo, 16), xl = lineasSvg(d.texto, 30), alto = tl.length * 118 + (xl.length ? 40 + xl.length * 66 : 0), y0 = Math.max(200, (1350 - alto) / 2);   // texto en negro
+    cuerpo = `<rect width="1080" height="1350" fill="#000"/>`
+      + tl.map((l, i) => `<text x="96" y="${y0 + 100 + i * 118}" font-family="Arial" font-weight="900" font-size="104" fill="#fff">${xmlEsc(l)}</text>`).join('')
+      + xl.map((l, i) => `<text x="96" y="${y0 + tl.length * 118 + 80 + i * 66}" font-family="Arial" font-weight="700" font-size="52" fill="#fff">${xmlEsc(l)}</text>`).join('')
+      + `<text x="96" y="1250" font-family="Arial" font-weight="700" font-size="30" fill="#fff" opacity=".6">@mohadietista</text>`;
+  }
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350">${cuerpo}</svg>`);
+}
 const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|drive\.google\.com)\/\S*$/;   // 0.16.0: también Drive compartido
 const ACCIONES_ESTILO = ['crear', 'mejorar', 'renombrar', 'editar', 'archivar', 'recuperar', 'duplicar', 'aprobar', 'aceptar', 'descartar'];
 function videosOk(d) {
@@ -572,12 +595,18 @@ function motorDemo() {
       if (faseAntes(p.fase, 'listo')) throw new Error('Apruébalo antes: los clips se sacan del vídeo ya aprobado.');
       db.clips_peticiones = db.clips_peticiones || [];
       const viva = db.clips_peticiones.find(x => x.pieza_id === piezaId && ['pedida', 'trabajando', 'lista'].includes(x.estado)); if (viva) return viva;
-      const m = (d, h, gancho, porque, estilo, titulo) => ({ desde: d, hasta: h, desde_txt: `${Math.floor(d / 60)}:${String(d % 60).padStart(2, '0')}`, hasta_txt: `${Math.floor(h / 60)}:${String(h % 60).padStart(2, '0')}`, duracion: h - d, gancho, porque, estilo, titulo });
+      // 0.19.0: cada propuesta con su problema, su gancho, el texto en pantalla, la solución y de 1 a 4 tramos en el orden del montaje (inventadas)
+      const mm = x => `${Math.floor(x / 60)}:${String(Math.round(x) % 60).padStart(2, '0')}`;
+      const m = (titulo, problema, gancho, gancho_pantalla, solucion, tramos, extra) => { const ts = tramos.map(([d, h]) => ({ desde: d, hasta: h, desde_txt: mm(d), hasta_txt: mm(h) }));
+        return { titulo, problema, gancho, gancho_pantalla, solucion, tramos: ts, duracion: ts.reduce((a, t) => a + t.hasta - t.desde, 0) + (extra && extra.graba ? 4 : 0),
+          desde: ts[0].desde, hasta: ts[0].hasta, desde_txt: ts[0].desde_txt, hasta_txt: ts[0].hasta_txt, estilo: '', ...(extra || {}) }; };
       const r = { id: uid(), espacio_id: p.espacio_id, pieza_id: piezaId, estado: 'lista', error: '', creado: ahora(), actualizado: ahora(),   // en la prueba, al momento (inventadas)
-        propuestas: [m(3, 27, 'Esto nadie te lo cuenta', 'Abre con algo que choca y cierra la idea', 'natural', 'Lo que *nadie* te cuenta'), m(12, 40, 'El error más común', 'Un mensaje que se entiende solo', 'lista', 'El *error* más común'), m(20, 48, 'Hazlo así', 'Consejo práctico, de un tirón', '', 'Hazlo *así*')] };
+        propuestas: [m('Cortar peso no es pasar hambre', 'Cree que para dar el peso tiene que pasar hambre', 'Mucha gente cree que cortar peso es pasar hambre.', '¿Pasas hambre para dar el peso?', 'Organizar el residuo y el agua con tiempo', [[12, 18], [40, 52], [60, 68]]),
+          m('El error del último día', 'Lo deja todo para la última semana', 'El error más común es dejarlo todo para el final.', 'Siempre llegas justo al pesaje', 'Empezar con tiempo y bajar poco cada semana', [[80, 112]]),
+          m('Tras el pesaje, bebe primero', 'No sabe qué comer después de pesarse', '', 'Te pesas y no sabes qué comer', 'Líquidos primero y carbohidratos que ya conoces', [[130, 158]], { graba: '¿Te pesas y no sabes qué comer después? Mira esto.' })] };
       db.clips_peticiones.push(r); guardar(); return r;
     },
-    async elegirClips(peticionId, indices, titulos, canalId) {
+    async elegirClips(peticionId, indices, titulos, canalId, ganchos) {
       const r = (db.clips_peticiones || []).find(x => x.id === peticionId); exigir(r, 'No existe esa petición de clips.');
       const p = pieza(r.pieza_id); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño elige los clips');
       if (r.estado !== 'lista') throw new Error('Esa petición no tiene propuestas por elegir.');
@@ -585,15 +614,106 @@ function motorDemo() {
       if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= r.propuestas.length)) throw new Error('Esa propuesta no existe.');
       if (new Set(indices).size !== indices.length) throw new Error('Has marcado una propuesta dos veces.');
       const c = canalId || (db.canales.find(x => x.espacio_id === p.espacio_id && x.plataforma === 'instagram' && x.activo !== false) || {}).id || p.canal_id;
+      if (indices.some(i => r.propuestas[i] && r.propuestas[i].rechazada)) throw new Error('Esa propuesta la descartaste («No me convence»).');
       const nuevas = indices.map((i, k) => { const pr = r.propuestas[i]; if (!pr) throw new Error(`No hay la propuesta ${i + 1}.`);
-        const n = { id: uid(), espacio_id: p.espacio_id, canal_id: c, titulo: ((titulos || [])[k] || pr.titulo || 'Clip de ' + p.titulo).slice(0, 200), formato: 'clip', fase: 'editando', redes: ['instagram', 'shorts'],
-          idea: pr.porque || '', indicaciones: `Clip del vídeo largo «${p.titulo}», del ${pr.desde_txt} al ${pr.hasta_txt}. Empieza con: «${pr.gancho}». En vertical, con el título arriba y subtítulos grandes.`, estilo: pr.estilo || '', creado_por: yo(), pieza_madre: p.id,
-          clip_de: { desde: pr.desde, hasta: pr.hasta, gancho: pr.gancho }, asignado_claude: true, asignado_a: null, editor_auto_de: editorPorDefecto(p.espacio_id), editar: 'pedido', editar_pedido: ahora(),
+        const tramos = (pr.tramos && pr.tramos.length ? pr.tramos : [{ desde: pr.desde, hasta: pr.hasta }]).map(t => ({ desde: t.desde, hasta: t.hasta }));
+        const mm = x => `${Math.floor(x / 60)}:${String(Math.round(x) % 60).padStart(2, '0')}`, donde = tramos.map(t => `del ${mm(t.desde)} al ${mm(t.hasta)}`).join(', luego ');
+        const gp = String(ganchos && ganchos[k] != null ? ganchos[k] : pr.gancho_pantalla || '').trim().slice(0, 90), graba = String(pr.graba || '').trim().slice(0, 200);
+        const n = { id: uid(), espacio_id: p.espacio_id, canal_id: c, titulo: ((titulos || [])[k] || pr.titulo || 'Clip de ' + p.titulo).slice(0, 200), formato: 'clip', fase: graba ? 'por_grabar' : 'editando', redes: ['instagram', 'shorts'],
+          idea: [pr.problema, pr.porque].filter(Boolean).join(' '), indicaciones: `Clip del vídeo largo «${p.titulo}»: ${donde}.${graba ? ` Antes, el gancho que tienes que grabar (3-5 s, a cámara): «${graba}».` : ''}${gp ? ` Texto en pantalla los 3 primeros segundos: «${gp}».` : ''} En vertical, con subtítulos grandes.`, estilo: pr.estilo || '', creado_por: yo(), pieza_madre: p.id,
+          clip_de: { desde: tramos[0].desde, hasta: tramos[0].hasta, tramos, gancho: pr.gancho, ...(gp ? { gancho_pantalla: gp } : {}), ...(graba ? { graba } : {}) }, asignado_claude: true, asignado_a: null, editor_auto_de: editorPorDefecto(p.espacio_id), editar: 'pedido', editar_pedido: ahora(),
           fecha: null, hora: null, version_actual: 0, correcciones_abiertas: 0, creado: ahora(), actualizado: ahora(), titulos: [], miniaturas: [] };
         db.piezas.push(n); return n.id; });
       r.estado = 'hecha'; r.actualizado = ahora(); guardar(); return { clips: nuevas };
     },
+    async rechazarPropuesta(tipo, peticionId, i, motivo, nota) {   // 0.19.0 · «No me convence»: se guarda y se tiene en cuenta la próxima vez
+      const r = ((tipo === 'clip' ? db.clips_peticiones : db.carruseles_peticiones) || []).find(x => x.id === peticionId); exigir(r && rolEn(r.espacio_id) === 'dueno', 'solo el dueño descarta propuestas');
+      if (r.estado !== 'lista') throw new Error('Esa petición no tiene propuestas por elegir.');
+      if (!r.propuestas[i]) throw new Error('Esa propuesta no existe.');
+      if (!['gancho', 'nada', 'contado', 'otro'].includes(motivo)) throw new Error('Elige un motivo.');
+      db.propuestas_rechazos = db.propuestas_rechazos || [];
+      db.propuestas_rechazos.push({ id: uid(), espacio_id: r.espacio_id, pieza_id: r.pieza_id, tipo, resumen: [r.propuestas[i].titulo, r.propuestas[i].gancho, r.propuestas[i].problema].filter(Boolean).join(' · ').slice(0, 600), motivo, nota: String(nota || '').slice(0, 500), creado: ahora() });
+      r.propuestas[i] = { ...r.propuestas[i], rechazada: motivo }; r.actualizado = ahora(); guardar();
+    },
     async descartarClips(peticionId) { const r = (db.clips_peticiones || []).find(x => x.id === peticionId); exigir(r && rolEn(r.espacio_id) === 'dueno', 'solo el dueño descarta los clips'); r.estado = 'hecha'; guardar(); },
+    // 0.19.0 · «Sacar carruseles» (parte 24): en el modo de prueba, propuestas inventadas al momento y el «montaje» con
+    // diapositivas dibujadas (SVG) a partir del texto, sin ordenador
+    async peticionCarruseles(piezaId) { return (db.carruseles_peticiones || []).filter(x => x.pieza_id === piezaId).sort((x, y) => y.creado.localeCompare(x.creado))[0] || null; },
+    async pedirCarruseles(piezaId) {
+      const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño saca carruseles');
+      if (p.formato !== 'largo') throw new Error('Los carruseles se sacan de un vídeo largo.');
+      if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no está editado: los carruseles se sacan del editado.');
+      if (faseAntes(p.fase, 'listo')) throw new Error('Apruébalo antes: los carruseles se sacan del vídeo ya aprobado.');
+      db.carruseles_peticiones = db.carruseles_peticiones || [];
+      const viva = db.carruseles_peticiones.find(x => x.pieza_id === piezaId && ['pedida', 'trabajando', 'lista'].includes(x.estado)); if (viva) return viva;
+      const r = { id: uid(), espacio_id: p.espacio_id, pieza_id: piezaId, estado: 'lista', error: '', creado: ahora(), actualizado: ahora(), propuestas: [   // inventadas (modo de prueba)
+        { tipo: 'frase', titulo: 'Bajar peso no es pasar hambre', problema: 'Cree que cortar peso es pasar hambre', solucion: 'Organizarse con tiempo: residuo y agua', porque: 'Un fragmento que se entiende solo: gancho, giro y cierre.', pie: 'Lo que nadie te cuenta del corte de peso. Guárdalo para tu próxima competición.', diapos: [
+          { arriba: 'Mucha gente cree', abajo: 'que cortar peso es pasar hambre', t_arriba: 12, t_abajo: 14 }, { arriba: 'Y no es así:', abajo: 'es organizarse bien', t_arriba: 16, t_abajo: 18 },
+          { arriba: 'Primero el residuo', abajo: 'y después el agua', t_arriba: 40, t_abajo: 43 }, { arriba: 'con tiempo', abajo: 'y sin sustos', t_arriba: 45, t_abajo: 47 },
+          { arriba: 'Si lo haces así', abajo: 'llegas fuerte al pesaje', t_arriba: 60, t_abajo: 62 }] },
+        { tipo: 'guardar', avisos: [{ diapo: 3, aviso: 'Falta decir cuántos días antes: «los últimos días» no dice cuántos.' }], titulo: 'Corte de peso en 4 pasos', problema: 'No sabe por dónde empezar el corte', solucion: 'Cuatro pasos en orden, con tiempo', porque: 'La lista del vídeo, para guardarla.', pie: 'Los pasos del corte, en un sitio. Guárdalo y compártelo con tu compañero de equipo.', diapos: [
+          { titulo: 'Corte de peso sin sustos', texto: 'Los pasos que sigo con mis atletas' }, { titulo: 'Empieza con tiempo', texto: 'Nada de dejarlo para la última semana.' },
+          { titulo: 'Primero, el residuo', texto: 'Menos fibra los últimos días.' }, { titulo: 'Después, el agua', texto: 'Con un plan, nunca a ojo.' },
+          { titulo: 'Recupera tras el pesaje', texto: 'Líquidos y carbohidratos, poco a poco.' }, { titulo: 'Guárdalo para tu próximo corte', texto: 'Y compártelo con quien compite contigo.' }] },
+        { tipo: 'frase', titulo: 'El error del último día', problema: 'Lo deja todo para la última semana', solucion: 'Organizarse antes para competir mejor', porque: 'Choca y se entiende solo.', pie: '¿Te ha pasado? Cuéntamelo.', diapos: [
+          { arriba: 'El error más común', abajo: 'es dejarlo todo para el final', t_arriba: 80, t_abajo: 82 }, { arriba: 'Y el último día', abajo: 'quieres bajar tres kilos', t_arriba: 84, t_abajo: 86 },
+          { arriba: 'Así no', abajo: 'llegas sin fuerza', t_arriba: 88, t_abajo: 90 }, { arriba: 'Organízate antes', abajo: 'y compites mejor', t_arriba: 92, t_abajo: 94 }] },
+        { tipo: 'guardar', titulo: 'Qué comer tras el pesaje', problema: 'No sabe qué comer después de pesarse', solucion: 'Beber primero y carbohidratos que ya conoce', porque: 'La regla del vídeo, para guardar.', pie: 'Guárdalo para el día de la competición.', diapos: [
+          { titulo: 'Qué comer tras el pesaje', texto: 'Para llegar fuerte al combate' }, { titulo: 'Bebe primero', texto: 'Poco a poco, no todo de golpe.' },
+          { titulo: 'Carbohidratos fáciles', texto: 'Lo que te siente bien de siempre.' }, { titulo: 'Nada nuevo ese día', texto: 'Lo probado en los entrenos.' },
+          { titulo: 'Guárdalo', texto: 'Para tu próxima competición.' }] }] };
+      db.carruseles_peticiones.push(r); guardar(); return r;
+    },
+    async elegirCarruseles(peticionId, elegidas, canalId) {
+      const r = (db.carruseles_peticiones || []).find(x => x.id === peticionId); exigir(r, 'No existe esa petición de carruseles.');
+      const p = pieza(r.pieza_id); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño elige los carruseles');
+      if (r.estado !== 'lista') throw new Error('Esa petición no tiene propuestas por elegir.');
+      if (!(elegidas || []).length) throw new Error('Marca al menos un carrusel.');
+      const is = elegidas.map(e => e.i);
+      if (is.some(i => !Number.isInteger(i) || i < 0 || i >= r.propuestas.length)) throw new Error('Esa propuesta no existe.');
+      if (new Set(is).size !== is.length) throw new Error('Has marcado una propuesta dos veces.');
+      const huecos = elegidas.map(e => e.hueco).filter(Boolean); if (new Set(huecos).size !== huecos.length) throw new Error('Has elegido el mismo hueco para dos carruseles.');
+      if (is.some(i => r.propuestas[i].rechazada)) throw new Error('Esa propuesta la descartaste («No me convence»).');
+      const c = canalId || (db.canales.find(x => x.espacio_id === p.espacio_id && x.plataforma === 'instagram' && x.activo !== false) || {}).id || p.canal_id;
+      const nuevas = elegidas.map(e => {
+        const pr = r.propuestas[e.i], diapos = e.diapos || pr.diapos;
+        if (diapos.length < 2 || diapos.length > 10 || diapos.some(d => pr.tipo === 'frase' ? !(String(d.arriba || '').trim() || String(d.abajo || '').trim()) : !(String(d.titulo || '').trim() || String(d.texto || '').trim())))
+          throw new Error(`El carrusel «${e.titulo || pr.titulo}» no es válido: de 2 a 10 diapositivas, cada una con su texto (y no muy largo).`);
+        const car = { tipo: pr.tipo, diapos, pie: (e.pie != null ? e.pie : pr.pie || '').slice(0, 2200), de: { peticion: r.id, propuesta: e.i } };
+        const titulo = (e.titulo || pr.titulo || 'Carrusel de ' + p.titulo).slice(0, 200);
+        let n = e.hueco ? db.piezas.find(x => x.id === e.hueco) : null;
+        if (e.hueco && !(n && n.espacio_id === p.espacio_id && n.formato === 'carrusel' && !n.borrado && !n.pieza_madre && ['idea', 'guion'].includes(n.fase) && !(n.version_actual > 0) && !n.carrusel))
+          throw new Error('Ese hueco ya no está libre (tiene que ser un carrusel previsto y vacío).');
+        if (!n) { n = { id: uid(), espacio_id: p.espacio_id, canal_id: c, formato: 'carrusel', redes: ['instagram'], creado_por: yo(), fecha: null, hora: null, correcciones_abiertas: 0, creado: ahora(), titulos: [], miniaturas: [], idea: pr.porque || '' }; db.piezas.push(n); }
+        // en la prueba se «monta» al momento: la versión 1, «Para revisar»
+        Object.assign(n, { titulo, carrusel: { ...car, imagenes: diapos.map((_, k) => `demo-carrusel/${n.id}/${k + 1}`), version: 1, drive: '' }, pieza_madre: p.id, fase: 'para_revisar', asignado_claude: true, asignado_a: null,
+          editor_auto_de: editorPorDefecto(p.espacio_id), editar: 'hecho', editar_pedido: ahora(), version_actual: 1, actualizado: ahora() });
+        return n.id;
+      });
+      r.estado = 'hecha'; r.actualizado = ahora(); guardar(); return { carruseles: nuevas };
+    },
+    async rehacerCarrusel(piezaId, negro) {   // 0.19.0 · como rehacer_carrusel (parte 24)
+      const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño rehace un carrusel');
+      if (p.formato !== 'carrusel' || !p.carrusel) throw new Error('Esta pieza no es un carrusel sacado de un vídeo.');
+      if (!['dudas', 'error'].includes(p.editar)) throw new Error('Este carrusel no está parado: no hace falta rehacerlo.');
+      if (negro && p.carrusel.tipo === 'frase') {
+        const diapos = p.carrusel.diapos.map(d => { const a = String(d.arriba || ''), b = String(d.abajo || ''); const t = d.t_arriba != null ? { t: d.t_arriba } : {};
+          return a && a.length <= 160 ? { titulo: a, texto: b, ...t } : { titulo: '', texto: [a, b].filter(Boolean).join(' '), ...t }; });
+        const { fotos, ...resto } = p.carrusel; p.carrusel = { ...resto, tipo: 'guardar', diapos };
+      }
+      const abierta = (p.version_actual || 0) > 0 && (db.correcciones || []).some(c => c.pieza_id === p.id && !c.hecha);   // se paró corrigiendo: se reintenta la corrección
+      Object.assign(p, { editar: abierta ? 'corregir' : 'pedido', editar_pedido: ahora(), editor_dudas: '', fase: 'editando', asignado_claude: true, actualizado: ahora() }); guardar();
+    },
+    async descartarCarruseles(peticionId) { const r = (db.carruseles_peticiones || []).find(x => x.id === peticionId); exigir(r && rolEn(r.espacio_id) === 'dueno', 'solo el dueño descarta los carruseles'); r.estado = 'hecha'; guardar(); },
+    async urlsCarrusel(rutas) {   // {ruta: {ver, bajar}}: aquí, la diapositiva dibujada con su texto
+      const o = {};
+      for (const ruta of rutas || []) {
+        const m = /^demo-carrusel\/([^/]+)\/(\d+)$/.exec(ruta); if (!m) continue;
+        const pz = db.piezas.find(x => x.id === m[1]); if (!pz || !rolEn(pz.espacio_id) || !pz.carrusel) continue;
+        const url = svgDiapo(pz.carrusel, +m[2] - 1); o[ruta] = { ver: url, bajar: url };
+      }
+      return o;
+    },
     async urlsMiniaturas(rutas) { const o = {}; (rutas || []).forEach(r => { if (MINI_DEMO[r]) o[r] = MINI_DEMO[r]; }); return o; },
     async borrarMiniatura(ruta) { delete MINI_DEMO[ruta]; },
     // Canales: los ven todos los miembros (también los archivados, para enseñar las piezas viejas); solo el dueño los cambia
@@ -960,8 +1080,22 @@ function motorSupabase(cfg) {
     // 0.14.2 · «Sacar clips» (parte 21)
     async peticionClips(piezaId) { const { data, error } = await sb.from('clips_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return error ? null : (data || [])[0] || null; },
     async pedirClips(piezaId) { return ok(await sb.rpc('pedir_clips', { p_pieza: piezaId })); },
-    async elegirClips(peticionId, indices, titulos, canalId) { return ok(await sb.rpc('elegir_clips', { p_peticion: peticionId, p_elegidas: indices, p_titulos: titulos, p_canal: canalId || null })); },
+    async elegirClips(peticionId, indices, titulos, canalId, ganchos) { return ok(await sb.rpc('elegir_clips', { p_peticion: peticionId, p_elegidas: indices, p_titulos: titulos, p_canal: canalId || null, ...(ganchos ? { p_ganchos: ganchos } : {}) })); },
     async descartarClips(peticionId) { ok(await sb.rpc('descartar_clips', { p_peticion: peticionId })); },
+    async rechazarPropuesta(tipo, peticionId, i, motivo, nota) { ok(await sb.rpc('rechazar_propuesta', { p_tipo: tipo, p_peticion: peticionId, p_i: i, p_motivo: motivo, p_nota: nota || '' })); },
+    // 0.19.0 · «Sacar carruseles» (parte 24)
+    async peticionCarruseles(piezaId) { const { data, error } = await sb.from('carruseles_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return error ? null : (data || [])[0] || null; },
+    async pedirCarruseles(piezaId) { return ok(await sb.rpc('pedir_carruseles', { p_pieza: piezaId })); },
+    async elegirCarruseles(peticionId, elegidas, canalId) { return ok(await sb.rpc('elegir_carruseles', { p_peticion: peticionId, p_elegidas: elegidas, p_canal: canalId || null })); },
+    async descartarCarruseles(peticionId) { ok(await sb.rpc('descartar_carruseles', { p_peticion: peticionId })); },
+    async rehacerCarrusel(piezaId, negro) { ok(await sb.rpc('rehacer_carrusel', { p_pieza: piezaId, p_negro: !!negro })); },
+    async urlsCarrusel(rutas) {   // enlaces firmados (1 h) para ver y para descargar, de una vez
+      const rs = [...new Set((rutas || []).filter(Boolean))]; if (!rs.length) return {};
+      const [v, b] = await Promise.all([sb.storage.from('carruseles').createSignedUrls(rs, 3600), sb.storage.from('carruseles').createSignedUrls(rs, 3600, { download: true })]);
+      const o = {}; ((v && v.data) || []).forEach(x => { if (x.signedUrl) o[x.path] = { ver: x.signedUrl, bajar: x.signedUrl }; });
+      ((b && b.data) || []).forEach(x => { if (x.signedUrl && o[x.path]) o[x.path].bajar = x.signedUrl; }); return o;
+    },
+
     async previaUrl(ruta) {
       if (!ruta) return null; const c = firmadas.get(ruta); if (c && c.hasta > Date.now()) return c.url;
       const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, 3600)); const url = d && d.signedUrl;

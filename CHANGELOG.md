@@ -1,5 +1,77 @@
 # Cambios
 
+## 0.19.0 · 22-12-2026 · Clips y carruseles con su gancho, y «Sacar carruseles»
+
+**Cómo se publica (en este orden):**
+1. **SQL, parte 24** (`supabase/parte24_sacar_carruseles.sql`), después de la 23. No está ejecutada en ningún sitio y es repetible:
+   se puede volver a pasar entera sin romper nada.
+2. **Pruebas RLS** (`supabase/pruebas_rls.sql`) contra la base ya con la parte 24.
+3. **Unir a main** la app y el trabajador (el trabajador corre `main` en vivo: sin la parte 24 ya ejecutada, sigue, pero sin carruseles).
+4. **Conector** (la función `mcp`, versión 0.19.0).
+
+Por qué (22-12-2026): sacar también carruseles de cada vídeo, como los clips; y que los clips no se saquen por sacarlos, sino como
+reels con su gancho que resuelven un problema.
+
+**Un método nuevo para los clips y los carruseles** (`trabajador/estudio_metodo.py`), en tres pasos:
+- **A · Problemas.** Con la transcripción del editado, qué problemas reales del público resuelve el vídeo: quién lo tiene, cómo lo dice y en qué minutos está la solución. En el canal principal lo cruza con las notas del dueño sobre su público, su criterio y su voz (copiadas en su carpeta de trabajo); en otros canales y espacios, solo con las instrucciones del espacio y el vídeo. Descarta los ángulos que ya están publicados o ya se sacaron de ese vídeo.
+- **B · Cada reel**: gancho → por qué pasa → solución que se puede aplicar → cierre, de 25 a 60 s. El gancho (los 3 primeros segundos) no tiene que ser donde empieza el tramo: de 1 a 4 tramos LITERALES del vídeo, en el orden que mejor funcione, con frases completas y cortes en pausas reales, sin cambiar el sentido ni juntar una causa con una solución que no es la suya. Lleva un **texto en pantalla** para los 3 primeros segundos (nombra el problema sin repetir el audio) y, si el tema es bueno pero no hay frase de gancho, la opción **«Graba este gancho»** (la frase de 3-5 s que tendría que grabar Moha; nunca se inventa audio).
+- **C · El juez**, en una llamada aparte que no ve las razones del que propone: suspende si el gancho empieza a medias («por ejemplo», «o sea», «luego», «y aquí», «entonces», «así que», «como he dicho»…), si no nombra un problema que el público reconozca, si no hay solución concreta, si hace falta el vídeo largo, si el título promete lo que no da o si hay una cifra dudosa; y puntúa gancho, problema, solución, «se entiende solo» y cierre. Las suspendidas se rehacen **una vez**; si vuelven a suspender, no se enseñan. Las muletillas del principio, las cifras que no se dicen y el texto en pantalla que repite el audio también se comprueban con código.
+- Se enseñan **solo las que aprueban, 5 como mucho, de mejor a peor**, sin repetidas (el mismo gancho o el mismo primer tramo; en los carruseles, el mismo problema y tipo). Si no aprueba ninguna, la petición dice por qué (sin rellenar).
+- **Cortes con la transcripción por palabra** (`transcribir_por_palabra.py` de la biblioteca, en el ordenador, fuera del Claude limitado): Claude lee la transcripción frase a frase, con el segundo exacto en que empieza y acaba cada una; un tramo puede empezar en la cita de un cliente dentro de una frase más larga («no soy capaz de comer…») y acaba donde acaba la frase, nunca en una pausa que la deja colgada («…regales kilos o»).
+- **Los carruseles, igual**: la portada es el gancho y dice el problema, cada diapositiva avanza hacia la solución y la última deja una acción concreta; el mismo juez. En «pantalla dividida», cada mitad es un trozo corto (como mucho 14 palabras).
+- **Calibrado con un vídeo real**: los cuatro clips de referencia que el dueño dio por buenos aprueban; los 11 del método anterior suspenden. Esos cuatro no van en el prompt: el método vale para cualquier vídeo.
+
+**En la app**:
+- Cada propuesta de clip enseña su **problema, el gancho** (o la frase que hay que grabar), **el texto en pantalla (editable), la solución, los tramos y la duración**. «Ver» reproduce los tramos seguidos, en el orden del montaje.
+- **«No me convence»** en cada propuesta (clips y carruseles), con el motivo (gancho flojo, no resuelve nada, ya lo he contado, otro) y una nota si quiere: se guarda y el editor y el juez lo leen la próxima vez en ese espacio. La descartada se queda apagada y no se puede hacer.
+- **«Buscar otros»**: descarta estas propuestas y pide otras. Una petición del método anterior se sigue viendo, con un aviso para buscar otros.
+- Un clip con «Graba este gancho» va a «Por grabar»: cuando llega la grabación, el trabajador la pone delante de los tramos (a la medida del editado) y sigue como cualquier clip.
+
+**Carruseles, diseño 2** (22-12-2026, al ver las muestras: solo dos diseños, carruseles coherentes y los mejores fotogramas de la cara,
+sin ojos cerrados ni gestos raros):
+- **Solo dos diseños**: **«Pantalla dividida»** (dos fotogramas apilados con una frase en cada mitad; tipo interno `frase`) y
+  **«Texto en negro»** (tipo interno `guardar`): fondo negro liso y texto blanco, nada más (sin degradado, sin brillo, sin números
+  gigantes, sin «Paso 1 de 5», sin «Guarda / Comparte» y sin foto de portada); la cuenta, pequeña abajo. Una sola letra (Nunito Sans), tan
+  grande como quepa (una idea por diapositiva) y sin partir una cifra («200-300 gramos») entre dos líneas. Los nombres, cambiados en
+  la app, el conector y los documentos.
+- **Coherencia**: cada carrusel cuenta UNA idea de principio a fin (problema → por qué pasa → qué hacer → cierre); cada diapositiva
+  continúa la anterior y se entiende de corrido sin haber visto el vídeo. Las frases ya no tienen que ser literales: se pueden
+  retocar para que estén completas y enlacen (quitar muletillas, completar el sujeto, unir dos trozos), con sus palabras y sin
+  añadir ideas, cifras ni afirmaciones. El código comprueba que cada diapositiva diga de qué segundo sale y que sus palabras se
+  digan cerca de ese segundo (±45 s, más de la mitad de sus palabras), y que las cifras se digan en el vídeo (también en «texto en negro»: antes se escapaban).
+- **El juez de los carruseles** lee las diapositivas seguidas, como quien no ha visto el vídeo, y suspende si alguna no se entiende
+  sola, no sigue a la anterior o se puede quitar sin que falte nada. Además marca como **aviso** las cifras o comparaciones a las
+  que les falta una condición para ser ciertas (p. ej. el arroz, crudo o cocido); la app se lo enseña a Moha junto a esa diapositiva.
+- **Mejores fotogramas** (solo fotogramas reales: nada retocado ni generado; `mejores_caras.py` no cambia): un filtro más en
+  ConteniOS (ojos bien abiertos, sin parpadeo, mirando a cámara, boca de las más cerradas de ese vídeo y la cara quieta: el
+  fotograma de antes y el de después también están bien) y otro de Claude, que mira una hoja de contacto numerada y descarta los
+  raros o feos (boca a medio hablar, manos delante o movidas, gestos raros); el código elige solo entre los que pasan, sin repetir
+  ninguno en el carrusel y con las dos mitades de cada diapositiva de momentos distintos. La foto se coloca con la cara arriba para
+  que la frase no la tape. Si no hay bastantes caras buenas, **no se monta** (ya no se coge el fotograma del momento de la frase):
+  lo dice y ofrece los botones «Hacerlo en texto negro» y «Volver a intentarlo».
+
+**«Sacar carruseles»** (nuevo, junto a «Sacar clips»):
+- Solo el dueño, en un vídeo largo ya aprobado; las dos peticiones son independientes. Dos diseños: «Pantalla dividida» y «Texto en negro» (arriba).
+- **Primero se aprueba el texto y después se monta**: se marcan los que se quieren (2 por defecto), se corrige ahí mismo el título y el texto de cada diapositiva (o se quita una), y nada se monta hasta «Hacer estos carruseles». Cada uno puede ir a una **pieza nueva** o a un **hueco** ya previsto y vacío (hereda su fecha y no sale duplicado).
+- **El trabajador lo monta** con plantillas fijas (el texto es un dato: nunca HTML ni shell) y la pieza pasa a «Para revisar». Una sola letra (Nunito Sans) y, abajo, la cuenta del canal; sin reglas de marca. 1080×1350.
+- **En la pieza carrusel**: las diapositivas dentro de la app (deslizando), cada una se descarga, «Ver en Drive» lleva a su carpeta en «2 · Editados para revisar/<título> (carrusel)/», y el texto de las diapositivas y el de la publicación (para copiarlo). Una corrección vuelve a montarlo con el texto cambiado (o con otra foto). Si falta el vídeo largo en el ordenador, un error claro.
+- **Sin franjas a medio pintar**: cada diapositiva se captura con la ventana más alta y se recorta, y solo vale cuando dos capturas
+  seguidas salen idénticas (Chrome dejaba a veces una franja negra encima de la frase).
+- Las imágenes, **ligeras** (JPEG de unos 140 kB) en el cubo privado `carruseles`; al montar una versión nueva se borran las de la anterior, en el cubo y en Drive.
+
+**Datos y SQL parte 24** (`parte24_sacar_carruseles.sql`, después de la 23; el trabajador sigue si aún no se ha ejecutado):
+- `piezas.carrusel`, `carruseles_peticiones` (con su RLS), `pedir_carruseles`, `elegir_carruseles`, `descartar_carruseles`, el cubo `carruseles` y dos disparadores para que el texto y las imágenes de un carrusel no se cambien a mano.
+- `piezas.clip_de` guarda ahora **una lista de tramos** (`tramos`, en el orden del montaje), el gancho, el texto en pantalla y, si lo hay, `graba`; sigue llevando `desde` y `hasta` (el primer tramo), así que las piezas y las peticiones de antes valen igual. `elegir_clips` tiene un parámetro más (`p_ganchos`, el texto en pantalla corregido), rechaza las descartadas y manda a «Por grabar» las de «Graba este gancho». Las propuestas de los clips pueden ser más largas (hasta 8 y 60 kB).
+- Tabla `propuestas_rechazos` (solo la ve el dueño) y `rechazar_propuesta(tipo, peticion, i, motivo, nota)` (solo el dueño).
+- `rehacer_carrusel(pieza, negro)` (solo el dueño, sin versión montada): un carrusel parado (sin caras buenas o con un error de
+  montaje) se pasa a texto en negro (arriba → título, abajo → texto, sin perder nada) o se vuelve a intentar. En la app, «Hacerlo en
+  texto negro» y «Volver a intentarlo».
+- `preparar_clips` corta los tramos del editado y los une en su orden (recodificados igual: el bruto vale para el editor de siempre); con «Graba este gancho», espera a la grabación y la pone delante.
+
+**Conector 0.19.0**: `sacar_clips` enseña el problema, el gancho, el texto en pantalla, la solución y los tramos de cada propuesta (como datos), y si está descartada; `sacar_carruseles` (pide o enseña las propuestas numeradas, con su problema y su solución) y `elegir_carruseles` (por número, con títulos opcionales).
+
+**Pruebas**: `pruebas_rls.sql` 343 (33 nuevas de la parte 24); `metodo_prueba.py` nueva (24: cortes por palabra, muletillas, cifras, texto en pantalla, 5 como mucho y en orden, sin repetidas); `clips_prueba.py` 17 (el método con un Claude de mentira: rehacer una vez, el juez aparte, ninguna → por qué; los tramos unidos, los clips de antes y «Graba este gancho» con ffmpeg de verdad); `carruseles_prueba.py` 38 (las caras: filtro, revisión de Claude, sin repetir, sin bastantes → texto negro; el texto en negro de verdad); `vistas-humo` 444; `conector_prueba` 153; `estilos_css_prueba` 58. Y de verdad, con el Claude limitado, en el V16 y el V14 (sin crear piezas en Supabase).
+
 ## 0.18.2 · 22-12-2026 · «Ver en Drive» y «Descargar» también en el vídeo del Resumen
 
 Moha: «No sale el enlace». En el móvil, el primer vídeo que se ve es el del Resumen, y ahí no salían. Ahora salen bajo cualquier vista previa cuando hay un editado en Drive.

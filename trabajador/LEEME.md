@@ -210,3 +210,36 @@ python3 ~/Proyectos/Apps/estudio-contenido/pruebas/respaldo_prueba.py
 ```bash
 python3 ~/Proyectos/Apps/estudio-contenido/pruebas/salida_prueba.py
 ```
+
+
+## El método de los clips y los carruseles (0.19.0)
+
+`estudio_metodo.py` (lo cargan `procesar_clips` y `estudio_carruseles.procesar`): A · los problemas que resuelve el vídeo
+(`problemas.json`), B · las propuestas (`propuestas_1.json`), C · el juez aparte (`juez_1.json`); las suspendidas se rehacen una
+vez (`propuestas_2.json`, `juez_2.json`). Se enseñan las que aprueban, 5 como mucho; todo, con las suspendidas y por qué, queda en
+`informe.json` de la carpeta de la petición (en la caché del trabajador). Usa la transcripción por palabra del editado (y le da a Claude la
+transcripción frase a frase, `transcripcion.txt`) (`transcripcion_por_palabra.txt`, con `transcribir_por_palabra.py` de la biblioteca) para cortar en pausas reales; sin ella, los
+segmentos. En el canal principal copia en la carpeta las notas del dueño sobre su público, su criterio y su voz (las rutas, en el código).
+
+`preparar_clips` corta los tramos (`clip_de.tramos`) y los une en su orden con `unir_tramos`; con `clip_de.graba`, espera a la
+grabación del gancho (la deja en `gancho/` de la carpeta de trabajo) y la pone delante. Los clips de antes (un tramo) siguen igual.
+
+## Carruseles, diseño 2 (0.19.0)
+
+Dos plantillas: `carruseles/frase.html` (pantalla dividida; la cara se coloca arriba con `ya`/`yb` para que la frase no la tape) y
+`carruseles/guardar.html` (texto en negro: fondo negro, texto blanco, letra tan grande como quepa). Las caras: `caras()` usa
+`mejores_caras.py` como siempre; `candidatas()` filtra más con su `q.csv` y `caras_revisadas()` le enseña al Claude limitado una hoja
+de contacto numerada (`<caché>/caras/<vídeo>/revision/`) y guarda las que pasan en `revisadas.json` (una vez por vídeo);
+`elegir_caras()` elige sin repetir y con las mitades distintas. Sin bastantes, la pieza queda en «dudas» con la oferta de texto negro.
+
+## Sacar carruseles (0.19.0, parte 24)
+
+`estudio_carruseles.py` (lo carga el trabajador): `procesar` convierte una petición «pedida» en propuestas (transcribe el editado;
+el Claude limitado propone con la ficha «pantalla dividida» de la bóveda; aquí se quitan las que inventan frases o cifras) y
+`montar` monta cada pieza carrusel de la cola con `carruseles/montar_carrusel.py` (plantillas `frase.html` y `guardar.html`, sin
+Claude). Las fotos de «frase» son las mejores caras de toda la grabación (`_Biblioteca común/Herramientas/mejores_caras`, una vez
+por vídeo, en `CACHE/caras/<vídeo>/`; sin ella, el fotograma del minuto de cada frase); las letras, de la biblioteca común. Sale a
+«2 · Editados para revisar/<título> (carrusel)/» (solo la versión de ahora) y, ligeras, al cubo «carruseles». Una corrección del
+dueño → el Claude limitado cambia el texto (o pide otra foto) y se vuelve a montar. Sin el vídeo largo en el Mac: la pieza, en
+error con un aviso claro. Sin la parte 24 ejecutada, el trabajador sigue igual (sin la columna ni la tabla).
+Prueba: `pruebas/carruseles_prueba.py` (con ffmpeg y Chrome de verdad, sin Supabase ni Claude).

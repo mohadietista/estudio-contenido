@@ -5,7 +5,7 @@ const mem = {};
 globalThis.localStorage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, key: i => Object.keys(mem)[i] ?? null, get length() { return Object.keys(mem).length; } };
 const app = { innerHTML: '', contains: () => false, querySelector: () => null, querySelectorAll: () => [], set onclick(f) {} };
 globalThis.location = { hash: '#/', origin: 'http://x', pathname: '/' };
-globalThis.window = { addEventListener() {}, ESTUDIO_CONFIG: {} };
+globalThis.window = { addEventListener(t, f) { (globalThis.__oyentes ||= []).push([t, f]); }, ESTUDIO_CONFIG: {} };   // los de «storage», para cambiar la demo desde la prueba
 globalThis.document = { addEventListener() {}, querySelector: s => (s === '#app' ? app : null), querySelectorAll: () => [], body: { classList: { toggle() {} }, appendChild() {} },
   documentElement: { dataset: {} }, activeElement: null, visibilityState: 'visible', createElement: () => ({ setAttribute() {}, remove() {} }) };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
@@ -948,13 +948,110 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await datos.elegirClips(pet.id, [0, 2], ['Mi título', '']);
   await entra('u-moha'); h = await ver('#/pieza/' + L.id);
   const hijos = S.piezas.filter(x => x.pieza_madre === L.id);
-  ok(hijos.length === 2 && hijos.every(x => x.formato === 'clip' && x.editar === 'pedido' && x.fase === 'editando') && hijos.some(x => x.titulo === 'Mi título') && /Clips de este vídeo/.test(h) && !/data-clip-i/.test(h),
-    'elegir hace un clip por cada marcada, en la cola; en el vídeo, «Clips de este vídeo» (y las propuestas, fuera)');
+  ok(hijos.length === 2 && hijos.every(x => x.formato === 'clip' && x.editar === 'pedido') && hijos.some(x => x.titulo === 'Mi título' && x.fase === 'editando' && x.clip_de.tramos.length === 3)
+    && hijos.some(x => x.fase === 'por_grabar' && x.clip_de.graba) && /Clips de este vídeo/.test(h) && !/data-clip-i/.test(h),
+    'elegir hace un clip por cada marcada (con sus tramos; el de «Graba este gancho», en «Por grabar»); en el vídeo, «Clips de este vídeo» (y las propuestas, fuera)');
   h = await ver('#/pieza/' + hijos[0].id);
   ok(/class="pm sale-de">[^]*?Sale de: <a[^>]*href="#\/pieza\/[^"]+"[^>]*>[^<]*Vídeo largo con clips/.test(h), 'en el clip, «Sale de: <vídeo largo>»');
   await entra('u-ayman'); h = await ver('#/pieza/' + L.id).catch(() => '');
   ok(!/data-act="clips-pedir"|data-act="clips-hacer"/.test(h), 'un editor no saca ni elige clips');
   await entra('u-moha');
+}
+// ---------- 0.19.0 · arreglos de la revisión (A1-A3): descartar no bloquea «Hacer», lo retocado se conserva, «Graba este gancho»
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id;
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo de la revisión A', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://ejemplo.test/ra.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id);
+  // A1 · un carrusel marcado (los dos primeros lo están) que se descarta: no cuenta ni se envía
+  let pc = await datos.pedirCarruseles(L.id);
+  await datos.rechazarPropuesta('carrusel', pc.id, 0, 'nada', '');
+  await entra('u-moha'); let h = await ver('#/pieza/' + L.id);
+  ok(/Hacer estos carruseles \(1\)/.test(h) && !/data-carr-on="0"/.test(h), 'A1: un carrusel descartado no cuenta en «Hacer estos carruseles» ni se puede marcar');
+  let err = ''; try { await datos.elegirCarruseles(pc.id, [{ i: 0, titulo: 'x', diapos: pc.propuestas[0].diapos, pie: '' }]); } catch (e) { err = e.message; }
+  ok(/No me convence/.test(err), 'A1: y si se intenta hacer, la demo lo rechaza como el SQL');
+  // A2 · lo retocado en las propuestas de clips (título, texto en pantalla, desmarcada) sobrevive a «No me convence»
+  const pk = await datos.pedirClips(L.id);
+  localStorage.setItem('estudio-clip:' + pk.id, JSON.stringify({ 0: { titulo: 'Mi título retocado', gp: 'Mi texto' }, 2: { on: false } }));
+  await datos.rechazarPropuesta('clip', pk.id, 1, 'gancho', '');
+  await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok(/data-clip-tit="0"[^>]*>Mi título retocado<\/textarea>/.test(h) && /data-clip-gp="0" value="Mi texto"/.test(h) && /data-clip-i="2" aria-label/.test(h) && !/data-clip-i="2" checked/.test(h) && /Hacer estos clips \(1\)/.test(h),
+    'A2: tras «No me convence», lo retocado y lo desmarcado se conservan (como en los carruseles)');
+  // A3 · «Graba este gancho»: sale en «Te toca» y en «Sin fecha», con la frase, el nombre del archivo y la carpeta; sin pegar enlaces
+  localStorage.removeItem('estudio-clip:' + pk.id);
+  await datos.elegirClips(pk.id, [2]);   // la 3.ª de la demo es «Graba este gancho»
+  await entra('u-moha');
+  const g = S.piezas.find(x => x.pieza_madre === L.id && x.clip_de && x.clip_de.graba);
+  h = await ver('#/');
+  ok(g && new RegExp('Graba el gancho: «' + g.clip_de.graba.replace(/[?.()]/g, '\\$&')).test(h), 'A3: en «Te toca»: «Graba el gancho: …»');
+  h = await ver('#/calendario');
+  ok(/class="blk sin-fecha"/.test(h) && h.includes(g.titulo), 'A3: y en «Sin fecha»');
+  h = await ver('#/pieza/' + g.id);
+  ok(/Te toca: graba el gancho/.test(h) && !/En cola del editor automático/.test(h) && h.includes('Gancho - ' + g.titulo + '.mov') && /Abrir la carpeta/.test(h) && !/id="bruto"/.test(h),
+    'A3: en la ficha, «Te toca: graba el gancho», la frase, el nombre del archivo y el botón de la carpeta; sin pegar el enlace a mano');
+  ok(!/class="btn primary" data-act="mandar-editar"/.test(h) && !/Volver a mandar a editar/.test(h), '9: en un clip que espera el gancho, el botón principal no es «Volver a mandar a editar»');
+  ok(/<div class="toca entero">/.test(h), '10: «Te toca» del gancho, sin cortar el nombre del archivo');
+  h = await ver('#/pieza/' + g.id);
+  await datos.cancelarEdicion(g.id);
+  await entra('u-moha'); h = await ver('#/');
+  ok(!(h.split('</section>')[0] || '').includes('#/pieza/' + g.id), '7: si lo quitas de la cola, ya no sale en «Te toca» (si lo graba igual, el editor lo recoge)');
+}
+// ---------- 0.19.0 · un carrusel parado (sin caras buenas) sin versión montada: «Hacerlo en texto negro» y «Volver a intentarlo»
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id;
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo del carrusel parado', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://ejemplo.test/cp.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id);
+  const pc = await datos.pedirCarruseles(L.id);
+  await datos.elegirCarruseles(pc.id, [{ i: 0, titulo: 'Parado', diapos: pc.propuestas[0].diapos, pie: '' }]);
+  const cambiaDemo = f => { const k = 'estudio-demo-v4'; const db = JSON.parse(localStorage.getItem(k)); f(db); localStorage.setItem(k, JSON.stringify(db)); for (const [t, g] of globalThis.__oyentes || []) if (t === 'storage') g({ key: k }); };
+  let id = null;
+  cambiaDemo(db => { const x = db.piezas.find(q => q.pieza_madre === L.id && q.formato === 'carrusel'); id = x.id; Object.assign(x, { fase: 'editando', editar: 'dudas', editor_dudas: 'No lo monto en pantalla dividida', version_actual: 0, carrusel: { ...x.carrusel, imagenes: [] } }); });
+  await entra('u-moha'); let h = await ver('#/pieza/' + id);
+  ok(/data-act="carr-rehacer" data-negro="1"/.test(h) && /Hacerlo en texto negro/.test(h) && /data-act="carr-rehacer">[^]*?Volver a intentarlo/.test(h), 'un carrusel parado sin versión: «Hacerlo en texto negro» y «Volver a intentarlo»');
+  await entra('u-ayman'); h = await ver('#/pieza/' + id).catch(() => '');
+  ok(!/data-act="carr-rehacer"/.test(h), 'solo el dueño');
+  let err = ''; try { await datos.rehacerCarrusel(id, true); } catch (e) { err = e.message; } ok(/dueño/.test(err), 'y la demo lo rechaza para los demás, como el SQL');
+  await entra('u-moha');
+  const antes = pc.propuestas[0].diapos;
+  await datos.rehacerCarrusel(id, true);
+  await entra('u-moha'); const q = S.piezas.find(x => x.id === id);
+  ok(q.carrusel.tipo === 'guardar' && q.editar === 'pedido' && !q.carrusel.fotos && q.carrusel.diapos.every((d, k) => d.titulo === antes[k].arriba && d.texto === antes[k].abajo),
+    'en texto negro: lo de arriba, al título; lo de abajo, al texto (sin perder nada); a la cola, sin fotos');
+}
+// ---------- 0.19.0 · el método: problema, gancho, texto en pantalla, solución, tramos; «No me convence» y «Buscar otros»
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id;
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo del método', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://ejemplo.test/m.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id);
+  let pet = await datos.pedirClips(L.id); await entra('u-moha'); let h = await ver('#/pieza/' + L.id);
+  ok(/Problema<\/span>Cree que para dar el peso/.test(h) && /Gancho<\/span>«Mucha gente cree/.test(h) && /data-clip-gp="0" value="¿Pasas hambre para dar el peso\?"/.test(h) && /Solución<\/span>/.test(h),
+    'cada propuesta con su problema, su gancho, el texto en pantalla (editable) y la solución');
+  ok((h.match(/<details class="clip-det" open>/g) || []).length === 3 && !/name="clip-det"|name="carr-det"/.test(h), 'en el ordenador, todas las propuestas enseñan problema, gancho y solución (el «una cada vez», solo en el móvil)');
+  ok(/data-tramos="12-18,40-52,60-68"/.test(h) && /0:12–0:18 → 0:40–0:52 → 1:00–1:08 · 26\u00a0s · 3\u00a0tramos/.test(h), '«Ver» reproduce los tramos en el orden del montaje, y se ve la duración');
+  ok(/Graba este gancho<\/span>«¿Te pesas y no sabes qué comer después\? Mira esto\.»/.test(h), '«Graba este gancho»: la frase que tendría que grabar');
+  ok((h.match(/class="nmc"/g) || []).length === 3 && /value="gancho" checked>Gancho flojo/.test(h) && /No resuelve nada/.test(h) && /Ya lo he contado/.test(h) && /data-act="buscar-otros" data-tipo="clip"/.test(h),
+    '«No me convence» en cada una (con su motivo) y «Buscar otros»');
+  await datos.rechazarPropuesta('clip', pet.id, 1, 'contado', 'ya salió en un reel');
+  await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok(/Descartada: ya lo he contado/.test(h) && /data-clip-i="1" disabled/.test(h) && /Hacer estos clips \(2\)/.test(h), 'la descartada se queda apagada, sin contar');
+  let err = ''; try { await datos.elegirClips(pet.id, [1]); } catch (e) { err = e.message; } ok(/No me convence/.test(err), 'y no se puede hacer');
+  err = ''; try { await datos.rechazarPropuesta('clip', pet.id, 0, 'porque sí'); } catch (e) { err = e.message; } ok(/motivo/.test(err), '«No me convence» necesita un motivo de la lista');
+  await datos.elegirClips(pet.id, [0], [''], null, ['Mi texto en pantalla']);
+  const c = S.piezas.find(x => x.pieza_madre === L.id) || (await entra('u-moha'), S.piezas.find(x => x.pieza_madre === L.id));
+  ok(c && c.clip_de.gancho_pantalla === 'Mi texto en pantalla' && /Texto en pantalla los 3 primeros segundos: «Mi texto en pantalla»/.test(c.indicaciones), 'el texto en pantalla corregido llega al clip');
+  await entra('u-ayman'); h = await ver('#/pieza/' + L.id).catch(() => '');
+  ok(!/data-act="prop-rechazar"|data-act="buscar-otros"/.test(h), 'un editor no descarta ni pide otros');
+  await entra('u-moha');
+  const L2 = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo viejo', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L2.id, 'https://ejemplo.test/v.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L2.id).catch(() => {}); await datos.aprobar(L2.id);
+  const vieja = await datos.pedirClips(L2.id); vieja.propuestas = [{ desde: 3, hasta: 27, desde_txt: '0:03', hasta_txt: '0:27', duracion: 24, gancho: 'Esto nadie te lo cuenta', porque: 'x', estilo: '', titulo: 'Viejo' }];
+  await entra('u-moha'); h = await ver('#/pieza/' + L2.id);
+  ok(/del método anterior/.test(h) && /data-tramos="3-27"/.test(h), 'una petición del método anterior se sigue viendo, con un aviso para buscar otros');
+  pet = await datos.pedirCarruseles(L.id); await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok(/Problema<\/span>Cree que cortar peso es pasar hambre/.test(h) && /data-act="prop-rechazar" data-tipo="carrusel"/.test(h) && /data-act="buscar-otros" data-tipo="carrusel"/.test(h),
+    'los carruseles, igual: problema, solución, «No me convence» y «Buscar otros»');
 }
 // ---------- 0.14.2 · revisión de la cadena: publicado de solo lectura, Ajustes, iconos, clips sin fecha, «Se corta solo»
 {
@@ -983,7 +1080,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await datos.elegirClips(pet.id, [1]);
   await entra('u-moha'); const clip = S.piezas.find(x => x.pieza_madre === L.id);
   h = await ver('#/pieza/' + clip.id);
-  ok(/Se corta solo del vídeo largo \(0:12–0:40\)/.test(h) && !/Falta el bruto: súbelo/.test(h), 'en el clip: «Se corta solo del vídeo largo (0:12–0:40)», no «Falta el bruto»');
+  ok(/Se corta solo del vídeo largo \(1:20–1:52\)/.test(h) && !/Falta el bruto: súbelo/.test(h), 'en el clip: «Se corta solo del vídeo largo (1:20–1:52)», no «Falta el bruto»');
   h = await ver('#/editor'); ok(/Se corta solo del vídeo largo/.test(h), 'en Editor, igual');
   h = await ver('#/calendario'); ok(/class="blk sin-fecha"[^]*?El \*error\* más común|class="blk sin-fecha"[^]*?error más común/.test(h) || (/class="blk sin-fecha"/.test(h) && h.includes(clip.titulo)), 'en Calendario, la bandeja «Sin fecha» con los clips nuevos');
   await entra('u-ayman'); h = await ver('#/ajustes');
@@ -1165,6 +1262,62 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-sara');
   errores.length = 0; h = await ver('#/pieza/' + T.id);
   ok(/No se puede abrir/.test(h) && !errores.some(e => /SinPermiso|Sin permiso/.test(e)), 'abrir una pieza sin permiso: el aviso, sin error en la consola');
+  await entra('u-moha');
+}
+// ---------- 0.19.0 · «Sacar carruseles» (parte 24): pedir, retocar el texto, elegir (también en un hueco) y ver las diapositivas
+{
+  const store_set = (k, v) => localStorage.setItem('estudio-' + k, JSON.stringify(v));
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id, ig = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo para carruseles', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://drive.google.com/file/d/largo-carr/view', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {});
+  localStorage.setItem('estudio-tab:' + L.id, JSON.stringify('edicion'));
+  let h = await ver('#/pieza/' + L.id);
+  ok(!/data-act="carr-pedir"/.test(h), 'sin aprobar, todavía no hay «Sacar carruseles»');
+  await datos.aprobar(L.id); await entra('u-moha');
+  h = await ver('#/pieza/' + L.id);
+  ok(/data-act="clips-pedir"/.test(h) && /data-act="carr-pedir"[^>]*>[^]*?Sacar carruseles/.test(h) && /<h3>Clips<\/h3>[^]*?<h3>Carruseles<\/h3>/.test(h), 'aprobado: «Sacar clips» y, junto a él, «Sacar carruseles»');
+  await entra('u-ayman'); ok(!/data-act="carr-pedir"/.test(await ver('#/pieza/' + L.id)), 'un editor no saca carruseles');
+  let fallo = ''; try { await datos.pedirCarruseles(L.id); } catch (e) { fallo = e.message; } ok(/dueño/.test(fallo), '… ni por los datos');
+  await entra('u-moha');
+  const hueco = await datos.crearPieza(S.esp.id, { canal_id: ig, titulo: 'Carrusel de prueba 1', fase: 'idea', formato: 'carrusel', fecha: '2026-12-25' });
+  await datos.pedirClips(L.id);   // los clips, en marcha a la vez (son independientes)
+  const pet = await datos.pedirCarruseles(L.id); await entra('u-moha');
+  h = await ver('#/pieza/' + L.id);
+  ok(/<h3>Clips<\/h3>[^]*?<h3>Carruseles<\/h3>/.test(h) && (h.match(/class="carr-prop(?: on)?"/g) || []).length === 4, 'las dos peticiones a la vez; 4 propuestas de carrusel');
+  ok((h.match(/data-carr-on="\d" checked/g) || []).length === 2 && /Hacer estos carruseles \(2\)/.test(h), 'marcados 2 por defecto (lo que saca Moha por vídeo)');
+  ok(/Pantalla dividida/.test(h) && /Texto en negro/.test(h) && !/Dos fotogramas y frase|Para guardar|asteriscos/.test(h) && /data-c="arriba"[^>]*>Mucha gente cree<\/textarea>/.test(h) && /<span class="carr-dp-rol">Portada<\/span>/.test(h), 'los dos tipos, con el texto de cada diapositiva para corregir ahí mismo');
+  ok(/class="carr-aviso"[^>]*>[^]*?Falta decir cuántos días antes/.test(h) && /El revisor ha marcado una cifra o comparación/.test(h), 'los avisos del revisor, junto a su diapositiva (0.19.0, diseño 2)');
+  { const card = h.split('<div class="carr-prop').find(x => x.includes('Corte de peso en 4 pasos')) || ''; const antes = card.split('<details class="carr-det"')[0];
+    ok(/El revisor ha marcado una cifra o comparación \(diapositiva 3\)/.test(antes), '8: el aviso del revisor se ve también con la propuesta plegada (fuera del desplegable)'); }
+  ok(/data-act="ir-min" data-s="12">0:12</.test(h), 'cada frase, con su minuto (lleva el vídeo ahí)');
+  ok(new RegExp(`<option value="${hueco.id}"[^>]*>Usar el hueco «Carrusel de prueba 1» · `).test(h), 'se puede usar un hueco ya previsto y vacío (que elige Moha)');
+  // lo retocado (en este navegador) se ve y se usa al hacerlos
+  store_set('carr:' + pet.id, { 0: { titulo: 'Bajar peso NO es pasar hambre', diapos: pet.propuestas[0].diapos.slice(0, 4).map((d, k) => k === 1 ? { ...d, abajo: 'es organizarte bien' } : d), hueco: hueco.id }, 2: { on: false } });
+  h = await ver('#/pieza/' + L.id);
+  ok(/data-c="titulo-pieza"[^>]*>Bajar peso NO es pasar hambre<\/textarea>/.test(h) && /4 diapositivas · retocado/.test(h) && /data-act="carr-restaurar"/.test(h), 'lo retocado se ve (y se puede volver al texto propuesto)');
+  const fuente19 = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
+  ok(/case 'carr-hacer':[^]*?datos\.elegirCarruseles\(pet\.id, elegidas/.test(fuente19) && /hueco: c\.hueco/.test(fuente19), '«Hacer estos carruseles» manda el texto retocado y el hueco');
+  const elegidas = [{ i: 0, titulo: 'Bajar peso NO es pasar hambre', diapos: pet.propuestas[0].diapos.slice(0, 4), pie: 'x', hueco: hueco.id }, { i: 1 }];
+  fallo = ''; try { await datos.elegirCarruseles(pet.id, [{ i: 0, diapos: [{ arriba: 'solo una' }] }]); } catch (e) { fallo = e.message; } ok(/no es válido/.test(fallo), 'un carrusel con una sola diapositiva no vale');
+  await datos.elegirCarruseles(pet.id, elegidas); await entra('u-moha');
+  const H = S.piezas.find(x => x.id === hueco.id), N = S.piezas.find(x => x.pieza_madre === L.id && x.formato === 'carrusel' && x.id !== hueco.id);
+  ok(H && H.titulo === 'Bajar peso NO es pasar hambre' && H.fecha === '2026-12-25' && H.pieza_madre === L.id && H.carrusel.diapos.length === 4, 'el hueco, rellenado con el texto retocado (y con su fecha)');
+  ok(N && N.carrusel.tipo === 'guardar' && N.canal_id === ig, 'y el otro, una pieza nueva en Instagram');
+  h = await ver('#/pieza/' + L.id);
+  ok(/Carruseles de este vídeo[^]*?Bajar peso NO es pasar hambre/.test(h) && !/class="carr-prop/.test(h), 'en el vídeo, «Carruseles de este vídeo»; las propuestas, hechas');
+  // la pieza carrusel: las diapositivas, descargarlas y el texto; y «Aprobar» y las correcciones sin minuto
+  localStorage.setItem('estudio-tab:' + N.id, JSON.stringify('edicion'));
+  h = await ver('#/pieza/' + N.id);
+  const panelEd = (h.split('data-panel="edicion"')[1] || '').split('data-panel="chat"')[0];
+  ok((panelEd.match(/class="carr-diapo"/g) || []).length === N.carrusel.diapos.length && /class="carr-diapo"/.test(h.split('data-panel="resumen"')[1] || '') && /download="Corte de peso en 4 pasos 1\.jpg"/.test(h) && /data-act="carr-mover" data-n="1"/.test(h), 'las diapositivas en la app (deslizando, con flechas) y cada una se descarga');
+  ok(/Texto de las 6 diapositivas/.test(h) && /data-act="carr-copiar-pie"/.test(h), 'el texto de las diapositivas y el de la publicación (para copiarlo)');
+  ok(/class="blk corr-carr"[^]*?Añadir corrección[^]*?data-act="aprobar"/.test(h), '«Aprobar» y las correcciones sin minuto, como en cualquier carrusel');
+  await datos.corregir(N.id, [{ minuto: null, texto: 'En la portada, «sin sustos» en otra línea' }]); await entra('u-moha');
+  h = await ver('#/pieza/' + N.id);
+  ok(/Se monta solo con el texto aprobado/.test(h) && !/Falta el bruto/.test(h), 'corregido: vuelve a la cola y se monta solo (nada de «falta el bruto»)');
+  ok(/class="carr-diapo"/.test(h) && /Se está corrigiendo[^<]*versión 1/.test(h), 'B14: mientras se corrige, se siguen viendo las diapositivas de ahora, y dice que se está corrigiendo');
+  await entra('u-sara'); ok(!/data-act="carr-pedir"/.test(await ver('#/pieza/' + L.id).catch(() => '')), 'una colaboradora no saca carruseles');
   await entra('u-moha');
 }
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos

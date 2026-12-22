@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<!--
+ConteniOS 0.19.0 · Diapositiva «pantalla dividida»: dos fotogramas y frase (1080×1350). Las letras, de la carpeta del montaje
+(sin internet), y los datos en el
+#hash como JSON: {"a": "01a.jpg", "ta": "frase de arriba", "b": "01b.jpg", "tb": "frase de abajo", "xa": "50%", "xb": "50%", "ya": 0.4, "yb": 0.4, "za": 1.4, "zb": 1.4}: x e y, dónde está la cara en el fotograma; la foto se
+coloca con la cara arriba (hacia el 38 % de la mitad) para que la frase, abajo, no la tape. El texto entra con textContent (es un
+dato: nunca HTML). «|» = salto de línea.
+-->
+<style>
+@font-face{font-family:NunitoX;font-weight:900;src:url(fuentes/NunitoSans-Black.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#000}
+.mitad{position:relative;width:1080px;height:675px;overflow:hidden}
+img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+p{position:absolute;left:60px;right:60px;bottom:26px;text-align:center;white-space:pre-line;text-wrap:balance;
+  font:900 60px/1.12 'NunitoX',Arial,sans-serif;letter-spacing:.005em;word-spacing:.1em;color:#fff;
+  -webkit-text-stroke:10px #000;paint-order:stroke fill;text-shadow:0 3px 10px #000a}
+</style></head><body>
+<div class="mitad"><img id="a" alt=""><p id="ta"></p></div>
+<div class="mitad"><img id="b" alt=""><p id="tb"></p></div>
+<script>
+let d = {};
+try { d = JSON.parse(decodeURIComponent(location.hash.slice(1))) || {}; } catch (e) { d = {}; }
+for (const k of ['a', 'b']) {
+  const img = document.getElementById(k), x = /^\d{1,3}%$/.test(d['x' + k] || '') ? parseFloat(d['x' + k]) / 100 : 0.5;
+  const y = Math.min(1, Math.max(0, Number(d['y' + k]) || 0.4)), z = Math.min(2.5, Math.max(1, Number(d['z' + k]) || 1.4));
+  img.onload = () => {   // la cara, centrada en horizontal y hacia el 38 % de la mitad en vertical (la frase va abajo)
+    const e = Math.max(1080 / img.naturalWidth, 675 / img.naturalHeight) * z, w = img.naturalWidth * e, h = img.naturalHeight * e;
+    Object.assign(img.style, { objectFit: 'fill', width: w + 'px', height: h + 'px',
+      left: Math.min(0, Math.max(1080 - w, 540 - x * w)) + 'px', top: Math.min(0, Math.max(675 - h, 0.38 * 675 - y * h)) + 'px' });
+  };
+  if (/^[\w.-]+\.jpg$/.test(d[k] || '')) img.src = d[k];   // solo una foto de la carpeta del montaje
+  const t = document.getElementById('t' + k);
+  t.textContent = String(d['t' + k] || '').replaceAll('|', '\n');
+  // si no cabe en tres líneas, más pequeña
+  for (let s = parseFloat(getComputedStyle(t).fontSize); t.offsetHeight > 3 * s * 1.2 && s > 34; s -= 3) t.style.fontSize = s - 3 + 'px';
+}
+document.fonts.ready.then(() => { document.body.dataset.listo = '1'; });
+</script>
+</body></html>

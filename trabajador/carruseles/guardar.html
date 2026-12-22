@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<!--
+ConteniOS 0.19.0 · Diapositiva «texto en negro» (1080×1350; tipo interno `guardar`). Moha (22-12-2026): «pantalla en negro con
+texto simplemente». Fondo negro liso, texto blanco y la cuenta pequeña abajo: nada más. Plantilla FIJA: el montaje solo le pasa
+los datos en el #hash como JSON y aquí se ponen con textContent (son datos: nunca HTML).
+  {"titulo": "Una idea, en grande", "texto": "Una frase que la explica.", "cuenta": "@tucuenta"}
+La letra (Nunito Sans), tan grande como quepa. Una cifra («200-300
+gramos», «3 o 4 kilos») no se parte entre dos líneas. «|» fuerza un salto de línea; los asteriscos de antes se quitan.
+-->
+<style>
+@font-face{font-family:NunitoX;font-weight:900;src:url(fuentes/NunitoSans-Black.ttf)}
+@font-face{font-family:NunitoX;font-weight:700;src:url(fuentes/NunitoSans-ExtraBold.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{position:relative}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#000;color:#fff;font-family:NunitoX,Arial,sans-serif}
+#caja{position:absolute;left:96px;right:96px;top:120px;bottom:170px;display:flex;flex-direction:column;justify-content:center;gap:40px}
+h1{font-weight:900;line-height:1.06;letter-spacing:-.01em;white-space:pre-line;overflow-wrap:normal;text-wrap:balance}
+.texto{font-weight:700;line-height:1.28;white-space:pre-line;text-wrap:pretty}
+#cuenta{position:absolute;left:96px;bottom:72px;font-weight:700;font-size:30px;letter-spacing:.02em;color:#fff;opacity:.6}
+</style></head><body>
+<div id="caja"><h1 id="t"></h1><div class="texto" id="x"></div></div>
+<div id="cuenta"></div>
+<script>
+let d = {};
+try { d = JSON.parse(decodeURIComponent(location.hash.slice(1))) || {}; } catch (e) { d = {}; }
+// que una cifra no se parta: «200-300 gramos», «3 o 4 kilos», «90 %»
+const protege = s => String(s || '').replace(/\*/g, '').slice(0, 600)
+  .replace(/(\d)\s*[-–]\s*(?=\d)/g, '$1\u2011')
+  .replace(/(\d)\s+(o|y|a)\s+(?=\d)/g, '$1\u00a0$2\u00a0')
+  .replace(/(\d[\d.,\u2011]*)\s+(?=[%€\p{L}])/gu, '$1\u00a0')
+  .replaceAll('|', '\n');
+const t = document.getElementById('t'), x = document.getElementById('x'), caja = document.getElementById('caja');
+t.textContent = protege(d.titulo);
+x.textContent = protege(d.texto);
+if (!x.textContent.trim()) x.remove();
+document.getElementById('cuenta').textContent = String(d.cuenta || '').slice(0, 40);
+function cabe() { return caja.scrollHeight <= caja.clientHeight + 1 && t.scrollWidth <= caja.clientWidth + 1 && (!x.isConnected || x.scrollWidth <= caja.clientWidth + 1); }
+function ajustar() {   // la letra más grande que quepa (el texto, a la mitad del título)
+  let lo = 40, hi = 150;
+  const pon = s => { t.style.fontSize = s + 'px'; if (x.isConnected) x.style.fontSize = Math.max(34, Math.round(s * .5)) + 'px'; };
+  while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); pon(m); if (cabe()) lo = m; else hi = m; }
+  pon(lo);
+}
+document.fonts.ready.then(() => { ajustar(); document.body.dataset.listo = '1'; });
+</script>
+</body></html>

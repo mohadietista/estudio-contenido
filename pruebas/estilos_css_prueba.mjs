@@ -65,6 +65,26 @@ for (const ancho of [375, 1440]) {
     PANTALLAS.push([`ficha (${t}, 10 correcciones)`, app.innerHTML, ancho]);
   }
 }
+// 0.19.0 · «Sacar carruseles»: las propuestas (con el texto para corregir) y la pieza carrusel con sus diapositivas
+{
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id;
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo para carruseles', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://drive.google.com/file/d/largo-carr/view', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id);
+  const pet = await datos.pedirCarruseles(L.id);
+  S.piezas = await datos.piezas(S.esp.id);
+  const vistas = [['vídeo con propuestas de carruseles', L.id, 'edicion']];
+  for (const ancho of [375, 1440]) {
+    globalThis.matchMedia = q => ({ matches: /min-width:\s*1000px/.test(q) ? ancho >= 1000 : false, addEventListener() {} });
+    for (const [nom, id, t] of vistas) { localStorage.setItem('estudio-tab:' + id, JSON.stringify(t)); location.hash = '#/pieza/' + id; await pintar(); await espera(); PANTALLAS.push([nom, app.innerHTML, ancho]); }
+  }
+  await datos.elegirCarruseles(pet.id, [{ i: 0 }, { i: 1 }]);
+  S.piezas = await datos.piezas(S.esp.id);
+  const K = S.piezas.filter(x => x.pieza_madre === L.id && x.formato === 'carrusel');
+  for (const ancho of [375, 1440]) {
+    globalThis.matchMedia = q => ({ matches: /min-width:\s*1000px/.test(q) ? ancho >= 1000 : false, addEventListener() {} });
+    for (const k of K) for (const t of ['edicion', 'resumen']) { localStorage.setItem('estudio-tab:' + k.id, JSON.stringify(t)); location.hash = '#/pieza/' + k.id; await pintar(); await espera(); PANTALLAS.push([`carrusel ${k.carrusel.tipo} (${t})`, app.innerHTML, ancho]); }
+  }
+}
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 
 // 2. El CSS de `main` y el de esta rama, en la misma carpeta (con las fuentes de la app), y una página por pantalla
@@ -134,7 +154,8 @@ const conIframe = (cuerpo, ancho = 375) => {
   Promise.all([...d.fonts].map(f => f.load().catch(() => {}))).then(() => d.fonts.ready).then(() => setTimeout(() => {
     const w = v.innerWidth, h = v.innerHeight, nom = e => e.tagName.toLowerCase() + '.' + String(e.className).trim().split(/\s+/).join('.');
     const vis = e => e.getClientRects().length > 0;
-    const anchos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && e.getBoundingClientRect().right > w + 1 && v.getComputedStyle(e).position !== 'fixed');
+    const enTira = e => { for (let x = e.parentElement; x && x.id !== 'app'; x = x.parentElement) if (['auto', 'scroll'].includes(v.getComputedStyle(x).overflowX)) return true; return false; };   // lo que va en una tira que se desliza (0.19.0: las diapositivas)
+    const anchos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && e.getBoundingClientRect().right > w + 1 && v.getComputedStyle(e).position !== 'fixed' && !enTira(e));
     // lo que se queda fijo al bajar (sticky o fixed) y es más alto que la pantalla: lo de abajo nunca se vería (el fallo de la 0.16)
     const atascos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && ['sticky', 'fixed'].includes(v.getComputedStyle(e).position) && !e.closest('.tabbar') && e.getBoundingClientRect().height > h - 40);   // el menú lateral es fijo a propósito (y baja por su cuenta)
     const izq = d.querySelector('.rev-video'), escr = d.querySelector('.rev-lista .escribiendo');
@@ -149,7 +170,7 @@ for (const [k, cuerpo, ancho] of [...Object.entries(html375).map(([k, c]) => [k,
   const [[sw, w, anchos, atascos, izq, alto, escr]] = r;
   ok(w === ancho && sw <= w && !anchos.length, `${k} a ${ancho} px: nada se sale por la derecha (la página mide ${sw} de ${w})${anchos.length ? ' · más anchos: ' + anchos.join(', ') : ''}`);
   ok(!atascos.length, `${k} a ${ancho} px: nada fijo más alto que la pantalla (todo se ve bajando)${atascos.length ? ' · ' + atascos.join(', ') : ''}`);
-  if (ancho >= 1000 && /edicion/.test(k)) {   // 0.17.0 (revisión): a la izquierda, el vídeo, «Corregir aquí», «Mandar» y «Aprobar», en una pantalla; lo que se escribe, a la derecha
+  if (ancho >= 1000 && /edicion, 10 correcciones/.test(k)) {   // 0.17.0 (revisión): a la izquierda, el vídeo, «Corregir aquí», «Mandar» y «Aprobar», en una pantalla; lo que se escribe, a la derecha
     ok(izq > 0 && izq <= alto - 60, `${k} a ${ancho} px: la columna del vídeo cabe en una pantalla (${izq} de ${alto} px)`);
     ok(escr, `${k} a ${ancho} px: lo que se está escribiendo, en la columna de la derecha`);
   }
