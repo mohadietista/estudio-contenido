@@ -257,13 +257,17 @@ async function render(conservarScroll) {
     document.body.classList.toggle('sin-tabs', sinTabs);
     const menu = store.get('menu', 'abierta'); document.body.classList.toggle('menu-iconos', menu === 'iconos'); document.body.classList.toggle('menu-oculta', menu === 'oculta');
     // 0.12.0: los vídeos de ejemplo siguen por donde iban al volver a pintar (no empiezan de cero con cada cambio)
-    const tiempos = {}, sonando = {}; for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video') : [])) { tiempos[v.getAttribute('src')] = v.currentTime; sonando[v.getAttribute('src')] = !v.paused; }
+    // 0.17.0: también el vídeo de la ficha (por su id: la URL firmada cambia) y el scroll de las listas de correcciones
+    const clave = v => v.id || v.getAttribute('src');
+    const tiempos = {}, sonando = {}; for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video, .fvideo video') : [])) { tiempos[clave(v)] = v.currentTime; sonando[clave(v)] = !v.paused; }
+    const listas = {}; for (const el of (app.querySelectorAll ? app.querySelectorAll('#corrs, #borrador, .rev-lista') : [])) listas[el.id || el.className] = el.scrollTop;
     app.innerHTML = html; enlazar(app);
-    for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video') : [])) { const t = tiempos[v.getAttribute('src')]; if (t) try { v.currentTime = t; } catch (e) { /* aún sin cargar */ } if (sonando[v.getAttribute('src')]) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); v.parentNode.classList.add('sonando'); } }
+    for (const el of (app.querySelectorAll ? app.querySelectorAll('#corrs, #borrador, .rev-lista') : [])) { const t = listas[el.id || el.className]; if (t) el.scrollTop = t; }
+    for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video, .fvideo video') : [])) { const t = tiempos[clave(v)]; if (t) try { v.currentTime = t; } catch (e) { /* aún sin cargar */ } if (sonando[clave(v)]) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); v.parentNode.classList.add('sonando'); } }
     if (location.hash.startsWith('#/claude') && /class="msg/.test(html)) scrollTo(0, document.body.scrollHeight || 1e6); else if (conservarScroll) scrollTo(0, y); else scrollTo(0, 0);
     if (!document.body.classList.contains || !document.body.classList.contains('listo')) (globalThis.requestAnimationFrame || setTimeout)(() => document.body.classList.toggle('listo', true));
   } catch (e) {
-    console.error(e); if (yo !== pintando) return;
+    if (!(e instanceof SinPermiso)) console.error(e); if (yo !== pintando) return;
     app.innerHTML = cabecera('No se puede abrir', '', '', true) + `<main><div class="aviso">${ico('lock')}<div><b>${esc(e instanceof SinPermiso ? 'Sin permiso' : 'Algo ha fallado')}</b>${esc(e.message)}</div></div><p><a href="#/">Volver al inicio</a></p></main>` + (S.esp ? tabs() : '');
     enlazar(app);
   }
@@ -544,7 +548,7 @@ async function vistaPieza(id) {
   // ir: a qué parte de la pestaña lleva; solo: se esconde si ya estás en esa pestaña (lo que enseña ya se ve). M5: el texto puede llevar un nombre
   const bTab = (t, txt, prim = true, ir = '', solo = false) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${esc(t)}"${ir ? ` data-ir="${esc(ir)}"` : ''}${solo ? ' data-solo="1"' : ''}>${esc(txt)}</button>`;
   let toca = null; // [icono, título, detalle, botones, tono]
-  if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#btn-corr'), ''];
+  if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, carr ? 'Mira el diseño y apunta lo que cambiarías, o apruébalo.' : 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#btn-corr'), ''];
   else if (dueno && ['dudas', 'error'].includes(p.editar)) toca = ['info', p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó', p.editor_dudas || '', bTab('edicion', 'Ver y volver a mandar'), 'warn'];
   else if (p.editar === 'editando') toca = ['film', 'Editándose', ultimoPaso, bTab('edicion', 'Ver los pasos', false, '', true), 'acc'];
   else if (['pedido', 'corregir'].includes(p.editar)) toca = ['clock', p.editar === 'corregir' ? 'Corrección en cola del editor automático' : 'En cola del editor automático', p.bruto_ruta ? 'Empieza en cuanto le toque.' : cortaSolo(p) ? cortaSolo(p) + '.' : 'Falta el bruto: súbelo a ' + dondeBruto(p) + '.', bTab('edicion', 'Ver', false), ''];
@@ -571,10 +575,11 @@ async function vistaPieza(id) {
   }
   else if (puedeMandarA(p, dueno) && !p.editar && !p.asignado_a && (p.bruto_ruta || p.bruto_url || !faseAntes(p.fase, 'grabado'))) toca = ['film', 'Lista para editar', 'Escribe las indicaciones y mándala al editor automático.', bTab('edicion', 'Mandar a editar'), ''];
   else if (editaFicha && ['idea', 'guion'].includes(p.fase)) toca = ['file', p.fase === 'idea' ? 'Es una idea' : 'En guion', [p.idea, p.guion_gancho, p.guion_desarrollo].some(x => (x || '').trim()) ? 'Sigue con el guion cuando quieras.' : 'Todavía no tiene nada escrito: empieza por la idea y el gancho.', bTab('guion', 'Escribir el guion'), ''];
-  else if (r === 'colaborador' && !editaFicha) toca = ['eye', 'Solo lectura', 'Puedes subir el bruto y escribir en el chat de la pieza.', '', ''];
+  else if (r === 'colaborador' && !editaFicha) toca = ['eye', 'Solo lectura', carr ? 'Puedes escribir en el chat de la pieza.' : 'Puedes subir el bruto y escribir en el chat de la pieza.', '', ''];
   const tocaHtml = toca ? `<div class="toca ${toca[4]}"><span class="toca-ic">${ico(toca[0])}</span><div class="grow"><b>${esc(toca[1])}</b>${toca[2] ? `<span>${esc(toca[2])}</span>` : ''}</div>${toca[3] ? `<div class="toca-bt">${toca[3]}</div>` : ''}</div>` : '';
 
   // Vídeo: el editado (o la previa del Mac) con «Corregir aquí»; en el ordenador va en su columna, en el móvil dentro de Edición
+  const ancho = matchMedia('(min-width: 1000px)').matches;   // en el ordenador, el vídeo en su columna
   const borr = store.get('corr:' + id, []);
   const vert = p.formato !== 'largo';
   const hayVideoRev = !!p.editado_url;
@@ -587,7 +592,7 @@ async function vistaPieza(id) {
   // 0.13.4 · «Corregir aquí» debajo del vídeo, como en la Panel (Moha: «prefiero que salga debajo del vídeo […] le daba a
   // "Corregir aquí" y se abría una cajita para ponerle comentarios y se marcaba el minuto solo»). Hasta que se aprueba; después,
   // «Editar» la vuelve a abrir; publicada, nada.
-  const hayVid = fuente && fuente.tipo !== 'publicado' && !carr;
+  const hayVid = fuente && fuente.tipo !== 'publicado' && !carr;   // (el carrusel, con su propia caja: más abajo)
   const leeMin = /id="(vv|vp)"/.test(videoHtml);
   const hayEditado = (p.version_actual || 0) > 0 || !!p.editado_url;
   const aprobada = ['listo', 'programado'].includes(p.fase);
@@ -597,13 +602,19 @@ async function vistaPieza(id) {
   const nCon = borr.filter(c => (c.texto || '').trim()).length;
   const txtMandar = hayEditado ? `Mandar correcciones${nCon ? ` (${nCon})` : ''}` : aMano ? 'Guardar indicaciones' : 'Mandar a editar';
   let corrCtl = '';
+  const borradorHtml = `<div class="borrador" id="borrador"${carr ? ' data-sin-min="1"' : ''}>${borr.map((c, i) => filaCorr(c, i, carr)).join('')}</div>`;
   if (dueno && hayVid && p.editar === 'editando' && p.fase !== 'publicado') corrCtl = `<div class="corr-aqui"><p class="corr-ocupado">${ico('film')}Editándose ahora… Cuando termine, podrás corregir aquí.</p></div>`;
   else if (puedeCorr) corrCtl = `<div class="corr-aqui">
       <button class="btn primary btn-corr" id="btn-corr" data-act="corregir-aqui">${ico('edit')}<span>Corregir aquí</span>${leeMin ? `<span class="min-pill" id="min-vivo">${esc(mmss(S.vt[kVid] || 0))}</span>` : ''}</button>
       ${leeMin ? '' : '<p class="help">Con la vista de Drive no se puede leer el minuto: escríbelo en cada corrección.</p>'}
-      <div class="borrador" id="borrador">${borr.map(filaCorr).join('')}</div>
+      ${ancho ? '' : borradorHtml}
       <div class="botonera corr-bot"${borr.length || revisa ? '' : ' hidden'}><button class="btn primary" data-act="mandar-corr" data-hay-editado="${hayEditado ? 1 : 0}"${borr.length ? '' : ' hidden'}>${ico(!hayEditado && aMano ? 'check' : 'send')}<span class="corr-txt">${esc(txtMandar)}</span></button>${revisa && hayEditado ? `<button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button>` : ''}</div>
       ${!hayEditado ? `<p class="help corr-ayuda"${borr.length ? '' : ' hidden'}>${aMano ? `Todavía no hay versión editada: se guardan en las indicaciones, con su minuto, para ${esc(nombreEditor(p))}.` : 'Todavía no hay versión editada: se añaden a las indicaciones, con su minuto, y se manda a editar.'}</p>` : ''}</div>`;
+  else if (dueno && carr && revisa) corrCtl = `<div class="corr-aqui carr">
+      <button class="btn primary btn-corr" id="btn-corr" data-act="corregir-aqui">${ico('edit')}<span>Añadir corrección</span></button>
+      <p class="help">Di qué cambiarías del diseño (qué diapositiva y qué). Cuando acabes, mándalas o apruébalo.</p>
+      ${borradorHtml}
+      <div class="botonera corr-bot"><button class="btn primary" data-act="mandar-corr" data-hay-editado="1"${borr.length ? '' : ' hidden'}>${ico('send')}<span class="corr-txt">${esc(txtMandar)}</span></button><button class="btn ok" data-act="aprobar">${ico('check')}Aprobar</button></div></div>`;
   else if (dueno && aprobada) corrCtl = `<div class="corr-aqui"><button class="btn" data-act="volver-editar" data-programada="${p.fase === 'programado' ? 1 : 0}">${ico('edit')}Editar</button><span class="help">Vuelve a revisión para marcar cambios.</span></div>`;
   // los enlaces del vídeo («Abrir el editado», «Bruto»), debajo del botón y pequeños
   const vLinks = (videoHtml.match(/<div class="vlinks">[\s\S]*?<\/div>/) || [''])[0];
@@ -611,7 +622,6 @@ async function vistaPieza(id) {
   const bloqueVideo = videoHtml ? `<section class="blk fvideo"><div class="bhd"><h2>${ico('play')}${esc((fuente && fuente.titulo) || (hayVideoRev ? 'Editado' : 'Vista previa'))}</h2></div>${videoSolo}${corrCtl}${corrCtl && vLinks ? vLinks.replace('class="vlinks"', 'class="vlinks bajo"') : ''}</section>` : '';
   // En el móvil, el vídeo también arriba del resumen (sin ids: los de «Corregir aquí» son los de la pestaña Edición)
   const videoResumen = fuente && !carr ? `<section class="blk fvideo fvideo-res"><div class="bhd"><h2>${ico('play')}${esc(fuente.titulo)}</h2></div>${videoFicha(fuente, pvUrl, vert, false)}</section>` : '';
-  const ancho = matchMedia('(min-width: 1000px)').matches;   // en el ordenador, el vídeo en su columna
 
   // Edición: bruto, editado, listo para revisar
   const abiertaManual = r === 'editor' || (!p.asignado_claude && (subeEditado || subeBruto) && !p.bruto_url);
@@ -622,16 +632,19 @@ async function vistaPieza(id) {
       ${S.esp.drive_editados ? `<p class="help">Súbelo a la carpeta compartida y pega aquí su enlace: ${enlace(S.esp.drive_editados, 'Carpeta «Editados» del espacio')}</p>` : ''}
       <div class="subida"><input class="inp" id="editado" type="url" placeholder="https://drive.google.com/file/d/…"><input class="inp" id="nota-ed" placeholder="Nota (opcional): qué has cambiado"></div>
       <div class="botonera">${['grabado', 'editando'].includes(p.fase) || !p.version_actual ? `<button class="btn primary" data-act="subir-y-mandar">${ico('send')}Subir y mandar a revisar</button>` : ''}<button class="btn ghost" data-act="subir-editado">${ico('upload')}Solo subir</button></div>
-      ${datos.modo === 'demo' ? `<button class="btn sm ghost" data-act="usar-muestra">${ico('play')}Usar el vídeo de muestra (prueba)</button>` : ''}` : ''}
+      ${datos.modo === 'demo' && !carr ? `<button class="btn sm ghost" data-act="usar-muestra">${ico('play')}Usar el vídeo de muestra (prueba)</button>` : ''}` : ''}
     ${marcaListo && !abiertas.length ? `<div class="botonera"><button class="btn" data-act="listo">${ico('check')}Mandar a revisar la versión ${p.version_actual} (ya subida)</button>${abiertas.length ? `<span class="pill rosa">${abiertas.length} sin marcar</span>` : ''}</div>` : ''}
   </details>`;
 
   // Correcciones agrupadas por versión
+  const leeMinEnv = !carr && leeMin;   // 9 · el minuto, un botón si el vídeo deja moverse (no con la vista de Drive)
   const porVersion = {}; p.correcciones.forEach(c => { (porVersion[c.version] = porVersion[c.version] || []).push(c); });
   const correcciones = p.correcciones.length ? `<section class="blk" id="corrs"><div class="bhd"><h2>${ico('edit')}Correcciones</h2><span class="grow"></span>${abiertas.length && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${abiertas.length} por hacer</span>` : '<span class="pill ok">Todas cerradas</span>'}</div>
-    ${Object.keys(porVersion).sort((a, b) => b - a).map(v => `<div class="vgrupo">Sobre la versión ${v}</div><ul class="clist">${porVersion[v].map(c => `<li class="${c.hecha ? 'hecha' : ''}">
-      <input type="checkbox" data-act="corr-hecha" data-id="${c.id}" ${c.hecha ? 'checked' : ''} ${cierraCorr ? '' : 'disabled'} aria-label="Hecha"><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>
-      <span class="ct">${esc(c.texto)}<span class="cm">${esc((persona(c.autor_id) || {}).nombre || '')} · ${esc(fechaHora(c.creado))}${c.hecha ? (!faseAntes(p.fase, 'listo') && c.hecha_por && c.hecha_por !== p.asignado_a && (persona(c.hecha_por) || {}).rol === 'dueno' ? ` · no hizo falta: cerrada al aprobar${c.hecha_en ? ' el ' + esc(fechaHora(c.hecha_en)) : ''}` : ` · hecha por ${esc((persona(c.hecha_por) || {}).nombre || '')}`) : ''}</span></span></li>`).join('')}</ul>`).join('')}</section>` : '';
+    ${Object.keys(porVersion).sort((a, b) => b - a).map(v => { const pend = porVersion[v].filter(c => !c.hecha), hechas = porVersion[v].filter(c => c.hecha);
+      return `<div class="vg"><div class="vgrupo">Sobre la versión ${v}</div><ul class="clist pend">${pend.map(filaEnviada).join('')}</ul>${hechas.length ? `<details class="hechas"${ancho ? ' open' : ''}><summary>${ico('check')}<span class="nh">${hechas.length} ${hechas.length === 1 ? 'hecha' : 'hechas'}</span>${ico('down')}</summary><ul class="clist">${hechas.map(filaEnviada).join('')}</ul></details>` : ''}</div>`; }).join('')}</section>` : '';
+  function filaEnviada(c) { return `<li class="${c.hecha ? 'hecha' : ''}" data-corr="${c.id}">
+      <input type="checkbox" data-act="corr-hecha" data-id="${c.id}" ${c.hecha ? 'checked' : ''} ${cierraCorr ? '' : 'disabled'} aria-label="Hecha">${c.minuto != null && leeMinEnv ? `<button class="min ir-min" data-act="ir-min" data-s="${c.minuto}" aria-label="Llevar el vídeo a ${esc(mmss(c.minuto))}">${esc(mmss(c.minuto))}</button>` : `<span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>`}
+      <span class="ct">${esc(c.texto)}<span class="cm">${esc((persona(c.autor_id) || {}).nombre || '')} · ${esc(fechaHora(c.creado))}${c.hecha ? (!faseAntes(p.fase, 'listo') && c.hecha_por && c.hecha_por !== p.asignado_a && (persona(c.hecha_por) || {}).rol === 'dueno' ? ` · no hizo falta: cerrada al aprobar${c.hecha_en ? ' el ' + esc(fechaHora(c.hecha_en)) : ''}` : ` · hecha por ${esc((persona(c.hecha_por) || {}).nombre || '')}`) : ''}</span></span></li>`; }
 
   const versiones = p.versiones.length ? `<details class="blk plegable versiones-blk"${p.versiones.length <= 2 ? ' open' : ''}><summary class="bhd"><h2>${ico('list')}Versiones <span class="tcnt">${p.versiones.length}</span></h2><span class="grow"></span>${ico('down')}</summary><ul class="versiones">${p.versiones.slice().reverse().map(v => `<li><span class="vn">v${v.n}</span><div class="grow"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.nota || 'Sin nota')}</a><div class="small muted">${esc((persona(v.subida_por) || {}).nombre || '')} · ${esc(fechaHora(v.creado))}</div></div></li>`).join('')}</ul></details>` : '';
 
@@ -694,12 +707,21 @@ async function vistaPieza(id) {
   const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${ancho ? '' : videoResumen}<div class="rgrid${ancho && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !carr ? `<div class="rmedia">${videoResumen || hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
   // 0.13.5 · las indicaciones de una pieza que edita una persona a mano, a la vista en Edición (para quien la edita y para el dueño)
-  const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || dueno)
-    ? `<section class="blk ind-persona"><div class="bhd"><h2>${ico('list')}Indicaciones para ${mia ? 'ti' : esc(nombreEditor(p))}</h2></div>${textoBloque('indicaciones', '', p.indicaciones, dueno, 'Qué cortar, qué poner en pantalla, referencias… (con «Corregir aquí» se añaden con su minuto)')}</section>` : '';
+  const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || (dueno && p.fase !== 'publicado'))
+    ? `<section class="blk ind-persona"><div class="bhd"><h2>${ico('list')}Indicaciones para ${mia ? 'ti' : esc(nombreEditor(p))}</h2></div>${textoBloque('indicaciones', '', p.indicaciones, dueno && p.fase !== 'publicado', 'Qué cortar, qué poner en pantalla, referencias… (con «Corregir aquí» se añaden con su minuto)')}</section>` : '';
   // 0.17.0 · Moha: «organiza la página mejor para que esté el video arriba y lo demás abajo […] que quede bien bonito, bien
   // organizado y fácil de usarse». Nada fijo con «sticky»: todo se ve bajando la página, con cualquier número de correcciones.
-  const zonaRev = bloqueVideo || correcciones ? `<div class="rev-zona ${vert ? 'vert' : 'hor'}${bloqueVideo && correcciones ? ' dos' : ''}">${bloqueVideo ? `<div class="rev-video">${bloqueVideo}</div>` : ''}${correcciones ? `<div class="rev-lista">${correcciones}</div>` : ''}</div>` : '';
-  const edicionTab = carr ? `${correcciones}${versiones}${edicion}` : `${zonaRev}${cajaMac}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${versiones}${edicion}${bloqueClips(p, dueno, petClips)}`;
+  // 0.17.0 (revisión): en el ordenador, lo que se está escribiendo va a la derecha, encima de lo enviado; a la izquierda solo el
+  // vídeo, «Corregir aquí», «Mandar» y «Aprobar», y cabe en una pantalla. Los reels, siempre a unos 420 px con lo demás al lado.
+  const escribiendo = ancho && corrCtl && /btn-corr/.test(corrCtl) ? `<section class="blk escribiendo"${borr.length ? '' : ' hidden'}><div class="bhd"><h2>${ico('edit')}Lo que estás escribiendo</h2></div>${borradorHtml}</section>` : '';
+  const resto = `${cajaMac}${indPersona}${bloqueEstiloPieza(p, dueno)}${cajaMac && p.editar === 'editando' ? '' : bloqueAuto(p, dueno)}${versiones}${edicion}${bloqueClips(p, dueno, petClips)}`;
+  const derecha = `${escribiendo}${correcciones}`;
+  const zonaRev = !bloqueVideo ? derecha : ancho && vert
+    ? `<div class="rev-zona vert"><div class="rev-video">${bloqueVideo}</div><div class="rev-lista">${derecha}${resto}</div></div>`
+    : `<div class="rev-zona ${vert ? 'vert' : 'hor'}${ancho && derecha ? ' dos' : ''}"><div class="rev-video">${bloqueVideo}</div>${derecha ? `<div class="rev-lista">${derecha}</div>` : ''}</div>`;
+  const edicionVacia = carr && !subeEditado && !(marcaListo && !abiertas.length);   // 10 · «El diseño», solo si hay algo que hacer ahí
+  const edicionTab = carr ? `${corrCtl ? `<section class="blk corr-carr"><div class="bhd"><h2>${ico('edit')}Correcciones del diseño</h2></div>${corrCtl}</section>` : ''}${correcciones}${versiones}${edicionVacia ? '' : edicion}`
+    : `${zonaRev}${ancho && vert && bloqueVideo ? '' : resto}`;
   const cuerpo = `${tocaHtml.replace(new RegExp(`data-t="${tab}" data-solo="1"`, 'g'), '$& hidden')}${pestanas}${panel('resumen', resumen)}${panel('guion', guion)}${panel('edicion', edicionTab)}${panel('chat', chat)}`;
   const conVideo = false;   // 0.17.0: el vídeo va dentro de Edición (arriba) y en Resumen; ya no hay columna fija
   const deColab = p.creado_por && p.creado_por !== S.yo.id && (persona(p.creado_por) || {}).rol === 'colaborador';
@@ -778,15 +800,32 @@ const EDITAR_TXT = { pedido: ['En cola del editor automático', ''], editando: [
   dudas: ['El editor tiene dudas', 'warn'], error: ['La edición no terminó', 'warn'], espera: ['En espera', ''], aprobado: ['Aprobada', 'ok'] };
 const puedeMandarA = (p, dueno) => dueno && p.fase !== 'publicado' && !['listo', 'programado'].includes(p.fase) && p.editar !== 'editando';   // 0.13.4: hasta que se aprueba (después, «Editar»)
 // 0.13.4 · las cajitas de «Corregir aquí»: una fila, sus escuchas y el botón de mandar (sin volver a pintar la ficha)
-const filaCorr = (c, i) => `<div class="corr"><input class="inp minuto" data-borr-min="${i}" value="${esc(c.minuto == null ? '' : mmss(c.minuto))}" placeholder="m:ss" aria-label="Minuto" inputmode="numeric"><textarea class="inp" data-borr="${i}" placeholder="Qué cambiarías en ese momento…">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`;
+const filaCorr = (c, i, sinMin) => `<div class="corr${sinMin ? ' sin-min' : ''}">${sinMin ? '' : `<input class="inp minuto" data-borr-min="${i}" value="${esc(c.minuto == null ? '' : mmss(c.minuto))}" placeholder="m:ss" aria-label="Minuto" inputmode="numeric">`}<textarea class="inp crece" rows="1" data-borr="${i}" placeholder="${sinMin ? 'Qué cambiarías del diseño…' : 'Qué cambiarías en ese momento…'}">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`;
+// Mover una corrección enviada entre las de por hacer y «N hechas», sin volver a pintar la página
+function moverCorr(li, hecha) {
+  if (!li) return;
+  li.classList.toggle('hecha', hecha);
+  const vg = li.closest('.vg'); if (!vg) return;
+  let det = $('details.hechas', vg);
+  if (hecha && !det) { vg.insertAdjacentHTML('beforeend', `<details class="hechas"><summary>${ico('check')}<span class="nh"></span>${ico('down')}</summary><ul class="clist"></ul></details>`); det = $('details.hechas', vg); }
+  (hecha ? $('ul', det) : $('ul.pend', vg)).appendChild(li);
+  const n = det ? $$('li', det).length : 0;
+  if (det) { if (!n) det.remove(); else $('.nh', det).textContent = `${n} ${n === 1 ? 'hecha' : 'hechas'}`; }
+  const quedan = (S.pieza.correcciones || []).filter(x => !x.hecha).length, pill = $('#corrs .bhd .pill');
+  if (pill) { pill.className = 'pill ' + (quedan ? 'rosa' : 'ok'); pill.textContent = quedan ? `${quedan} por hacer` : 'Todas cerradas'; }
+}
 function enlazarCorr(fila) {
   if (!fila || !S.pieza) return;
   const t = $('[data-borr]', fila), m = $('[data-borr-min]', fila);
+  // 5 · la caja crece con el texto (con «field-sizing» donde se puede; si no, aquí: Safari)
+  const crece = () => { if (t && !(globalThis.CSS && CSS.supports && CSS.supports('field-sizing', 'content'))) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; } };
+  if (t) { crece(); t.addEventListener('input', crece); }
   if (t) t.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); if (b[+t.dataset.borr]) { b[+t.dataset.borr].texto = t.value; store.set('corr:' + S.pieza.id, b); actualizarCorr(); } });
   if (m) m.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); if (b[+m.dataset.borrMin]) { b[+m.dataset.borrMin].minuto = leerMin(m.value); store.set('corr:' + S.pieza.id, b); } });
 }
 function actualizarCorr() {
   const b = store.get('corr:' + ((S.pieza || {}).id), []), bt = $('[data-act="mandar-corr"]'), bot = $('.corr-bot'), ay = $('.corr-ayuda');
+  const escr = $('.escribiendo'); if (escr) escr.hidden = !b.length;
   if (!bt) return;
   const n = b.filter(c => (c.texto || '').trim()).length;
   bt.hidden = !b.length; if (bot) bot.hidden = !b.length && !$('[data-act="aprobar"]', bot); if (ay) ay.hidden = !b.length;
@@ -1813,7 +1852,7 @@ async function onClick(b) {
       const nav = $('.ftabs'); if (nav && b.closest('.toca')) nav.scrollIntoView({ block: 'start', behavior: 'smooth' });
       if (t === 'chat') { const l = $('#chl'); if (l) l.scrollTop = l.scrollHeight; }
       $$('.toca [data-solo]').forEach(x => { x.hidden = x.dataset.t === t; });
-      if (b.dataset.ir) { const d = $(b.dataset.ir); if (d) setTimeout(() => { d.scrollIntoView({ block: 'center', behavior: 'smooth' }); if (d.focus) d.focus(); }, 60); }
+      if (b.dataset.ir) { const d = $(b.dataset.ir); if (d) setTimeout(() => { const z = d.closest && d.closest('.rev-zona'); (z || d).scrollIntoView({ block: z ? 'start' : 'center', behavior: 'smooth' }); if (d.focus) d.focus({ preventScroll: true }); }, 60); }   // 0.17.0: «Revisar» deja a la vista toda la zona (vídeo y botón)
       if (t === 'guion' && !b.classList.contains('ftab')) { const vacio = $$('[data-panel=guion] textarea[data-campo]').find(x => !x.value.trim()) || $('[data-panel=guion] textarea[data-campo]'); if (vacio) setTimeout(() => vacio.focus(), 60); }
       return;
     }
@@ -1876,9 +1915,11 @@ async function onClick(b) {
       const bo = store.get('corr:' + id, []); bo.push({ minuto: m, texto: '' }); store.set('corr:' + id, bo);
       const caja = $('#borrador');
       if (!caja) { await render(true); return; }
-      caja.insertAdjacentHTML('beforeend', filaCorr(bo.at(-1), bo.length - 1));   // sin volver a pintar: el vídeo se queda donde estaba
+      caja.insertAdjacentHTML('beforeend', filaCorr(bo.at(-1), bo.length - 1, caja.dataset.sinMin === '1'));   // sin volver a pintar: el vídeo se queda donde estaba
       enlazarCorr(caja.lastElementChild); actualizarCorr();
-      const t = m == null ? $('[data-borr-min]', caja.lastElementChild) : $('[data-borr]', caja.lastElementChild); if (t) { t.focus(); t.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+      const t = (m == null && $('[data-borr-min]', caja.lastElementChild)) || $('[data-borr]', caja.lastElementChild);
+      // sin mover la página: la caja tiene su propio scroll (así el vídeo sigue entero a la vista)
+      if (t) { t.focus({ preventScroll: true }); caja.scrollTop = caja.scrollHeight; const r_ = t.getBoundingClientRect(); if (r_.bottom > innerHeight || r_.top < 0) t.scrollIntoView({ block: 'nearest' }); }
       return;
     }
     case 'volver-editar': {
@@ -1907,7 +1948,21 @@ async function onClick(b) {
       return accion(b, async () => { await datos.aprobar(id); store.del('corr:' + id); },
         sinMarcar.length ? `Aprobada: pasa a Listo (${sinMarcar.length === 1 ? 'la corrección sin marcar queda cerrada' : `las ${sinMarcar.length} correcciones sin marcar quedan cerradas`})` : 'Aprobada: pasa a Listo');
     }
-    case 'corr-hecha': return accion(null, () => datos.marcarCorreccion(b.dataset.id, b.checked));
+    case 'corr-hecha': {
+      const hecha = b.checked; b.disabled = true;
+      try { await datos.marcarCorreccion(b.dataset.id, hecha); }
+      catch (e) { b.checked = !hecha; b.disabled = false; toast(e instanceof SinPermiso ? 'Sin permiso: ' + e.message : e.message || String(e), 1); return; }
+      b.disabled = false;
+      const c = (S.pieza.correcciones || []).find(x => x.id === b.dataset.id); if (c) c.hecha = hecha;
+      moverCorr(b.closest('li'), hecha);
+      return;
+    }
+    case 'ir-min': {   // 9 · el minuto de una corrección lleva el vídeo ahí
+      const v = $('#vv') || $('#vp'); if (!v) return;
+      try { v.currentTime = +b.dataset.s; } catch (e) { /* aún sin cargar */ }
+      const r_ = v.getBoundingClientRect(); if (r_.top < 0 || r_.bottom > innerHeight) v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
     case 'enviar': {
       const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus();
       const aClaude = esDueno() && (b.dataset.claude === '1' || /^claude\s*[,:]/i.test(txt));   // «Claude, …» también le pregunta

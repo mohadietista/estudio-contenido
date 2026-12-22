@@ -1140,20 +1140,49 @@ textarea.inp.crece{field-sizing:content;min-height:40px;resize:none;overflow:hid
 .pedido-por{margin:10px 0 6px;overflow-wrap:anywhere}
 .est-espera{align-self:center}
 /* ---------------------------------------------------------------- 0.17.0 · Edición: el vídeo arriba y lo demás debajo */
-.rev-zona{display:grid;gap:16px;align-items:start;margin-top:14px}
+.rev-zona{display:grid;gap:16px;align-items:start;margin-top:14px;grid-template-columns:minmax(0,1fr);scroll-margin-top:84px}
 .rev-zona>div>.blk:first-child{margin-top:0}
 .rev-zona .fvideo{margin-top:0}
-.rev-zona .borrador{max-height:min(38vh,360px);overflow:auto;overscroll-behavior:contain}
-.rev-zona .borrador:empty{display:none}
+.rev-lista>.blk:first-child{margin-top:0}
+/* lo que se está escribiendo: cada caja crece con su texto y el conjunto tiene su propio scroll (sin un scroll dentro de otro) */
+.borrador{max-height:min(42vh,420px);overflow-y:auto}
+.borrador:empty{display:none}
+.corr textarea.inp.crece{min-height:44px;overflow:hidden}
 #corrs .clist{margin-bottom:4px}
+#corrs .vg+.vg{margin-top:6px}
+/* el minuto de una corrección enviada lleva el vídeo ahí */
+.clist .ir-min{border:0;background:var(--accent-soft);border-radius:7px;padding:1px 6px;cursor:pointer;font:inherit;font-variant-numeric:tabular-nums;font-weight:700;font-size:13px;color:var(--rosa);min-width:44px}
+.clist .ir-min:hover{filter:brightness(1.08)}
+/* las hechas, plegadas en «N hechas» */
+details.hechas{margin-top:8px}
+details.hechas>summary{display:flex;align-items:center;gap:7px;cursor:pointer;list-style:none;font-size:13px;font-weight:650;color:var(--muted);padding:6px 2px}
+details.hechas>summary::-webkit-details-marker{display:none}
+details.hechas>summary svg.ui{width:15px;height:15px}
+details.hechas>summary svg.ui:last-child{margin-left:auto;transition:transform .15s}
+details.hechas[open]>summary svg.ui:last-child{transform:rotate(180deg)}
+details.hechas .clist{margin-top:4px}
+.corr-carr .corr-aqui{margin-top:0}
 @media (min-width:1000px){
-  .rev-zona.dos.hor{grid-template-columns:minmax(0,1.65fr) minmax(300px,1fr)}
-  .rev-zona.dos.vert{grid-template-columns:minmax(320px,420px) minmax(0,1fr)}
-  .rev-zona .fv.hor video,.rev-zona .fv.hor iframe{max-height:calc(100vh - 330px)}
-  .rev-zona .fv.vert video,.rev-zona .fv.vert iframe{max-height:calc(100vh - 430px);min-height:300px;max-width:100%}
-  .rev-zona.dos .rev-lista #corrs{max-height:calc(100vh - 170px);overflow:auto;overscroll-behavior:contain;position:relative}
-  .rev-zona.dos .rev-lista #corrs>.bhd{position:sticky;top:-14px;background:var(--card);z-index:1;padding-top:2px}
+  /* los reels, siempre a unos 420 px, con lo demás al lado; los largos, el vídeo ancho y las correcciones al lado */
+  .rev-zona.vert{grid-template-columns:minmax(300px,420px) minmax(0,1fr)}
+  .rev-zona.dos.hor{grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr)}
+  /* a la izquierda, el vídeo, «Corregir aquí», «Mandar» y «Aprobar»: cabe en una pantalla */
+  .rev-zona .fv.hor video,.rev-zona .fv.hor iframe{max-height:calc(100vh - 400px)}
+  .rev-zona .fv.vert video,.rev-zona .fv.vert iframe{max-height:calc(100vh - 400px);min-height:300px;max-width:100%;width:100%}
+  /* a la derecha, lo que se escribe (encima) y lo enviado, cada uno con su alto limitado; la rueda sigue bajando la página al acabar */
+  .rev-lista .escribiendo .borrador{max-height:min(40vh,380px)}
+  .rev-lista #corrs{max-height:calc(100vh - 170px);overflow-y:auto}
+  .rev-lista #corrs>.bhd{position:sticky;top:-14px;background:var(--card);z-index:1;padding-top:2px}
   .fpanel[data-panel="resumen"] .rmedia .fvideo-res{margin-top:14px}
 }
-@media (max-width:999px){.rev-zona{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:999px){
+  /* en el móvil, el reel un poco más bajo en la zona de revisión: cabe con «Corregir aquí» y la caja que se escribe */
+  .rev-zona .fv.vert video,.rev-zona .fv.vert iframe{max-height:min(50vh,440px)}
+  /* en el móvil, el minuto y la X arriba, y el texto con todo el ancho */
+  .corr{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"min . x" "txt txt txt";gap:6px 8px}
+  .corr.sin-min{grid-template-areas:". . x" "txt txt txt"}
+  .corr .inp.minuto{grid-area:min}
+  .corr textarea.inp{grid-area:txt;width:100%}
+  .corr .iconbtn{grid-area:x;margin-top:0}
+}
 .versiones-blk>summary h2 .tcnt{margin-left:6px}

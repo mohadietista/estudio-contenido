@@ -153,7 +153,7 @@ function semillaDemo() {
     p({ titulo: 'Qué como el día antes de competir', fase: 'publicado', fecha: sumarDias(L, -5), hora: '20:00', asignado_a: 'u-ayman', bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto', editado_url: 'demo/muestra.mp4', version_actual: 1 }),
     p({ titulo: 'Creatina: lo que nadie te cuenta', fase: 'grabado', fecha: sumarDias(L, 1), hora: '20:00', asignado_claude: true, bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto-2', indicaciones: 'Estilo natural, subtítulos grandes.' }),
     p({ titulo: 'Vídeo largo: cómo hacer un corte de peso seguro', formato: 'largo', canal_id: C_YT, redes: ['youtube'], fase: 'guion', fecha: sumarDias(L, 3), hora: '20:00', idea: 'Paso a paso de la semana del pesaje, con lo que dice la evidencia.' }),
-    p({ titulo: 'Tier list de desayunos para entrenar', fase: 'editando', fecha: sumarDias(L, 4), hora: '20:00', asignado_a: 'u-ayman', bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto-3', indicaciones: 'Estilo lista: fotos redondas al nombrar cada desayuno. Música suave.' }),
+    p({ titulo: 'Tier list de desayunos para entrenar', fase: 'editando', fecha: sumarDias(L, 4), hora: '20:00', asignado_a: 'u-ayman', bruto_url: 'https://drive.google.com/drive/folders/ejemplo-bruto-3', indicaciones: 'Fotos redondas al nombrar cada desayuno. Música suave.' }),
     p({ titulo: 'Carrusel: 5 errores al volver de vacaciones', formato: 'carrusel', redes: ['instagram'], fase: 'idea', creado_por: 'u-sara', idea: 'Ideas sueltas que salieron hablando con atletas del gimnasio.' }),
     p({ titulo: 'Clip del vídeo de creatina', formato: 'clip', canal_id: C_ZOURI, redes: ['youtube'], fase: 'por_grabar', fecha: sumarDias(L, 6), hora: '15:00' }),
   ];

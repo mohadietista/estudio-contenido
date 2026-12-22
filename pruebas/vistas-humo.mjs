@@ -1112,6 +1112,61 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   }
   if (R) { const h = await ver('#/pieza/' + R.id); ok(/class="rev-zona[^"]*"><div class="rev-video">[^]*?id="btn-corr"/.test(h), '«Corregir aquí», debajo del vídeo, en la zona de revisión'); }
 }
+// ---------- 0.17.0 (revisión) · corregir mientras se ve el vídeo, carrusel en revisión, publicado y colaboradora
+{
+  const store_set = (k, v) => localStorage.setItem('estudio-' + k, JSON.stringify(v));
+  await entra('u-moha');
+  // la ficha en revisión con vídeo que lee el minuto y 3 correcciones (una hecha)
+  const canalR = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
+  const T = await datos.crearPieza(S.esp.id, { canal_id: canalR, titulo: 'Reel para corregir viendo el vídeo', fase: 'por_grabar', formato: 'reel' });
+  await datos.asignar(T.id, 'u-ayman'); await datos.actualizarPieza(T.id, { fase: 'editando' });
+  await datos.subirEditado(T.id, 'demo/muestra-vertical.mp4', 'v1'); await datos.listoParaRevisar(T.id);
+  await datos.corregir(T.id, [{ minuto: 2, texto: 'Primera' }, { minuto: 4, texto: 'Segunda' }, { minuto: null, texto: 'Sin minuto' }]);
+  await datos.subirEditado(T.id, 'demo/muestra-vertical.mp4', 'v2'); await datos.listoParaRevisar(T.id);
+  await entra('u-moha'); const c0 = (await datos.pieza(T.id)).correcciones[0]; await datos.marcarCorreccion(c0.id, true);
+  localStorage.setItem('estudio-tab:' + T.id, JSON.stringify('edicion'));
+  store_set('corr:' + T.id, [{ minuto: 3, texto: 'Escribiendo' }]);
+  let h = await ver('#/pieza/' + T.id);
+  ok(/data-act="ir-min" data-s="4" aria-label="Llevar el vídeo a 0:04">0:04<\/button>/.test(h) && /<span class="min">—<\/span>/.test(h), 'el minuto de cada corrección, un botón que lleva el vídeo ahí (sin minuto, solo texto)');
+  ok(/<details class="hechas"><summary>[^]*?<span class="nh">1 hecha<\/span>/.test(h) && /<ul class="clist pend">[^]*?Segunda/.test(h), 'las hechas, juntas en una línea plegada «1 hecha»');
+  ok(/<textarea class="inp crece" rows="1" data-borr="0"/.test(h), 'cada caja de corrección crece con el texto');
+  ok(!/overscroll-behavior:contain/.test(_rf(new URL('../app/estilos.css', import.meta.url), 'utf8').split('0.17.0 · Edición')[1] || ''), 'la lista de correcciones no se queda con la rueda (la página sigue bajando)');
+  const fuente17 = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
+  ok(/case 'corr-hecha': \{[^]*?moverCorr\(/.test(fuente17) && !/case 'corr-hecha': return accion\(/.test(fuente17), 'marcar una corrección como hecha no vuelve a pintar la página (la mueve a «N hechas»)');
+  ok(/'\.media video, \.fvideo video'/.test(fuente17) && /querySelectorAll\('#corrs, #borrador, \.rev-lista'\)/.test(fuente17), 'y si algo vuelve a pintar, el vídeo y el scroll de las listas se quedan donde estaban');
+  store_set('corr:' + T.id, []);
+  // carrusel en revisión: «Añadir corrección» (sin minuto) y «Aprobar»; la tarjeta no habla de minutos
+  const K = S.piezas.find(x => x.formato === 'carrusel');
+  await datos.actualizarPieza(K.id, { fase: 'editando' }).catch(() => {});
+  await datos.subirEditado(K.id, 'https://drive.google.com/file/d/carrusel/view', 'v1'); await datos.listoParaRevisar(K.id);
+  await entra('u-moha'); localStorage.setItem('estudio-tab:' + K.id, JSON.stringify('edicion'));
+  h = await ver('#/pieza/' + K.id);
+  ok(/Mira el diseño y apunta lo que cambiarías, o apruébalo\./.test(h) && !/en cada minuto/.test(h), 'carrusel en revisión: la tarjeta, sin minutos');
+  ok(/class="blk corr-carr"[^]*?<span>Añadir corrección<\/span>[^]*?data-act="aprobar"/.test(h) && /id="borrador" data-sin-min="1"/.test(h), '… «Añadir corrección» (sin minuto) y «Aprobar»');
+  ok(!/usar-muestra/.test(h), '… y sin «Usar el vídeo de muestra» (es un carrusel)');
+  store_set('corr:' + K.id, [{ minuto: null, texto: 'Diapositiva 2: el título más grande' }]);
+  h = await ver('#/pieza/' + K.id);
+  ok(/<div class="corr sin-min"><textarea class="inp crece" rows="1" data-borr="0" placeholder="Qué cambiarías del diseño…">/.test(h), '… cada corrección del carrusel, sin minuto');
+  await datos.corregir(K.id, [{ minuto: null, texto: 'Diapositiva 2: el título más grande' }]); store_set('corr:' + K.id, []);
+  ok((await datos.pieza(K.id)).correcciones.length === 1, '… y se mandan como las de un vídeo');
+  // la colaboradora, en un carrusel: sin «subir el bruto» y sin «El diseño» vacío
+  await entra('u-sara'); h = await ver('#/pieza/' + K.id).catch(() => '');
+  if (!/No se puede abrir/.test(h)) ok(!/subir el bruto/.test(h) && !/El diseño<\/h2>/.test(h), 'la colaboradora, en un carrusel: sin «Puedes subir el bruto» y sin «El diseño» vacío');
+  // publicado: las indicaciones, solo texto; vacías, no salen
+  await entra('u-moha');
+  const P = S.piezas.find(x => x.fase === 'publicado');
+  await datos.asignar(P.id, 'u-ayman').catch(() => {});
+  await entra('u-moha'); localStorage.setItem('estudio-tab:' + P.id, JSON.stringify('edicion'));
+  h = await ver('#/pieza/' + P.id);
+  ok(!/data-campo="indicaciones"/.test(h.split('data-panel="edicion"')[1] || ''), 'publicada: las indicaciones no se dejan escribir');
+  // la demo: el reel «Tier list» no dice «Estilo lista»
+  ok(!/Estilo lista/.test(_rf(new URL('../app/datos.js', import.meta.url), 'utf8')), 'en la demo, las indicaciones del reel no contradicen su estilo');
+  // abrir una pieza sin permiso: el aviso en la pantalla y nada en la consola
+  await entra('u-sara');
+  errores.length = 0; h = await ver('#/pieza/' + T.id);
+  ok(/No se puede abrir/.test(h) && !errores.some(e => /SinPermiso|Sin permiso/.test(e)), 'abrir una pieza sin permiso: el aviso, sin error en la consola');
+  await entra('u-moha');
+}
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');

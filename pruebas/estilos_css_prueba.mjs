@@ -137,7 +137,8 @@ const conIframe = (cuerpo, ancho = 375) => {
     const anchos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && e.getBoundingClientRect().right > w + 1 && v.getComputedStyle(e).position !== 'fixed');
     // lo que se queda fijo al bajar (sticky o fixed) y es más alto que la pantalla: lo de abajo nunca se vería (el fallo de la 0.16)
     const atascos = [...d.querySelectorAll('#app *')].filter(e => vis(e) && ['sticky', 'fixed'].includes(v.getComputedStyle(e).position) && !e.closest('.tabbar') && e.getBoundingClientRect().height > h - 40);   // el menú lateral es fijo a propósito (y baja por su cuenta)
-    document.getElementById('r').textContent = JSON.stringify([[d.documentElement.scrollWidth, w, anchos.slice(0, 4).map(nom), atascos.slice(0, 4).map(nom)]]);
+    const izq = d.querySelector('.rev-video'), escr = d.querySelector('.rev-lista .escribiendo');
+    document.getElementById('r').textContent = JSON.stringify([[d.documentElement.scrollWidth, w, anchos.slice(0, 4).map(nom), atascos.slice(0, 4).map(nom), izq ? Math.round(izq.getBoundingClientRect().height) : 0, h, !!escr]]);
   }, 80)); });<\/script></body></html>`;
 };
 for (const [k, cuerpo, ancho] of [...Object.entries(html375).map(([k, c]) => [k, c, 375]), ...PANTALLAS]) {
@@ -145,9 +146,13 @@ for (const [k, cuerpo, ancho] of [...Object.entries(html375).map(([k, c]) => [k,
   writeFileSync(f, conIframe(cuerpo, ancho));
   let r = await chrome(f, ancho + 100); if (!r) r = await chrome(f, ancho + 100);
   if (!r) { ok(false, `${k} a ${ancho} px: Chrome no ha devuelto la medida`); continue; }
-  const [[sw, w, anchos, atascos]] = r;
+  const [[sw, w, anchos, atascos, izq, alto, escr]] = r;
   ok(w === ancho && sw <= w && !anchos.length, `${k} a ${ancho} px: nada se sale por la derecha (la página mide ${sw} de ${w})${anchos.length ? ' · más anchos: ' + anchos.join(', ') : ''}`);
   ok(!atascos.length, `${k} a ${ancho} px: nada fijo más alto que la pantalla (todo se ve bajando)${atascos.length ? ' · ' + atascos.join(', ') : ''}`);
+  if (ancho >= 1000 && /edicion/.test(k)) {   // 0.17.0 (revisión): a la izquierda, el vídeo, «Corregir aquí», «Mandar» y «Aprobar», en una pantalla; lo que se escribe, a la derecha
+    ok(izq > 0 && izq <= alto - 60, `${k} a ${ancho} px: la columna del vídeo cabe en una pantalla (${izq} de ${alto} px)`);
+    ok(escr, `${k} a ${ancho} px: lo que se está escribiendo, en la columna de la derecha`);
+  }
 }
 rmSync(dir, { recursive: true, force: true });
 console.log(`\n${n - fallos}/${n} comprobaciones bien` + (fallos ? `, ${fallos} FALLAN` : ''));
