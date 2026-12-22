@@ -605,7 +605,7 @@ insert into resultado values ('23: … el editor sí', (select count(*) = 1 from
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into resultado values ('23: … y el dueño también', (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos' and name like '%prueba23%'));
 reset role; select set_config('request.jwt.claims', '', true);
-delete from estilo_ejemplos where video like '%prueba23%'; delete from storage.objects where name like '%prueba23%';
+delete from estilo_ejemplos where video like '%prueba23%';   -- el objeto de storage se queda: Supabase no deja borrarlo con SQL (se deshace con el resto al final)
 
 update estilos_peticiones set estado = 'hecha' where accion = 'mejorar' and clave = 'divulgativo' and estado = 'pendiente';   -- que no estorbe a las pruebas de abajo
 -- «aceptar» una propuesta: el editor automático la deja hecha; el dueño la acepta una vez
@@ -720,16 +720,16 @@ update estilos set ficha = '{"linea": "A cámara", "rasgos": ["Plano fijo"]}' wh
 insert into resultado values ('ejemplos: el cubo es privado', (select not public from storage.buckets where id = 'estilos-ejemplos'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 insert into resultado values ('ejemplos: el colaborador ve la ficha del estilo, pero no los vídeos de ejemplo (parte 23: solo dueño y editores)', (select count(*) = 0 from estilo_ejemplos)
-  and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos') and (select ficha ->> 'linea' = 'A cámara' from estilos where clave = 'natural'));
+  and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos' and name not like '%prueba23%') and (select ficha ->> 'linea' = 'A cámara' from estilos where clave = 'natural'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('ejemplos: el editor ve los de su espacio (fila y archivo)', (select count(*) = 1 from estilo_ejemplos)
-  and (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos'));
+  and (select count(*) = 1 from storage.objects where bucket_id = 'estilos-ejemplos' and name not like '%prueba23%'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 insert into resultado values ('ejemplos: ni el dueño los escribe a mano', pg_temp.falla(format('insert into estilo_ejemplos (espacio_id, estilo_clave, video) values (%L, %L, %L)', (select v from ids where k='esp'), 'lista', 'x'))
   and pg_temp.filas('update estilo_ejemplos set titulo = ''x''') = 0 and pg_temp.filas('delete from estilo_ejemplos') = 0 and pg_temp.filas('update estilos set ficha = ''{}''') = 0);
 insert into resultado values ('ejemplos: el archivo de otro espacio no se ve', (select count(*) = 0 from storage.objects where name like '00000000-0000-0000-0000-000000000000/%'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000ff');
-insert into resultado values ('ejemplos: quien no es del espacio no ve nada', (select count(*) = 0 from estilo_ejemplos) and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos'));
+insert into resultado values ('ejemplos: quien no es del espacio no ve nada', (select count(*) = 0 from estilo_ejemplos) and (select count(*) = 0 from storage.objects where bucket_id = 'estilos-ejemplos' and name not like '%prueba23%'));
 
 -- Parte 18 · «Corregir aquí» hasta que se publica; «Editar» vuelve a abrir una pieza aprobada
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
