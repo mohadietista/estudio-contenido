@@ -574,7 +574,7 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 .fv.vert video,.fv.vert iframe{aspect-ratio:9/16;width:100%;max-width:340px;max-height:64vh;object-fit:contain;margin:0 auto}
 .fv.hor video,.fv.hor iframe{aspect-ratio:16/9;width:100%;max-height:none;object-fit:contain}
 .fcol-video .fv.vert video,.fcol-video .fv.vert iframe{max-height:calc(100vh - 440px);min-height:280px}
-.vlinks{display:flex;justify-content:center;margin-top:8px}
+.vlinks{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:8px}
 .vlinks .enlace{width:auto}
 .revctl{margin-top:10px;border-top:1px solid var(--line2);padding-top:10px}
 /* 0.13.4 · «Corregir aquí» debajo del vídeo (Moha: «un botón más bonito […] que no esté pegado justo a la parte alta del cuadro del vídeo») */

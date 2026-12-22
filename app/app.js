@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.18.0';
+export const VERSION = '0.18.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -459,8 +459,16 @@ function videoFicha(f, pvUrl, vert, conIds) {
   else if (f.tipo === 'editado' && esVideoDirecto(f.url)) cuerpo = `<video${id('vv')} controls playsinline preload="metadata" src="${esc(f.url)}"></video>`;
   else if (driveId(f.url)) cuerpo = `<iframe${id('vf')} src="https://drive.google.com/file/d/${esc(driveId(f.url))}/preview" allow="autoplay" title="${esc(f.etiqueta)}" loading="lazy"></iframe>`;
   else cuerpo = `<p class="help">Este enlace no se puede ver aquí.</p>`;
-  const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlace(f.url, 'Abrir el editado') : f.tipo === 'bruto' ? enlace(f.url, 'Abrir el bruto en Drive') : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
+  const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlacesEditado(f.url) : f.tipo === 'bruto' ? enlace(f.url, 'Abrir el bruto en Drive') : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
   return `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-${f.tipo}"><div class="vtag">${esc(f.etiqueta)}</div>${cuerpo}${abrir ? `<div class="vlinks">${abrir}</div>` : ''}</div>`;
+}
+// 0.18.1 · Debajo del vídeo, «Ver en Drive» y «Descargar» (Moha: «un enlace o un botoncito pequeño para ir a verlo en drive
+// para descargarlo»). Si no es un archivo de Drive, el enlace de siempre.
+const enlaceDescarga = (url, txt) => `<a class="enlace" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('download')}<span>${esc(txt)}</span></a>`;
+function enlacesEditado(url) {
+  const d = driveId(url);
+  return d ? enlace(url, 'Ver en Drive') + enlaceDescarga(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(d)}&export=download&confirm=t`, 'Descargar')
+    : enlace(url, 'Abrir el editado');
 }
 const enlace = (url, txt) => url ? `<a class="enlace" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}<span>${esc(txt || url)}</span>${ico('right')}</a>` : '';
 function textoBloque(campo, titulo, valor, editable, ph) {
@@ -586,7 +594,7 @@ async function vistaPieza(id) {
   const fuente = fuenteVideo(p, ed, pvUrl);
   const videoHtml = hayVideoRev && previaRev
     ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa${ed.previa_seg ? ' · dura ' + mmss(ed.previa_seg) : ''} · ${esc(hechaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
-      <div class="vlinks">${enlace(p.editado_url, 'Abrir el editado')}</div></div>`
+      <div class="vlinks">${enlacesEditado(p.editado_url)}</div></div>`
     : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true)
     : videoFicha(fuente, pvUrl, vert, true);
   // 0.13.4 · «Corregir aquí» debajo del vídeo, como en la Panel (Moha: «prefiero que salga debajo del vídeo […] le daba a
