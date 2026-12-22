@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.18.2 · 22-12-2026 · «Ver en Drive» y «Descargar» también en el vídeo del Resumen
+
+Moha: «No sale el enlace». En el móvil, el primer vídeo que se ve es el del Resumen, y ahí no salían. Ahora salen bajo cualquier vista previa cuando hay un editado en Drive.
+
 ## 0.18.1 · 22-12-2026 · «Ver en Drive» y «Descargar» debajo del vídeo
 
 Moha: «debajo del vídeo no me puedes poner un enlace o un botoncito pequeño para ir a verlo en drive para descargarlo?». Si el editado es un archivo de Drive, debajo del vídeo salen dos botones pequeños: «Ver en Drive» y «Descargar» (descarga directa del archivo). Si no es de Drive, el «Abrir el editado» de siempre.

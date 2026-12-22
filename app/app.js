@@ -2,7 +2,7 @@
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
 
-export const VERSION = '0.18.1';
+export const VERSION = '0.18.2';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -450,7 +450,7 @@ function fuenteVideo(p, ed, pvUrl) {
   if (p.bruto_url && driveId(p.bruto_url)) return { tipo: 'bruto', titulo: 'Bruto', etiqueta: 'Bruto', url: p.bruto_url };
   return null;
 }
-function videoFicha(f, pvUrl, vert, conIds) {
+function videoFicha(f, pvUrl, vert, conIds, editadoUrl) {   // 0.18.2: editadoUrl, para poner «Ver en Drive» y «Descargar» también bajo la vista previa
   if (!f) return '';
   const id = x => conIds ? ` id="${x}"` : '';
   let cuerpo;
@@ -459,7 +459,7 @@ function videoFicha(f, pvUrl, vert, conIds) {
   else if (f.tipo === 'editado' && esVideoDirecto(f.url)) cuerpo = `<video${id('vv')} controls playsinline preload="metadata" src="${esc(f.url)}"></video>`;
   else if (driveId(f.url)) cuerpo = `<iframe${id('vf')} src="https://drive.google.com/file/d/${esc(driveId(f.url))}/preview" allow="autoplay" title="${esc(f.etiqueta)}" loading="lazy"></iframe>`;
   else cuerpo = `<p class="help">Este enlace no se puede ver aquí.</p>`;
-  const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlacesEditado(f.url) : f.tipo === 'bruto' ? enlace(f.url, 'Abrir el bruto en Drive') : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
+  const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlacesEditado(f.url) : f.tipo === 'previa' && editadoUrl ? enlacesEditado(editadoUrl) : f.tipo === 'bruto' ? enlace(f.url, 'Abrir el bruto en Drive') : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
   return `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-${f.tipo}"><div class="vtag">${esc(f.etiqueta)}</div>${cuerpo}${abrir ? `<div class="vlinks">${abrir}</div>` : ''}</div>`;
 }
 // 0.18.1 · Debajo del vídeo, «Ver en Drive» y «Descargar» (Moha: «un enlace o un botoncito pequeño para ir a verlo en drive
@@ -596,7 +596,7 @@ async function vistaPieza(id) {
     ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa${ed.previa_seg ? ' · dura ' + mmss(ed.previa_seg) : ''} · ${esc(hechaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
       <div class="vlinks">${enlacesEditado(p.editado_url)}</div></div>`
     : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true)
-    : videoFicha(fuente, pvUrl, vert, true);
+    : videoFicha(fuente, pvUrl, vert, true, p.editado_url);
   // 0.13.4 · «Corregir aquí» debajo del vídeo, como en la Panel (Moha: «prefiero que salga debajo del vídeo […] le daba a
   // "Corregir aquí" y se abría una cajita para ponerle comentarios y se marcaba el minuto solo»). Hasta que se aprueba; después,
   // «Editar» la vuelve a abrir; publicada, nada.
@@ -629,7 +629,7 @@ async function vistaPieza(id) {
   const videoSolo = corrCtl && vLinks ? videoHtml.replace(vLinks, '') : videoHtml;
   const bloqueVideo = videoHtml ? `<section class="blk fvideo"><div class="bhd"><h2>${ico('play')}${esc((fuente && fuente.titulo) || (hayVideoRev ? 'Editado' : 'Vista previa'))}</h2></div>${videoSolo}${corrCtl}${corrCtl && vLinks ? vLinks.replace('class="vlinks"', 'class="vlinks bajo"') : ''}</section>` : '';
   // En el móvil, el vídeo también arriba del resumen (sin ids: los de «Corregir aquí» son los de la pestaña Edición)
-  const videoResumen = fuente && !carr ? `<section class="blk fvideo fvideo-res"><div class="bhd"><h2>${ico('play')}${esc(fuente.titulo)}</h2></div>${videoFicha(fuente, pvUrl, vert, false)}</section>` : '';
+  const videoResumen = fuente && !carr ? `<section class="blk fvideo fvideo-res"><div class="bhd"><h2>${ico('play')}${esc(fuente.titulo)}</h2></div>${videoFicha(fuente, pvUrl, vert, false, p.editado_url)}</section>` : '';
 
   // Edición: bruto, editado, listo para revisar
   const abiertaManual = r === 'editor' || (!p.asignado_claude && (subeEditado || subeBruto) && !p.bruto_url);
