@@ -276,7 +276,7 @@ im2 = Image.open(tmp / "editados" / "Las claves para ganar masa (carrusel)" / "0
 fondo = [im2.getpixel((x, y)) for x, y in ((10, 10), (1070, 10), (10, 1340), (1070, 700), (540, 30))]
 ok(all(max(px) < 12 for px in fondo), f"fondo negro liso · {fondo}")
 blancos = sum(1 for x in range(0, 1080, 6) for y in range(150, 1180, 6) if min(im2.getpixel((x, y))) > 235)
-ok(blancos > 1500, f"con el texto blanco y grande (llena la diapositiva) · {blancos} puntos blancos")
+ok(500 < blancos < 1400, f"con el texto blanco, legible y contenido (no enorme) · {blancos} puntos blancos")
 
 print("Una corrección del dueño: el texto cambia y se vuelve a montar")
 F.t["correcciones"].append({"id": "R1", "pieza_id": car1["id"], "texto": "En la 2, abajo: «con cabeza, siempre». Quita la última y cambia la foto de la 1.", "autor_id": "U-MOHA",
