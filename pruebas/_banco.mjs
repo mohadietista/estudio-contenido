@@ -6,6 +6,7 @@ import { readFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs
 import { join, dirname, extname, normalize } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { conHuellas, RE } from '../herramientas/version.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 export const CHROME = process.env.ESTUDIO_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -44,19 +45,27 @@ export async function datosBanco(n = 300) {
 }
 
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-// `cambia(ruta, texto)` deja servir otra versión de un archivo (la prueba de «hay una versión nueva»)
+// `cambia(ruta, texto)` deja servir otra versión de un archivo (la prueba de «hay una versión nueva»); las huellas de sw.js son las de lo
+// que se sirve. `viejo(ruta, texto)`: lo que llega de verdad de un archivo, sin que las huellas lo sepan (una copia vieja por el camino)
 export function servir(dir = APP) {
-  const s = { cambia: null, pedidos: [], caido: false };
+  const s = { cambia: null, viejo: null, falta: null,   // `falta`: un archivo que todavía no está (404)
+    pedidos: [], caido: false };
+  const TEXTO = /\.(js|css|html|webmanifest)$/, sirve = ruta => {
+    let b = readFileSync(normalize(join(dir, ruta)));
+    if (ruta === '/config.js') b = Buffer.from(`window.ESTUDIO_CONFIG = { url: location.origin, clave_publica: 'prueba', sw_local: ${!!s.sw} };\n`);
+    if (ruta.endsWith('.html')) b = Buffer.from(b.toString().replace(/connect-src 'self'/, "connect-src 'self' ws: http:"));
+    if (s.cambia) { const t = s.cambia(ruta, TEXTO.test(ruta) ? b.toString() : null); if (t != null) b = Buffer.from(t); }
+    if (ruta === '/sw.js' && RE.test(b.toString())) b = Buffer.from(conHuellas(b.toString(), f => { try { return sirve('/' + f); } catch (e) { return ''; } }));
+    return b;
+  };
   const srv = createServer((q, r) => {
     const u = new URL(q.url, 'http://x'); let ruta = decodeURIComponent(u.pathname); s.pedidos.push(ruta);
     if (s.caido) { q.socket.destroy(); return; }
+    if (s.falta && ruta === s.falta) { r.writeHead(404, { 'cache-control': 'max-age=600' }); return r.end('No está'); }
     if (ruta.startsWith('/storage/v1/object/')) ruta = '/demo/muestra.mp4';
     if (ruta.endsWith('/')) ruta += 'index.html';
     const f = normalize(join(dir, ruta)); if (!f.startsWith(normalize(dir)) || !existsSync(f) || statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
-    let b = readFileSync(f);
-    if (ruta === '/config.js') b = Buffer.from(`window.ESTUDIO_CONFIG = { url: location.origin, clave_publica: 'prueba', sw_local: ${!!s.sw} };\n`);
-    if (ruta.endsWith('.html')) b = Buffer.from(b.toString().replace(/connect-src 'self'/, "connect-src 'self' ws: http:"));
-    if (s.cambia) { const t = s.cambia(ruta, /\.(js|css|html|webmanifest)$/.test(ruta) ? b.toString() : null); if (t != null) b = Buffer.from(t); }
+    let b = sirve(ruta); if (s.viejo) { const t = s.viejo(ruta, TEXTO.test(ruta) ? b.toString() : null); if (t != null) b = Buffer.from(t); }
     const h = { 'content-type': TIPOS[extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=600', 'accept-ranges': 'bytes' };
     const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || '');
     if (m) { const a = +m[1], z = m[2] ? +m[2] : b.length - 1; r.writeHead(206, { ...h, 'content-range': `bytes ${a}-${z}/${b.length}`, 'content-length': z - a + 1 }); return r.end(b.subarray(a, z + 1)); }
@@ -73,9 +82,9 @@ export async function abrirChrome() {
   let nj = 0; const esperaJ = new Map(); jefe.onmessage = e => { const m = JSON.parse(e.data), f = esperaJ.get(m.id); if (f) { esperaJ.delete(m.id); if (m.error) f[1](new Error(m.error.message)); else f[0](m.result); } };
   const mando = (method, params = {}) => new Promise((a, b) => { esperaJ.set(++nj, [a, b]); jefe.send(JSON.stringify({ id: nj, method, params })); });
   const cerrar = () => { p.kill('SIGKILL'); setTimeout(() => { try { rmSync(perfil, { recursive: true, force: true }); } catch (e) { /* da igual */ } }, 300); };
-  async function pagina({ ancho = 390, alto = 844, movil = ancho < 700, tema = 'light', cpu = 1, banco = null, reducir = false } = {}) {
+  async function pagina({ ancho = 390, alto = 844, movil = ancho < 700, tema = 'light', cpu = 1, banco = null, reducir = false, contexto = null } = {}) {   // `contexto`: el de otra página, para que sean dos pestañas de la misma persona
     // cada página, en su propio perfil: si comparten localStorage, unas pruebas pisan los borradores de otras
-    const { browserContextId } = await mando('Target.createBrowserContext', { disposeOnDetach: false }), { targetId } = await mando('Target.createTarget', { url: 'about:blank', browserContextId });
+    const browserContextId = contexto || (await mando('Target.createBrowserContext', { disposeOnDetach: false })).browserContextId, { targetId } = await mando('Target.createTarget', { url: 'about:blank', browserContextId });
     const ws = new WebSocket(`ws://127.0.0.1:${puerto}/devtools/page/${targetId}`); await new Promise(r => { ws.onopen = r; });
     let id = 0; const espero = new Map(), oyentes = [], errores = [];
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { const f = espero.get(m.id); espero.delete(m.id); if (m.error) f[1](new Error(m.error.message)); else f[0](m.result); } else { oyentes.forEach(f => f(m)); if (m.method === 'Runtime.exceptionThrown') errores.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errores.push(m.params.args.map(a => a.value || a.description).join(' ')); } };
@@ -88,12 +97,19 @@ export async function abrirChrome() {
     if (banco) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.__BANCO = ${JSON.stringify(JSON.stringify(banco))};\n${readFileSync(join(AQUI, '_red_simulada.js'), 'utf8')}` });
     if (cpu > 1) await cdp('Emulation.setCPUThrottlingRate', { rate: cpu });
     const hasta = async (expr, ms = 15000, cada = 20) => { const t0 = Date.now(); for (;;) { let v; try { v = await js(expr); } catch (e) { v = null; } if (v) return v; if (Date.now() - t0 > ms) throw new Error('No llega: ' + String(expr).slice(0, 160)); await espera(cada); } };
+    // Al menos `ms` del reloj de la página (con el ordenador cargado va más despacio que el de aquí) y, desde ahí, hasta que no quede nada
+    // de camino: ni consultas ni botones trabajando. `solo`: nada más que el tiempo (para mirar algo a medias)
+    const calma = async (ms, solo = false) => {
+      await js(`new Promise(r => setTimeout(r, ${ms}))`).catch(() => espera(ms)); if (solo) return;
+      const fin = Date.now() + 20000; for (let bien = 0; bien < 3 && Date.now() < fin; await espera(20)) bien = await js(`!window.__red || __red.modo !== 'ok' || (!__red.vuelo && !document.querySelector('.ocupado'))`).catch(() => false) ? bien + 1 : 0;
+      await js(`new Promise(r => requestAnimationFrame(() => setTimeout(r, 20)))`).catch(() => {});
+    };
     const centro = sel => js(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find(x => x.offsetParent !== null || getComputedStyle(x).position === 'fixed'); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     const pulsar = async sel => { const c = await centro(sel); if (!c) throw new Error('No está: ' + sel); const [x, y] = c;
       for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
     const captura = async (completa = false) => { const r = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: completa }); return Buffer.from(r.data, 'base64'); };
     const ir = async url => { await cdp('Page.navigate', { url }); };
-    return { cdp, js, hasta, pulsar, captura, ir, medidas, errores, centro, cerrar: async () => { try { await cdp('Page.close'); } catch (e) { /* ya */ } ws.close(); } };
+    return { contexto: browserContextId, cdp, js, hasta, calma, pulsar, captura, ir, medidas, errores, centro, cerrar: async () => { try { await cdp('Page.close'); } catch (e) { /* ya */ } ws.close(); } };
   }
   return { pagina, cerrar };
 }

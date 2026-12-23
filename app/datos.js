@@ -1,4 +1,4 @@
-// Estudio de contenido · capa de datos.
+// ConteniOS 0.20.0 · capa de datos.
 // Dos motores con el MISMO contrato (mismas funciones, mismos datos, mismos permisos):
 //   - «demo»: todo en este navegador (localStorage), con usuarios de prueba. Por defecto mientras config.js esté vacío.
 //   - «supabase»: el proyecto de Supabase del Estudio (UE). Los permisos los garantiza la base de datos (RLS, supabase/*.sql);
@@ -54,6 +54,8 @@ const CAMPOS_DUENO = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 
 const MINI_DEMO = {};   // 0.14.1: las miniaturas del modo de prueba, solo en memoria
 const CAMPOS_IDEA = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
 
+// 0.20.0 · no hay conexión, o el servidor no contesta a tiempo (no es lo mismo que «no se puede»)
+export class SinRed extends Error { constructor(m) { super(m || 'Sin conexión con el servidor.'); this.name = 'SinRed'; } }
 export class SinPermiso extends Error { constructor(m) { super(m || 'No tienes permiso para esto.'); this.name = 'SinPermiso'; } }
 
 const iso = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
@@ -103,6 +105,9 @@ export function borrarLocal(guardar = []) {
   } catch (e) {}
 }
 
+const PIEZA_NO_ESTA = 'Esta pieza ya no está: puede que se haya borrado, o que ya no la tengas asignada.';
+const vacioEs = v => v == null || v === '' || (Array.isArray(v) && !v.length) ? null : v;
+const mismo = (a, b) => JSON.stringify(vacioEs(a)) === JSON.stringify(vacioEs(b));
 // ================================================================== motor DEMO
 const CLAVE = 'estudio-demo-v4'; // v3: con canales (0.2.0); v4: editor del Mac (0.4.0)
 const CLAVE_SESION = 'estudio-demo-sesion';
@@ -396,6 +401,9 @@ function motorDemo() {
   const permiso = (esp, k) => { const m = yoEn(esp); return !!m && (m.rol === 'dueno' || !!(m.permisos || {})[k]); };
   const pieza = id => { const p = db.piezas.find(p => p.id === id); if (!p) throw new Error('Esa pieza ya no existe.'); return p; };
   const puedeVer = p => !p.borrado && !!rolEn(p.espacio_id) && (p.asignado_a === yo() || p.creado_por === yo() || permiso(p.espacio_id, 'ver_todas_las_piezas'));
+  const funciona = esp => ({ editor: !!editorPorDefecto(esp) || db.miembros.some(m => m.espacio_id === esp && m.rol === 'editor' && db.editores_auto.some(e => e.usuario_id === m.usuario_id && e.activo)),
+    claude: db.editor_estado.some(x => x.espacio_id === esp), metricas: db.metricas_cuenta.some(x => x.espacio_id === esp) || db.metricas_piezas.some(x => x.espacio_id === esp) });
+  const NO_ATENDIDO = 'Eso lo hace el ordenador principal, y este espacio no tiene uno conectado.', SIN_EDITOR = 'En este espacio no hay editor automático: instálalo en Ajustes → «Mi editor automático», o elige a una persona.';
   const exigir = (cond, msg) => { if (!cond) throw new SinPermiso(msg); };
   const conResumen = p => ({ ...p, correcciones_abiertas: db.correcciones.filter(c => c.pieza_id === p.id && !c.hecha).length });
   const tocar = p => { p.actualizado = ahora(); };
@@ -481,9 +489,16 @@ function motorDemo() {
       db.instrucciones_persona = { ...(db.instrucciones_persona || {}), [yo()]: String(texto || '').trim() }; guardar();
     },
     async crearEspacio(nombre) {
-      const e = { id: uid(), nombre: String(nombre || '').trim() || 'Mi espacio', drive_brutos: null, drive_editados: null, reparto: { defecto: { tipo: 'claude' } } };
+      const e = { id: uid(), nombre: String(nombre || '').trim() || 'Mi espacio', drive_brutos: null, drive_editados: null, reparto: { defecto: { tipo: 'nadie' } } };
       const u = db.usuarios.find(u => u.id === yo());
       db.espacios.push(e); db.miembros.push({ id: uid(), espacio_id: e.id, usuario_id: yo(), email: u.email, nombre: u.nombre, rol: 'dueno', permisos: { ...PERMISOS_DEFECTO.dueno }, creado: ahora() }); guardar(); return e;
+    },
+    // 0.20.0 (parte 25) · qué puede funcionar en un espacio: el editor automático, lo del ordenador principal (Claude, clips, estilos) y las métricas
+    async queFunciona(esp) { exigir(rolEn(esp), 'No eres de este espacio.'); return funciona(esp); },
+    async puedoCrearEspacio() { return db.miembros.some(m => m.usuario_id === yo() && m.rol === 'dueno'); },
+    async cambiarNombre(nombre) {
+      const n = String(nombre || '').trim().slice(0, 80); if (!n) throw new Error('Escribe tu nombre.');
+      const u = db.usuarios.find(x => x.id === yo()); if (u) u.nombre = n; db.miembros.forEach(m => { if (m.usuario_id === yo()) m.nombre = n; }); guardar(); return n;
     },
     async guardarEspacio(esp, cambios) {
       exigir(rolEn(esp) === 'dueno', 'Solo el dueño cambia el espacio.');
@@ -538,6 +553,7 @@ function motorDemo() {
     async pedirEstilo(esp, accion, clave, datos) {
       const r = rolEn(esp);
       exigir(r === 'dueno' || (r === 'editor' && permiso(esp, 'crear_estilos')), 'Solo el dueño, o un editor con el permiso «Crear y mejorar estilos», gestiona los estilos.');
+      if (!funciona(esp).claude) throw new Error(NO_ATENDIDO);
       exigir(r === 'dueno' || ['crear', 'mejorar'].includes(accion), 'Un editor solo pide estilos nuevos o mejoras; lo demás lo hace el dueño.');
       if (r !== 'dueno' && datos && datos.carpeta) throw new Error('Pon enlaces de YouTube, Instagram, TikTok o de Google Drive compartidos (la carpeta de referencias es del dueño).');
       const d = validarPeticionEstilo(esp, accion, clave, datos || {});
@@ -590,6 +606,7 @@ function motorDemo() {
     async peticionClips(piezaId) { return (db.clips_peticiones || []).filter(x => x.pieza_id === piezaId).sort((x, y) => y.creado.localeCompare(x.creado))[0] || null; },
     async pedirClips(piezaId) {
       const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño saca clips');
+      if (!funciona(p.espacio_id).claude) throw new Error(NO_ATENDIDO);
       if (p.formato !== 'largo') throw new Error('Los clips se sacan de un vídeo largo.');
       if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no está editado: los clips se sacan del editado.');
       if (faseAntes(p.fase, 'listo')) throw new Error('Apruébalo antes: los clips se sacan del vídeo ya aprobado.');
@@ -641,6 +658,7 @@ function motorDemo() {
     async peticionCarruseles(piezaId) { return (db.carruseles_peticiones || []).filter(x => x.pieza_id === piezaId).sort((x, y) => y.creado.localeCompare(x.creado))[0] || null; },
     async pedirCarruseles(piezaId) {
       const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'solo el dueño saca carruseles');
+      if (!funciona(p.espacio_id).claude) throw new Error(NO_ATENDIDO);
       if (p.formato !== 'largo') throw new Error('Los carruseles se sacan de un vídeo largo.');
       if (!(p.version_actual > 0) && !p.editado_url) throw new Error('Todavía no está editado: los carruseles se sacan del editado.');
       if (faseAntes(p.fase, 'listo')) throw new Error('Apruébalo antes: los carruseles se sacan del vídeo ya aprobado.');
@@ -758,7 +776,8 @@ function motorDemo() {
         .map(p => ({ id: p.id, titulo: p.titulo, formato: p.formato, fase: p.fase, fecha: p.fecha, hora: p.hora, redes: p.redes, asignado_a: p.asignado_a, asignado_claude: p.asignado_claude, canal_id: p.canal_id || null, puede_abrir: puedeVer(p), puede_mover: permiso(esp, 'editar_calendario') }));
     },
     async pieza(id) {
-      const p = pieza(id); exigir(puedeVer(p), 'Esta pieza no está asignada a ti.');
+      const p = db.piezas.find(x => x.id === id); if (!p || (p.borrado && rolEn(p.espacio_id) !== 'dueno')) throw new SinPermiso(PIEZA_NO_ESTA);
+      if (!p.borrado) exigir(puedeVer(p), 'Esta pieza no está asignada a ti.');
       return {
         ...conResumen(p),
         versiones: db.versiones.filter(v => v.pieza_id === id).sort((a, b) => a.n - b.n),
@@ -781,6 +800,11 @@ function motorDemo() {
       db.piezas.push(p); guardar(); return { ...p };
     },
     async leerCampo(id, campo) { const p = pieza(id); exigir(puedeVer(p), 'Esta pieza ya no está o ya no la puedes ver.'); return p[campo] ?? null; },   // 0.19.1
+    async guardarCampoTexto(id, campo, bases, valor) {   // 0.20.0 (parte 25): comprueba y guarda en la misma orden
+      const p = pieza(id); exigir(puedeVer(p), 'Esta pieza ya no está o ya no la puedes ver.'); const hay = p[campo] ?? null;
+      if (mismo(hay, valor)) return { ok: true }; if (!bases.some(b => mismo(b, hay))) return { choque: hay };
+      await this.actualizarPieza(id, { [campo]: valor }); return { ok: true };
+    },
     async actualizarPieza(id, cambios) {
       const p = pieza(id); const r = rolEn(p.espacio_id);
       const permitidos = r === 'dueno' ? CAMPOS_DUENO : [
@@ -888,6 +912,7 @@ function motorDemo() {
     // «Mandar a editar» (fase 2b): solo el dueño; la pieza pasa a Claude y entra en la cola del Mac
     async mandarAEditar(id, { estilo, indicaciones } = {}) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño manda a editar.');
+      if (!(p.asignado_claude && p.editor_auto_de) && !editorPorDefecto(p.espacio_id)) throw new Error(SIN_EDITOR);   // parte 25
       if (p.editar === 'editando') throw new Error('Ya se está editando.');
       if (p.fase === 'publicado') throw new Error('Ya está publicada: no se vuelve a editar.');   // 0.13.4 (parte 18)
       if (['listo', 'programado'].includes(p.fase)) throw new Error('Está aprobada: pulsa «Editar» en la app para volver a revisión.');
@@ -921,11 +946,12 @@ function motorDemo() {
       guardar();
     },
     // Chat (0.5.0): en una pieza, quien la ve; preguntar a Claude, solo el dueño (como la RLS de la parte 9)
-    async enviarMensaje(id, texto, { aClaude = false } = {}) {
+    async enviarMensaje(id, texto, { aClaude = false, clave } = {}) {
+      if (clave && db.mensajes.some(m => m.id === clave)) return;
       const p = pieza(id); exigir(puedeVer(p), 'No puedes escribir en esta pieza.');
-      if (aClaude) exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño habla con Claude.');
+      if (aClaude) { exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño habla con Claude.'); if (!funciona(p.espacio_id).claude) throw new Error(NO_ATENDIDO); }
       texto = String(texto || '').trim(); if (!texto) return; if (texto.length > 4000) throw new Error('Mensaje demasiado largo.');
-      const m = { id: uid(), espacio_id: p.espacio_id, pieza_id: id, autor_id: yo(), texto, de_claude: false, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null, creado: ahora() };
+      const m = { id: clave || uid(), espacio_id: p.espacio_id, pieza_id: id, autor_id: yo(), texto, de_claude: false, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null, creado: ahora() };
       db.mensajes.push(m); tocar(p); guardar(); if (aClaude) simularClaude(m.id);
     },
     // Chat general del espacio (pestaña Claude): solo los dueños
@@ -933,10 +959,11 @@ function motorDemo() {
       exigir(rolEn(esp) === 'dueno', 'El chat general es solo del dueño.');
       return db.mensajes.filter(m => m.espacio_id === esp && !m.pieza_id).sort((a, b) => a.creado.localeCompare(b.creado)).map(m => ({ ...m }));
     },
-    async enviarGeneral(esp, texto, { aClaude = true } = {}) {
-      exigir(rolEn(esp) === 'dueno', 'El chat general es solo del dueño.');
+    async enviarGeneral(esp, texto, { aClaude = true, clave } = {}) {
+      if (clave && db.mensajes.some(m => m.id === clave)) return;
+      exigir(rolEn(esp) === 'dueno', 'El chat general es solo del dueño.'); if (aClaude && !funciona(esp).claude) throw new Error(NO_ATENDIDO);
       texto = String(texto || '').trim(); if (!texto) return; if (texto.length > 4000) throw new Error('Mensaje demasiado largo.');
-      const m = { id: uid(), espacio_id: esp, pieza_id: null, autor_id: yo(), texto, de_claude: false, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null, creado: ahora() };
+      const m = { id: clave || uid(), espacio_id: esp, pieza_id: null, autor_id: yo(), texto, de_claude: false, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null, creado: ahora() };
       db.mensajes.push(m); guardar(); if (aClaude) simularClaude(m.id);
     },
     async reintentarClaude(msgId) {
@@ -958,12 +985,13 @@ function motorDemo() {
       for (const c of fuentes) {
         const rep = c.reparto || {};
         for (let i = 0; i < 7; i++) {
-          const f = sumarDias(lunes, i); const regla = rep[i + 1] || rep.defecto; if (!regla) continue;
+          const f = sumarDias(lunes, i); if (f < hoyIso()) continue;   // parte 25: nunca hacia atrás
+          const regla = rep[i + 1] || rep.defecto; if (!regla) continue;
           if (db.piezas.some(p => p.espacio_id === esp && p.fecha === f && (p.canal_id || null) === c.id)) continue;
           const valido = regla.tipo === 'persona' && db.miembros.some(m => m.espacio_id === esp && m.usuario_id === regla.usuario_id);
           db.piezas.push({ id: uid(), espacio_id: esp, canal_id: c.id, pieza_madre: null, titulo: `Pieza principal del ${nombres[i]}` + (c.nombre ? ` · ${c.nombre}` : ''),
             formato: c.plataforma === 'youtube' ? 'largo' : 'reel', fase: 'idea', fecha: f, hora: '20:00', redes: c.plataforma ? [...redes[c.plataforma]] : ['instagram', 'shorts'],
-            idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', asignado_a: valido ? regla.usuario_id : null, asignado_claude: regla.tipo === 'claude',
+            idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', asignado_a: valido ? regla.usuario_id : null, asignado_claude: regla.tipo === 'claude' && !!editorPorDefecto(esp),
             bruto_url: null, editado_url: null, version_actual: 0, creado_por: yo(), creado: ahora(), actualizado: ahora() });
           n++;
         }
@@ -977,30 +1005,54 @@ function motorDemo() {
 // Mismo contrato. Las acciones con reglas (subir, marcar listo, corregir, aprobar…) son funciones de la base de datos
 // (supabase/parte3_acciones.sql) que comprueban el rol: aunque alguien manipule la app, la base de datos dice que no.
 function motorSupabase(cfg) {
-  const sb = window.supabase.createClient(cfg.url, cfg.clave_publica, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
+  // 0.20.0 · cada petición tiene un tiempo máximo (15 s; subir una imagen, 90 s) y dice si hay red (alRed)
+  const pedir = async (url, opc = {}) => {
+    const c = new AbortController(), fuera = opc.signal; if (fuera) { if (fuera.aborted) c.abort(); else fuera.addEventListener('abort', () => c.abort(), { once: true }); }
+    const dir = String(url && url.url || url), escribe = !/^(GET|HEAD)$/i.test(opc.method || 'GET');
+    const t = setTimeout(() => c.abort(), /\/storage\/v1\/object\/(?!sign|list)/.test(dir) ? 90000 : /\/auth\/v1\/logout/.test(dir) ? 3000 : 15000);   // salir no espera a una red colgada
+    if (escribe) motor.mandando++;
+    try { const r = await fetch(url, { ...opc, signal: c.signal }); if (motor.alRed) motor.alRed(true); return r; }
+    catch (e) { if (motor.alRed) motor.alRed(false); throw e; } finally { clearTimeout(t); if (escribe) motor.mandando--; }
+  };
+  const sb = window.supabase.createClient(cfg.url, cfg.clave_publica, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }, global: { fetch: pedir } });
   const ok = ({ data, error }) => { if (error) throw traducir(error); return data; };
+  const unaVez = (clave, r) => clave && r.error && r.error.code === '23505' ? null : ok(r);   // ya estaba: había llegado
   // 0.13.0 · los textos de la base aún dicen «el Estudio» (cambiarlos pide pasar SQL): aquí ya dicen ConteniOS
   const nombreNuevo = m => m.replace(/la app del Estudio/g, 'la app de ConteniOS').replace(/Este Estudio/g, 'ConteniOS').replace(/\bdel Estudio\b/g, 'de ConteniOS').replace(/\ben el Estudio\b/g, 'en ConteniOS');
-  const traducir = e => { const m = nombreNuevo(String(e.message || e)); if (/permission|policy|42501|sin permiso/i.test(m)) return new SinPermiso(m.replace(/^.*sin permiso:?\s*/i, '') || undefined); return new Error(m); };
-  const conResumen = async piezas => {
-    if (!piezas.length) return [];
-    const abiertas = ok(await sb.from('correcciones').select('pieza_id').eq('hecha', false).in('pieza_id', piezas.map(p => p.id)));
-    const n = {}; abiertas.forEach(c => { n[c.pieza_id] = (n[c.pieza_id] || 0) + 1; });
-    return piezas.map(p => ({ ...p, correcciones_abiertas: n[p.id] || 0 }));
-  };
-  let yoId = null; const firmadas = new Map();
-  return {
-    modo: 'supabase', cliente: sb,
+  const deRed = e => /failed to fetch|load failed|networkerror|network request|fetch failed|abort/i.test(`${(e && e.name) || ''} ${(e && e.message) || e}`);
+  const suave = (error, valor, def) => { if (error && deRed(error)) throw new SinRed(); return error ? def : valor; };   // «esa parte aún no está» no es lo mismo que «no hay red»: sin red, se queda lo que se sabía
+  const traducir = e => { if (deRed(e)) return new SinRed(); const m = nombreNuevo(String(e.message || e)); if (/permission|policy|42501|sin permiso/i.test(m)) return new SinPermiso(m.replace(/^.*sin permiso:?\s*/i, '') || undefined); return new Error(m); };
+  const contar = (piezas, abiertas) => { const n = {}; abiertas.forEach(c => { n[c.pieza_id] = (n[c.pieza_id] || 0) + 1; }); return piezas.map(p => ({ ...p, correcciones_abiertas: n[p.id] || 0 })); };
+  let yoId = null, salida = 0; const firmadas = new Map(), SESION = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`, SALIDA = 'contenios-salida';
+  const quitarSesion = () => { try { for (const k of [SESION, SESION + '-code-verifier', SESION + '-user']) localStorage.removeItem(k); } catch (e) { /* da igual */ } };
+  // 0.20.0 · lo que pasa en otra pestaña: si allí se cierra la sesión (o entra otra persona), aquí también
+  window.addEventListener('storage', e => {
+    if (e.key === SALIDA && e.newValue && yoId) { yoId = null; if (motor.alSalirFuera) motor.alSalirFuera(); }
+    else if (e.key === SESION && e.newValue && yoId) { let u; try { u = JSON.parse(e.newValue).user; } catch (x) { return; } if (u && u.id !== yoId) { yoId = null; if (motor.alSalirFuera) motor.alSalirFuera(true); } }
+  });
+  const sesionActual = async () => { const { data, error } = await sb.auth.getSession(); const u = data && data.session && data.session.user; if (!u && error && (deRed(error) || /retryable/i.test(error.name || ''))) throw new SinRed(); if (u) yoId = u.id; return u || null; };   // sin red no es «sin sesión»
+  const motor = {
+    modo: 'supabase', cliente: sb, mandando: 0,   // cuántas peticiones que cambian algo van de camino
+    // 0.20.0 · quién es, sin pedir nada (la sesión está en el navegador), y si hay una guardada
+    async quien() { const u = await sesionActual(); return u ? { id: u.id, email: u.email } : null; },
+    haySesion() { try { return !!localStorage.getItem(SESION); } catch (e) { return false; } },
     async sesion() {
-      const { data } = await sb.auth.getSession(); const u = data && data.session && data.session.user; if (!u) return null; yoId = u.id;
+      const u = await sesionActual(); if (!u) return null;
       const perfil = ok(await sb.from('perfiles').select('id,nombre,email').eq('id', u.id).maybeSingle());
       return perfil || { id: u.id, nombre: u.email.split('@')[0], email: u.email };
     },
     async entrar(email) { ok(await sb.auth.signInWithOtp({ email: String(email).trim().toLowerCase(), options: { emailRedirectTo: location.origin + location.pathname } })); },
     // 0.2.1: entrar con el código del correo, dentro de la app (en el iPhone, el enlace abre Safari y la app de la pantalla
     // de inicio guarda su sesión aparte). Como en la app de clientes de Nutri OS.
-    async verificarCodigo(email, codigo) { ok(await sb.auth.verifyOtp({ email: String(email).trim().toLowerCase(), token: String(codigo).replace(/\D/g, ''), type: 'email' })); },
-    async salir() { await sb.auth.signOut(); borrarLocal(); },
+    async verificarCodigo(email, codigo) { salida++; ok(await sb.auth.verifyOtp({ email: String(email).trim().toLowerCase(), token: String(codigo).replace(/\D/g, ''), type: 'email' })); },
+    // Se sale siempre en este dispositivo, también sin red (la biblioteca, si no puede avisar al servidor, dejaría la sesión guardada)
+    async salir() {
+      const mia = ++salida; motor.saliendo = true;
+      const fin = sb.auth.signOut().catch(() => {}).then(() => { if (salida === mia) quitarSesion(); });   // si termina tarde, la sesión no vuelve
+      await Promise.race([fin, new Promise(r => setTimeout(r, 4000))]);
+      yoId = null; quitarSesion(); borrarLocal(); try { localStorage.setItem(SALIDA, String(Date.now())); } catch (e) { /* da igual */ } motor.saliendo = false;
+    },
+    olvidarFirmas() { firmadas.clear(); },
     // 0.6.0 (H3/L3): cada tabla, solo lo de este espacio (filtro en el servidor), y el aviso dice qué tabla cambió y la fila
     // (la app la aplica sin recargarlo todo). Con la pestaña oculta, el canal se cierra; al volver, se recarga una vez.
     escuchar(esp, f) {
@@ -1023,19 +1075,23 @@ function motorSupabase(cfg) {
       return filas.filter(f => f.espacios).map(f => ({ ...f.espacios, rol: f.rol }));
     },
     async crearEspacio(nombre) { return ok(await sb.rpc('crear_espacio', { p_nombre: nombre })); },
+    // Parte 25; si aún no está, null: la app lo enseña todo, como antes
+    async queFunciona(esp) { const { data, error } = await sb.rpc('que_funciona', { p_espacio: esp }); return suave(error, data, null) || null; },
+    async puedoCrearEspacio() { const { data, error } = await sb.rpc('puedo_crear_espacio'); return error ? (suave(error, null, null), true) : data !== false; },
+    async cambiarNombre(nombre) { return ok(await sb.rpc('cambiar_mi_nombre', { p_nombre: nombre })); },
     async guardarInstruccionesIA(esp, texto) { ok(await sb.rpc('guardar_instrucciones_ia', { p_espacio: esp, p_texto: texto || '' })); },
     async sobreMi() {   // parte 16; si aún no está, vacío
       const { data, error } = await sb.from('instrucciones_persona').select('texto').eq('usuario_id', yoId).maybeSingle();
-      return error || !data ? '' : (data.texto || '');
+      return suave(error, data && data.texto, '') || '';
     },
     async guardarSobreMi(texto) { ok(await sb.rpc('guardar_sobre_mi', { p_texto: texto || '' })); },
     async editorCodigo(anular = false) { return ok(await sb.rpc('editor_codigo_nuevo', { p_anular: !!anular })); },   // parte 17
     async misOrdenadores() {
       const { data, error } = await sb.from('editor_tokens').select('id, nombre, sistema, creado, ultimo_uso, revocado').order('creado', { ascending: false });
-      return error ? [] : (data || []);
+      return suave(error, data, []) || [];
     },
     async quitarOrdenador(id) { ok(await sb.rpc('editor_quitar', { p_id: id })); },
-    async miEditorDeSiempre() { const { data, error } = await sb.rpc('mi_editor_de_siempre'); return error ? null : data; },
+    async miEditorDeSiempre() { const { data, error } = await sb.rpc('mi_editor_de_siempre'); return suave(error, data, null) || null; },
     async guardarEspacio(esp, cambios) {
       const c = {}; for (const k of ['nombre', 'drive_brutos', 'drive_editados', 'reparto']) if (k in cambios) c[k] = k.startsWith('drive') ? limpiarUrl(cambios[k]) : cambios[k];
       return ok(await sb.from('espacios').update(c).eq('id', esp).select().single());
@@ -1079,13 +1135,13 @@ function motorSupabase(cfg) {
     },
     async borrarMiniatura(ruta) { if (ruta) await sb.storage.from('miniaturas').remove([ruta]); },
     // 0.14.2 · «Sacar clips» (parte 21)
-    async peticionClips(piezaId) { const { data, error } = await sb.from('clips_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return error ? null : (data || [])[0] || null; },
+    async peticionClips(piezaId) { const { data, error } = await sb.from('clips_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return suave(error, (data || [])[0], null) || null; },
     async pedirClips(piezaId) { return ok(await sb.rpc('pedir_clips', { p_pieza: piezaId })); },
     async elegirClips(peticionId, indices, titulos, canalId, ganchos) { return ok(await sb.rpc('elegir_clips', { p_peticion: peticionId, p_elegidas: indices, p_titulos: titulos, p_canal: canalId || null, ...(ganchos ? { p_ganchos: ganchos } : {}) })); },
     async descartarClips(peticionId) { ok(await sb.rpc('descartar_clips', { p_peticion: peticionId })); },
     async rechazarPropuesta(tipo, peticionId, i, motivo, nota) { ok(await sb.rpc('rechazar_propuesta', { p_tipo: tipo, p_peticion: peticionId, p_i: i, p_motivo: motivo, p_nota: nota || '' })); },
     // 0.19.0 · «Sacar carruseles» (parte 24)
-    async peticionCarruseles(piezaId) { const { data, error } = await sb.from('carruseles_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return error ? null : (data || [])[0] || null; },
+    async peticionCarruseles(piezaId) { const { data, error } = await sb.from('carruseles_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return suave(error, (data || [])[0], null) || null; },
     async pedirCarruseles(piezaId) { return ok(await sb.rpc('pedir_carruseles', { p_pieza: piezaId })); },
     async elegirCarruseles(peticionId, elegidas, canalId) { return ok(await sb.rpc('elegir_carruseles', { p_peticion: peticionId, p_elegidas: elegidas, p_canal: canalId || null })); },
     async descartarCarruseles(peticionId) { ok(await sb.rpc('descartar_carruseles', { p_peticion: peticionId })); },
@@ -1108,19 +1164,21 @@ function motorSupabase(cfg) {
     async crearCanal(esp, datos) { return ok(await sb.rpc('crear_canal', { p_espacio: esp, p_datos: datos })); },
     async guardarCanal(canalId, datos) { return ok(await sb.rpc('guardar_canal', { p_canal: canalId, p_datos: datos })); },
     async archivarCanal(canalId, activo = false) { ok(await sb.rpc('archivar_canal', { p_canal: canalId, p_activo: !!activo })); },
-    async piezas(esp) { return conResumen(ok(await sb.from('piezas').select('*').eq('espacio_id', esp).is('borrado', null))); },
-    // Una sola pieza, con su resumen (para aplicar un cambio del tiempo real sin recargarlas todas)
-    async resumenDe(p) { return (await conResumen([p]))[0]; },
+    async piezas(esp) {   // 0.20.0: las piezas y sus correcciones abiertas, a la vez (y sin una dirección con cientos de identificadores)
+      const [ps, cs] = await Promise.all([sb.from('piezas').select('*').eq('espacio_id', esp).is('borrado', null), sb.from('correcciones').select('pieza_id').eq('espacio_id', esp).eq('hecha', false)].map(q => q.then(ok)));
+      return contar(ps, cs);
+    },
     async papelera(esp) { return ok(await sb.from('piezas').select('*').eq('espacio_id', esp).not('borrado', 'is', null).order('borrado', { ascending: false })); },
     async sacarDePapelera(id) { ok(await sb.rpc('sacar_de_papelera', { p_pieza: id })); },
     async calendario(esp, desde, hasta) { return ok(await sb.rpc('calendario', { p_espacio: esp, p_desde: desde, p_hasta: hasta })); },
     async pieza(id) {
-      const p = ok(await sb.from('piezas').select('*').eq('id', id).maybeSingle()); if (!p) throw new SinPermiso('Esta pieza no está asignada a ti.');
-      const [versiones, correcciones, mensajes] = await Promise.all([
+      const [p, versiones, correcciones, mensajes] = await Promise.all([   // 0.20.0: todo a la vez
+        sb.from('piezas').select('*').eq('id', id).maybeSingle(),
         sb.from('versiones').select('*').eq('pieza_id', id).order('n'),
         sb.from('correcciones').select('*').eq('pieza_id', id).order('version').order('minuto', { nullsFirst: true }).order('creado'),
         sb.from('mensajes').select('*').eq('pieza_id', id).order('creado'),
       ].map(q => q.then(ok)));
+      if (!p) throw new SinPermiso(PIEZA_NO_ESTA);
       return { ...p, versiones, correcciones, mensajes, correcciones_abiertas: correcciones.filter(c => !c.hecha).length };
     },
     async crearPieza(esp, datos) {
@@ -1131,6 +1189,17 @@ function motorSupabase(cfg) {
     async leerCampo(id, campo, senal) {
       let q = sb.from('piezas').select(campo).eq('id', id); if (senal && q.abortSignal) q = q.abortSignal(senal);
       const f = ok(await q.maybeSingle()); if (!f) throw new SinPermiso('Esta pieza ya no está o ya no la puedes ver.'); return f[campo];
+    },
+    // 0.20.0 (parte 25) · comprueba y guarda en la misma orden: entre mirar y guardar no cabe otra persona. Sin la parte 25, en dos pasos
+    async guardarCampoTexto(id, campo, bases, valor, senal, alMandar = () => {}) {
+      if (!motor.sinGuardarCampo) {
+        let q = sb.rpc('guardar_campo', { p_pieza: id, p_campo: campo, p_bases: bases, p_valor: valor }); if (senal && q.abortSignal) q = q.abortSignal(senal);
+        alMandar(); const { data, error } = await q;
+        if (!error && data) return data; if (error && !/PGRST202|42883|could not find the function/i.test(`${error.code} ${error.message}`)) throw traducir(error);
+        motor.sinGuardarCampo = true;
+      }
+      const hay = await motor.leerCampo(id, campo, senal); if (mismo(hay, valor)) return { ok: true }; if (!bases.some(b => mismo(b, hay))) return { choque: hay };
+      alMandar(); await motor.actualizarPieza(id, { [campo]: valor }, senal); return { ok: true };
     },
     async actualizarPieza(id, cambios, senal) {
       const c = { ...cambios }; if ('bruto_url' in c) c.bruto_url = limpiarUrl(c.bruto_url);
@@ -1144,7 +1213,7 @@ function motorSupabase(cfg) {
     },
     async estilos(esp) {   // parte 14; si aún no está, ninguno (la app sigue con la lista de siempre). Todos: la app filtra por estado
       const { data, error } = await sb.from('estilos').select('*').eq('espacio_id', esp).order('nombre');
-      return error ? [] : (data || []);
+      return suave(error, data, []) || [];
     },
     async ejemplosEstilos(esp) {   // parte 15b: los vídeos de ejemplo de cada estilo, con enlaces firmados de 1 h (el cubo es privado)
       const { data, error } = await sb.from('estilo_ejemplos').select('estilo_clave, video, poster, titulo, detalle, orden').eq('espacio_id', esp).order('orden');
@@ -1158,13 +1227,13 @@ function motorSupabase(cfg) {
     },
     async peticionesEstilos(esp) {   // parte 15 (solo las ve el dueño); si aún no está, ninguna
       const { data, error } = await sb.from('estilos_peticiones').select('*').eq('espacio_id', esp).order('creado', { ascending: false }).limit(40);
-      return error ? [] : (data || []);
+      return suave(error, data, []) || [];
     },
     async pedirEstilo(esp, accion, clave, datos) { return ok(await sb.rpc('pedir_estilo', { p_espacio: esp, p_accion: accion, p_clave: clave || null, p_datos: datos || {} })); },
     async estiloPorDefecto(canalId, formato, clave) { ok(await sb.rpc('estilo_por_defecto', { p_canal: canalId, p_formato: formato, p_clave: clave || '' })); },
     async editoresAuto(esp) {   // parte 13; si aún no está, ninguno (la app sigue con «Editor automático»)
       const { data, error } = await sb.rpc('editores_auto_del_espacio', { p_espacio: esp });
-      return error ? [] : (data || []);
+      return suave(error, data, []) || [];
     },
     async borrarPieza(id) { ok(await sb.rpc('a_la_papelera', { p_pieza: id })); },
     async subirBruto(id, url) { ok(await sb.rpc('subir_bruto', { p_pieza: id, p_url: limpiarUrl(url) })); },
@@ -1177,26 +1246,30 @@ function motorSupabase(cfg) {
       const abiertas = ok(await sb.from('correcciones').select('id').eq('pieza_id', id).eq('hecha', false)) || [];
       ok(await sb.rpc('aprobar', { p_pieza: id }));
       // Lo que quedaba sin marcar se cierra al aprobar («no hizo falta»): marcar_correccion apunta quién y cuándo
-      for (const c of abiertas) ok(await sb.rpc('marcar_correccion', { p_correccion: c.id, p_hecha: true }));
+      await Promise.all(abiertas.map(c => sb.rpc('marcar_correccion', { p_correccion: c.id, p_hecha: true }).then(ok)));
     },
     async mandarAEditar(id, { estilo, indicaciones } = {}) { ok(await sb.rpc('mandar_a_editar', { p_pieza: id, p_estilo: estilo || null, p_indicaciones: indicaciones == null ? null : indicaciones })); },
     async cancelarEdicion(id) { ok(await sb.rpc('cancelar_edicion', { p_pieza: id })); },
     async ordenarCola(esp, ids) { ok(await sb.rpc('ordenar_cola', { p_espacio: esp, p_orden: ids })); },
     async moverEnCola(id, a) { return ok(await sb.rpc('mover_en_cola', { p_pieza: id, p_a: a })); },   // parte 19
-    async enviarMensaje(id, texto, { aClaude = false } = {}) {
+    // `clave`: el identificador del mensaje lo pone la app. Si se repite porque se perdió la respuesta, la base no lo guarda dos veces
+    async enviarMensaje(id, texto, { aClaude = false, clave } = {}) {
       texto = String(texto || '').trim(); if (!texto) return;
-      ok(await sb.from('mensajes').insert({ pieza_id: id, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));
+      unaVez(clave, await sb.from('mensajes').insert({ ...(clave ? { id: clave } : {}), pieza_id: id, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));
     },
     async chatGeneral(esp) {
       return (ok(await sb.from('mensajes').select('*').eq('espacio_id', esp).is('pieza_id', null).order('creado', { ascending: false }).limit(200)) || []).reverse();
     },
-    async enviarGeneral(esp, texto, { aClaude = true } = {}) {
+    async enviarGeneral(esp, texto, { aClaude = true, clave } = {}) {
       texto = String(texto || '').trim(); if (!texto) return;
-      ok(await sb.from('mensajes').insert({ espacio_id: esp, pieza_id: null, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));
+      unaVez(clave, await sb.from('mensajes').insert({ ...(clave ? { id: clave } : {}), espacio_id: esp, pieza_id: null, autor_id: yoId, texto, a_claude: !!aClaude, claude_estado: aClaude ? 'pendiente' : null }));
     },
     async reintentarClaude(msgId) { ok(await sb.rpc('reintentar_claude', { p_mensaje: msgId })); },
     async rellenarSemana(esp, lunes, canal = null) { return ok(await sb.rpc('rellenar_semana', { p_espacio: esp, p_lunes: lunes, p_canal: canal || null })); },
   };
+  // La sesión se ha cerrado sin que nadie pulse «Salir» (caducada, o cerrada en otro sitio): la app lo dice (alCaducar)
+  if (sb.auth.onAuthStateChange) sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && !motor.saliendo && yoId && motor.alCaducar) setTimeout(() => motor.alCaducar(), 0); });
+  return motor;
 }
 
 export function crearDatos() {

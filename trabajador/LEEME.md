@@ -13,7 +13,7 @@ pedido en la Panel, el editor de siempre.
    la pieza en el nombre del archivo; una subcarpeta = varias tomas de un mismo vídeo). El editor de siempre no mira esa
    carpeta: así nunca cogen los dos el mismo bruto. Lo de la Panel se sigue subiendo a sus carpetas de siempre.
 3. `vuelta` (cada 15 s) lanza `trabajo` aparte cuando hay algo: recoge UN bruto (a `~/Proyectos/Contenido/Estudio/Estudio - …/`,
-   el original a «3 · Brutos ya usados», unido a su pieza con el juez de siempre) y edita el siguiente pedido con
+   el original a «3 · Brutos ya usados», unido a su pieza con el juez de siempre y con su enlace de Drive en la ficha) y edita el siguiente pedido con
    `recoger_brutos.py` importado sin cambiarlo (mismos PROMPT, director → montador → revisión). El editado va a
    «2 · Editados para revisar» con «Estudio - » delante y la pieza queda «Para revisar» con su previa.
 4. Si el editor de siempre está con algo de la Panel, espera; si Claude está en el límite de uso, también (el mismo aviso).

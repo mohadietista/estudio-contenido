@@ -42,6 +42,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -838,6 +839,21 @@ def _como_fichas(piezas):
     return out
 
 
+def enlace_original(x):
+    """0.20.0 · el enlace de Drive del bruto tal como se subió (se pide antes de pasarlo a «3 · Brutos ya usados»: al moverlo dentro
+    de Drive sigue siendo el mismo). Con él, quien edita la pieza a mano lo descarga desde su ficha. Nunca se inventa: si Drive no lo
+    dice, None (enlace_drive() del editor de siempre, si no lo sabe, da la carpeta de editados: esa no vale)."""
+    try:
+        if x.is_dir():
+            r = subprocess.run(["xattr", "-p", "com.google.drivefs.item-id#S", str(x)], capture_output=True, text=True)
+            return f"https://drive.google.com/drive/folders/{r.stdout.strip()}" if r.returncode == 0 and re.fullmatch(r"[\w-]{10,}", r.stdout.strip()) else None
+        url = editor_de_siempre().enlace_drive(x, 10) or ""
+        return url if re.match(r"https://drive\.google\.com/file/d/[^/]+/view$", url) else None
+    except Exception as e:   # noqa: BLE001 · el enlace es un extra: recoger el bruto no se para por esto
+        log(f"enlace del bruto {x.name}: {e!r}")
+        return None
+
+
 def recoger_uno(sb, probar=False):
     """El primer bruto ya subido de «1 · Brutos ESTUDIO»: a su carpeta de trabajo, transcribe el principio, el juez dice de
     qué pieza es y se une (o, si no está claro, se crea una pieza nueva «Grabado» con la propuesta en la idea)."""
@@ -862,6 +878,7 @@ def recoger_uno(sb, probar=False):
         dest = trabajo / "bruto" / (nombre_limpio(Path(v.name).stem) + v.suffix.lower())   # L7: sin $(), comillas ni rarezas
         shutil.copy2(v, dest)
         copias.append(dest)
+    url = enlace_original(x)
     R_.USADOS.mkdir(parents=True, exist_ok=True)
     shutil.move(str(x), str(R_.libre(R_.USADOS / x.name)))   # el original, a «3 · Brutos ya usados» (como hace el editor)
     editor(sb, {"que": "identificando", "detalle": f"{x.name}"})
@@ -883,6 +900,8 @@ def recoger_uno(sb, probar=False):
         if pieza.get("fase") in ("idea", "guion", "por_grabar"):
             cambios["fase"] = "grabado"
         sb.cambiar("piezas", cambios, id=pieza["id"])
+        for vacio in ("is.null", "eq.") if url else ():   # solo si sigue vacío AHORA: el juez tarda y entretanto alguien ha podido pegar el suyo
+            sb.cambiar_q("piezas", {"bruto_url": url}, f"id=eq.{pieza['id']}&bruto_url={vacio}")
         editor(sb, {"que": "esperando", "detalle": "", "pieza_id": pieza["id"], "evento": f"Recogido {x.name} → «{pieza['titulo']}»"})
         return pieza["id"]
     # Sin pieza clara: una nueva en el primer espacio, «Grabado», en el canal que toque; si hubo propuesta, va en la idea
@@ -892,7 +911,7 @@ def recoger_uno(sb, probar=False):
     dudosa = fichas.get(elegida)[3] if elegida in fichas and conf >= R_.DUDOSA else None
     titulo = (d or {}).get("titulo") or R_.titulo_respaldo(nombre, tr.get("texto", ""))
     nueva = sb.insertar("piezas", {"espacio_id": esp, "canal_id": canal["id"] if canal else None, "titulo": titulo[:200], "formato": "largo" if tipo == "largo" else "reel",
-                                   "fase": "grabado", "redes": ["youtube"] if tipo == "largo" else ["instagram", "shorts"], "bruto_ruta": str(trabajo),
+                                   "fase": "grabado", "redes": ["youtube"] if tipo == "largo" else ["instagram", "shorts"], "bruto_ruta": str(trabajo), "bruto_url": url,
                                    "idea": f"¿Es la grabación de «{dudosa['titulo']}»? El editor no está seguro: si lo es, pásale el bruto a esa pieza y borra esta." if dudosa else ""})
     editor(sb, {"que": "esperando", "detalle": "", "pieza_id": nueva.get("id"), "evento": f"Recogido {x.name} → pieza nueva «{titulo}»" + (" (¿es otra?)" if dudosa else "")})
     return nueva.get("id")

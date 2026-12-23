@@ -119,8 +119,12 @@ const pagina = (css, cuerpo) => `<!doctype html><html lang="es" data-theme="ligh
 const chrome = (archivo, ancho) => new Promise(res => execFile(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--hide-scrollbars', `--window-size=${ancho},900`, '--virtual-time-budget=8000',
   '--dump-dom', 'file://' + archivo], { maxBuffer: 2e8, timeout: 60000 }, (e, out) => { const m = String(out || '').match(/<pre id="r">([\s\S]*?)<\/pre>/); res(m && m[1].trim() ? JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')) : null); }));
 
-// 3. Comparar, pantalla por pantalla y a los dos anchos
-for (const ancho of [1440, 390]) {
+// 3. Comparar, pantalla por pantalla y a los dos anchos. Solo dentro de la misma versión menor: si cambia (0.19 → 0.20), el diseño
+// cambia a propósito y comparar no dice nada; entonces se mira en el propio CSS que lo de los estilos no salga de su sitio.
+const menor = t => (String(t).match(/^\s*(\d+\.\d+)/) || [])[1];
+const vBase = menor(execFileSync('git', ['-C', RAIZ, 'show', `${BASE}:VERSION`], { encoding: 'utf8' })), vRama = menor(readFileSync(join(RAIZ, 'VERSION'), 'utf8')), comparar = vBase === vRama;
+if (!comparar) console.log(`  --    ${BASE} es ${vBase} y esta rama ${vRama}: el diseño cambia a propósito, no se compara pantalla por pantalla`);
+for (const ancho of comparar ? [1440, 390] : []) {
   const trabajos = Object.entries(html).map(async ([k, cuerpo]) => {
     const fb = join(dir, `${k}-${ancho}-base.html`), fr = join(dir, `${k}-${ancho}-rama.html`);
     writeFileSync(fb, pagina('base.css', cuerpo)); writeFileSync(fr, pagina('rama.css', cuerpo));
@@ -143,6 +147,15 @@ for (const ancho of [1440, 390]) {
     }
     ok(!dif.length, `${k} a ${ancho} px: igual que en ${BASE} (${a.length} elementos)${dif.length ? ' · ' + dif.length + ' cambios: ' + dif.slice(0, 4).join(' | ') : ''}`);
   }
+}
+// 3b. En el CSS: lo que se añadió con los estilos no redefine a secas una clase que ya usaban las pantallas de siempre (era el fallo
+// de la 0.12.0). Las que sí tocan a propósito una pantalla de siempre están en la lista; una nueva hace fallar la prueba.
+{
+  const css = readFileSync(join(RAIZ, 'app', 'estilos.css'), 'utf8'), i = css.indexOf('0.11.0 · estilos de edición'), j = css.indexOf('0.20.0 · fluidez');
+  const primeras = t => new Set([...t.replace(/^[^/]*\*\//, '').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)].flatMap(m => m[1].trim().startsWith('@') ? [] : m[1].replace(/\([^)]*\)/g, '').split(',')).map(x => (x.trim().match(/^\.[\w-]+(?=$|[:\s>+~])/) || [])[0]).filter(Boolean));
+  const A_PROPOSITO = new Set(['.tabbar', '.sh-pie', '.nc', '.pmeta', '.permisos', '.borrador', '.corr', '.clist']);
+  const antes = primeras(css.slice(0, i)), choca = [...primeras(css.slice(i, j))].filter(c => antes.has(c) && !A_PROPOSITO.has(c));
+  ok(i > 0 && j > i && !choca.length, 'el CSS de los estilos no pisa a secas clases de las pantallas de siempre' + (choca.length ? ': ' + choca.join(' ') : ''));
 }
 // 4. A 375 px (el móvil más estrecho), nada más ancho que la pantalla: la página no se corta por la derecha. Chrome sin
 // ventana no baja de 500 px de ancho, así que la pantalla va en un iframe de 375 (srcdoc: mismo origen, se puede medir dentro).

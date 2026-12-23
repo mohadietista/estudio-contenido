@@ -34,15 +34,69 @@ Prueba el **motor de datos del modo demo** (`app/datos.js`), sin pintar nada. Si
 
 Tarda unos 6 segundos (espera a las respuestas simuladas de Claude).
 
-### `pruebas/sin_perder_prueba.mjs` · 26 casos (0.19.1)
+### `pruebas/sin_perder_prueba.mjs` · 43 casos (0.19.1 y 0.20.0)
 
 ```sh
-node pruebas/sin_perder_prueba.mjs                 # medio minuto
-node pruebas/sin_perder_prueba.mjs /ruta/a/otra/app   # con la 0.19.0 fallan 22; las otras 4 son para que no se estropee lo que ya iba bien
+node pruebas/sin_perder_prueba.mjs                 # un minuto
+node pruebas/sin_perder_prueba.mjs /ruta/a/otra/app   # con una versión anterior tienen que fallar los casos que arregló la siguiente
 SOLO=P3 node pruebas/sin_perder_prueba.mjs         # solo los casos que empiezan por «P3»
+CPU=6 node pruebas/sin_perder_prueba.mjs           # como con el ordenador cargado: tiene que salir igual
 ```
 
 Que **nada de lo escrito se pierda ni acabe en otra pieza**. Abre la app en Chrome sin ventana con la biblioteca de Supabase de verdad; lo único de mentira es la red (`_red_simulada.js`: consultas, enlaces firmados y tiempo real) y los datos (`_banco.mjs`). Cada caso va en su propio perfil. Sin Chrome, se salta. No sale nada a internet.
+
+### `pruebas/confianza_prueba.mjs` · 39 casos (0.20.0)
+
+```sh
+node pruebas/confianza_prueba.mjs                 # SOLO=7 para los que empiezan por «7»
+node pruebas/confianza_prueba.mjs /otra/app       # con una versión anterior fallan los casos que arregló la siguiente
+```
+
+Que lo que dice la app sea verdad: salir con cargas en marcha, sin red y con dos pestañas; perder el acceso a una pieza; aprobar; respuestas que se pierden; listas que llegan tarde; versiones mezcladas, rotas o con algo en marcha; y cada archivo de la app que falta mientras se publica. Del 21 al 26, los remates de la revisión.
+
+### `pruebas/primera_vez_prueba.mjs` · 17 casos (0.20.0)
+
+```sh
+node pruebas/primera_vez_prueba.mjs              # medio minuto. SOLO=Entrar para los de una parte
+SIN_PARTE25=1 node pruebas/sin_perder_prueba.mjs # los textos, como si la parte 25 del SQL no estuviera pasada
+```
+
+Entrar, la primera vez, un espacio sin editor automático, las zonas de 44 px y el teclado.
+
+### Fluidez (0.20.0)
+
+```sh
+node pruebas/fluidez_prueba.mjs          # 35 casos: al instante, vuelta atrás, versiones, repintado por zonas, scroll, sin red y el diseño (SOLO=10; «Te toca», SOLO=11)
+node pruebas/version_prueba.mjs          # que la versión guardada esté entera, y que no se cambie app/ sin subirla
+node pruebas/fluidez_medir.mjs --solo=móvil & node pruebas/fluidez_medir.mjs --solo=ordenador & wait
+```
+
+Medido con 300 ms por consulta, el procesador cuatro veces más lento y 300 piezas (móvil, 390 px; a 1440 sale casi igual):
+
+| | 0.19.0: se ve algo | completa | 0.20.0: se ve algo | completa |
+|---|---|---|---|---|
+| Tablero | 159 ms | 159 ms | 87 ms | 87 ms |
+| Calendario | 340 ms | 341 ms | 59 ms | 59 ms |
+| Editor | 350 ms | 350 ms | 42 ms | 42 ms |
+| Métricas | 391 ms | 391 ms | 25 ms | 358 ms |
+| Claude | 329 ms | 329 ms | 16 ms | 332 ms |
+| Ajustes | 954 ms | 954 ms | 34 ms | 34 ms |
+| Estilos | 336 ms | 337 ms | 32 ms | 32 ms |
+| Ficha, primera vez | 1.650 ms | 1.650 ms | 47 ms | 473 ms |
+| Ficha, otra vez | 1.263 ms | 1.264 ms | 44 ms | 44 ms |
+| Abrir la app, 1.ª vez | 2.387 ms |  | 896 ms |  |
+| Abrir la app, 2.ª vez | 2.403 ms |  | 218 ms |  |
+
+Medido otra vez con el diseño nuevo (23-12-2026). Sin saltos de diseño y sin fotogramas de más de 50 ms al desplazarse. Es Chrome en el ordenador haciendo de móvil: no sustituye a un iPhone.
+
+### Diseño (0.20.0)
+
+```sh
+node pruebas/escala_prueba.mjs                       # la letra, los radios y los espacios, solo de la escala
+node pruebas/capturas.mjs <carpeta> [otra app]       # cada pantalla a 390 y 1440, en claro y oscuro (--quien=u-ayman, --tema=, --ancho=, --solo=)
+```
+
+Las capturas no comprueban nada: son para mirarlas y comparar con otra versión.
 
 ### `pruebas/vistas-humo.mjs` · 145 comprobaciones
 
@@ -179,7 +233,7 @@ python3 pruebas/estilos_prueba.py
 
 Los **estilos de edición**: leer cada archivo (nombre, descripción, cuándo, montaje y reglas con fecha y frase), subirlos solo si cambian y archivar los que faltan. Usa copias de los archivos reales en una carpeta temporal (o unos de muestra si no están) y comprueba que los originales no se tocan y que ningún texto de estilo entra en el repositorio.
 
-### `pruebas/estilos_css_prueba.mjs` · 18 comprobaciones
+### `pruebas/estilos_css_prueba.mjs` · 41 comprobaciones (menos la comparación con `main` si cambia la versión menor)
 
 ```sh
 node pruebas/estilos_css_prueba.mjs [rama base, por defecto main]
@@ -330,6 +384,7 @@ Cuándo usarlo: **antes de publicar cada versión nueva**, y cuando se quiera sa
 - [ ] Si ha cambiado algo de `supabase/`: ejecutada la parte nueva y `supabase/pruebas_rls.sql` sin ninguna `FALLA` (y con comprobaciones nuevas para lo nuevo).
 - [ ] Si han cambiado los límites del Claude del chat: `python3 pruebas/chat_limites_real.py` (gasta una llamada).
 - [ ] Pasado el `revisor-estudio` y resueltos (o aceptados) sus problemas graves.
+- [ ] Lanzado `node herramientas/version.mjs` después del último cambio en `app/` (con `X.Y.Z` detrás, sube la versión en `app/` y en `VERSION`). Sin eso, los dispositivos no instalan la versión nueva; lo mira `pruebas/version_prueba.mjs`.
 - [ ] Versión subida en los cuatro sitios: `CHANGELOG.md` (qué cambia y los recuentos de pruebas), `VERSION`, `VERSION` de `app/app.js` y el nombre de la caché de `app/sw.js` (`estudio-app-X.Y.Z`), para que los móviles carguen la versión nueva.
 - [ ] **El código del trabajador nunca llega a `main` antes de que su SQL esté ejecutado en Supabase.** El trabajador del Mac ejecuta el código del repo tal cual: si en `main` hay código que usa tablas o funciones que aún no existen, falla en vivo. Mientras tanto, en una rama aparte.
 

@@ -629,3 +629,11 @@ y el trabajador.
 
 Cubo `carruseles` (privado, solo JPEG, 1 MB por imagen): `<espacio>/<pieza>/v<N>-<NN>.jpg`, unos 140 kB cada una (1080×1350).
 Las ve quien ve la pieza; las sube y las borra solo el trabajador; al montar una versión nueva se borran las de la anterior.
+
+## Parte 25 · espacios sin editor automático (0.20.0)
+
+- `espacios.reparto`: por defecto, `{"defecto":{"tipo":"nadie"}}`.
+- `que_funciona(espacio)` → `{editor, claude, metricas}`: si alguien tiene editor automático, si lo atiende el ordenador principal (tiene fila en `editor_estado` y un dueño con el editor «de siempre») y si hay métricas. La app esconde lo que sea falso.
+- `guardar_campo(pieza, campo, bases, valor)` → `{ok}` o `{choque: lo que hay}`: guarda un texto solo si lo que hay es alguno de los que partía quien escribe. Con los permisos de quien llama.
+- `cambiar_mi_nombre(nombre)` y `puedo_crear_espacio()`.
+- El disparador `zz_solo_si_atendido` rechaza preguntas a Claude, clips, carruseles y estilos en un espacio que nadie atiende.

@@ -1,5 +1,5 @@
 -- Estudio de contenido · comprobación de permisos (RLS) en Supabase. NO deja nada guardado: todo va dentro de una
--- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 23 (15b y 17b incluidas).
+-- transacción que se deshace al final. Pegar en SQL Editor → Run después de las partes 1 a 25 (15b y 17b incluidas).
 -- Crea tres personas de prueba (dueño, editor, colaborador), un espacio y piezas, y hace de cada una para ver qué le deja.
 -- Resultado esperado: un mensaje en rojo (a propósito) con una línea «OK» por comprobación y ninguna «FALLA».
 begin;
@@ -39,6 +39,30 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
 select aceptar_invitacion((select miembro_id from invitaciones_pendientes() limit 1));
 insert into resultado values ('al aceptar, el editor y el colaborador ya son del espacio', mi_rol((select v from ids where k='esp')) = 'colaborador');
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+-- Parte 25 · el espacio recién creado aún no tiene editor automático: nada se le encarga a quien no existe
+insert into resultado values ('sin editor: el reparto por defecto es «Sin asignar»', (select reparto = '{"defecto":{"tipo":"nadie"}}'::jsonb from espacios where id = (select v from ids where k='esp')));
+insert into ids select 'p25', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Sin editor","fase":"grabado","asignado_claude":true}')).id;
+insert into resultado values ('sin editor: una pieza «para el editor automático» se crea sin asignar', (select not asignado_claude and editor_auto_de is null from piezas where id = (select v from ids where k='p25')));
+insert into resultado values ('sin editor: «Mandar a editar» y «asignar al editor automático» dicen que no hay', pg_temp.falla(format('select mandar_a_editar(%L)', (select v from ids where k='p25')))
+  and pg_temp.falla(format('select asignar(%L, null, true)', (select v from ids where k='p25'))) and pg_temp.falla(format('select asignar_editor(%L, %L)', (select v from ids where k='p25'), 'auto'))
+  and (select editar is null and not asignado_claude from piezas where id = (select v from ids where k='p25')));
+insert into resultado values ('sin ordenador principal: preguntar a Claude y crear un estilo se rechazan, no se quedan esperando', pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)', (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000d1', 'hola', 'pendiente'))
+  and pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Uno","videos":["https://youtu.be/abc"]}'))
+  and not pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto) values (%L, %L, %L)', (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000d1', 'una nota mía')));
+insert into resultado values ('qué funciona: aquí, todavía nada', que_funciona((select v from ids where k='esp')) = '{"editor":false,"claude":false,"metricas":false}'::jsonb);
+create temp table relleno25 as select rellenar_semana((select v from ids where k='esp'), '2020-01-06') as pasado, rellenar_semana((select v from ids where k='esp'), '2035-02-05') as futuro, rellenar_semana((select v from ids where k='esp'), date_trunc('week', now() at time zone 'Europe/Madrid')::date) as esta;
+insert into resultado values ('rellenar: nunca en días pasados; en los que vienen, sin asignar', (select pasado = 0 and futuro = 7 from relleno25)
+  and not exists (select 1 from piezas where espacio_id = (select v from ids where k='esp') and fecha < (now() at time zone 'Europe/Madrid')::date)
+  and not exists (select 1 from piezas where espacio_id = (select v from ids where k='esp') and fecha is not null and (asignado_claude or asignado_a is not null)));
+select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
+insert into resultado values ('un editor sin espacios propios no puede crear espacios, y se sabe antes de pulsar', not puedo_crear_espacio());
+reset role; select set_config('request.jwt.claims', '', true);
+delete from piezas where espacio_id = (select v from ids where k='esp'); delete from mensajes where espacio_id = (select v from ids where k='esp');
+-- … y desde aquí, como el de verdad: con el editor de siempre y su ordenador
+insert into editores_auto (usuario_id, nombre, de_siempre) values ('00000000-0000-0000-0000-0000000000d1', 'Editor del dueño', true);
+insert into editor_estado (espacio_id) values ((select v from ids where k='esp'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('qué funciona: con el ordenador principal, el editor y Claude; y el dueño puede crear espacios', que_funciona((select v from ids where k='esp')) = '{"editor":true,"claude":true,"metricas":false}'::jsonb and puedo_crear_espacio());
 insert into ids select 'p_editor', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Del editor","fase":"grabado","bruto_url":"https://drive.google.com/x","asignado_a":"00000000-0000-0000-0000-0000000000e1"}')).id;
 insert into ids select 'p_claude', (crear_pieza((select v from ids where k='esp'), '{"titulo":"De Claude","fase":"grabado","fecha":"2027-01-05","asignado_claude":true}')).id;
 
@@ -96,9 +120,9 @@ select guardar_canal((select v from ids where k='canal'), '{"nombre":"Canal reno
 insert into resultado values ('dueño renombra el canal', (select nombre from canales where id = (select v from ids where k='canal')) = 'Canal renombrado');
 insert into resultado values ('el reparto no asigna a un colaborador', pg_temp.falla(format('select guardar_canal(%L, %L)', (select v from ids where k='canal'), '{"reparto":{"2":{"tipo":"persona","usuario_id":"00000000-0000-0000-0000-0000000000c1"}}}')));
 -- En dos órdenes: dentro de una misma orden, PostgreSQL aún no ve la pieza que acaba de crear rellenar_semana.
-create temp table relleno as select rellenar_semana((select v from ids where k='esp'), '2027-02-01', (select v from ids where k='canal')) as n;
+create temp table relleno as select rellenar_semana((select v from ids where k='esp'), '2035-02-05', (select v from ids where k='canal')) as n;
 insert into resultado values ('reparto por canal: solo el lunes, para el editor', (select n from relleno) = 1
-  and (select asignado_a from piezas where fecha = '2027-02-01' and canal_id = (select v from ids where k='canal')) = '00000000-0000-0000-0000-0000000000e1');
+  and (select asignado_a from piezas where fecha = '2035-02-05' and canal_id = (select v from ids where k='canal')) = '00000000-0000-0000-0000-0000000000e1');
 
 select pg_temp.como('00000000-0000-0000-0000-0000000000e1');
 insert into resultado values ('editor ve los canales', (select count(*) from canales) = 1);
@@ -157,7 +181,7 @@ insert into resultado values ('la invitación ajena sigue pendiente', (select co
 
 -- Editor del Mac (parte 7): el estado y las ediciones los escribe el trabajador (aquí, postgres); los leen solo los miembros
 reset role; select set_config('request.jwt.claims', '', true);
-insert into editor_estado (espacio_id, que, detalle, latido) values ((select v from ids where k='esp'), 'editando', 'Subtítulos', now());
+insert into editor_estado (espacio_id, que, detalle, latido) values ((select v from ids where k='esp'), 'editando', 'Subtítulos', now()) on conflict (espacio_id) do update set que = excluded.que, detalle = excluded.detalle, latido = excluded.latido;
 insert into ediciones (pieza_id, espacio_id, pasos, previa) values ((select v from ids where k='p_editor'), (select v from ids where k='esp'),
   '[{"hora":"2027-01-01T10:00:00","paso":"Empieza la edición"}]', (select v from ids where k='esp')::text || '/' || (select v from ids where k='p_editor')::text || '/previa.mp4');
 insert into resultado values ('una edición no se apunta a una pieza de otro espacio', pg_temp.falla(format('insert into ediciones (pieza_id, espacio_id) values (%L, %L)',
@@ -1195,6 +1219,30 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 reset role;
 insert into resultado values ('editor: … y el límite va con cerrojo, para que dos peticiones a la vez no lo salten',
   (select prosrc like '%pg_advisory_xact_lock%' from pg_proc where proname = 'editor_codigo_nuevo'));
+
+-- Parte 25 · guardar un texto sin pisar a otra persona
+reset role; select set_config('request.jwt.claims', '', true);
+insert into ids select 'p25b', gen_random_uuid();
+insert into piezas (id, espacio_id, titulo, creado_por, idea) values ((select v from ids where k='p25b'), (select v from ids where k='esp'), 'Dos a la vez', '00000000-0000-0000-0000-0000000000d1', 'uno');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado values ('guardar un campo: si nadie lo ha tocado, se guarda', guardar_campo((select v from ids where k='p25b'), 'idea', '["uno"]', '"dos"') = '{"ok":true}'::jsonb);
+insert into resultado values ('guardar un campo: si otra persona lo ha cambiado, no se pisa y se devuelve lo que hay', (select idea = 'dos' from piezas where id = (select v from ids where k='p25b'))
+  and guardar_campo((select v from ids where k='p25b'), 'idea', '["uno"]', '"tres"') = '{"choque":"dos"}'::jsonb);
+insert into resultado values ('guardar un campo: repetirlo no molesta, y vale cualquiera de los textos de los que partía', (select idea = 'dos' from piezas where id = (select v from ids where k='p25b'))
+  and guardar_campo((select v from ids where k='p25b'), 'idea', '["uno"]', '"dos"') ? 'ok' and guardar_campo((select v from ids where k='p25b'), 'idea', '["uno","dos"]', '""') ? 'ok');
+insert into resultado values ('guardar un campo: vacío y sin escribir son lo mismo; los títulos, como lista', (select idea = '' from piezas where id = (select v from ids where k='p25b'))
+  and guardar_campo((select v from ids where k='p25b'), 'idea', '[null]', '"otra"') ? 'ok' and guardar_campo((select v from ids where k='p25b'), 'titulos', '[[]]', '[{"texto":"A","elegido":true}]') ? 'ok');
+insert into resultado values ('guardar un campo: solo los de texto', (select titulos -> 0 ->> 'texto' = 'A' from piezas where id = (select v from ids where k='p25b'))
+  and pg_temp.falla(format('select guardar_campo(%L, %L, %L, %L)', (select v from ids where k='p25b'), 'fase', '["idea"]', '"publicado"')) and pg_temp.falla(format('select guardar_campo(%L, %L, %L, %L)', (select v from ids where k='p25b'), 'espacio_id', '[null]', '"x"')));
+insert into resultado values ('cambiar mi nombre: en mi perfil y en mis espacios; vacío, no', cambiar_mi_nombre('  Nombre Nuevo ') = 'Nombre Nuevo' and pg_temp.falla('select cambiar_mi_nombre(''  '')'));
+insert into resultado values ('cambiar mi nombre: … y solo el mío', (select nombre = 'Nombre Nuevo' from miembros where espacio_id = (select v from ids where k='esp') and usuario_id = '00000000-0000-0000-0000-0000000000d1') and (select nombre = 'Nombre Nuevo' from perfiles where id = '00000000-0000-0000-0000-0000000000d1')
+  and not exists (select 1 from miembros where usuario_id is distinct from '00000000-0000-0000-0000-0000000000d1' and nombre = 'Nombre Nuevo'));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('guardar un campo: un colaborador no cambia la pieza de otro', pg_temp.falla(format('select guardar_campo(%L, %L, %L, %L)', (select v from ids where k='p25b'), 'idea', '["otra"]', '"colada"')));
+reset role; select set_config('request.jwt.claims', '', true);
+insert into resultado values ('guardar un campo: … y no se ha tocado', (select idea = 'otra' from piezas where id = (select v from ids where k='p25b')));
+insert into resultado values ('parte 25: sin sesión, ninguna de sus funciones', not has_function_privilege('anon', 'guardar_campo(uuid, text, jsonb, jsonb)', 'execute') and not has_function_privilege('anon', 'que_funciona(uuid)', 'execute')
+  and not has_function_privilege('anon', 'cambiar_mi_nombre(text)', 'execute') and not has_function_privilege('anon', 'puedo_crear_espacio()', 'execute') and not has_function_privilege('authenticated', '_atendido(uuid)', 'execute'));
 
 reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.

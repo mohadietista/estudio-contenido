@@ -237,3 +237,9 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 - **Algo se borró**: Ajustes → Papelera; si ya no está, restaurar la pieza desde la copia (`OPERACION.md` §4).
 - **Se detecta un fallo de seguridad**: se apunta fuera del repositorio (es público), se arregla en una rama, se prueba
   (`pruebas_rls.sql` y las pruebas de la app) y se publica.
+
+## Lo que se guarda en el dispositivo (0.20.0)
+
+- **La foto** (`estudio-foto`): la lista de piezas, el equipo, los canales y los estilos del último espacio, para abrir al instante. Solo se enseña si hay una sesión guardada; si resulta ser de otra persona, se borra. No lleva enlaces firmados ni mensajes.
+- **Los borradores** (`estudio-borr:…`): lo escrito y aún sin guardar.
+- Al cerrar sesión se borra todo (menos el tema y la hora de salida, `contenios-salida`, que avisa a las demás pestañas para que se cierren y se vacíen). También sin conexión: la sesión se borra del dispositivo; el servidor no se entera hasta que caduca. Si a alguien se le quita el acceso, en su dispositivo puede verse lo último hasta que la app vuelve a tener conexión; entonces se borra.

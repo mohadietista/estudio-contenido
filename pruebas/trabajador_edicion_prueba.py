@@ -154,10 +154,50 @@ ok(T.hay_trabajo(sb), "hay un bruto: hay trabajo")
 T.recoger_uno(sb)
 ok(pieza["bruto_ruta"] and Path(pieza["bruto_ruta"]).name.startswith("Estudio - ") and (Path(pieza["bruto_ruta"]) / "bruto" / "Creatina antes de competir.mp4").exists(), "copiado a su carpeta de trabajo «Estudio - …»")
 ok(pieza["fase"] == "grabado" and not (tmp / "entrada" / "Creatina antes de competir.mp4").exists() and (tmp / "usados" / "Creatina antes de competir.mp4").exists(), "pieza en Grabado y el original a «3 · Brutos ya usados»")
+ok(pieza["bruto_url"] == "https://drive.google.com/file/d/Creatina_antes_de_competir/view", "y la ficha lleva el enlace del original en Drive")
 (tmp / "entrada" / "IMG_2002.MOV").write_bytes(b"otro")
 T.recoger_uno(sb)
 nueva = next(p for p in F.t["piezas"] if p.get("titulo") == "Bruto sin pieza")
 ok(nueva["canal_id"] == "C-IG" and nueva["fase"] == "grabado" and nueva["bruto_ruta"], "sin pieza clara: pieza nueva «Grabado» en el Instagram con su bruto")
+ok(nueva["bruto_url"] == "https://drive.google.com/file/d/IMG_2002/view", "… y con su enlace")
+
+print("El bruto de una pieza que edita una persona: su enlace, para descargarlo; el original, una sola vez a su sitio")
+de_persona = dict(pieza, id="22222222-2222-2222-2222-222222222222", titulo="Desayuno del torneo", editar=None, asignado_claude=False, asignado_a="U-EDITOR", bruto_ruta=None, bruto_url=None, fase="por_grabar")
+ya_tiene = dict(de_persona, id="33333333-3333-3333-3333-333333333333", titulo="Cena del pesaje", bruto_url="https://drive.google.com/file/d/EL_SUYO/view")
+F.t["piezas"] += [de_persona, ya_tiene]
+(tmp / "entrada" / "Desayuno del torneo.mov").write_bytes(b"persona")
+T.recoger_uno(sb)
+ok(de_persona["bruto_url"] == "https://drive.google.com/file/d/Desayuno_del_torneo/view" and de_persona["fase"] == "grabado", "la ficha lleva el enlace y pasa a Grabado")
+ok(de_persona["asignado_a"] == "U-EDITOR" and not de_persona["editar"] and T.siguiente(sb)["id"] == pieza["id"], "sigue siendo de esa persona: el editor automático no la coge")
+ok((tmp / "usados" / "Desayuno del torneo.mov").read_bytes() == b"persona" and not list((tmp / "entrada").glob("Desayuno*")), "el original, entero, en «3 · Brutos ya usados»")
+(tmp / "entrada" / "Cena del pesaje.mov").write_bytes(b"cena")
+T.recoger_uno(sb)
+ok(ya_tiene["bruto_ruta"] and ya_tiene["bruto_url"].endswith("/EL_SUYO/view"), "si ya había un enlace pegado a mano, no se cambia")
+mientras = dict(de_persona, id="55555555-5555-5555-5555-555555555555", titulo="Hidratación de viaje", bruto_ruta=None, bruto_url=None, fase="por_grabar")
+F.t["piezas"].append(mientras)
+nombre_, juez_ = R.por_nombre, R.juzgar
+def juez_lento(tipo, archivo, tr, cands):   # mientras contesta, alguien pega el enlace en la ficha
+    mientras["bruto_url"] = "https://drive.google.com/file/d/PEGADO_A_MANO/view"
+    return {"ficha": next(str(c["ficha"]) if isinstance(c, dict) else c[0] for c in cands if "Hidratación de viaje" in str(c)), "confianza": 1.0}
+R.por_nombre, R.juzgar = (lambda *a: None), juez_lento
+(tmp / "entrada" / "IMG_7001.mov").write_bytes(b"m")
+T.recoger_uno(sb)
+R.por_nombre, R.juzgar = nombre_, juez_
+ok(mientras["bruto_ruta"] and mientras["bruto_url"].endswith("/PEGADO_A_MANO/view"), f"un enlace pegado mientras se recoge tampoco se pisa · {mientras['bruto_ruta']} {mientras['bruto_url']}")
+F.t["piezas"].remove(mientras)
+de_verdad = R.enlace_drive
+for falso, que in ((lambda a, espera=90: "https://drive.google.com/drive/folders/CARPETA_DE_EDITADOS", "si Drive aún no sabe el enlace, no se pone el de otra carpeta"),
+                   (lambda a, espera=90: (_ for _ in ()).throw(OSError("sin xattr")), "si pedir el enlace falla, el bruto se recoge igual")):
+    R.enlace_drive = falso
+    otra = dict(de_persona, id=f"44444444-4444-4444-4444-{len(F.t['piezas']):012d}", titulo=f"Snack del viaje {len(F.t['piezas'])}", bruto_ruta=None, bruto_url=None, fase="por_grabar")
+    F.t["piezas"].append(otra)
+    (tmp / "entrada" / f"{otra['titulo']}.mov").write_bytes(b"x")
+    T.recoger_uno(sb)
+    ok(otra["bruto_ruta"] and otra["bruto_url"] is None, que)
+    F.t["piezas"].remove(otra)
+R.enlace_drive = de_verdad
+F.t["piezas"].remove(de_persona)
+F.t["piezas"].remove(ya_tiene)
 
 print("Editar: director → montador → revisión con los PROMPT de siempre, hacia el Estudio")
 (tmp / "editados" / "Creatina antes de competir.mp4").write_bytes(b"de la Panel")   # un editado de la Panel con el mismo título

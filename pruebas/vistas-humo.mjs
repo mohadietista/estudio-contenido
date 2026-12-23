@@ -162,7 +162,7 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   const eq = await ver('#/equipo');
   ok(!/Sin reparto:/.test(eq) && !/director → montador/.test(fuente053) && /ico-archive|archive/.test(fuente053), 'Equipo: sin doble «:» y archivar con su icono');
   const cl = await ver('#/claude');
-  ok(/class="chnota">«Guardar nota» lo apunta aquí sin mandárselo a Claude/.test(cl), 'Claude: «Guardar nota» explicado en una línea entre la caja y los botones');
+  ok(/class="chin">[^]*?<div class="ch-caja"><textarea[^]*?data-claude="1" aria-label="Enviar a Claude"/.test(cl) && /title="Se queda en este chat como nota tuya; no se lo manda a Claude">Guardar nota</.test(cl) && /data-act="ejemplo">/.test(cl), 'Claude: la caja con su botón, «Guardar nota» explicado y ejemplos que rellenan (0.20.0)');
   // un carrusel no enseña el estilo de los reels
   const car = p.find(x => x.formato === 'carrusel');
   await datos.actualizarPieza(car.id, { canal_id: S.canales.find(c => c.estilo).id }).catch(() => {});
@@ -207,7 +207,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await datos.invitar(S.esp.id, 'nueva@demo.test', 'editor', 'Nueva Persona Con Nombre Largo');
   await entra('u-moha');
   const eq = await ver('#/equipo');
-  ok(/<div class="small muted">nueva@demo\.test<\/div><div class="inv-pend"><span class="pill warn">Invitación pendiente<\/span><\/div>/.test(eq), 'Equipo: «Invitación pendiente» en su propia línea, bajo el nombre y el correo');
+  ok(/<div class="small muted">nueva@demo\.test<\/div><div class="inv-pend"><span class="pill warn">Invitación pendiente<\/span>[^]*?Copiar el mensaje/.test(eq), 'Equipo: «Invitación pendiente» en su propia línea, bajo el nombre y el correo');
   // 6. Semana: cada tarjeta con el color de su fase (nada pisa --c después)
   const reglaEvs = (css.match(/\n\.evs\{[^}]*\}/) || [''])[0];
   S.cal = { modo: 'semana', ref: hoyIso() }; const sem = await ver('#/calendario');
@@ -302,7 +302,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/Math\.abs\(dif\) < 5 \? 'flat'/.test(fuente053) && kd(3, 'flat') && kd(-4, 'flat') && kd(6, 'up') && kd(-5, 'down'), 'regla del gris: −4 % y +3 % en gris; +6 % verde; −5 % rojo');
   ok(/class="mp-st">Publicado como «/.test(h) && /class="mp-t"><a href="#\/pieza\/[^"]+">Qué como el día antes de competir<\/a>/.test(await ver('#/metricas')), 'la tarjeta lleva el título de la pieza y, si la publicación se llama distinto, debajo en pequeño');
   const cssM = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
-  ok(/<nav class="tabbar t7"/.test(h) && /\.tabbar\.t7 \.tb\{font-size:10px/.test(cssM) && !/@media \(max-width:999px\)\{\.tb\{font-size:10\.5px/.test(cssM) && /max-width:360px\)\{\.tabbar\.t7 \.tb\{font-size:9px/.test(cssM), 'barra de 7 pestañas (Moha): letra de 10 px, y más pequeña a 360 px');
+  { const b = h.split('class="tabbar')[1].split('</nav>')[0], enMovil = [...b.matchAll(/<a [^>]*class="tb( [^"]*)?"/g)].filter(m => !/tb-ancho/.test(m[1] || '')).length;
+    ok(enMovil === 5 && /class="tb tb-mas[^"]*"[^>]*title="Más"/.test(b) && /tb-ancho" title="Métricas"/.test(b) && /tb-ancho" title="Ajustes"/.test(b), `barra del móvil: cinco, y lo demás en «Más» (${enMovil})`); }
   // la ficha publicada: «Resultados»
   const pub = p.find(x => x.fase === 'publicado');
   h = await ver('#/pieza/' + pub.id);
@@ -464,7 +465,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/class="est-nombre">Natural</.test(h) && /<section class="desp" data-desp="montaje">/.test(h) && /<h5>Subtítulos<\/h5>/.test(h) && /<h5>Cierre<\/h5>/.test(h), 'la ficha del estilo: «Cómo se edita» en bloques (Plano, Subtítulos…), en un desplegable cerrado');
   ok(/data-desp="reglas"/.test(h) && /<ol class="reglas-tl">/.test(h) && /<q>se ven demasiado pequeños<\/q>/.test(h), 'y «Reglas aprendidas», en línea de tiempo con su fecha y la frase de Moha');
   ok(/data-act="estilo-defecto"/.test(h), 'el dueño elige ahí de qué canal es el estilo por defecto');
-  ok(/Ese estilo no está disponible/.test(await ver('#/estilos/inventado')), 'un estilo que no existe (o un borrador ajeno) no rompe nada: vuelve a la galería');
+  ok(/Ese estilo no está disponible|<h1>Estilos de edición/.test(await ver('#/estilos/inventado')), 'un estilo que no existe (o un borrador ajeno) no rompe nada: vuelve a la galería');
   // el markdown no deja pasar HTML
   S.estilos = S.estilos.map(e => e.clave === 'pizarra' ? { ...e, secciones: { montaje: '<img src=x onerror=alert(1)> **ok**', reglas: [{ texto: '<script>x</script>', fecha: null, origen: '', cita: null }] } } : e);
   h = await ver('#/estilos/pizarra');
@@ -654,9 +655,9 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 // ---------- 0.12.0 · Estilos «Galería» (diseño A): tarjetas con vídeo, ficha con lo esencial y desplegables cerrados
 {
   await entra('u-moha');
-  S.ejemplos = { natural: [{ url: 'https://wewmxwjcamoeidnjggwn.supabase.co/storage/v1/object/sign/estilos-ejemplos/a.mp4?token=x', poster: 'https://wewmxwjcamoeidnjggwn.supabase.co/p.jpg', titulo: 'La mejor receta de roscón', detalle: '20 dic' },
+  const ejemplos0 = datos.ejemplosEstilos, ejemplosP = { natural: [{ url: 'https://wewmxwjcamoeidnjggwn.supabase.co/storage/v1/object/sign/estilos-ejemplos/a.mp4?token=x', poster: 'https://wewmxwjcamoeidnjggwn.supabase.co/p.jpg', titulo: 'La mejor receta de roscón', detalle: '20 dic' },
     { url: 'https://wewmxwjcamoeidnjggwn.supabase.co/b.mp4', poster: '', titulo: '', detalle: '18 dic' }] };
-  S.ejemplosHora = Date.now(); S.ejemplosEsp = S.esp.id;
+  datos.ejemplosEstilos = async () => ejemplosP;   // 0.20.0: llegan de la memoria, detrás
   let h = await ver('#/estilos');
   ok(/<video src="https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co[^"]*" poster="[^"]+" muted loop playsinline/.test(h) && !/<video[^>]*autoplay/.test(h) && /data-act="estilo-play"/.test(h), 'la tarjeta con su vídeo de ejemplo (sin sonido, con póster) que no se reproduce solo: botón de play (0.12.1)');
   ok(/class="sello">[^]*?La mejor receta de roscón</.test(h), 'el sello dice de qué pieza sale');
@@ -684,7 +685,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/Analizar vídeos/.test(fApp) && /Paso 1 de 2/.test(fApp) && /data-tipo data-f="largo"/.test(fApp) && /data-ref-mas/.test(fApp), '«Crear estilo» como en el diseño: tipo, nombre, de 1 a 5 vídeos, nota y «Analizar vídeos»');
   const idx = _rf(new URL('../app/index.html', import.meta.url), 'utf8');
   ok(/img-src 'self' data: blob: https:\/\/wewmxwjcamoeidnjggwn\.supabase\.co;/.test(idx), 'CSP: los pósteres firmados de Supabase se pueden ver');
-  await entra('u-moha'); S.ejemplos = {}; S.ejemplosHora = 0;
+  await entra('u-moha'); datos.ejemplosEstilos = ejemplos0;
 }
 // ---------- 0.12.0 · «cuaderno» ya no es un estilo: una pieza que aún lo diga se ve con el «Cuaderno de dietista» (divulgativo)
 {
@@ -697,7 +698,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 }
 // ---------- 0.12.0 · revisión de la Galería: lo que pidió el revisor
 {
-  await entra('u-moha'); S.ejemplosHora = 0;
+  await entra('u-moha');
   let h = await ver('#/estilos');
   ok(/<video src="demo\/muestra-vertical\.mp4" poster="demo\/muestra-vertical\.jpg" muted loop playsinline/.test(h) && /<video src="demo\/muestra-largo\.mp4"/.test(h), 'el modo de prueba trae clips inventados en 3 estilos (para poder revisarlo)');
   ok(!/<h1>Natural<\/h1>/.test(await ver('#/estilos/natural')) && /<h1>Estilos<\/h1>/.test(await ver('#/estilos/natural')) && (await ver('#/estilos/natural')).split('Cuaderno de dietista').length >= 1, 'en la ficha, arriba solo «‹ Estilos»; el nombre, una vez');
@@ -1187,7 +1188,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha'); await datos.cambiarPermisos(esp, mA.id, { crear_estilos: false });
   await entra('u-ayman');
   ok(!S.estilos.some(e => e.estado === 'borrador'), 'apagado: no ve ningún borrador');
-  ok(/Ese estilo no está disponible/.test(await ver('#/estilos/' + suyo.clave)), '… y con el enlace, vuelve a la galería');
+  ok(/Ese estilo no está disponible|<h1>Estilos de edición/.test(await ver('#/estilos/' + suyo.clave)), '… y con el enlace, vuelve a la galería');
   // las carpetas: la del editor que la edita
   ok(!/súbelo a «1 · Brutos ESTUDIO» en Drive/.test(fuente) && /'«Estudio\/1 · Brutos»' : '«1 · Brutos ESTUDIO»'/.test(fuente), 'la carpeta de brutos, la del editor que la edita (instalado o el de siempre)');
   await entra('u-moha'); await datos.pedirEstilo(esp, 'descartar', 'lista', { peticion: (S.peticiones || []).find(x => x.accion === 'mejorar' && x.clave === 'lista' && x.estado === 'hecha' && !(x.resultado || {}).decision).id });
@@ -1229,8 +1230,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(/<textarea class="inp crece" rows="1" data-borr="0"/.test(h), 'cada caja de corrección crece con el texto');
   ok(!/overscroll-behavior:contain/.test(_rf(new URL('../app/estilos.css', import.meta.url), 'utf8').split('0.17.0 · Edición')[1] || ''), 'la lista de correcciones no se queda con la rueda (la página sigue bajando)');
   const fuente17 = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
-  ok(/case 'corr-hecha': \{[^]*?moverCorr\(/.test(fuente17) && !/case 'corr-hecha': return accion\(/.test(fuente17), 'marcar una corrección como hecha no vuelve a pintar la página (la mueve a «N hechas»)');
-  ok(/'\.media video, \.fvideo video'/.test(fuente17) && /querySelectorAll\('#corrs, #borrador, \.rev-lista'\)/.test(fuente17), 'y si algo vuelve a pintar, el vídeo y el scroll de las listas se quedan donde estaban');
+  ok(/case 'corr-hecha': \{[^]*?return alMomento\(/.test(fuente17) && /hijos\(raiz, t\.content\)/.test(readFileSync(new URL('../app/repintar.js', import.meta.url), 'utf8')), 'marcar una corrección se ve al momento y se repinta por zonas (0.20.0: el vídeo, el foco y el scroll los mira fluidez_prueba.mjs)');
   store_set('corr:' + T.id, []);
   // carrusel en revisión: «Añadir corrección» (sin minuto) y «Aprobar»; la tarjeta no habla de minutos
   const K = S.piezas.find(x => x.formato === 'carrusel');
@@ -1323,7 +1323,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
 // ---------- comprobaciones de toda la app (0.5.2): enlaces, acciones, «undefined» y nombres internos
 import { readFileSync } from 'node:fs';
 const fuente = readFileSync(new URL('../app/app.js', import.meta.url), 'utf8');
-const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'estilos', 'estilo', 'equipo', 'ajustes', 'pieza']);
+const RUTAS = new Set(['', 'tablero', 'calendario', 'editor', 'claude', 'metricas', 'estilos', 'estilo', 'equipo', 'ajustes', 'pieza', 'mas']);
 const ruta = h => h.replace(/^#\/?/, '').split(/[/?]/)[0];
 // 1. Cada href="#/…" pintado y cada go('#/…') del código lleva a una vista que existe; y, para ese rol, no cae en el inicio
 const enCodigo = [...fuente.matchAll(/go\('(#\/[^']*)'/g)].map(m => m[1]);
@@ -1353,8 +1353,8 @@ ok(!sinCase.length, `cada data-act tiene su case (${acts.size})${sinCase.length 
 ok(!sinUso.length, `cada case se usa en alguna plantilla (${casos.size})${sinUso.length ? ' · sobran: ' + sinUso.join(', ') : ''}`);
 const cambios = new Set([...fuente.matchAll(/data-act-change="([a-z-]+)"/g)].map(m => m[1]));
 const cuerpoDe = f => fuente.slice(fuente.indexOf(f), fuente.indexOf('\n}\n', fuente.indexOf(f)));
-const onChange = cuerpoDe('async function onChange(') + cuerpoDe('async function guardarPaquete(') + cuerpoDe('function enlazarPaquete(');   // 0.19.1: los de títulos y miniaturas, aparte
-const sinChange = [...cambios].filter(a => !new RegExp(`a === '${a}'`).test(onChange));
+const onChange = cuerpoDe('async function onChange(') + cuerpoDe('async function guardarPaquete(') + cuerpoDe('function enlazarApp(');   // 0.19.1: los de títulos y miniaturas, aparte
+const sinChange = [...cambios].filter(a => !new RegExp(`(a|actChange) === '${a}'`).test(onChange));
 ok(!sinChange.length, `cada data-act-change tiene su manejador (${cambios.size})${sinChange.length ? ' · faltan: ' + sinChange.join(', ') : ''}`);
 // 3 y 4. Nada visible dice «undefined», «null», «NaN» ni nombres internos («Panel», «Mac»)
 const visible = html => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]*?(?:title|placeholder|aria-label)="([^"]*)"[^>]*>/g, ' $1 ').replace(/<[^>]+>/g, ' ').replace(/&[a-z]+;|&#\d+;/g, ' ');

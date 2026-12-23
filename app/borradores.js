@@ -18,9 +18,11 @@ export function crearBorradores(store) {
     // al texto de partida también es un cambio (si no, se quedaría guardado lo que se acaba de deshacer)
     anotar(ctx, campo, v, servidor, enVuelo) {
       const d = leer(ctx, campo), base = d ? d.base : servidor ?? '';
-      if (igual(v, base) && !(d && d.choque) && !enVuelo) return soltar(ctx, campo);
+      if (igual(v, base) && !(d && (d.choque || d.duda)) && !enVuelo) return soltar(ctx, campo);
       return poner(ctx, campo, { ...(d || {}), v, base, t: Date.now() });
     },
+    // Se mandó `v` y no se sabe si llegó (se cortó la red): si luego aparece en el servidor, es de esta persona, no de otra
+    duda(ctx, campo, v) { const d = leer(ctx, campo); if (d) poner(ctx, campo, { ...d, duda: [...(d.duda || []).filter(x => !igual(x, v)), v].slice(-3) }); },
     fallo(ctx, campo, motivo) { const d = leer(ctx, campo); if (d) poner(ctx, campo, { ...d, error: motivo }); },
     choque(ctx, campo, servidor) { const d = leer(ctx, campo); if (d) poner(ctx, campo, { ...d, choque: { servidor: servidor ?? '' }, error: '' }); },
     // Guardado `v`: si desde entonces no se ha escrito más, el borrador sobra; si se ha escrito más, ahora parte de `v`
@@ -30,12 +32,15 @@ export function crearBorradores(store) {
     // Lo que se enseña en un campo cuyo valor guardado es `servidor`: el borrador, si lo hay (y si hay choque, queda apuntado)
     ver(ctx, campo, servidor) {
       const d = leer(ctx, campo); if (!d) return servidor;
-      if (igual(d.v, servidor)) { soltar(ctx, campo); return servidor; }
-      if (!igual(servidor, d.base)) poner(ctx, campo, { ...d, choque: { servidor: servidor ?? '' }, error: '' });
-      else if (d.choque) poner(ctx, campo, { v: d.v, base: d.base, t: d.t });
+      if (igual(d.v, servidor) && !d.duda) { soltar(ctx, campo); return servidor; }
+      if (!igual(servidor, d.base) && !(d.duda || []).some(x => igual(x, servidor))) poner(ctx, campo, { ...d, choque: { servidor: servidor ?? '' }, error: '' });
+      else if (d.choque) poner(ctx, campo, { v: d.v, base: d.base, t: d.t, ...(d.duda ? { duda: d.duda } : {}) });
       return d.v;
     },
-    // Cuántos textos sin guardar quedan de esta persona en este dispositivo (para avisar antes de cerrar sesión)
-    pendientes(yo) { const ks = new Set(mem.keys()); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('estudio-borr:')) ks.add(k.slice(8)); } } catch (e) { /* da igual */ } return [...ks].filter(k => k.startsWith(`borr:${yo}:`)).length; },
+    // Todo lo que queda sin guardar de esta persona en este dispositivo: [{ esp, id, campo, d }]
+    lista(yo) {
+      const ks = new Set(mem.keys()); try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('estudio-borr:')) ks.add(k.slice(8)); } } catch (e) { /* da igual */ }
+      return [...ks].filter(k => k.startsWith(`borr:${yo}:`)).map(k => { const [, , esp, id, ...c] = k.split(':'); return { esp, id, campo: c.join(':'), d: store.get(k, null) || mem.get(k) }; }).filter(x => x.d);
+    },
   };
 }

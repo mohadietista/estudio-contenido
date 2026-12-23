@@ -1,5 +1,75 @@
 # Cambios
 
+## 0.20.0 · sin publicar · Pulido: rápida, que responda y bonita
+
+**Cómo se publica:**
+1. **SQL, parte 25** (`supabase/parte25_espacios_sin_editor.sql`), después de la 24. Es repetible. No está ejecutada en ningún sitio. La app funciona también sin ella (como hasta ahora), así que el orden con el punto 3 no importa.
+2. **Pruebas RLS** (`supabase/pruebas_rls.sql`).
+3. **Unir a main**. El trabajador cambia en una sola cosa (el enlace del bruto) y no necesita SQL. El conector y la función del editor no cambian.
+
+**A · Fluidez**
+- **Cada pantalla sale al tocarla**, con lo último que se sabe, y se pone al día detrás. La primera vez, un esqueleto con su forma. La memoria (`app/memoria.js`) es de una persona en un espacio: se vacía al cambiar de espacio o al salir, y lo que llega tarde se tira.
+- **La ficha** pide todo a la vez y se pinta ya con su fila (título, fase, qué toca y guion).
+- **Fecha, hora, fase y demás datos, correcciones y mensajes se ven al momento**: solo lo que se puede repetir o deshacer sin consecuencias. Aprobar espera al servidor («Aprobando…»). Si el servidor dice que no, vuelven a como estaban y se avisa. Lo demás espera con «Mandando…» en el botón, sin cambiar de ancho.
+- **Abre con lo guardado en este dispositivo** y actualiza detrás. Al cerrar sesión, se borra.
+- **Versiones enteras** (`app/sw.js`): todos los archivos son de la misma; la nueva avisa («Hay una versión nueva · Actualizar») y no recarga sola mientras se escribe o se ve un vídeo. **Desde ahora, cualquier cambio en `app/` pide subir la versión**: si no, no le llega a nadie (lo mira `pruebas/version_prueba.mjs`).
+- **Repintado por zonas** (`app/repintar.js`): un aviso en tiempo real solo cambia lo que cambia; el foco, el cursor, los desplegables, el scroll y el vídeo siguen igual.
+- **Al volver atrás, cada lista está donde se dejó.** En la primera pantalla de la visita, «Atrás» lleva al inicio.
+- **Sin conexión**: aviso discreto con «Reintentar», lo último a la vista y se pone al día solo. Cada petición tiene un máximo de 15 s.
+- Tablero: 20 tarjetas por columna y «Ver más»; lo publicado, lo más reciente primero.
+
+**A · Lo escrito, segunda parte** (de la revisión de la 0.19.1)
+- Con la red colgada, el aviso sale a los 4 s («Sin guardar todavía…») y, cuando se sabe que no hay red, lo que esperaba en la cola no espera otros 15 s. «Cerrar sesión» no se queda esperando: pregunta.
+- **Textos sin guardar de otras piezas**: salen arriba en «Te toca», con «Guardar ahora», y se guardan solos al volver la red.
+- «Nueva pieza» recupera también quién edita, las redes y el estilo. «Cambiar canal» y las ventanas de estilos conservan lo escrito si se cierran con «atrás».
+- El chat y las correcciones a medias son de cada persona, y al cerrar sesión se avisa si hay alguno.
+- Ya no sale «Sin guardar» cuando no hay nada que guardar (deshacer sin red, o tocar dos veces el título mientras se guarda otra cosa). Si se corta la red al mandar un texto y resulta que sí llegó, no se toma por un cambio de otra persona.
+- Si se crea la pieza y falla poner el estilo o quién edita, se dice y no se crea otra.
+
+**Paso 2 · Espacios sin editor, entrar y la primera vez**
+- **Un espacio sin editor automático** (parte 25): el reparto por defecto es «Sin asignar», nada se encarga a un editor que no existe y lo que hace el ordenador principal (Claude, clips, carruseles, estilos) se rechaza diciendo por qué, en vez de quedarse esperando. En la app, lo que no puede funcionar no sale en el menú; con su dirección, se explica qué falta y cómo ponerlo.
+- **«Rellenar con el reparto» nunca crea piezas en días pasados.**
+- **Dos personas en el mismo campo**: comprobar y guardar es una sola orden en la base (`guardar_campo`); entre una cosa y otra ya no cabe nadie.
+- **Entrar**: Intro funciona, lo que falta se dice al lado del campo, los errores salen en español con lo que hay que hacer, y si la sesión caduca se dice (lo escrito sigue en el dispositivo).
+- **La primera vez**: tres pasos según el papel (los del dueño se tachan solos). Quien no tiene espacio ve con qué correo invitarle, y «Crear espacio» solo si puede. Al invitar, el mensaje para copiar. Se puede cambiar el nombre propio y el del espacio.
+- Hacer dueño a alguien pide confirmarlo. El editor que puede crear estilos los tiene en su menú. El título, hasta 200 letras, con contador. Quitar la fecha o la hora. Minutos de más de una hora («1:02:03»). Un vídeo que no carga lo dice y se puede volver a cargar. Una pieza en la papelera se puede recuperar desde su enlace.
+- **Con el dedo**, todo mide al menos 44 px y los campos van a 16 px. **Con el teclado**, el foco no se sale de las ventanas y vuelve a su sitio al cerrar; en el calendario, Alt y las flechas mueven un día, y M abre «Mover».
+
+**A · Que lo que dice sea verdad** (de la revisión de la fluidez; `pruebas/confianza_prueba.mjs`)
+- **Salir es salir**: lo que estuviera de camino se tira y no vuelve a entrar ni a guardar nada. Sin red, la sesión se borra igual del dispositivo. Cerrarla en una pestaña la cierra y la vacía en todas.
+- **Una pieza que ya no se puede ver** se olvida y se dice; una borrada sale como «En la papelera», con «Recuperar».
+- **«Aprobar» no se finge.** Y si se corta la red a medias (aprobar, corregir, mandar a editar, mandar a revisar, a la papelera, quién edita, una fecha), se mira en el servidor antes de decir que no se ha hecho.
+- Una lista pedida antes de un cambio ya no lo deshace al llegar. «Reintentar» no pisa un cambio posterior del mismo dato. Un editor que no ve todas las piezas las mueve sin que salten.
+- **Un mensaje no llega dos veces** aunque se repita tras un corte: cada uno lleva su identificador (sin SQL).
+- Una ficha que nunca se había abierto, sin red, enseña lo que ya se sabe por la lista.
+- **Versiones**: se comprueba la huella de todos los archivos y cada uno se pide con su versión en la dirección (`herramientas/version.mjs` las pone: hay que lanzarlo tras cualquier cambio en `app/`). La nueva no se pone sola con algo en marcha, y el vídeo sigue en su minuto. Si la guardada falla al arrancar, o se abre a mitad de una publicación, se rescata sola. «Actualizar» en la segunda pestaña ya no tarda 4 s.
+
+**B · Respuesta al tocar**
+- Todo lo que se toca tiene estado de pulsado, foco y apagado. Los botones que esperan dicen qué hacen («Guardando…», «Creando…», «Entrando…») sin cambiar de ancho.
+- Movimiento corto (120-220 ms, solo `transform` y `opacity`): entrar en una pantalla, hojas, avisos, desplegables, menús y marcar como hecho. Con «reducir movimiento», nada.
+- En el móvil, las hojas suben desde abajo y se cierran deslizándolas (si hay algo escrito, pregunta).
+- Tocar el icono de «Crear» o «Guardar» en una ventana ya no deja el botón activo: podía crear la pieza dos veces.
+
+**C · Diseño** (la marca, la paleta y la letra, igual)
+- **Una sola escala**: de 26 tamaños de letra a 7 (el menor, 11 px) más los campos a 16 px; 4 radios; espacios de 2 a 32. Lo vigila `pruebas/escala_prueba.mjs`.
+- **«Te toca»**: un bloque arriba que se abre y se cierra (se recuerda por persona y espacio). Cerrado, es una línea; si entra algo nuevo, no se abre: sale el punto. Sin nada pendiente, «Nada pendiente» y la semana sube. **«Esta semana», en grande**: a todo el ancho, en columnas fijas, con hoy resaltado y lo pasado más apagado. Los cuatro contadores, en la línea del título (en el móvil, en una fila); cada uno lleva a su lista.
+- **La barra del móvil**, de siete a cinco: lo demás, en «Más». Un colaborador ve sus cuatro. En el ordenador, el lateral de siempre.
+- **Claude**, como un chat: la caja, pegada abajo, y los ejemplos son botones que rellenan el texto (no lo mandan).
+- **Editor**: qué se está editando, «Paso 4 de 9» y cuántos quedan. Los contadores a cero ya no salen.
+- **Calendario**: en «hoy», el avatar cabe en su columna; en el móvil, un día vacío es una línea.
+- **Menos texto**: el nombre del espacio solo sale debajo del título si tienes varios (y en el ordenador, solo si el lateral está recogido); las ayudas largas, plegadas.
+- **Pantallas vacías** que dicen qué hacer, con su botón.
+- **En el ordenador**, el guion de la ficha, Ajustes y Equipo van en dos columnas.
+- **En el móvil**, el título de la ficha es más pequeño y tiene más sitio; los filtros de canal, «Semana / Mes» y «Rellenar» se ven más bajos (34 px) y se tocan igual (44 px).
+- Al pasar de móvil a ordenador, el lateral ya no tapa el contenido.
+
+**D · Remates de la revisión**
+- **El bruto de una pieza que edita una persona**: al recogerlo de «1 · Brutos ESTUDIO», el trabajador apunta en la pieza el enlace del original (que sigue en Drive, en «3 · Brutos ya usados»), y la ficha tiene «Descargar el bruto». Si alguien ya pegó otro enlace, se queda el suyo. Las recogidas antes de esta versión no lo llevan: la ficha dice que falta el enlace, no el vídeo.
+- **Abrir la app mientras se publica**: si falta un archivo, lo dice, espera a que esté y arranca sola (`app/rescate.js`).
+- **«Rellenar con el reparto»** con un canal sin reparto lo dice, con el botón para ponerlo. Con las correcciones hechas, a quien edita le pone «Sube la versión nueva». Sin editor automático ya no se ofrece «Que lo decida el editor».
+- **El minuto a mano**: 130 es 1:30 y 1005 es 10:05 (sin los dos puntos, que el teclado de números del iPhone no tiene), y se ve mientras se escribe.
+- **Los avisos en el móvil**, más anchos y sin tapar la caja del chat ni los botones de una ventana.
+
 ## 0.19.1 · 23-12-2026 · Nada de lo escrito se pierde
 
 **Cómo se publica:** solo unir a main (la app). Sin SQL, sin conector y sin cambios en el trabajador.
