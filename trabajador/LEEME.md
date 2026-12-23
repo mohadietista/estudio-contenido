@@ -227,7 +227,7 @@ grabación del gancho (la deja en `gancho/` de la carpeta de trabajo) y la pone 
 ## Carruseles, diseño 2 (0.19.0)
 
 Dos plantillas: `carruseles/frase.html` (pantalla dividida; la cara se coloca arriba con `ya`/`yb` para que la frase no la tape) y
-`carruseles/guardar.html` (texto en negro: fondo negro, texto blanco, letra tan grande como quepa). Las caras: `caras()` usa
+`carruseles/guardar.html` (texto en negro: fondo negro, texto blanco, letra contenida, título de 88 px como mucho). Las caras: `caras()` usa
 `mejores_caras.py` como siempre; `candidatas()` filtra más con su `q.csv` y `caras_revisadas()` le enseña al Claude limitado una hoja
 de contacto numerada (`<caché>/caras/<vídeo>/revision/`) y guarda las que pasan en `revisadas.json` (una vez por vídeo);
 `elegir_caras()` elige sin repetir y con las mitades distintas. Sin bastantes, la pieza queda en «dudas» con la oferta de texto negro.

@@ -5,7 +5,7 @@ ConteniOS 0.19.0 · Diapositiva «texto en negro» (1080×1350; tipo interno `gu
 texto simplemente». Fondo negro liso, texto blanco y la cuenta pequeña abajo: nada más. Plantilla FIJA: el montaje solo le pasa
 los datos en el #hash como JSON y aquí se ponen con textContent (son datos: nunca HTML).
   {"titulo": "Una idea, en grande", "texto": "Una frase que la explica.", "cuenta": "@tucuenta"}
-La letra (Nunito Sans), tan grande como quepa. Una cifra («200-300
+La letra (Nunito Sans), contenida: título de 88 px como mucho. Una cifra («200-300
 gramos», «3 o 4 kilos») no se parte entre dos líneas. «|» fuerza un salto de línea; los asteriscos de antes se quitan.
 -->
 <style>
@@ -36,9 +36,9 @@ x.textContent = protege(d.texto);
 if (!x.textContent.trim()) x.remove();
 document.getElementById('cuenta').textContent = String(d.cuenta || '').slice(0, 40);
 function cabe() { return caja.scrollHeight <= caja.clientHeight + 1 && t.scrollWidth <= caja.clientWidth + 1 && (!x.isConnected || x.scrollWidth <= caja.clientWidth + 1); }
-function ajustar() {   // la letra más grande que quepa (el texto, a la mitad del título)
-  let lo = 40, hi = 150;
-  const pon = s => { t.style.fontSize = s + 'px'; if (x.isConnected) x.style.fontSize = Math.max(34, Math.round(s * .5)) + 'px'; };
+function ajustar() {   // tamaño contenido, 88 como mucho (Moha, 23-12: más pequeña); si no cabe, baja más
+  let lo = 40, hi = 88;
+  const pon = s => { t.style.fontSize = s + 'px'; if (x.isConnected) x.style.fontSize = Math.max(34, Math.round(s * .54)) + 'px'; };
   while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); pon(m); if (cabe()) lo = m; else hi = m; }
   pon(lo);
 }

@@ -31,8 +31,8 @@ reels con su gancho que resuelven un problema.
 sin ojos cerrados ni gestos raros):
 - **Solo dos diseños**: **«Pantalla dividida»** (dos fotogramas apilados con una frase en cada mitad; tipo interno `frase`) y
   **«Texto en negro»** (tipo interno `guardar`): fondo negro liso y texto blanco, nada más (sin degradado, sin brillo, sin números
-  gigantes, sin «Paso 1 de 5», sin «Guarda / Comparte» y sin foto de portada); la cuenta, pequeña abajo. Una sola letra (Nunito Sans), tan
-  grande como quepa (una idea por diapositiva) y sin partir una cifra («200-300 gramos») entre dos líneas. Los nombres, cambiados en
+  gigantes, sin «Paso 1 de 5», sin «Guarda / Comparte» y sin foto de portada); la cuenta, pequeña abajo. Una sola letra (Nunito Sans), de
+  tamaño contenido e igual en todas (título de 88 px como mucho; más pequeña desde el 23-12-2026, a petición del dueño; una idea por diapositiva) y sin partir una cifra («200-300 gramos») entre dos líneas. Los nombres, cambiados en
   la app, el conector y los documentos.
 - **Coherencia**: cada carrusel cuenta UNA idea de principio a fin (problema → por qué pasa → qué hacer → cierre); cada diapositiva
   continúa la anterior y se entiende de corrido sin haber visto el vídeo. Las frases ya no tienen que ser literales: se pueden
