@@ -34,6 +34,16 @@ Prueba el **motor de datos del modo demo** (`app/datos.js`), sin pintar nada. Si
 
 Tarda unos 6 segundos (espera a las respuestas simuladas de Claude).
 
+### `pruebas/sin_perder_prueba.mjs` · 26 casos (0.19.1)
+
+```sh
+node pruebas/sin_perder_prueba.mjs                 # medio minuto
+node pruebas/sin_perder_prueba.mjs /ruta/a/otra/app   # con la 0.19.0 fallan 22; las otras 4 son para que no se estropee lo que ya iba bien
+SOLO=P3 node pruebas/sin_perder_prueba.mjs         # solo los casos que empiezan por «P3»
+```
+
+Que **nada de lo escrito se pierda ni acabe en otra pieza**. Abre la app en Chrome sin ventana con la biblioteca de Supabase de verdad; lo único de mentira es la red (`_red_simulada.js`: consultas, enlaces firmados y tiempo real) y los datos (`_banco.mjs`). Cada caso va en su propio perfil. Sin Chrome, se salta. No sale nada a internet.
+
 ### `pruebas/vistas-humo.mjs` · 145 comprobaciones
 
 ```sh

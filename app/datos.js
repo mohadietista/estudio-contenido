@@ -780,6 +780,7 @@ function motorDemo() {
       }
       db.piezas.push(p); guardar(); return { ...p };
     },
+    async leerCampo(id, campo) { const p = pieza(id); exigir(puedeVer(p), 'Esta pieza ya no está o ya no la puedes ver.'); return p[campo] ?? null; },   // 0.19.1
     async actualizarPieza(id, cambios) {
       const p = pieza(id); const r = rolEn(p.espacio_id);
       const permitidos = r === 'dueno' ? CAMPOS_DUENO : [
@@ -1126,9 +1127,15 @@ function motorSupabase(cfg) {
       const d = { ...datos }; if ('bruto_url' in d) d.bruto_url = limpiarUrl(d.bruto_url);
       return ok(await sb.rpc('crear_pieza', { p_espacio: esp, p_datos: d }));
     },
-    async actualizarPieza(id, cambios) {
+    // 0.19.1 · lo que hay ahora mismo en un campo, para no pisar algo más nuevo al guardar
+    async leerCampo(id, campo, senal) {
+      let q = sb.from('piezas').select(campo).eq('id', id); if (senal && q.abortSignal) q = q.abortSignal(senal);
+      const f = ok(await q.maybeSingle()); if (!f) throw new SinPermiso('Esta pieza ya no está o ya no la puedes ver.'); return f[campo];
+    },
+    async actualizarPieza(id, cambios, senal) {
       const c = { ...cambios }; if ('bruto_url' in c) c.bruto_url = limpiarUrl(c.bruto_url);
-      const filas = ok(await sb.from('piezas').update(c).eq('id', id).select());
+      let q = sb.from('piezas').update(c).eq('id', id); if (senal && q.abortSignal) q = q.abortSignal(senal);
+      const filas = ok(await q.select());
       if (!filas.length) throw new SinPermiso('No puedes cambiar esta ficha.'); return filas[0];
     },
     async asignar(id, quien) {

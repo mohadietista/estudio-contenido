@@ -1,5 +1,23 @@
 # Cambios
 
+## 0.19.1 · 23-12-2026 · Nada de lo escrito se pierde
+
+**Cómo se publica:** solo unir a main (la app). Sin SQL, sin conector y sin cambios en el trabajador.
+
+Se perdía texto y, en un caso, se guardaba en otra pieza. Ahora:
+- **Cada campo guarda en su pieza.** Con el cursor dentro y «atrás», lo escrito iba a la pieza siguiente. Cada campo recuerda la pieza y el espacio con los que se pintó. Vale para título, idea, guion, indicaciones, títulos, miniaturas, chat, correcciones, editado y nota.
+- **Sin red, el texto se queda** con «Sin guardar · Reintentar», y se reintenta solo al volver la conexión. Si el servidor no contesta en 15 s, igual. Que falle la red ya no cambia la pantalla por un error.
+- **Borrador en el dispositivo** mientras se escribe (`app/borradores.js`), por persona, espacio, pieza y campo: sobrevive a recargar y a cerrar la app. Se borra al guardarse y al cerrar sesión (antes, pregunta).
+- **Si alguien lo ha cambiado mientras tanto, no se pisa**: se enseñan los dos textos y se elige. Antes de guardar un texto se lee lo que hay (una consulta más por campo).
+- **Títulos y miniaturas** se guardan enteros, en orden y desde lo que hay en pantalla.
+- **Un aviso en tiempo real, o volver de otra app**, ya no borra el editado, la nota, las instrucciones de la IA, una invitación o las carpetas a medias, ni cierra el bloque abierto.
+- **No se repinta encima de quien escribe**: se comprueba justo antes de pintar, no al pedir los datos.
+- **«Nueva pieza» y las demás ventanas** preguntan antes de cerrarse si hay algo escrito (tocar fuera, Esc o la X). Si se cierra con «atrás» o recargando, lo escrito sigue ahí al volver a abrirla.
+- **Cambiar de espacio** carga todo antes de cambiar; si falla, se queda en el de antes y lo dice. Una pieza de otro espacio ya no se abre con «atrás»: se ofrece cambiar de espacio.
+- Al quitar una corrección, las demás conservan la casilla del minuto. Si el chat no se envía, el mensaje vuelve a la caja.
+
+Prueba nueva: `pruebas/sin_perder_prueba.mjs`, en Chrome con el motor de Supabase de verdad y la red simulada.
+
 ## 0.19.0 · 22-12-2026 · Clips y carruseles con su gancho, y «Sacar carruseles»
 
 **Cómo se publica (en este orden):**

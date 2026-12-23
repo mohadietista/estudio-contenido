@@ -1,8 +1,9 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
 import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, SinPermiso } from './datos.js';
 import { ico, redIco } from './iconos.js';
+import { crearBorradores, igual } from './borradores.js';
 
-export const VERSION = '0.19.0';
+export const VERSION = '0.19.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, pend: false, quitarOyente: null };
@@ -87,6 +88,10 @@ function barraCanales() {
     ${cs.map(c => `<button class="cfil${S.filtro === c.id ? ' on' : ''}" style="--cc:${esc(c.color)}" data-act="filtro" data-id="${c.id}" role="tab" aria-selected="${S.filtro === c.id}">${platIco(c.plataforma)}<span>${esc(nombreCanal(c))}</span></button>`).join('')}</div>`;
 }
 const tecleando = () => { const a = document.activeElement; return a && $('#app').contains(a) && (a.matches('input,textarea,select') || a.isContentEditable); };
+// 0.19.1 · con el cursor en un campo de texto (un desplegable no cuenta: al elegir en él sí hay que ver el resultado)
+const deTexto = el => !!(el && el.matches && (el.isContentEditable || el.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color])')));
+const escribiendo = () => { const a = document.activeElement; return !!a && $('#app').contains(a) && deTexto(a); };
+const soltarCursor = () => { if (escribiendo() && document.activeElement.blur) document.activeElement.blur(); };   // al salir del campo, se guarda
 
 function toast(msg, err, accionT) {   // accionT: { txt, fn } → un botón en el aviso (p. ej. «Deshacer»), 8 s
   $$('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : '') + (accionT ? ' con-accion' : ''); t.setAttribute('role', 'status'); t.textContent = msg;
@@ -95,18 +100,25 @@ function toast(msg, err, accionT) {   // accionT: { txt, fn } → un botón en e
 }
 function hoja(html, clase = '', alCerrar = null) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.innerHTML = `<div class="sheet${clase ? ' ' + clase : ''}" role="dialog" aria-modal="true">${html}</div>`;
-  let abierta = true;
+  let abierta = true, preguntando = false;
+  // 0.19.1 (P5) · con algo escrito, tocar fuera, Esc o la X preguntan antes de cerrar (Cancelar sí cierra: es lo que dice)
+  const algoEscrito = () => $$('textarea,input', bg).some(x => deTexto(x) && !['date', 'time'].includes(x.type) && x.value.trim() && x.value !== x.defaultValue);
+  const intentar = async () => {
+    if (!abierta || preguntando) return;
+    if (algoEscrito()) { preguntando = true; const si = await preguntar('Hay algo escrito sin guardar. ¿Cerrar y perderlo?', 'Cerrar y perderlo', true); preguntando = false; if (!si) return; }
+    if (h.alDescartar) h.alDescartar(); cerrar();
+  };
   const cerrar = () => { if (!abierta) return; abierta = false; bg.remove(); document.removeEventListener('keydown', tecla); window.removeEventListener('hashchange', cerrar); if (alCerrar) alCerrar(); };
-  const tecla = e => { if (e.key === 'Escape') cerrar(); };
-  bg.addEventListener('click', e => { if (e.target === bg) cerrar(); }); document.addEventListener('keydown', tecla);
+  const tecla = e => { if (e.key === 'Escape' && $$('.sheet-bg').at(-1) === bg) intentar(); };   // solo la de encima
+  bg.addEventListener('click', e => { if (e.target === bg) intentar(); }); document.addEventListener('keydown', tecla);
   window.addEventListener('hashchange', cerrar);   // 0.13.5: al cambiar de pantalla, se cierra (no se queda encima de la otra)
-  document.body.appendChild(bg); return { el: bg.firstElementChild, cerrar };
+  document.body.appendChild(bg); const h = { el: bg.firstElementChild, cerrar, intentar }; return h;
 }
 // Ventana siempre dentro de la pantalla: cabecera y botones fijos, y el cuerpo con su propio scroll (0.5.2)
 function hojaFija(titulo, ayuda, cuerpo, pie) {
   const h = hoja(`<div class="sh-cab"><div class="grow"><h2>${esc(titulo)}</h2>${ayuda ? `<p class="help">${esc(ayuda)}</p>` : ''}</div><button class="iconbtn" data-cerrar aria-label="Cerrar">${ico('x')}</button></div>
     <div class="sh-cuerpo">${cuerpo}</div><div class="sh-pie">${pie}</div>`, 'fija');
-  $('[data-cerrar]', h.el).onclick = h.cerrar; return h;
+  $('[data-cerrar]', h.el).onclick = h.intentar; return h;
 }
 function preguntar(texto, ok = 'Sí', peligro = false) {
   return new Promise(res => {
@@ -117,27 +129,39 @@ function preguntar(texto, ok = 'Sí', peligro = false) {
 }
 // La misma, sin saltar arriba (0.14.2: «Sacar clips», «Hacer estos clips»)
 async function accionQuieta(btn, fn, okMsg) {
-  if (btn) btn.disabled = true;
+  if (btn) btn.disabled = true; soltarCursor(); await guardadosEnMarcha();
   try { const r = await fn(); if (okMsg) toast(okMsg); await recargar(); render(true); return r; }
   catch (e) { console.warn(e); toast(e instanceof SinPermiso ? 'Sin permiso: ' + e.message : e.message || String(e), 1); if (btn) btn.disabled = false; }
 }
 // Ejecuta una acción con su botón desactivado; si falla, lo dice; si va bien, vuelve a pintar
-async function accion(btn, fn, okMsg) {
-  if (btn) btn.disabled = true;
+async function accion(btn, fn, okMsg, alFallar) {
+  if (btn) btn.disabled = true; soltarCursor(); await guardadosEnMarcha();   // 0.19.1: primero, lo que se esté guardando
   try { const r = await fn(); if (okMsg) toast(okMsg); await recargar(); render(['estilos', 'estilo'].includes(vistaActual())); return r; }   // en Estilos, sin saltar arriba
-  catch (e) { console.warn(e); toast(e instanceof SinPermiso ? 'Sin permiso: ' + e.message : e.message || String(e), 1); if (btn) btn.disabled = false; }
+  catch (e) { console.warn(e); if (alFallar) alFallar(); toast(motivo(e), 1); if (btn) btn.disabled = false; }
 }
 
 // ------------------------------------------------------------------ carga
-async function recargar() {
-  if (!S.esp) return;
-  const [m, p, pe, c] = await Promise.all([datos.miembros(S.esp.id), datos.piezas(S.esp.id), datos.misPermisos(S.esp.id), datos.canales(S.esp.id)]);
-  S.miembros = m; S.piezas = p; S.perm = pe || {}; S.canales = c || [];
-  S.editoresAuto = await datos.editoresAuto(S.esp.id).catch(() => []);
-  S.estilos = await datos.estilos(S.esp.id).catch(() => []);
-  S.peticiones = S.perm && puedeCrearEstilos() ? await datos.peticionesEstilos(S.esp.id).catch(() => []) : [];
-  S.filtro = store.get('filtro:' + S.esp.id, '');
+// 0.19.1 (R3) · se carga todo de un espacio sin tocar la pantalla, y solo entonces se pone: nunca queda medio espacio y medio otro
+async function cargarEspacio(esp) {
+  const [miembros, piezas, pe, canales] = await Promise.all([datos.miembros(esp.id), datos.piezas(esp.id), datos.misPermisos(esp.id), datos.canales(esp.id)]);
+  const editoresAuto = await datos.editoresAuto(esp.id).catch(() => []), estilos = await datos.estilos(esp.id).catch(() => []);
+  const perm = pe || {}, crea = esp.rol === 'dueno' || (esp.rol === 'editor' && !!perm.crear_estilos);
+  return { miembros, piezas, perm, canales: canales || [], editoresAuto, estilos, peticiones: crea ? await datos.peticionesEstilos(esp.id).catch(() => []) : [] };
+}
+function ponerEspacio(esp, todo) {
+  S.esp = esp; Object.assign(S, todo);
+  S.filtro = store.get('filtro:' + esp.id, '');
   if (S.filtro && !activos().some(x => x.id === S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
+}
+async function recargar() {
+  const esp = S.esp; if (!esp) return;
+  const todo = await cargarEspacio(esp);
+  if (S.esp && S.esp.id === esp.id) ponerEspacio(S.esp, todo);   // si mientras tanto se ha cambiado de espacio, esto ya no vale
+}
+async function cambiarEspacio(id) {
+  const esp = S.espacios.find(e => e.id === id); if (!esp || (S.esp && S.esp.id === id)) return false;
+  let todo; try { todo = await cargarEspacio(esp); } catch (e) { console.warn(e); toast(`No se ha podido abrir ${esp.nombre} (${motivo(e).toLowerCase()}). Sigues en ${S.esp.nombre}.`, 1); return false; }
+  store.set('espacio', id); S.pieza = null; S.ctx = null; ponerEspacio(esp, todo); escucharEspacio(); return true;
 }
 async function arrancar() {
   // L4: dentro del marco de otra página (clickjacking), la app no se pinta
@@ -148,9 +172,13 @@ async function arrancar() {
   S.espacios = await datos.espacios();
   const elegido = store.get('espacio', null);
   S.esp = S.espacios.find(e => e.id === elegido) || S.espacios[0] || null;
-  if (S.quitarOyente) S.quitarOyente();
+  if (S.esp) await recargar();
+  escucharEspacio();
+  render();
+}
+function escucharEspacio() {
+  if (S.quitarOyente) S.quitarOyente(); S.quitarOyente = null;
   if (S.esp) {
-    await recargar();
     // 0.6.0 (H3): cada aviso dice qué tabla cambió; se aplica lo justo en vez de recargarlo todo, y lo que no se ve en la
     // pantalla actual no vuelve a pintar nada. Sin tabla (modo de prueba, o al volver a la pestaña), se recarga todo.
     let t, pendiente = { todo: false, piezas: false, canales: false, pintar: false };
@@ -159,12 +187,13 @@ async function arrancar() {
       try {
         if (q.todo) { S.espacios = await datos.espacios(); S.esp = S.espacios.find(e => e.id === (S.esp && S.esp.id)) || S.espacios[0] || null; await recargar(); }
         else {
-          if (q.piezas) S.piezas = await datos.piezas(S.esp.id);
-          if (q.canales) S.canales = await datos.canales(S.esp.id);
+          const esp = S.esp.id;
+          if (q.piezas) { const ps = await datos.piezas(esp); if (S.esp && S.esp.id === esp) S.piezas = ps; }
+          if (q.canales) { const cs = await datos.canales(esp); if (S.esp && S.esp.id === esp) S.canales = cs; }
         }
       } catch (e) { console.warn(e); }
       if (!(q.todo || q.piezas || q.canales || q.pintar)) return;
-      if (tecleando()) S.pend = true; else render(true);
+      if (tecleando()) S.pend = true; else render(true, true);
     };
     S.quitarOyente = datos.escuchar(S.esp.id, (tabla, pl) => {
       const v = vistaActual();
@@ -183,30 +212,30 @@ async function arrancar() {
       clearTimeout(t); t = setTimeout(aplicar, 150);
     });
   }
-  render();
 }
 // 0.12.0: el menú «···» de un estilo se cierra al tocar fuera o con Esc
 const cerrarMenus = () => document.querySelectorAll('.mas-menu .menu.open').forEach(m => { m.classList.remove('open'); const b = m.previousElementSibling; if (b) b.setAttribute('aria-expanded', 'false'); });
 document.addEventListener('click', e => { if (!(e.target.closest && e.target.closest('.mas-menu'))) cerrarMenus(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarMenus(); });
-document.addEventListener('focusout', () => setTimeout(() => { if (S.pend && !tecleando() && !$('.sheet-bg')) { S.pend = false; render(true); } }, 400));
-window.addEventListener('hashchange', () => render());
+document.addEventListener('focusout', () => setTimeout(() => { if (S.pend && !tecleando() && !$('.sheet-bg')) { S.pend = false; render(true, true); } }, 400));
+window.addEventListener('hashchange', () => { soltarCursor(); render(); });   // 0.19.1 (R1): antes de irse, el campo se guarda en SU pieza
+window.addEventListener('online', () => { if (S.ctx) CAMPOS_TEXTO.forEach(c => { const d = B.leer(S.ctx, c); if (d && d.error && !d.choque) guardarTexto(S.ctx, c); }); });   // vuelve la red: se reintenta solo
 // En el móvil, la cabecera de la ficha se encoge al bajar (título y punto de la fase)
 // Cabecera compacta al bajar (0.16.1): con margen entre encender y apagar. Al encogerse, la cabecera sube el contenido y el
 // navegador baja scrollY lo mismo; con un solo umbral (90) volvía a cruzarlo y la cabecera parpadeaba en el móvil.
 window.addEventListener('scroll', () => { const b = document.body.classList, y = scrollY; if (y > 220) b.add('bajado'); else if (y < 12) b.remove('bajado'); }, { passive: true });
-matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (vistaActual() === 'pieza' && !tecleando()) render(true); });
+matchMedia('(min-width: 1000px)').addEventListener('change', () => { if (vistaActual() === 'pieza' && !tecleando()) render(true, true); });
 // 0.14.0 · la cuenta atrás del código de instalación; al caducar, desaparece
 const cuentaAtras = iso => { const s = Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 setInterval(() => {
   const c = document.querySelector('[data-cuenta]'); if (!c) return;
-  if (Date.parse(c.dataset.cuenta) <= Date.now()) { S.codigoEditor = null; if (!tecleando() && !$('.sheet-bg')) render(true); return; }
+  if (Date.parse(c.dataset.cuenta) <= Date.now()) { S.codigoEditor = null; if (!tecleando() && !$('.sheet-bg')) render(true, true); return; }
   c.textContent = cuentaAtras(c.dataset.cuenta);
 }, 1000);
-setInterval(() => { if (vistaActual() === 'editor' && document.visibilityState === 'visible' && !tecleando() && !$('.sheet-bg')) render(true); }, 60000);
+setInterval(() => { if (vistaActual() === 'editor' && document.visibilityState === 'visible' && !tecleando() && !$('.sheet-bg')) render(true, true); }, 60000);
 // 0.12.0: mientras haya una petición de estilos en marcha, «Estilos» se pone al día sola (cada 4 s)
 setInterval(async () => { if (vistaActual() !== 'estilos' || !(S.peticiones || []).some(ABIERTA) || document.visibilityState !== 'visible' || tecleando() || $('.sheet-bg')) return;
-  await recargarEstilos(); if (!tecleando() && !$('.sheet-bg')) render(true); }, 4000);
+  await recargarEstilos(); if (!tecleando() && !$('.sheet-bg')) render(true, true); }, 4000);
 
 // ------------------------------------------------------------------ marco: pestañas por rol
 function tabs() {
@@ -229,16 +258,18 @@ function cabecera(titulo, sub, acciones = '', atras = false) {
 }
 const botonNueva = () => esDueno() ? `<button class="btn primary sm" data-act="nueva">${ico('plus')}Nueva pieza</button>` : rol() === 'colaborador' ? `<button class="btn primary sm" data-act="nueva">${ico('bulb')}Nueva idea</button>` : '';
 
-let pintando = 0;
-async function render(conservarScroll) {
-  const yo = ++pintando; const app = $('#app'); const y = scrollY;
+let pintando = 0, pintada = '';
+// `solo`: repintar porque ha llegado algo (tiempo real, un reloj), no porque la persona haya hecho nada
+async function render(conservarScroll, solo) {
+  const yo = ++pintando; const app = $('#app'); const y = scrollY, aqui = `${(S.yo || {}).id}|${(S.esp || {}).id}|${location.hash}`, misma = aqui === pintada;
+  const nueva = {};   // la pieza que se va a pintar: no pasa a ser «la de la pantalla» hasta que de verdad lo es (R1)
   try {
     let html;
     if (!S.yo) html = vistaEntrar();
     else if (!S.esp) html = await vistaSinEspacio();
     else {
       const v = vistaActual();
-      const cuerpo = v === 'pieza' ? await vistaPieza(location.hash.split('/')[2])
+      const cuerpo = v === 'pieza' ? await vistaPieza(location.hash.split('/')[2], nueva)
         : v === 'tablero' && (rol() !== 'editor' || puede('ver_todas_las_piezas')) ? vistaTablero()
         : v === 'calendario' ? await vistaCalendario()
         : v === 'equipo' ? vistaEquipo()
@@ -252,6 +283,9 @@ async function render(conservarScroll) {
       html = cuerpo + tabs();
     }
     if (yo !== pintando) return;
+    // 0.19.1 (P6) · se mira justo antes de pintar, no al pedir los datos: con la red lenta, da tiempo a ponerse a escribir
+    if (misma && (solo ? tecleando() : escribiendo())) { S.pend = true; return; }
+    const guardado = misma ? retener(app) : null;
     const sinTabs = !S.yo || !S.esp;
     if (document.body.classList.contains && document.body.classList.contains('sin-tabs') !== sinTabs) { document.body.classList.toggle('listo', false); (globalThis.requestAnimationFrame || setTimeout)(() => (globalThis.requestAnimationFrame || setTimeout)(() => document.body.classList.toggle('listo', true))); }
     document.body.classList.toggle('sin-tabs', sinTabs);
@@ -261,13 +295,15 @@ async function render(conservarScroll) {
     const clave = v => v.id || v.getAttribute('src');
     const tiempos = {}, sonando = {}; for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video, .fvideo video') : [])) { tiempos[clave(v)] = v.currentTime; sonando[clave(v)] = !v.paused; }
     const listas = {}; for (const el of (app.querySelectorAll ? app.querySelectorAll('#corrs, #borrador, .rev-lista') : [])) listas[el.id || el.className] = el.scrollTop;
-    app.innerHTML = html; enlazar(app);
+    app.innerHTML = html; Object.assign(S, nueva); pintada = aqui; enlazar(app); if (guardado) reponer(app, guardado);
     for (const el of (app.querySelectorAll ? app.querySelectorAll('#corrs, #borrador, .rev-lista') : [])) { const t = listas[el.id || el.className]; if (t) el.scrollTop = t; }
     for (const v of (app.querySelectorAll ? app.querySelectorAll('.media video, .fvideo video') : [])) { const t = tiempos[clave(v)]; if (t) try { v.currentTime = t; } catch (e) { /* aún sin cargar */ } if (sonando[clave(v)]) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); v.parentNode.classList.add('sonando'); } }
     if (location.hash.startsWith('#/claude') && /class="msg/.test(html)) scrollTo(0, document.body.scrollHeight || 1e6); else if (conservarScroll) scrollTo(0, y); else scrollTo(0, 0);
     if (!document.body.classList.contains || !document.body.classList.contains('listo')) (globalThis.requestAnimationFrame || setTimeout)(() => document.body.classList.toggle('listo', true));
   } catch (e) {
-    if (!(e instanceof SinPermiso)) console.error(e); if (yo !== pintando) return;
+    if (yo !== pintando) return;
+    if (misma && !(e instanceof SinPermiso)) { console.warn(e); if (!solo) toast(motivo(e), 1); return; }   // 0.19.1 (P1): no se borra lo que hay en pantalla porque falle la red
+    if (!(e instanceof SinPermiso)) console.error(e); pintada = '';
     app.innerHTML = cabecera('No se puede abrir', '', '', true) + `<main><div class="aviso">${ico('lock')}<div><b>${esc(e instanceof SinPermiso ? 'Sin permiso' : 'Algo ha fallado')}</b>${esc(e.message)}</div></div><p><a href="#/">Volver al inicio</a></p></main>` + (S.esp ? tabs() : '');
     enlazar(app);
   }
@@ -506,35 +542,56 @@ function bloquePaquete(p, edita, dueno, urls) {
       ${dueno ? '<p class="help">JPG, PNG o WebP, hasta 2 MB. Las imágenes solo las ve quien ve la pieza.</p>' : ''}` : ''}
   </section>`;
 }
-async function guardarPaquete(a, el) {
-  const p = S.pieza; if (!p) return;
-  let ts = (p.titulos || []).map(t => ({ ...t })), ms = (p.miniaturas || []).map(m => ({ ...m })); const i = +el.dataset.i;
-  if (a === 'tit-add') ts.push({ texto: '', elegido: false });
-  if (a === 'tit-quitar') { const era = ts[i] && ts[i].elegido; ts.splice(i, 1); if (era && ts[0]) ts[0].elegido = true; }
-  if (a === 'tit-texto') { ts[i].texto = el.value.replace(/\s+/g, ' ').trim().slice(0, 150); if (ts[i].texto && !ts.some(t => t.elegido)) ts[i].elegido = true; }
-  if (a === 'tit-elegir') ts = ts.map((t, j) => ({ ...t, elegido: j === i }));
-  if (a === 'mini-nota') ms[i].nota = el.value.trim().slice(0, 300);
-  if (a === 'mini-elegir') ms = ms.map((m, j) => ({ ...m, elegida: j === i }));
-  let borrar = null;
-  if (a === 'mini-quitar') { if (!(await preguntar('¿Quitar esta miniatura?', 'Quitar'))) return; const m = ms.splice(i, 1)[0]; borrar = m && m.ruta; if (m && m.elegida && ms[0]) ms[0].elegida = true; }
-  if (a === 'mini-enlace') {
-    const u = ($('#mini-url') || {}).value ? $('#mini-url').value.trim() : '';
-    if (u && !/^https:\/\//i.test(u)) { toast('El enlace tiene que empezar por https://', 1); return; }
-    ms.push({ id: idCorto(), nota: '', ...(u ? { url: u } : {}), elegida: !ms.length });
-  }
-  const cambios = a.startsWith('tit') ? { titulos: ts.filter((t, k) => t.texto || a === 'tit-add' || k === ts.length - 1) } : { miniaturas: ms };
-  try {
-    await datos.actualizarPieza(p.id, cambios);
-    if (borrar) await datos.borrarMiniatura(borrar).catch(() => {});   // primero se guarda; después se borra la imagen
-    if (a === 'tit-texto' || a === 'mini-nota') { Object.assign(S.pieza, cambios); return; }   // sin volver a pintar: el clic siguiente no se pierde
-    toast('Guardado'); await recargar(); render(true);
-    if (a === 'tit-add') { const t = document.querySelectorAll('[data-act-change="tit-texto"]'); if (t.length) t[t.length - 1].focus(); }
-  } catch (e) { toast(e.message || String(e), 1); }
+// 0.19.1 (P3) · los títulos y las miniaturas de `p` son siempre lo que hay en pantalla: cada tecla y cada botón los cambia al momento
+// (y el bloque se repinta aquí mismo), y se guardan enteros y en orden. Así un guardado lento no pisa al siguiente.
+const limpiaTitulo = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 150);
+function repintarPaquete(p) {
+  const v = $('.paquete'); if (!v || S.pieza !== p) return;
+  v.outerHTML = bloquePaquete(p, true, esDueno(), S.miniUrls || {}); const n = $('.paquete'); if (n) enlazarPaquete(n, S.ctx, p); pintarEstados(S.ctx);
 }
-async function vistaPieza(id) {
-  const p = await datos.pieza(id); S.pieza = p;
-  const petClips = p.formato === 'largo' ? await datos.peticionClips(id).catch(() => null) : null; S.petClips = petClips;
-  const petCarr = p.formato === 'largo' && datos.peticionCarruseles ? await datos.peticionCarruseles(id).catch(() => null) : null; S.petCarr = petCarr;   // 0.19.0
+function escribePaquete(ctx, p, el) {   // con cada tecla: solo se apunta
+  const i = +el.dataset.i, titulo = el.dataset.actChange === 'tit-texto', c = titulo ? 'titulos' : 'miniaturas';
+  p[c] = (p[c] || []).map((x, j) => j !== i ? x : titulo ? { ...x, texto: el.value } : { ...x, nota: el.value }); anota(ctx, c, p[c]);
+}
+async function guardarPaquete(a, el, ctx = S.ctx, p = S.pieza) {
+  if (!p || !ctx) return;
+  const i = +el.dataset.i, c = a.startsWith('tit') ? 'titulos' : 'miniaturas'; let borrar = null, u = '';
+  if (a === 'mini-quitar' && !(await preguntar('¿Quitar esta miniatura?', 'Quitar'))) return;
+  if (a === 'mini-enlace') { u = (($('#mini-url') || {}).value || '').trim(); if (u && !/^https:\/\//i.test(u)) { toast('El enlace tiene que empezar por https://', 1); return; } B.soltar(ctx, 'mini-url'); }
+  let xs = (p[c] || []).map(x => ({ ...x }));
+  if (a === 'tit-add') xs.push({ texto: '', elegido: false });
+  if (a === 'tit-quitar') { const era = xs[i] && xs[i].elegido; xs.splice(i, 1); if (era && xs[0]) xs[0].elegido = true; }
+  if (a === 'tit-texto' && xs[i]) { xs[i].texto = limpiaTitulo(el.value); if (xs[i].texto && !xs.some(t => t.elegido)) xs[i].elegido = true; }
+  if (a === 'tit-elegir') xs = xs.map((t, j) => ({ ...t, elegido: j === i }));
+  if (a === 'mini-nota' && xs[i]) xs[i].nota = el.value.trim().slice(0, 300);
+  if (a === 'mini-elegir') xs = xs.map((m, j) => ({ ...m, elegida: j === i }));
+  if (a === 'mini-quitar') { const m = xs.splice(i, 1)[0]; borrar = m && m.ruta; if (m && m.elegida && xs[0]) xs[0].elegida = true; }
+  if (a === 'mini-enlace') xs.push({ id: idCorto(), nota: '', ...(u ? { url: u } : {}), elegida: !xs.length });
+  p[c] = xs; anota(ctx, c, xs);
+  if (!['tit-texto', 'mini-nota'].includes(a)) repintarPaquete(p);   // al escribir, sin repintar: el clic siguiente no se pierde
+  if (a === 'tit-add') { const t = $$('[data-act-change="tit-texto"]').at(-1); if (t) t.focus(); }
+  if (await guardarTexto(ctx, c) && borrar) await datos.borrarMiniatura(borrar).catch(() => {});   // primero se guarda; después se borra la imagen
+}
+async function subirMini(s, ctx = S.ctx, p = S.pieza) {
+  const f = s.files && s.files[0]; if (!f || !p) return;
+  try {
+    const ruta = await datos.subirMiniatura(ctx.id, f), url = await datos.urlsMiniaturas([ruta]).catch(() => ({}));
+    const q = S.pieza && S.pieza.id === ctx.id ? S.pieza : p; Object.assign(S.miniUrls = S.miniUrls || {}, url);   // si se ha vuelto a pintar mientras subía, la de ahora
+    q.miniaturas = [...(q.miniaturas || []), { id: idCorto(), nota: '', ruta, elegida: !(q.miniaturas || []).length }]; anota(ctx, 'miniaturas', q.miniaturas); repintarPaquete(q); await guardarTexto(ctx, 'miniaturas');
+  } catch (e) { toast(motivo(e), 1); }
+}
+function piezaDeOtroEspacio(p) {
+  const e = S.espacios.find(x => x.id === p.espacio_id);
+  return cabecera('Pieza de otro espacio', esc(S.esp.nombre), '', true) + `<main><div class="aviso">${ico('info')}<div><b>Esta pieza es de otro espacio${e ? ': ' + esc(e.nombre) : ''}</b>Ahora estás en ${esc(S.esp.nombre)}. ${e ? 'Cámbiate de espacio para abrirla.' : ''}</div></div>
+    <div class="botonera">${e ? `<button class="btn primary" data-act="ir-a-espacio" data-id="${esc(e.id)}">Cambiar a ${esc(e.nombre)}</button>` : ''}<a class="btn" href="#/">Ir al inicio</a></div></main>`;
+}
+async function vistaPieza(id, nueva = {}) {
+  const n0 = S.nGuardados; let p = await datos.pieza(id); if (S.nGuardados !== n0) p = await datos.pieza(id);   // se ha guardado algo mientras se pedía: esa copia ya es vieja
+  if (p.espacio_id && S.esp && p.espacio_id !== S.esp.id) return piezaDeOtroEspacio(p);   // 0.19.1 (R3)
+  const ctx = { yo: S.yo.id, esp: p.espacio_id || S.esp.id, id, srv: Object.fromEntries(CAMPOS_TEXTO.map(c => [c, p[c]])) };
+  Object.assign(nueva, { pieza: p, ctx });
+  const petClips = p.formato === 'largo' ? await datos.peticionClips(id).catch(() => null) : null; nueva.petClips = petClips;
+  const petCarr = p.formato === 'largo' && datos.peticionCarruseles ? await datos.peticionCarruseles(id).catch(() => null) : null; nueva.petCarr = petCarr;   // 0.19.0
   const carrUrls = p.carrusel && (p.carrusel.imagenes || []).length ? await datos.urlsCarrusel(p.carrusel.imagenes).catch(() => ({})) : {};
   const miniUrls = await datos.urlsMiniaturas((p.miniaturas || []).map(m => m.ruta)).catch(() => ({}));
   Object.assign(S.miniUrls = S.miniUrls || {}, miniUrls);
@@ -545,6 +602,7 @@ async function vistaPieza(id) {
   const previaRev = pvUrl && ed.previa_tipo === 'final' && p.editado_url && !esVideoDirecto(p.editado_url);
   const r = rol(), mia = p.asignado_a === S.yo.id, dueno = r === 'dueno';
   const editaFicha = p.fase !== 'publicado' && (dueno || (r === 'colaborador' && p.creado_por === S.yo.id && p.fase === 'idea'));   // 0.14.2: lo publicado, de solo lectura
+  for (const c of CAMPOS_TEXTO) if (c === 'indicaciones' ? dueno && p.fase !== 'publicado' : editaFicha) p[c] = B.ver(ctx, c, p[c]);   // 0.19.1: lo escrito y sin guardar, a la vista
   const carr = p.formato === 'carrusel';
   const subeBruto = p.fase !== 'publicado' && !esperaGancho(p) && (dueno || r === 'colaborador' || (r === 'editor' && mia));   // 0.19.0: el gancho grabado, por la carpeta   // 0.13.4: publicada, nadie (ni el dueño)
   const subeEditado = p.fase !== 'publicado' && (dueno || (r === 'editor' && mia && faseAntes(p.fase, 'para_revisar') && (p.bruto_url || !faseAntes(p.fase, 'grabado'))));
@@ -831,12 +889,12 @@ function moverCorr(li, hecha) {
 }
 function enlazarCorr(fila) {
   if (!fila || !S.pieza) return;
-  const t = $('[data-borr]', fila), m = $('[data-borr-min]', fila);
+  const t = $('[data-borr]', fila), m = $('[data-borr-min]', fila), kCorr = 'corr:' + S.pieza.id;
   // 5 · la caja crece con el texto (con «field-sizing» donde se puede; si no, aquí: Safari)
   const crece = () => { if (t && !(globalThis.CSS && CSS.supports && CSS.supports('field-sizing', 'content'))) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; } };
   if (t) { crece(); t.addEventListener('input', crece); }
-  if (t) t.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); if (b[+t.dataset.borr]) { b[+t.dataset.borr].texto = t.value; store.set('corr:' + S.pieza.id, b); actualizarCorr(); } });
-  if (m) m.addEventListener('input', () => { const b = store.get('corr:' + S.pieza.id, []); if (b[+m.dataset.borrMin]) { b[+m.dataset.borrMin].minuto = leerMin(m.value); store.set('corr:' + S.pieza.id, b); } });
+  if (t) t.addEventListener('input', () => { const b = store.get(kCorr, []); if (b[+t.dataset.borr]) { b[+t.dataset.borr].texto = t.value; store.set(kCorr, b); actualizarCorr(); } });
+  if (m) m.addEventListener('input', () => { const b = store.get(kCorr, []); if (b[+m.dataset.borrMin]) { b[+m.dataset.borrMin].minuto = leerMin(m.value); store.set(kCorr, b); } });
 }
 function actualizarCorr() {
   const b = store.get('corr:' + ((S.pieza || {}).id), []), bt = $('[data-act="mandar-corr"]'), bot = $('.corr-bot'), ay = $('.corr-ayuda');
@@ -1826,6 +1884,11 @@ function abrirNueva() {
       ${dueno ? `<label class="f">Indicaciones para quien edita<textarea class="inp" id="n-ind" placeholder="Estilo, música, qué cortar… (opcional)"></textarea></label><label class="f">Bruto (enlace de Drive)<input class="inp" id="n-bruto" type="url" placeholder="Opcional"></label>` : ''}
     </details>`, `<button class="btn ghost" id="n-cancelar">Cancelar</button><button class="btn primary" id="n-crear">${ico('plus')}Crear</button>`);
   const el = h.el; let tocado = false, redesTocadas = false;
+  // 0.19.1 (P5) · lo escrito se apunta: si se cierra sola (un «atrás», una recarga), al volver a abrirla sigue ahí
+  const ctxN = ctxSuelto(), IDS = ['n-canal', 'n-titulo', 'n-idea', 'n-formato', 'n-fecha', 'n-hora', 'n-fase', 'n-ind', 'n-bruto'], antesN = (B.leer(ctxN, 'nueva') || {}).v;
+  const olvidarNueva = () => B.soltar(ctxN, 'nueva'); h.alDescartar = olvidarNueva;
+  if (antesN) { IDS.forEach(k => { const x = $('#' + k, el); if (x && antesN[k]) x.value = antesN[k]; }); if (['n-idea', 'n-ind', 'n-bruto'].some(k => antesN[k]) && $('details.mas', el)) $('details.mas', el).open = true; toast('Aquí está lo que habías dejado a medias'); }
+  el.addEventListener('input', () => { const v = Object.fromEntries(IDS.map(k => [k, ($('#' + k, el) || {}).value]).filter(x => x[1])); if (['n-titulo', 'n-idea', 'n-ind', 'n-bruto'].some(k => (v[k] || '').trim())) B.anotar(ctxN, 'nueva', v, ''); else olvidarNueva(); });
   const canalSel = () => { const c = $('#n-canal', el); return c ? c.value : ''; };
   // Al poner la fecha (o cambiar de canal), se propone quién edita según el reparto de ese canal
   const proponer = () => {
@@ -1849,7 +1912,7 @@ function abrirNueva() {
     $('#n-asig', el).addEventListener('change', () => { tocado = true; });
     $('#n-fecha', el).addEventListener('change', proponer);
   }
-  $('#n-cancelar', el).onclick = h.cerrar;
+  $('#n-cancelar', el).onclick = () => { olvidarNueva(); h.cerrar(); };
   $('#n-crear', el).onclick = async e => {
     const d = { titulo: $('#n-titulo', el).value, formato: $('#n-formato', el).value, idea: $('#n-idea', el).value, redes: $$('.redes input:checked', el).map(x => x.value) };
     if ($('#n-canal', el)) { if (!canalSel()) { toast('Elige el canal', 1); $('#n-canal', el).focus(); return; } d.canal_id = canalSel(); }
@@ -1858,7 +1921,7 @@ function abrirNueva() {
       asignado_a: ['', 'claude'].includes($('#n-asig', el).value) || $('#n-asig', el).value.startsWith('auto:') ? null : $('#n-asig', el).value,
       asignado_claude: $('#n-asig', el).value === 'claude' || $('#n-asig', el).value.startsWith('auto:') });
     e.target.disabled = true;
-    try { const p = await datos.crearPieza(S.esp.id, d);
+    try { const p = await datos.crearPieza(S.esp.id, d); olvidarNueva();
       if (dueno && $('#estilo-n', el) && $('#estilo-n', el).value) await datos.actualizarPieza(p.id, { estilo: $('#estilo-n', el).value });
       if (dueno && $('#n-asig', el).value.startsWith('auto:')) await datos.asignar(p.id, $('#n-asig', el).value);   // el editor automático de esa persona
       h.cerrar(); toast(dueno ? 'Pieza creada' : 'Idea guardada'); await recargar(); go('#/pieza/' + p.id); }
@@ -1885,6 +1948,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('change', ev => { const el = ev.target; if (el && el.dataset && (el.dataset.carrOn != null || el.dataset.carrHueco != null)) guardarCarr(el); if (el && el.dataset && el.dataset.clipI != null) guardarClip(el); });
 }
 function enlazar(app) {
+  const ctx = vistaActual() === 'pieza' ? S.ctx : null, P = S.pieza;   // 0.19.1 (R1): cada campo guarda en la pieza con la que se pintó, no en la que haya después
   // Vídeo: el minuto sigue al vídeo; se recuerda por dónde ibas si la ficha se vuelve a pintar
   const v = $('#vv', app) || $('#vp', app), pill = $('#min-vivo', app);
   if (v && S.pieza) {
@@ -1898,18 +1962,23 @@ function enlazar(app) {
   $$('[data-clip-i]', app).forEach(x => x.addEventListener('change', () => { const t = $('.clips-txt'); if (t) t.textContent = `Hacer estos clips (${$$('[data-clip-i]').filter(y => y.checked && !y.disabled).length})`; }));
   const ch = $('#chtx', app);
   if (ch) {
-    ch.addEventListener('input', () => store.set(ch.dataset.k || ('chat:' + S.pieza.id), ch.value));
+    ch.addEventListener('input', () => store.set(ch.dataset.k, ch.value));
     ch.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const b = $('.chin .btn.primary', app); if (b) b.click(); } });
     const l = $('#chl', app); if (l) l.scrollTop = l.scrollHeight;
   }
   // Ficha: campos que se guardan solos al salir
-  $$('[data-campo]', app).forEach(c => c.addEventListener('change', () => guardarCampo(c.dataset.campo, c.value)));
-  $$('[data-red]', app).forEach(c => c.addEventListener('change', () => guardarCampo('redes', $$('[data-red]:checked', app).map(x => x.dataset.red))));
+  if (ctx) $$('[data-campo]', app).forEach(c => { const campo = c.dataset.campo;
+    if (CAMPOS_TEXTO.includes(campo)) { c.addEventListener('input', () => { anota(ctx, campo, c.value); $$(`[data-campo="${campo}"]`, app).forEach(o => { if (o !== c) o.value = c.value; }); }); c.addEventListener('change', () => { anota(ctx, campo, c.value); guardarTexto(ctx, campo); }); }
+    else c.addEventListener('change', () => guardarCampo(ctx, campo, c.value)); });
+  if (ctx) $$('[data-red]', app).forEach(c => { const caja = c.closest('.redes'); c.addEventListener('change', () => guardarCampo(ctx, 'redes', $$('[data-red]:checked', caja).map(x => x.dataset.red))); });
   const tit = $('[data-titulo]', app);
-  if (tit) { tit.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tit.blur(); } }); tit.addEventListener('blur', () => { const t = tit.textContent.trim(); if (t && t !== S.pieza.titulo) guardarCampo('titulo', t); }); }
-  $$('[data-act-change]', app).forEach(s => s.addEventListener('change', () => onChange(s)));
+  if (tit && ctx) { tit.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tit.blur(); } }); const t = () => tit.textContent.trim();
+    tit.addEventListener('input', () => { if (t()) anota(ctx, 'titulo', t()); }); tit.addEventListener('blur', () => { if (t()) { anota(ctx, 'titulo', t()); guardarTexto(ctx, 'titulo'); } else tit.textContent = P.titulo; }); }
+  $$('[data-act-change]', app).forEach(s => { if (!s.closest('.paquete')) s.addEventListener('change', () => onChange(s)); });
+  const paq = $('.paquete', app); if (paq && ctx) enlazarPaquete(paq, ctx, P);
+  enlazarSueltos(app, ctx); if (ctx) pintarEstados(ctx);
   enlazarArrastre(app);
-  const dd = $('details.datos', app); if (dd && S.pieza) dd.addEventListener('toggle', () => store.set('datos:' + S.pieza.id, dd.open));
+  const dd = $('details.datos', app); if (dd && P) dd.addEventListener('toggle', () => store.set('datos:' + P.id, dd.open));
   const ea = $('details.eact', app); if (ea) ea.addEventListener('toggle', () => { store.set('actAbierta', ea.open); const u = $('.eult', ea); if (u) u.style.display = ea.open ? 'none' : ''; });
   app.onclick = e => { const b = e.target.closest('[data-act]');
     if (b && b.dataset.act === 'estilo-play') {   // dentro de la tarjeta (un enlace): no abrir la ficha
@@ -1937,35 +2006,139 @@ function enlazarArrastre(app) {
     c.addEventListener('drop', e => { e.preventDefault(); c.classList.remove('soltar'); const pid = id || e.dataTransfer.getData('text/plain'); id = null; if (pid) accion(null, () => datos.moverPieza(pid, c.dataset.dia), 'Pieza movida al ' + fecha(c.dataset.dia)); });
   });
 }
-async function guardarCampo(campo, valor) {
-  try { if (['fecha', 'hora'].includes(campo)) await datos.moverPieza(S.pieza.id, campo === 'fecha' ? (valor || null) : undefined, campo === 'hora' ? (valor || null) : undefined);
-    else await datos.actualizarPieza(S.pieza.id, { [campo]: valor }); toast('Guardado'); await recargar(); if (!tecleando()) render(true); else S.pend = true; }
-  catch (e) { toast(e.message, 1); render(true); }
+// ------------------------------------------------------------------ guardar lo escrito (0.19.1)
+// Cada tecla se apunta en este dispositivo (borradores.js); al salir del campo se guarda en su pieza, de uno en uno y en orden. Si
+// falla, el texto se queda con «Sin guardar · Reintentar»; si en el servidor hay algo más nuevo, se enseñan los dos.
+const B = crearBorradores(store);
+const CAMPOS_TEXTO = ['titulo', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'titulos', 'miniaturas'];
+// Lo que no se guarda solo (tiene su botón): se apunta igual, para que no lo borre un repintado ni una recarga
+const SUELTOS = { editado: 1, 'nota-ed': 1, bruto: 1, 'mini-url': 1, 'ia-espacio': 1, 'ia-yo': 1 };
+const ctxSuelto = () => ({ yo: S.yo.id, esp: S.esp.id, id: '-' });
+const motivo = e => e instanceof SinPermiso ? 'Sin permiso: ' + e.message : /failed to fetch|load failed|networkerror|network request|abort|no contesta/i.test(String(e && e.message || e)) ? 'Sin conexión con el servidor' : (e && e.message) || String(e);
+const anota = (ctx, campo, v) => B.anotar(ctx, campo, v, ctx.srv[campo]);
+const colas = new Map();   // una por pieza
+function enCola(id, fn) { const p = (colas.get(id) || Promise.resolve()).then(fn, fn); colas.set(id, p); p.finally(() => { if (colas.get(id) === p) colas.delete(id); }).catch(() => {}); return p; }
+async function guardadosEnMarcha() { if (colas.size) await Promise.allSettled([...colas.values()]); }
+async function conLimite(fn, ms = 15000) {   // una red colgada también es «sin guardar»; se corta la petición para que no llegue tarde
+  const c = new AbortController(); let t; const corte = new Promise((_, mal) => { t = setTimeout(() => { c.abort(); mal(new Error('El servidor no contesta')); }, ms); });
+  try { return await Promise.race([fn(c.signal), corte]); } finally { clearTimeout(t); }
+}
+function guardarTexto(ctx, campo) {
+  return enCola(ctx.id, async () => {
+    const d = B.leer(ctx, campo), aqui = () => S.ctx && S.ctx.id === ctx.id && vistaActual() === 'pieza'; if (!d || d.choque) { pintarEstados(ctx); return !d; }
+    let bien = false;
+    try {
+      const otro = await conLimite(async senal => {
+        const hay = await datos.leerCampo(ctx.id, campo, senal);
+        if (igual(hay, d.v)) return null;
+        if (!igual(hay, d.base)) return { hay };
+        await datos.actualizarPieza(ctx.id, { [campo]: d.v }, senal); return null;
+      });
+      if (otro) B.choque(ctx, campo, otro.hay);
+      else {
+        bien = true; ctx.srv[campo] = d.v; if (S.ctx && S.ctx.id === ctx.id) S.ctx.srv[campo] = d.v; B.guardado(ctx, campo, d.v); S.nGuardados = (S.nGuardados || 0) + 1;
+        const fila = S.piezas.find(x => x.id === ctx.id); if (fila) fila[campo] = d.v; toast('Guardado');
+      }
+    } catch (e) { console.warn(e); B.fallo(ctx, campo, motivo(e)); toast(aqui() ? `Sin guardar: ${motivo(e).toLowerCase()}. El texto sigue aquí.` : `Lo último que has escrito en «${(S.piezas.find(x => x.id === ctx.id) || {}).titulo || 'la otra pieza'}» está sin guardar: se queda en este dispositivo.`, 1); }
+    pintarEstados(ctx);
+    if (bien) setTimeout(() => { if (!colas.size && aqui()) recargar().then(() => render(true)).catch(e => console.warn(e)); }, 0);
+    return bien;
+  });
+}
+// Los que no son de texto (fase, canal, fecha, redes…): se guardan al elegir; si falla, vuelve a lo que había
+function guardarCampo(ctx, campo, valor) {
+  return enCola(ctx.id, async () => {
+    try { if (['fecha', 'hora'].includes(campo)) await datos.moverPieza(ctx.id, campo === 'fecha' ? (valor || null) : undefined, campo === 'hora' ? (valor || null) : undefined);
+      else await datos.actualizarPieza(ctx.id, { [campo]: valor }); toast('Guardado'); await recargar(); }
+    catch (e) { toast(motivo(e), 1); if (S.ctx === ctx) volverCampo(campo); return; }
+    render(true);
+  });
+}
+function volverCampo(campo) {
+  const p = S.pieza, el = $(`[data-campo="${campo}"]`); if (campo === 'redes') $$('[data-red]').forEach(x => { x.checked = (p.redes || []).includes(x.dataset.red); }); else if (el) el.value = p[campo] || '';
+}
+const verValor = v => Array.isArray(v) ? v.map(x => (x.elegido || x.elegida ? '• ' : '– ') + (x.texto || x.nota || x.url || 'sin texto')).join('\n') || 'Nada' : v || 'Vacío';
+function estadoHtml(campo, d) {
+  if (d.choque) return `<div class="est-campo choque" data-est="${campo}" role="alert"><b>Ha cambiado mientras escribías</b><p class="help">Hay otra versión guardada. No se ha tocado ninguna de las dos: elige cuál se queda.</p>
+    <div class="dos"><div><span class="et">Lo tuyo</span><div class="texto">${esc(verValor(d.v))}</div><button type="button" class="btn sm primary" data-act="campo-elegir" data-c="${campo}" data-q="mio">Quedarme con lo mío</button></div>
+    <div><span class="et">Lo guardado</span><div class="texto">${esc(verValor(d.choque.servidor))}</div><button type="button" class="btn sm" data-act="campo-elegir" data-c="${campo}" data-q="servidor">Usar lo guardado</button></div></div></div>`;
+  return `<div class="est-campo" data-est="${campo}" role="status"><span>Sin guardar${d.error && !/^Sin conexi/.test(d.error) ? ': ' + esc(d.error) : ''}</span> · <button type="button" class="enl" data-act="campo-reintentar" data-c="${campo}">Reintentar</button></div>`;
+}
+// Debajo de cada campo con algo sin guardar (mientras se está guardando o escribiendo por primera vez, nada)
+function pintarEstados(ctx) {
+  if (!ctx || !S.ctx || S.ctx.id !== ctx.id || vistaActual() !== 'pieza') return; const app = $('#app');
+  for (const c of CAMPOS_TEXTO) {
+    $$(`[data-est="${c}"]`, app).forEach(x => x.remove());
+    const d = B.leer(ctx, c), el = c === 'titulo' ? $('[data-titulo]', app) : c === 'titulos' ? $('.paquete .tits', app) : c === 'miniaturas' ? $('.paquete .minis', app) : $(`[data-campo="${c}"]`, app);
+    if (!d || !el || !(d.choque || d.error || (!colas.has(ctx.id) && document.activeElement !== el && !el.contains(document.activeElement)))) continue;
+    (el.closest('label') || el).insertAdjacentHTML('afterend', estadoHtml(c, d));
+  }
+}
+function ponerCampo(campo, v) {   // el valor elegido, en pantalla
+  const p = S.pieza; p[campo] = v; if (campo === 'titulos' || campo === 'miniaturas') return repintarPaquete(p);
+  if (campo === 'titulo') { const t = $('[data-titulo]'); if (t) t.textContent = v; } else $$(`[data-campo="${campo}"]`).forEach(x => { x.value = v || ''; });
+}
+function enlazarPaquete(raiz, ctx, p) {
+  $$('[data-act-change]', raiz).forEach(x => { const a = x.dataset.actChange;
+    if (a === 'tit-texto' || a === 'mini-nota') x.addEventListener('input', () => escribePaquete(ctx, p, x));
+    x.addEventListener('change', () => (a === 'mini-subir' ? subirMini(x, ctx, p) : guardarPaquete(a, x, ctx, p))); });
+}
+// Los que tienen su botón: lo apuntado vuelve a la caja al pintar (P2 y P4)
+function enlazarSueltos(app, ctxPieza) {
+  if (!S.yo || !S.esp) return;
+  for (const c of Object.keys(SUELTOS)) {
+    const el = $('#' + c, app); if (!el) continue; const ctx = c.startsWith('ia-') ? ctxSuelto() : ctxPieza; if (!ctx) continue;
+    const base = el.defaultValue || '', d = B.leer(ctx, c);
+    if (d) { const v = B.ver(ctx, c, base), n = B.leer(ctx, c); el.value = v; if (n && n.choque) el.insertAdjacentHTML('afterend', estadoHtml(c, n)); const det = v !== base && el.closest('details'); if (det) det.open = true; }
+    el.addEventListener('input', () => B.anotar(ctx, c, el.value, base));
+  }
+}
+const soltarSueltos = (ctx, ...cs) => cs.forEach(c => { B.soltar(ctx, c); const el = $('#' + c); if (el) el.defaultValue = el.value; });
+// Lo demás que haya a medias en la pantalla (invitar, carpetas, reparto…) y los bloques abiertos: sobreviven a un repintado
+const claveDe = el => el.id ? '#' + el.id : el.dataset.reparto ? `[data-reparto="${el.dataset.reparto}"]` : el.dataset.nmcNota ? `[data-nmc-nota="${el.dataset.nmcNota}"]` : null;
+const deSerie = el => el.tagName === 'SELECT' ? (([...el.options].find(o => o.defaultSelected) || el.options[0] || {}).value) : el.defaultValue;
+const claveDet = d => d.className.replace(/\s*\bopen\b/, '') + '|' + ((d.querySelector('summary') || {}).textContent || '').replace(/\d+/g, '').trim().slice(0, 40);
+function retener(app) {
+  return { campos: $$('input,textarea,select', app).filter(el => claveDe(el) && el.id !== 'chtx' && !SUELTOS[el.id] && !el.dataset.campo && !el.dataset.actChange && (deTexto(el) || el.tagName === 'SELECT') && el.value !== deSerie(el)).map(el => [claveDe(el), el.value, deSerie(el)]),
+    abiertos: new Map($$('details', app).map(d => [claveDet(d), d.open])) };
+}
+function reponer(app, g) {
+  for (const [k, v, serie] of g.campos) { const el = $(k, app); if (el && deSerie(el) === serie) el.value = v; }
+  $$('details', app).forEach(d => { const a = g.abiertos.get(claveDet(d)); if (a != null && a !== d.open) d.open = a; });
+}
+const olvidar = sel => $$(sel).forEach(el => { if (el.tagName === 'SELECT') [...el.options].forEach(o => { o.defaultSelected = o.selected; }); else el.defaultValue = el.value; });   // ya enviado: no hay nada que conservar
+// El chat: la caja se vacía al mandar y, si falla, el mensaje vuelve
+function mandarChat(b, clave, fn, okMsg) {
+  const t = $('#chtx'), txt = t.value.trim(); if (!txt) return t.focus();
+  t.value = '';
+  return accion(b, async () => { await fn(txt); if (store.get(clave, '').trim() === txt) store.del(clave); }, okMsg, () => {
+    const c = $('#chtx'), esta = c && c.dataset.k === clave, ahora = esta ? c.value.trim() : ''; const v = [txt, ahora].filter(Boolean).join('\n'); store.set(clave, v); if (esta) c.value = v; });
 }
 async function onChange(s) {
-  const a = s.dataset.actChange;
+  const a = s.dataset.actChange, id = S.pieza && S.pieza.id;
   const enCola = ['pedido', 'corregir', 'espera', 'dudas', 'error'].includes((S.pieza || {}).editar);
   if (a === 'asignar' && enCola && !(s.value.startsWith('auto:') || s.value === 'claude')) {
     if (!(await preguntar('Está en la cola del editor automático. Si la pasas a una persona (o a nadie), sale de la cola. ¿Seguro?', 'Sí, sacarla de la cola'))) { s.value = valorEditor(S.pieza); return; }
   }
-  if (a === 'asignar') return accion(null, () => datos.asignar(S.pieza.id, s.value || null), s.value.startsWith('auto:') || s.value === 'claude' ? 'La edita ' + s.selectedOptions[0].textContent.replace(/^Mi /, 'tu ').replace(/^El /, 'el ')
+  if (a === 'asignar') return accion(null, () => datos.asignar(id, s.value || null), s.value.startsWith('auto:') || s.value === 'claude' ? 'La edita ' + s.selectedOptions[0].textContent.replace(/^Mi /, 'tu ').replace(/^El /, 'el ')
     : s.value === (S.yo && S.yo.id) ? 'La editas tú' : s.value ? 'La edita ' + ((persona(s.value) || {}).nombre || '') + ' a mano' : 'Sin asignar');
   if (a === 'rol') return accion(null, () => datos.cambiarRol(S.esp.id, s.dataset.id, s.value), 'Rol cambiado');
-  if (a === 'espacio') { store.set('espacio', s.value); return arrancar(); }
-  if (a === 'tit-texto' || a === 'tit-elegir' || a === 'mini-nota' || a === 'mini-elegir') return guardarPaquete(a, s);
-  if (a === 'mini-subir') {
-    const f = s.files && s.files[0]; if (!f) return;
-    try { const ruta = await datos.subirMiniatura(S.pieza.id, f); const ms = [...(S.pieza.miniaturas || []), { id: idCorto(), nota: '', ruta, elegida: !(S.pieza.miniaturas || []).length }];
-      await datos.actualizarPieza(S.pieza.id, { miniaturas: ms }); toast('Miniatura subida'); await recargar(); render(true); }
-    catch (e) { toast(e.message || String(e), 1); }
-    return;
-  }
+  if (a === 'espacio') { const va = s.value; s.disabled = true; if (await cambiarEspacio(va)) return render(); s.disabled = false; s.value = S.esp.id; return; }   // 0.19.1 (R3)
   if (a === 'm-cta') { store.set('m-cta:' + S.esp.id, s.value); return render(true); }
 }
 async function onClick(b) {
   const a = b.dataset.act, id = S.pieza && S.pieza.id;
   switch (a) {
     case 'estilo-play': return;   // lo hace app.onclick (necesita el evento para no abrir la tarjeta)
+    case 'ir-a-espacio': b.disabled = true; if (await cambiarEspacio(b.dataset.id)) return render(); b.disabled = false; return;
+    case 'campo-reintentar': return guardarTexto(S.ctx, b.dataset.c);
+    case 'campo-elegir': {
+      const c = b.dataset.c, ia = c.startsWith('ia-'), ctx = ia ? ctxSuelto() : S.ctx, d = B.leer(ctx, c); if (!d || !d.choque) return;
+      const caja = b.closest('.est-campo');
+      if (b.dataset.q === 'mio') { B.mio(ctx, c); if (ia) { if (caja) caja.remove(); return; } S.ctx.srv[c] = d.choque.servidor; return guardarTexto(ctx, c); }
+      B.soltar(ctx, c); if (ia) { const el = $('#' + c); if (el) el.value = d.choque.servidor; if (caja) caja.remove(); return; }
+      S.ctx.srv[c] = d.choque.servidor; ponerCampo(c, d.choque.servidor); return pintarEstados(ctx);
+    }
     case 'atras': return history.length > 1 ? history.back() : go('#/');
     case 'carr-pedir': return accionQuieta(b, () => datos.pedirCarruseles(id), 'Pedido: el editor propondrá los carruseles');
     case 'carr-descartar': if (!(await preguntar('¿Descartar estas propuestas de carruseles?', 'Descartar'))) return; store.del('carr:' + b.dataset.id); return accionQuieta(b, () => datos.descartarCarruseles(b.dataset.id), 'Propuestas descartadas');
@@ -2038,7 +2211,9 @@ async function onClick(b) {
     case 'entrar-codigo': { const c = $('#correo').value.trim(), k = $('#codigo').value.replace(/\D/g, ''); if (!c || k.length < 6) { toast('Escribe el código del correo', 1); return; } b.disabled = true;
       try { await datos.verificarCodigo(c, k); store.del('codigo-pedido'); return arrancar(); }
       catch (e) { toast(/expired|invalid/i.test(e.message) ? 'Ese código no vale o ha caducado: pide otro.' : e.message, 1); } b.disabled = false; return; }
-    case 'cambiar-usuario': case 'salir': await datos.salir(); S.yo = null; S.esp = null; location.hash = '#/'; return arrancar();
+    case 'cambiar-usuario': case 'salir': soltarCursor(); await guardadosEnMarcha();
+      if (S.yo && B.pendientes(S.yo.id) && !(await preguntar('Hay texto sin guardar en este dispositivo. Si sales, se pierde. ¿Salir?', 'Salir y perderlo', true))) return;
+      await datos.salir(); S.yo = null; S.esp = null; location.hash = '#/'; return arrancar();
     case 'reiniciar': if (await preguntar('¿Borrar los cambios y volver a los datos de prueba del principio?', 'Reiniciar', true)) { datos.reiniciarDemo(); Object.keys(localStorage).filter(k => /^estudio-(corr|chat):/.test(k)).forEach(k => localStorage.removeItem(k)); toast('Datos de prueba reiniciados'); return arrancar(); } return;
     case 'crear-espacio': return accion(b, async () => { await datos.crearEspacio($('#nuevo-esp').value); await arrancar(); }, 'Espacio creado');
     case 'nueva': return abrirNueva();
@@ -2050,7 +2225,7 @@ async function onClick(b) {
       return;
     }
     case 'mandar-editar': if (S.pieza && !faseAntes(S.pieza.fase, 'para_revisar') && !(await preguntar('Vuelve a edición. ¿Seguir?', 'Mandar a editar'))) return;
-      return accion(b, () => datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null, indicaciones: $('#ind-ed') ? $('#ind-ed').value : null }), 'Mandada a editar: entra en la cola');
+      return accion(b, async () => { const ind = $('#ind-ed') ? $('#ind-ed').value : null, ctx = S.ctx; await datos.mandarAEditar(id, { estilo: ($('#estilo-ed') || {}).value || null, indicaciones: ind }); if (ind != null) { ctx.srv.indicaciones = ind; B.guardado(ctx, 'indicaciones', ind); } }, 'Mandada a editar: entra en la cola');
     case 'cancelar-edicion': if (await preguntar('¿Quitar esta pieza de la cola del editor?', 'Quitar')) return accion(b, () => datos.cancelarEdicion(id), 'Quitada de la cola'); return;
     case 'tab': {
       const t = b.dataset.t; if (S.pieza) store.set('tab:' + S.pieza.id, t);
@@ -2073,7 +2248,11 @@ async function onClick(b) {
     case 'estilo-menu': { const m = b.nextElementSibling; const abierto = !m.classList.contains('open'); m.classList.toggle('open', abierto); b.setAttribute('aria-expanded', String(abierto)); return; }
     case 'estilo-mejorar': case 'estilo-renombrar': case 'estilo-editar': case 'estilo-duplicar': case 'estilo-archivar':
     case 'estilo-recuperar': case 'estilo-aprobar': case 'estilo-aceptar': case 'estilo-descartar': return accionEstilo(b, b.dataset.act);
-    case 'guardar-instr-ia': return accion(b, async () => { const t = $('#ia-espacio').value; await datos.guardarInstruccionesIA(S.esp.id, t); S.esp.instrucciones_ia = t.trim(); }, 'Instrucciones guardadas');
+    case 'guardar-instr-ia': { const t = $('#ia-espacio').value, base = S.esp.instrucciones_ia || '', ctx = ctxSuelto(), esp = S.esp.id;
+      return accion(b, async () => {
+        const hay = ((await datos.espacios()).find(e => e.id === esp) || {}).instrucciones_ia || '';
+        if (!igual(hay, base) && !igual(hay, t)) { B.anotar(ctx, 'ia-espacio', t, base); S.esp.instrucciones_ia = hay; toast('Las han cambiado mientras escribías: elige cuál se queda', 1); return; }
+        await datos.guardarInstruccionesIA(esp, t); S.esp.instrucciones_ia = t.trim(); soltarSueltos(ctx, 'ia-espacio'); toast('Instrucciones guardadas'); }); }
     case 'editor-instalar': {   // sin saltar arriba: se queda donde estaba y enseña el código
       b.disabled = true;
       try { S.codigoEditor = await datos.editorCodigo(b.dataset.otro === '1'); render(true); const c = $('.codigo-editor'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -2082,7 +2261,7 @@ async function onClick(b) {
     case 'editor-copiar': try { await navigator.clipboard.writeText(b.dataset.codigo); toast('Código copiado'); } catch (e) { toast('No se ha podido copiar: selecciónalo y cópialo a mano', true); } return;
     case 'editor-quitar': { if (!(await preguntar(`¿Quitar «${b.dataset.nombre}»? Su editor automático deja de funcionar al momento; para volver a usarlo, se instala otra vez.`, 'Quitar', true))) return;
       return accion(b, () => datos.quitarOrdenador(b.dataset.id), 'Ordenador quitado'); }
-    case 'guardar-sobre-mi': return accion(b, () => datos.guardarSobreMi($('#ia-yo').value), 'Guardado');
+    case 'guardar-sobre-mi': { const t = $('#ia-yo').value; return accion(b, async () => { await datos.guardarSobreMi(t); soltarSueltos(ctxSuelto(), 'ia-yo'); }, 'Guardado'); }
     case 'estilo-defecto': return accion(b, () => datos.estiloPorDefecto(b.dataset.canal, b.dataset.formato, b.dataset.clave || null), b.dataset.clave ? 'Estilo por defecto del canal guardado' : 'El canal ya no tiene estilo por defecto');
     case 'cal-modo': S.cal.modo = b.dataset.m; return render(true);
     case 'cal-mover': S.cal.ref = S.cal.modo === 'mes' ? (() => { const d = new Date(S.cal.ref + 'T12:00'); d.setDate(1); d.setMonth(d.getMonth() + (+b.dataset.n)); return d.toISOString().slice(0, 10); })() : sumarDias(S.cal.ref, 7 * (+b.dataset.n)); return render(true);
@@ -2098,17 +2277,17 @@ async function onClick(b) {
     case 'sacar-papelera': return accion(b, () => datos.sacarDePapelera(b.dataset.id), 'Pieza recuperada');
     case 'aceptar-inv': return accion(b, async () => { await datos.aceptarInvitacion(b.dataset.id); await arrancar(); }, 'Ya estás en el espacio');
     case 'rechazar-inv': if (await preguntar('¿Rechazar esta invitación?', 'Rechazar', true)) return accion(b, () => datos.rechazarInvitacion(b.dataset.id), 'Invitación rechazada'); return;
-    case 'subir-bruto': return accion(b, () => datos.subirBruto(id, $('#bruto').value), 'Bruto guardado');
-    case 'usar-muestra': $('#editado').value = 'demo/muestra.mp4'; $('#nota-ed').focus(); return;
+    case 'subir-bruto': { const v = $('#bruto').value, ctx = S.ctx; return accion(b, async () => { await datos.subirBruto(id, v); soltarSueltos(ctx, 'bruto'); }, 'Bruto guardado'); }
+    case 'usar-muestra': $('#editado').value = 'demo/muestra.mp4'; $('#editado').dispatchEvent(new Event('input')); $('#nota-ed').focus(); return;
     case 'publicada': { const antes = S.pieza.fase, f0 = S.pieza.fecha; if (!(await accion(b, async () => { await datos.actualizarPieza(id, { fase: 'publicado' }); return true; }, null))) return;
       return toast(f0 && f0 > hoyIso() ? `Publicada hoy (estaba para el ${fecha(f0, { weekday: 'long', day: 'numeric' })})` : 'Marcada como publicada', 0, { txt: 'Deshacer', fn: () => accion(null, () => datos.actualizarPieza(id, { fase: antes }), 'Deshecho') }); }
     case 'subir-y-mandar': {
-      const url = $('#editado').value.trim(); if (!url) { toast('Pega el enlace del editado', 1); return; }
+      const url = $('#editado').value.trim(), nota = $('#nota-ed').value, ctx = S.ctx; if (!url) { toast('Pega el enlace del editado', 1); return; }
       const abiertas = S.pieza.correcciones.filter(c => !c.hecha).length;
       if (abiertas && !(await preguntar(`${abiertas === 1 ? 'Queda 1 corrección sin marcar' : `Quedan ${abiertas} correcciones sin marcar`} como hecha${abiertas === 1 ? '' : 's'}. ¿Subir y mandar a revisar igualmente?`, 'Subir y mandar'))) return;
-      return accion(b, async () => { await datos.subirEditado(id, url, $('#nota-ed').value); await datos.listoParaRevisar(id); }, 'Subido y mandado a revisar');
+      return accion(b, async () => { await datos.subirEditado(id, url, nota); soltarSueltos(ctx, 'editado', 'nota-ed'); await datos.listoParaRevisar(id); }, 'Subido y mandado a revisar');
     }
-    case 'subir-editado': return accion(b, () => datos.subirEditado(id, $('#editado').value, $('#nota-ed').value), 'Editado subido');
+    case 'subir-editado': { const v = $('#editado').value, nota = $('#nota-ed').value, ctx = S.ctx; return accion(b, async () => { await datos.subirEditado(id, v, nota); soltarSueltos(ctx, 'editado', 'nota-ed'); }, 'Editado subido'); }
     case 'listo': {
       const abiertas = S.pieza.correcciones.filter(c => !c.hecha).length;
       const sinVersionNueva = S.pieza.correcciones.length && Math.max(...S.pieza.correcciones.map(c => c.version)) >= S.pieza.version_actual;
@@ -2135,18 +2314,20 @@ async function onClick(b) {
     }
     case 'borr-quitar': { const bo = store.get('corr:' + id, []); bo.splice(+b.dataset.i, 1); store.set('corr:' + id, bo);
       const caja = $('#borrador'); if (!caja) return render(true);
-      caja.innerHTML = bo.map(filaCorr).join(''); [...caja.children].forEach(enlazarCorr); actualizarCorr(); return; }
+      caja.innerHTML = bo.map((c, i) => filaCorr(c, i, caja.dataset.sinMin === '1')).join('');   // 0.19.1: el tercer dato es «sin minuto», no la lista
+      [...caja.children].forEach(enlazarCorr); actualizarCorr(); return; }
     case 'mandar-corr': {
       const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());
       if (!bo.length) { toast('Escribe qué cambiarías en cada corrección', 1); return; }
-      const P_ = S.pieza;
+      const P_ = S.pieza, ctx = S.ctx, k = 'corr:' + id, mandadas = new Set(bo.map(c => c.minuto + '|' + c.texto));
+      const quitarMandadas = () => { const q = store.get(k, []).filter(c => !mandadas.has(c.minuto + '|' + c.texto) && (c.texto || '').trim()); if (q.length) store.set(k, q); else store.del(k); };   // lo escrito mientras se mandaba, se queda
       if (!((P_.version_actual || 0) > 0 || P_.editado_url)) {   // aún sin editar: van a las indicaciones, con su minuto, y se manda a editar
         const lineas = bo.map(c => (c.minuto == null ? '' : `(${mmss(c.minuto)}) `) + c.texto.trim()).join('\n');
         const ind = [String(P_.indicaciones || '').trim(), lineas].filter(Boolean).join('\n');
-        if (P_.asignado_a && !P_.asignado_claude) return accion(b, async () => { await datos.actualizarPieza(id, { indicaciones: ind }); store.del('corr:' + id); }, `Indicaciones guardadas para ${nombreEditor(P_)}`);
-        return accion(b, async () => { await datos.mandarAEditar(id, { indicaciones: ind }); store.del('corr:' + id); }, 'Mandada a editar con tus indicaciones');
+        if (P_.asignado_a && !P_.asignado_claude) return accion(b, async () => { await datos.actualizarPieza(id, { indicaciones: ind }); B.soltar(ctx, 'indicaciones'); quitarMandadas(); }, `Indicaciones guardadas para ${nombreEditor(P_)}`);
+        return accion(b, async () => { await datos.mandarAEditar(id, { indicaciones: ind }); B.soltar(ctx, 'indicaciones'); quitarMandadas(); }, 'Mandada a editar con tus indicaciones');
       }
-      return accion(b, async () => { await datos.corregir(id, bo); store.del('corr:' + id); }, `${bo.length} ${bo.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} ${S.pieza.asignado_claude ? 'al editor automático' : 'a ' + nombreEditor(S.pieza)}`);
+      return accion(b, async () => { await datos.corregir(id, bo); quitarMandadas(); }, `${bo.length} ${bo.length === 1 ? 'corrección mandada' : 'correcciones mandadas'} ${S.pieza.asignado_claude ? 'al editor automático' : 'a ' + nombreEditor(S.pieza)}`);
     }
     case 'aprobar': {
       const bo = store.get('corr:' + id, []).filter(c => c.texto.trim());
@@ -2171,21 +2352,21 @@ async function onClick(b) {
       return;
     }
     case 'enviar': {
-      const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus();
+      const txt = $('#chtx').value.trim();
       const aClaude = esDueno() && (b.dataset.claude === '1' || /^claude\s*[,:]/i.test(txt));   // «Claude, …» también le pregunta
-      return accion(b, async () => { await datos.enviarMensaje(id, txt, { aClaude }); store.del('chat:' + id); }, aClaude ? 'Enviado a Claude' : null);
+      return mandarChat(b, 'chat:' + id, t => datos.enviarMensaje(id, t, { aClaude }), aClaude ? 'Enviado a Claude' : null);
     }
     case 'enviar-general': {
-      const t = $('#chtx'); const txt = t.value.trim(); if (!txt) return t.focus();
-      return accion(b, async () => { await datos.enviarGeneral(S.esp.id, txt, { aClaude: b.dataset.claude === '1' }); store.del('chat:general:' + S.esp.id); }, b.dataset.claude === '1' ? 'Enviado a Claude' : 'Nota guardada');
+      const esp = S.esp.id;
+      return mandarChat(b, 'chat:general:' + esp, t => datos.enviarGeneral(esp, t, { aClaude: b.dataset.claude === '1' }), b.dataset.claude === '1' ? 'Enviado a Claude' : 'Nota guardada');
     }
     case 'reintentar-claude': return accion(b, () => datos.reintentarClaude(b.dataset.id), 'Se lo vuelvo a pedir a Claude');
     // equipo
     case 'quitar': { const m = S.miembros.find(x => x.id === b.dataset.id); if (await preguntar(`¿Quitar el acceso a ${m ? m.nombre : 'esta persona'}? Sus piezas asignadas se quedan sin asignar.`, 'Quitar acceso', true)) return accion(b, () => datos.quitarMiembro(S.esp.id, b.dataset.id), 'Acceso quitado'); return; }
-    case 'invitar': return accion(b, () => datos.invitar(S.esp.id, $('#inv-correo').value, $('#inv-rol').value, $('#inv-nombre').value), 'Invitación guardada');
+    case 'invitar': { const v = ['#inv-correo', '#inv-rol', '#inv-nombre'].map(x => $(x).value); return accion(b, async () => { await datos.invitar(S.esp.id, ...v); olvidar('#inv-correo,#inv-rol,#inv-nombre'); }, 'Invitación guardada'); }
     case 'guardar-reparto': {
       const rep = {}; $$('[data-reparto]').forEach(s => { const k = s.dataset.reparto, v = s.value; if (v === 'defecto') return; rep[k] = v === 'claude' || v === 'nadie' ? { tipo: v } : { tipo: 'persona', usuario_id: v }; });
-      return accion(b, () => datos.guardarEspacio(S.esp.id, { reparto: rep }).then(() => arrancar()), 'Reparto guardado');
+      return accion(b, () => datos.guardarEspacio(S.esp.id, { reparto: rep }).then(() => { olvidar('[data-reparto]'); return arrancar(); }), 'Reparto guardado');
     }
     case 'canal-nuevo': return abrirCanal(null);
     case 'canal-editar': return abrirCanal(S.canales.find(c => c.id === b.dataset.id));
@@ -2194,7 +2375,7 @@ async function onClick(b) {
       if (!activar && !(await preguntar(`¿Archivar ${c ? c.nombre : 'este canal'}? Sus piezas se quedan, pero no se podrán crear piezas nuevas en él.`, 'Archivar'))) return;
       return accion(b, () => datos.archivarCanal(b.dataset.id, activar), activar ? 'Canal recuperado' : 'Canal archivado');
     }
-    case 'guardar-drive': return accion(b, () => datos.guardarEspacio(S.esp.id, { drive_brutos: $('#drive-brutos').value, drive_editados: $('#drive-editados').value }).then(() => arrancar()), 'Carpetas guardadas');
+    case 'guardar-drive': { const c = { drive_brutos: $('#drive-brutos').value, drive_editados: $('#drive-editados').value }; return accion(b, () => datos.guardarEspacio(S.esp.id, c).then(() => { olvidar('#drive-brutos,#drive-editados'); return arrancar(); }), 'Carpetas guardadas'); }
   }
 }
 

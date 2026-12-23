@@ -1352,7 +1352,8 @@ const sinCase = [...acts].filter(a => !casos.has(a)), sinUso = [...casos].filter
 ok(!sinCase.length, `cada data-act tiene su case (${acts.size})${sinCase.length ? ' · faltan: ' + sinCase.join(', ') : ''}`);
 ok(!sinUso.length, `cada case se usa en alguna plantilla (${casos.size})${sinUso.length ? ' · sobran: ' + sinUso.join(', ') : ''}`);
 const cambios = new Set([...fuente.matchAll(/data-act-change="([a-z-]+)"/g)].map(m => m[1]));
-const onChange = fuente.slice(fuente.indexOf('async function onChange('), fuente.indexOf('\n}\n', fuente.indexOf('async function onChange(')));
+const cuerpoDe = f => fuente.slice(fuente.indexOf(f), fuente.indexOf('\n}\n', fuente.indexOf(f)));
+const onChange = cuerpoDe('async function onChange(') + cuerpoDe('async function guardarPaquete(') + cuerpoDe('function enlazarPaquete(');   // 0.19.1: los de títulos y miniaturas, aparte
 const sinChange = [...cambios].filter(a => !new RegExp(`a === '${a}'`).test(onChange));
 ok(!sinChange.length, `cada data-act-change tiene su manejador (${cambios.size})${sinChange.length ? ' · faltan: ' + sinChange.join(', ') : ''}`);
 // 3 y 4. Nada visible dice «undefined», «null», «NaN» ni nombres internos («Panel», «Mac»)
