@@ -14,10 +14,11 @@ export function crearBorradores(store) {
   const soltar = (ctx, campo) => { const k = clave(ctx, campo); store.del(k); mem.delete(k); };
   return {
     leer, soltar,
-    // Se llama con cada tecla. `servidor`: lo guardado que se veía al empezar a escribir
-    anotar(ctx, campo, v, servidor) {
+    // Se llama con cada tecla. `servidor`: lo guardado que se veía al empezar a escribir. `enVuelo`: se está guardando ese campo; volver
+    // al texto de partida también es un cambio (si no, se quedaría guardado lo que se acaba de deshacer)
+    anotar(ctx, campo, v, servidor, enVuelo) {
       const d = leer(ctx, campo), base = d ? d.base : servidor ?? '';
-      if (igual(v, base) && !(d && d.choque)) return soltar(ctx, campo);
+      if (igual(v, base) && !(d && d.choque) && !enVuelo) return soltar(ctx, campo);
       return poner(ctx, campo, { ...(d || {}), v, base, t: Date.now() });
     },
     fallo(ctx, campo, motivo) { const d = leer(ctx, campo); if (d) poner(ctx, campo, { ...d, error: motivo }); },

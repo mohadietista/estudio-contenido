@@ -33,6 +33,7 @@
     invitaciones_pendientes: () => [], mi_editor_de_siempre: () => ({ latido: new Date().toISOString() }),
     mover_pieza: a => { const p = db.piezas.find(x => x.id === a.p_pieza); if (a.p_cambiar_fecha) p.fecha = a.p_fecha; if (a.p_cambiar_hora) p.hora = a.p_hora; },
     marcar_correccion: a => { const c = db.correcciones.find(x => x.id === a.p_correccion); c.hecha = a.p_hecha; c.hecha_por = a.p_hecha ? yo : null; },
+    mandar_a_editar: a => { const p = db.piezas.find(x => x.id === a.p_pieza); if (a.p_indicaciones != null) p.indicaciones = a.p_indicaciones; Object.assign(p, { editar: 'pedido', asignado_claude: true, asignado_a: null, fase: 'editando' }); R.mandada = a.p_indicaciones; },
     aprobar: a => { const p = db.piezas.find(x => x.id === a.p_pieza); p.fase = 'listo'; if (p.editar) p.editar = 'aprobado'; },
     asignar: a => { const p = db.piezas.find(x => x.id === a.p_pieza); p.asignado_a = a.p_usuario; p.asignado_claude = a.p_claude; },
     corregir: a => { const p = db.piezas.find(x => x.id === a.p_pieza); a.p_lista.forEach(c => db.correcciones.push({ id: crypto.randomUUID(), pieza_id: p.id, espacio_id: p.espacio_id, version: p.version_actual, autor_id: yo, hecha: false, creado: new Date().toISOString(), ...c })); p.fase = 'editando'; },

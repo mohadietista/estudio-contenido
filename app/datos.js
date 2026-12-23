@@ -1102,7 +1102,7 @@ function motorSupabase(cfg) {
       const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, 3600)); const url = d && d.signedUrl;
       if (url) firmadas.set(ruta, { url, hasta: Date.now() + 50 * 60000 }); return url || null;
     },
-    async moverPieza(id, fecha, hora) { ok(await sb.rpc('mover_pieza', { p_pieza: id, p_fecha: fecha === undefined ? null : (fecha || null), p_hora: hora === undefined ? null : (hora || null), p_cambiar_fecha: fecha !== undefined, p_cambiar_hora: hora !== undefined })); },
+    async moverPieza(id, fecha, hora, senal) { let q = sb.rpc('mover_pieza', { p_pieza: id, p_fecha: fecha === undefined ? null : (fecha || null), p_hora: hora === undefined ? null : (hora || null), p_cambiar_fecha: fecha !== undefined, p_cambiar_hora: hora !== undefined }); if (senal && q.abortSignal) q = q.abortSignal(senal); ok(await q); },
     async quitarMiembro(esp, miembroId) { ok(await sb.rpc('quitar_miembro', { p_miembro: miembroId })); },
     async canales(esp) { return ok(await sb.from('canales').select('*').eq('espacio_id', esp).order('orden')); },
     async crearCanal(esp, datos) { return ok(await sb.rpc('crear_canal', { p_espacio: esp, p_datos: datos })); },

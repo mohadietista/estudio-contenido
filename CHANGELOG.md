@@ -18,6 +18,11 @@ Se perdía texto y, en un caso, se guardaba en otra pieza. Ahora:
 
 Prueba nueva: `pruebas/sin_perder_prueba.mjs`, en Chrome con el motor de Supabase de verdad y la red simulada.
 
+- **Segunda vuelta de la revisión** (23-12-2026): borrar un título entero no deja un borrador de una letra; deshacer lo escrito mientras se
+  está guardando queda deshecho; «Corregir aquí» y «Mandar a editar» llevan las indicaciones que hay en ese momento y no pisan las que
+  haya cambiado otra persona; fecha, fase, canal y redes también tienen 15 s de límite y ya no bloquean los demás guardados. «Mandar a editar» lee la ficha
+  al pulsar (no después de esperar), y una acción no se hace si entretanto se ha cambiado de espacio.
+
 ## 0.19.0 · 22-12-2026 · Clips y carruseles con su gancho, y «Sacar carruseles»
 
 **Cómo se publica (en este orden):**

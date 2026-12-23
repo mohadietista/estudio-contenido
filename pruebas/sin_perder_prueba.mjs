@@ -7,7 +7,7 @@ const base = await datosBanco(30); delete base.ficha;
 // Dos piezas del dueño, escribibles, y una con vídeo para corregir
 const A = 'pz-A', B = 'pz-B', C = 'pz-C', mod = base.piezas.find(p => p.formato === 'reel');
 const nueva = (id, titulo, mas) => ({ ...mod, id, titulo, fase: 'guion', formato: 'largo', canal_id: base.canales[0].id, editar: null, idea: 'idea de ' + id, guion_gancho: 'gancho de ' + id, guion_desarrollo: '', guion_cta: '', indicaciones: 'ind de ' + id, titulos: [{ texto: 'uno ' + id, elegido: true }, { texto: 'dos ' + id, elegido: false }], miniaturas: [{ id: 'm1', nota: 'mini de ' + id, elegida: true }], asignado_a: null, asignado_claude: false, version_actual: 0, editado_url: null, bruto_url: null, publicado_url: null, fecha: null, ...mas });
-base.piezas.push(nueva(A, 'Pieza A'), nueva(B, 'Pieza B'), nueva(C, 'Pieza C', { fase: 'para_revisar', formato: 'reel', editado_url: 'demo/muestra.mp4', version_actual: 1 }));
+base.piezas.push(nueva(A, 'Pieza A'), nueva(B, 'Pieza B'), nueva(C, 'Pieza C', { fase: 'para_revisar', formato: 'reel', editado_url: 'demo/muestra.mp4', version_actual: 1 }), nueva('pz-D', 'Pieza D', { fase: 'grabado', formato: 'reel', bruto_url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz123456/view', asignado_claude: true, asignado_a: null }));
 const s = await servir(dir), chrome = await abrirChrome(), res = [];
 const FILA = id => `__red.db.piezas.find(p => p.id === '${id}')`;
 async function caso(nombre, f, opc = {}) {
@@ -50,7 +50,7 @@ const tareas = [
     x.ok((await x.val('[data-campo=idea]') || '').includes('MARCA'), 'se ha borrado lo escrito'); x.ok(/Sin guardar/.test(await x.texto()), 'no dice «Sin guardar»');
     await x.red('ok'); await x.p.js(`(document.querySelector('[data-act=campo-reintentar]')||{click(){}}).click()`); await espera(500); x.ok((await x.bd(A, 'idea')).includes('MARCA'), '«Reintentar» no lo guarda'); x.ok(!/Sin guardar/.test(await x.texto()), 'sigue diciendo «Sin guardar»'); }),
   () => caso('P2 · al recargar, lo escrito sigue ahí', async x => {
-    await x.abrir('#/pieza/' + A); await x.escribe('[data-campo=idea]', ' MARCA'); await x.p.js('__red.modo = "cortada"; 1'); await x.p.cdp('Page.reload'); await espera(900);
+    await x.abrir('#/pieza/' + A); await x.escribe('[data-campo=idea]', ' MARCA'); await x.p.js('__red.modo = "cortada"; 1'); await x.p.cdp('Page.reload'); await espera(300); await x.p.hasta(`!!document.querySelector('[data-campo=idea]')`, 8000); await espera(300);
     x.ok((await x.val('[data-campo=idea]') || '').includes('MARCA'), 'se ha perdido'); x.ok(/Sin guardar/.test(await x.texto()), 'no avisa de que está sin guardar'); }),
   () => caso('P2 · si en el servidor hay algo más nuevo, enseña los dos y elige la persona', async x => {
     for (const q of ['mio', 'servidor']) { await x.abrir('#/pieza/' + A); await x.escribe('[data-campo=idea]', ` MARCA-${q}`); await x.p.js(`${FILA(A)}.idea = 'LO NUEVO ${q}'; __red.guardar()`); await x.salir(); await espera(500);
@@ -105,9 +105,31 @@ const tareas = [
     x.ok(await x.p.js(`document.querySelectorAll('[data-borr-min]').length`) === 2, 'quedan ' + await x.p.js(`document.querySelectorAll('[data-borr-min]').length`) + ' minutos de 2'); }),
   () => caso('Envío · si el chat falla, el mensaje vuelve a la caja', async x => {
     await x.abrir('#/', '.fila'); await x.ficha(A, 'chat'); await x.irA('#/pieza/' + A, 'Pieza A'); await x.escribe('#chtx', 'MARCA'); await x.red('cortada'); await x.p.js(`document.querySelector('.chin [data-act=enviar]:not([data-claude])').click()`); await espera(500); x.ok(await x.val('#chtx') === 'MARCA', 'se ha perdido'); }),
+  // Segunda vuelta de la revisión (23-12-2026)
+  () => caso('Título · borrarlo letra a letra y salir lo deja como estaba, sin borrador', async x => {
+    await x.abrir('#/pieza/' + A); await x.p.js(`document.querySelector('[data-titulo]').focus()`); for (const t of ['Pie', 'P', '']) await x.p.js(`(() => { const e = document.querySelector('[data-titulo]'); e.textContent = '${t}'; e.dispatchEvent(new InputEvent('input', { bubbles: true })); })()`);
+    await x.salir(); await espera(300); await x.irA('#/pieza/' + B, 'Pieza B'); await x.irA('#/pieza/' + A); await espera(500); x.ok(await x.val('[data-titulo]') === 'Pieza A' && await x.bd(A, 'titulo') === 'Pieza A', 'queda: ' + await x.val('[data-titulo]')); }),
+  ...[100, 600].map(ms => () => caso(`Deshacer lo escrito mientras se guarda (${ms} ms): queda deshecho`, async x => {
+    await x.abrir('#/pieza/' + A); await x.p.js('__red.espera = ' + ms); await x.escribe('[data-campo=idea]', ' ALGO'); await x.salir(); await espera(30); await x.escribe('[data-campo=idea]', `idea de ${A}`, true); await x.salir(); await espera(ms * 7 + 600);
+    x.ok(await x.bd(A, 'idea') === `idea de ${A}`, 'guardado: ' + await x.bd(A, 'idea')); x.ok(await x.val('[data-campo=idea]') === `idea de ${A}`, 'en pantalla: ' + await x.val('[data-campo=idea]')); x.ok(!/Sin guardar|Ha cambiado/.test(await x.texto()), 'dice que falta algo por guardar'); })),
+  () => caso('Mandar · «Corregir aquí» lleva las indicaciones recién escritas', async x => {
+    await x.abrir('#/', '.fila'); await x.ficha('pz-D', 'edicion'); await x.irA('#/pieza/pz-D', 'Pieza D'); await x.escribe('#ind-ed', ' NUEVAS'); await x.p.js(`document.querySelector('#btn-corr').click()`); await x.escribe('[data-borr]', 'CORRIGE'); await x.p.js(`document.querySelector('[data-act=mandar-corr]').click()`); await espera(1500);
+    const m = String(await x.p.js('__red.mandada')); x.ok(m.includes('NUEVAS') && m.includes('CORRIGE'), 'se ha mandado: ' + m); }),
+  () => caso('Mandar · si otra persona ha cambiado las indicaciones, no las pisa', async x => {
+    await x.abrir('#/', '.fila'); await x.ficha('pz-D', 'edicion'); await x.irA('#/pieza/pz-D', 'Pieza D'); await x.escribe('#ind-ed', ' MIAS'); await x.p.js(`${FILA('pz-D')}.indicaciones = 'DE OTRO'; __red.guardar(); document.querySelector('[data-act=mandar-editar]').click()`); await espera(1200);
+    x.ok(await x.p.js('__red.mandada === undefined') && await x.bd('pz-D', 'indicaciones') === 'DE OTRO', 'las ha pisado'); x.ok(/Lo tuyo/.test(await x.texto()), 'no enseña las dos'); }),
+  () => caso('Mandar · con un guardado atascado, abrir otra pieza no mezcla las indicaciones', async x => {
+    await x.abrir('#/', '.fila'); await x.ficha(A, 'edicion'); await x.ficha('pz-D', 'edicion'); await x.irA('#/pieza/pz-D', 'Pieza D'); await x.red('colgada'); await x.escribe('#ind-ed', ' DE-D'); await x.p.js(`document.querySelector('[data-act=mandar-editar]').click()`); await espera(300);
+    await x.red('ok'); await x.irA('#/pieza/' + A, 'Pieza A'); await espera(17000); const m = await x.p.js('__red.mandada === undefined ? null : __red.mandada'), d = await x.bd('pz-D', 'indicaciones'); x.ok((m === null || m === 'ind de pz-D DE-D') && !String(d).includes('pz-A'), `mandado: ${m}; en D: ${d} (no contesta)`); }),
+  () => caso('Mandar · si llegó pero se perdió la respuesta, al repetir no se duplica la corrección', async x => {
+    await x.abrir('#/', '.fila'); await x.ficha('pz-D', 'edicion'); await x.irA('#/pieza/pz-D', 'Pieza D'); await x.p.js(`${FILA('pz-D')}.indicaciones = 'ind de pz-D\\nCORRIGE'; __red.guardar(); document.querySelector('#btn-corr').click()`); await x.escribe('[data-borr]', 'CORRIGE'); await x.p.js(`document.querySelector('[data-act=mandar-corr]').click()`); await espera(1500);
+    const m = String(await x.p.js('__red.mandada')); x.ok(m.split('CORRIGE').length === 2, 'mandado: ' + m); }),
+  () => caso('Fecha · un cambio que no contesta no bloquea lo que se escribe después', async x => {
+    await x.abrir('#/pieza/' + A); await x.red('colgada'); await x.p.js(`(() => { const e = document.querySelector('[data-campo=fecha]'); e.value = '2027-01-15'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`); await espera(200); await x.red('ok'); await x.escribe('[data-campo=idea]', ' MARCA'); await x.salir(); await espera(16500);
+    x.ok((await x.bd(A, 'idea')).includes('MARCA'), 'el texto no se guarda'); }),
 ];
 // de seis en seis: páginas independientes, sin cargar el ordenador
-const lenta = tareas.findIndex(f => /no contesta/.test(String(f))), larga = tareas.splice(lenta, 1)[0]();
+const lentas = tareas.filter(f => /no contesta/.test(String(f))); lentas.forEach(f => tareas.splice(tareas.indexOf(f), 1)); const larga = Promise.all(lentas.map(f => f()));
 for (let i = 0; i < tareas.length; i += 6) await Promise.all(tareas.slice(i, i + 6).map(f => f()));
 await larga;
 chrome.cerrar(); s.cerrar();
