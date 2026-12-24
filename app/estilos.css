@@ -95,7 +95,8 @@ textarea.inp{min-height:84px;resize:vertical;line-height:1.45}
   .tb .badge{position:static;margin-left:auto}
   .tb-brand{display:block;padding:4px 12px 16px}
   .tb-brand b{display:block;font-size:var(--l4);letter-spacing:-.3px}
-  .tb-brand .logotipo{display:block;height:26px;width:auto;margin-bottom:6px}
+  .tb-brand .logotipo{display:block;height:26px;width:auto}
+  .tb-brand .tb-logo{display:block;width:fit-content;margin-bottom:6px;border-radius:var(--r1,6px)}
   .tb-brand span{display:block;font-size:var(--l2);color:var(--muted);margin-top:2px}
   .tb-pie{margin-top:auto;font-size:var(--l2);color:var(--faint);padding:8px 12px}
 }

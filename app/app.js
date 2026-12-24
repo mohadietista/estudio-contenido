@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.2';
-import { ico, redIco } from './iconos.js?v=0.22.2';
-import { crearBorradores, igual } from './borradores.js?v=0.22.2';
-import { crearMemoria } from './memoria.js?v=0.22.2';
-import { repintar, soltarHtml } from './repintar.js?v=0.22.2';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.3';
+import { ico, redIco } from './iconos.js?v=0.22.3';
+import { crearBorradores, igual } from './borradores.js?v=0.22.3';
+import { crearMemoria } from './memoria.js?v=0.22.3';
+import { repintar, soltarHtml } from './repintar.js?v=0.22.3';
 
-export const VERSION = '0.22.2';
+export const VERSION = '0.22.3';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -461,7 +461,7 @@ function tabs() {
   const n = teTocaYo(S.piezas).length + (esDueno() ? estilosPorRevisar().n : 0), T = secciones();
   // En el móvil, cinco como mucho: si no caben, las últimas van a «Más». En el ordenador, el lateral las lleva todas
   const on = { equipo: 'ajustes', estilo: 'estilos' }[vistaActual()] || vistaActual(), resto = T.length > 5 ? T.slice(4) : [], enMas = on === 'mas' || resto.some(x => x[0] === on);
-  return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><img class="logotipo claro" src="marca/logotipo-claro.svg" alt="ConteniOS"><img class="logotipo oscuro" src="marca/logotipo-oscuro.svg" alt="ConteniOS"><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
+  return `<nav class="tabbar" aria-label="Secciones"><div class="tb-brand"><a class="tb-logo" href="#/" title="Ir al inicio" aria-label="ConteniOS, ir al inicio"><img class="logotipo claro" src="marca/logotipo-claro.svg" alt=""><img class="logotipo oscuro" src="marca/logotipo-oscuro.svg" alt=""></a><span>${esc(S.esp.nombre)} · ${esc(ROLES[rol()])}</span></div>
     <div class="tb-menu"><button class="iconbtn" data-act="menu" data-m="${store.get('menu', 'abierta') === 'iconos' ? 'abierta' : 'iconos'}" aria-label="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú a iconos'}" title="${store.get('menu', 'abierta') === 'iconos' ? 'Expandir el menú' : 'Plegar el menú'}">${ico(store.get('menu', 'abierta') === 'iconos' ? 'right' : 'left')}</button><button class="iconbtn" data-act="menu" data-m="oculta" aria-label="Ocultar el menú" title="Ocultar el menú">${ico('x')}</button></div>
     ${T.map(([k, h, t, i]) => `<a href="${h}" class="tb${on === k ? ' on' : ''}${resto.some(x => x[0] === k) ? ' tb-ancho' : ''}" title="${t}" ${on === k ? 'aria-current="page"' : ''}>${ico(i)}<span class="tbt">${t}</span>${k === 'inicio' && n ? `<span class="badge" aria-label="${n} cosas te tocan">${n}</span>` : ''}</a>`).join('')}${resto.length ? `<a href="#/mas" class="tb tb-mas${enMas ? ' on' : ''}" title="Más" ${on === 'mas' ? 'aria-current="page"' : ''}>${ico('more')}<span class="tbt">Más</span>${esDueno() && estilosPorRevisar().n ? '<i class="tdot"></i>' : ''}</a>` : ''}
     <div class="tb-pie">${esc(S.yo.nombre)} · v${VERSION}${datos.modo === 'demo' ? ' · prueba' : ''}</div></nav>

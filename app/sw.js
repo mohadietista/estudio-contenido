@@ -3,12 +3,12 @@
    huella), no se instala y se reintenta más tarde. La nueva espera; la página avisa («Hay una versión nueva · Actualizar») y entonces se cambia todo de golpe.
    Cualquier cambio en app/ pide subir la versión y lanzar herramientas/version.mjs (lo mira pruebas/version_prueba.mjs): si no, no llegaría a nadie.
    Solo guarda lo de la propia app, nunca datos de Supabase. Caché distinta de la de la app Panel. */
-const V = '0.22.2', C = 'estudio-app-' + V;
+const V = '0.22.3', C = 'estudio-app-' + V;
 // La huella de cada archivo (la pone herramientas/version.mjs): solo se guarda si es exactamente el de esta versión
 const HUELLAS = {
-  'index.html': 'dc263d498f09214c743ad07f9abd1ee8',
-  'estilos.css': 'c2a01434ca2a40aea2f283f75fe7aecb',
-  'app.js': '6d4500185a1d68ff37f566791f03f5fe',
+  'index.html': 'b25c50d0190b9f83581b5b32dd644f0d',
+  'estilos.css': '8301a822093abc34aef0175335347179',
+  'app.js': '3db73cc32382f5cc79f1cafc4fbac276',
   'datos.js': '920a39ef069654474b097038387b095d',
   'borradores.js': '100721c33c2eadb523f513861347a137',
   'memoria.js': '2be49a20ae370b7a3dcf56c2de9edbdb',
@@ -18,7 +18,7 @@ const HUELLAS = {
   'rescate.js': 'e3e886e9c9a3f9f26b0af4bc0728884b',
   'tema.js': '502f0fced504907b74d51bfb7498f5a8',
   'sw-registro.js': 'd0ced73af96540002c62a15fd9be4ebf',
-  'conectar.html': 'f56e064434bdcfef32c5d9402b6ab7a5',
+  'conectar.html': '0d70e39b0b260d01a9da7f0dd10c8a0b',
   'conectar.js': '157fdc6148f1e6942ca5413f0a498e49',
   'manifest.webmanifest': '656d01917a106ce52e02855e53f35e51',
   'vendor/supabase-2.45.4.min.js': '96277ec00e19df476d7396a8a2586b41',

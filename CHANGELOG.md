@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.22.3 · 24-12-2026 · El logo lleva al inicio
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- Al pulsar el logotipo de la barra lateral se va a «Te toca» (o «Mis piezas» o «Inicio», según el rol). Moha: «que si pulso el logo se vaya a inicio». En el móvil no hay logotipo: el inicio es la primera pestaña de abajo.
+
 ## 0.22.2 · 24-12-2026 · Icono negro y con las esquinas redondeadas
 
 **Cómo se publica:** unir a main. **Sin SQL.**
