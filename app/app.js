@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.20.0';
-import { ico, redIco } from './iconos.js?v=0.20.0';
-import { crearBorradores, igual } from './borradores.js?v=0.20.0';
-import { crearMemoria } from './memoria.js?v=0.20.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.20.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.21.0';
+import { ico, redIco } from './iconos.js?v=0.21.0';
+import { crearBorradores, igual } from './borradores.js?v=0.21.0';
+import { crearMemoria } from './memoria.js?v=0.21.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.21.0';
 
-export const VERSION = '0.20.0';
+export const VERSION = '0.21.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -226,7 +226,7 @@ async function accion(btn, fn, okMsg, opc) {
 const accionQuieta = accion;
 // Todo lo que se ve, al día (sin que un fallo de red deshaga lo que ya está hecho)
 async function alDia() { mem.caducar(); await Promise.allSettled([recargar(), mem.refrescar(DE_PANTALLA())]); }
-const DE_PANTALLA = () => { const v = vistaActual(), id = location.hash.split('/')[2]; return v === 'pieza' ? new RegExp(`^(pieza|clips|carr|edicion):${id}$|^editor$`) : { calendario: /^cal:/, editor: /^(editor$|cal:)/, claude: /^(chat|editor)$/, metricas: /^metricas$/, estilos: /^ejemplos$/, ajustes: /^(papelera|sobremi|ordenadores|desiempre|invitaciones)$/ }[v] || /^$/; };
+const DE_PANTALLA = () => { const v = vistaActual(), id = location.hash.split('/')[2]; return v === 'pieza' ? new RegExp(`^(pieza|clips|carr|edicion):${id}$|^editor$`) : { calendario: /^cal:/, editor: /^(editor$|peticiones$|cal:)/, claude: /^(chat|editor)$/, metricas: /^metricas$/, estilos: /^ejemplos$/, ajustes: /^(papelera|sobremi|ordenadores|desiempre|invitaciones)$/ }[v] || /^$/; };
 
 // ------------------------------------------------------------------ cambios al momento (0.20.0)
 // Una «capa» es un cambio que ya se enseña y que el servidor aún no ha confirmado: se aplica por encima de lo que haya llegado.
@@ -404,7 +404,7 @@ function escucharEspacio() {
       else if (tabla === 'canales') pendiente.canales = true;
       else if (tabla === 'editor_estado' || tabla === 'ediciones') { mem.caducar(/^editor$/); caducaPieza(pl); if (v === 'editor' || v === 'pieza') pendiente.pintar = true; }
       else if (tabla === 'mensajes' || tabla === 'versiones') { mem.caducar(/^chat$/); caducaPieza(pl); if (v === 'pieza' || v === 'claude') pendiente.pintar = true; }
-      else if (tabla === 'clips_peticiones' || tabla === 'carruseles_peticiones') { caducaPieza(pl); if (v === 'pieza') pendiente.pintar = true; }   // 0.14.2: las propuestas de clips (0.19.0: y de carruseles), al llegar
+      else if (tabla === 'clips_peticiones' || tabla === 'carruseles_peticiones') { mem.caducar(/^peticiones$/); caducaPieza(pl); if (v === 'pieza' || v === 'editor') pendiente.pintar = true; }   // 0.14.2: las propuestas de clips (0.19.0: y de carruseles), al llegar; 0.21.0: y en «Editor»
       else pendiente.todo = true;   // miembros, o sin tabla
       clearTimeout(t); t = setTimeout(aplicar, 150);
     });
@@ -1454,9 +1454,25 @@ function bloqueAuto(p, dueno) {
   return `<section class="blk auto"><div class="bhd"><h2>${ico('spark')}Edición automática</h2><span class="grow"></span><span class="est ${c}">${esc(t)}</span></div>${info}${ctl}</section>`;
 }
 
+// 0.21.0 · los reels y carruseles que se piden desde un vídeo largo (Moha: «¿No crees que deberian de psar por ella? asi vemos lo que se
+// está haciendo»). Van aparte de la cola de edición: no la ordenan ni la paran; solo comparten ordenador, que hace una cosa cada vez.
+const PET_TXT = { trabajando: ['Buscando ideas', 'acc'], pedida: ['Esperando al ordenador', ''], lista: ['Listo para elegir', 'ok'], error: ['No ha salido', 'warn'] };
+const petTipo = x => x.tipo === 'clip' ? 'Reels' : 'Carruseles';
+function bloquePedidos(xs, vivo, E) {
+  if (!xs.length) return '';
+  const ocupado = E.que && E.que !== 'esperando' || xs.some(x => x.estado === 'trabajando');
+  const detalle = x => x.estado === 'trabajando' ? (vivo ? `Lleva ${llevaTxt(x.actualizado)}` : 'El ordenador no responde: puede haberse parado')
+    : x.estado === 'pedida' ? (!vivo ? 'Empieza solo cuando se encienda' : ocupado ? 'Está con otra cosa: hace una cada vez' : 'Empieza en un momento')
+    : x.estado === 'lista' ? `${x.n} ${x.n === 1 ? 'propuesta' : 'propuestas'}` : x.error || 'No se han podido preparar las propuestas.';
+  const boton = x => !esDueno() ? '' : x.estado === 'lista' ? `<button class="btn sm primary" data-act="pet-elegir" data-id="${esc(x.pieza_id)}" data-t="${x.tipo}" aria-label="Elegir ${petTipo(x).toLowerCase()}">Elegir</button>`
+    : x.estado === 'error' ? `<button class="btn sm" data-act="pet-reintentar" data-id="${esc(x.pieza_id)}" data-t="${x.tipo}">${ico('refresh')}Reintentar</button>` : '';
+  return `<section class="ecard epet"><div class="ech"><h3>Reels y carruseles pedidos</h3><span class="cnt">${xs.length}</span></div>${xs.map(x => { const [t, c] = PET_TXT[x.estado];
+    return `<div class="qrow" data-clave="${esc(x.tipo + x.pieza_id)}"><span class="qn">${ico(x.tipo === 'clip' ? 'corto' : 'file')}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(tituloPieza(x.pieza_id))}</span>
+      <span class="qs">${petTipo(x)} · pedido ${esc(horaTxt(x.creado))}</span><span class="qs epet-e"><span class="est ${c}">${t}</span><span>${esc(detalle(x))}</span></span></a>${boton(x)}</div>`; }).join('')}</section>`;
+}
 async function vistaEditor() {
   const hoyC = hoyIso(), kCal = `cal:${sumarDias(hoyC, -60)}:${sumarDias(hoyC, 120)}`;
-  const [est, delCal] = await Promise.all([mem.lee('editor', () => datos.editorEstado(S.esp.id)), puede('ver_todas_las_piezas') ? [] : mem.lee(kCal, () => datos.calendario(S.esp.id, sumarDias(hoyC, -60), sumarDias(hoyC, 120))).catch(() => [])]);
+  const [est, pets, delCal] = await Promise.all([mem.lee('editor', () => datos.editorEstado(S.esp.id)), mem.lee('peticiones', () => datos.peticiones(S.esp.id)).catch(() => []), puede('ver_todas_las_piezas') ? [] : mem.lee(kCal, () => datos.calendario(S.esp.id, sumarDias(hoyC, -60), sumarDias(hoyC, 120))).catch(() => [])]);
   let { estado: E, ediciones } = est;
   const cab = cabecera('Editor', subE());
   if (!E) return cab + `<main><section class="ahora quieto"><span class="ah-ic">${ico('info')}</span><div class="ah-tx"><div class="eyebrow">Sin noticias</div><h2>El editor automático aún no ha mandado nada</h2>
@@ -1467,6 +1483,7 @@ async function vistaEditor() {
   const enCal = new Map();
   delCal.forEach(x => enCal.set(x.id, x.titulo));
   const conTit = id => veo(id) || enCal.has(id);
+  const Pt = pets.filter(x => veo(x.pieza_id)), buscando = Pt.find(x => x.estado === 'trabajando'), enEspera = Pt.find(x => x.estado === 'pedida');
   const tit = id => veo(id) ? tituloPieza(id) : enCal.get(id) || 'una pieza del espacio';
   ediciones = ediciones.filter(x => conTit(x.pieza_id));
   const pedidas = ordenCola(S.piezas).filter(x => !(E.que === 'editando' && x.id === E.pieza_id));
@@ -1489,7 +1506,9 @@ async function vistaEditor() {
     const pc = +((String(E.detalle || '').match(/\((\d+) %\)/) || [])[1] || NaN);
     h += `<section class="ahora activo"><span class="ah-ic">${ico(E.que === 'recogiendo' ? 'download' : 'search')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>${esc(QUE_TXT[E.que])}${E.desde ? ' · desde las ' + esc(horaTxt(E.desde)) : ''}</div>
       <h2>${esc(String(E.detalle || '').replace(/:.*$/, '').replace(/ \(\d+ %\)$/, '') || QUE_TXT[E.que])}</h2>${isNaN(pc) ? '' : `<div class="pbar"><i style="width:${pc}%"></i></div>`}</div></section>`;
-  } else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length ? 'Empieza en un momento.' : 'Cuando pidas una edición en ConteniOS, la verás aquí.')}</p></div></section>`;
+  } else if (buscando) h += `<section class="ahora activo"><span class="ah-ic">${ico('spark')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>Buscando ideas · lleva ${esc(llevaTxt(buscando.actualizado))}</div>
+    <h2>${petTipo(buscando)} de ${linkPieza(buscando.pieza_id)}</h2><p class="muted">Cuando acabe, las propuestas salen aquí abajo para elegir.</p></div></section>`;
+  else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : enEspera ? `Va a por los ${petTipo(enEspera).toLowerCase()} que has pedido` : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length || enEspera ? 'Empieza en un momento.' : 'Cuando pidas una edición en ConteniOS, la verás aquí.')}</p></div></section>`;
   const flechas = (pid, i, n) => (n > 1 && puedeOrdenarCola() ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="antes" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="despues" aria-label="Bajar en la cola"${i < n - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : '');
   const cola = (P.length && (sinBruto.length || C.length || Dr.length) ? `<div class="qgrp">Por editar<span>con el bruto, en este orden</span></div>` : '') + P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
       ${mueve ? `${flechas(x.pieza_id, i, P.length)}` : ''}</div>`).join('')
@@ -1505,6 +1524,7 @@ async function vistaEditor() {
   const evIco = t => /editad|corregid/i.test(t) ? ['check', 'ok'] : /dudas|falló|no terminó|problema/i.test(t) ? ['info', 'warn'] : /recogido/i.test(t) ? ['download', 'acc'] : ['clock', ''];
   const act = H.map(x0 => { const x = x0.pieza_id && !conTit(x0.pieza_id) ? { ...x0, texto: String(x0.texto).replace(/«[^»]*»/g, '«una pieza»') } : x0; const [ic, c] = evIco(x.texto); return `<li><span class="tl-ic ${c}">${ico(ic)}</span><span class="grow">${x.pieza_id && S.piezas.some(p => p.id === x.pieza_id) ? `<a href="#/pieza/${esc(x.pieza_id)}">${esc(x.texto)}</a>` : esc(x.texto)}</span><span class="tl-h">${esc(horaTxt(x.hora))}</span></li>`; }).join('');
   const abierta = store.get('actAbierta', false);
+  h += bloquePedidos(Pt, vivo, E);
   h += `<div class="egrid"><section class="ecard"><div class="ech"><h3>En cola</h3><span class="cnt">${P.length + sinBruto.length + C.length + Dr.length}</span></div>${cola || `<div class="vacio"><p>Nada en cola.${esDueno() ? ' Las piezas se mandan a editar desde su ficha, en «Edición».' : ''}</p><a class="btn sm" href="#/tablero">Ir al tablero</a></div>`}${mueve || mueveS ? '<p class="help">Ordénala con las flechas: el editor automático sigue tu orden al empezar la siguiente edición (la que está en marcha no se para). Lo que no ordenes va por fecha de salida.</p>' : ''}</section>
     <details class="ecard eact" ${abierta ? 'open' : ''}><summary class="ech"><h3>Actividad</h3><span class="cnt">${H.length}</span><span class="grow eult">${H.length && !abierta ? esc(horaTxt(H[0].hora) + ' · ' + H[0].texto) : ''}</span>${ico('down')}</summary>${act ? `<ol class="tl">${act}</ol>` : '<p class="vacio">Aún nada.</p>'}</details></div>`;
   if (ediciones.length) h += `<section class="ecard"><div class="ech"><h3>Ediciones de estos días</h3><span class="cnt">${ediciones.length}</span></div><div class="edg">${ediciones.map(x => { const pz = S.piezas.find(q => q.id === x.pieza_id);
@@ -2620,6 +2640,10 @@ async function onClick(b) {
     }
     case 'carr-mover': { const t = b.parentNode.querySelector('.carr-tira'); if (t) t.scrollBy({ left: (+b.dataset.n) * t.clientWidth * 0.9, behavior: suave() }); return; }
     case 'carr-copiar-pie': { const t = (S.pieza && S.pieza.carrusel && S.pieza.carrusel.pie) || ''; try { await navigator.clipboard.writeText(t); toast('Texto copiado'); } catch (e) { toast('No se ha podido copiar', 1); } return; }
+    // 0.21.0 · desde «Editor»: a sus propuestas en la ficha, o pedirlas otra vez
+    case 'pet-elegir': { store.set('tab:' + b.dataset.id, 'edicion'); go('#/pieza/' + b.dataset.id); const n = b.dataset.t === 'clip' ? 0 : 1;
+      for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 100)); if (vistaActual() !== 'pieza') return; const d = $$('.blk.sacar .sacar-sub')[n] || $('.blk.sacar'); if (d) { d.scrollIntoView({ block: 'start', behavior: suave() }); return; } } return; }
+    case 'pet-reintentar': return accionQuieta(b, () => b.dataset.t === 'clip' ? datos.pedirClips(b.dataset.id) : datos.pedirCarruseles(b.dataset.id), 'Pedido otra vez');
     case 'clips-pedir': return accionQuieta(b, () => datos.pedirClips(id), 'Pedido: el editor buscará los mejores momentos');
     case 'clips-descartar': if (!(await preguntar('¿Descartar estas propuestas?', 'Descartar'))) return; store.del('clip:' + b.dataset.id); return accionQuieta(b, () => datos.descartarClips(b.dataset.id), 'Propuestas descartadas');
     case 'clips-hacer': {

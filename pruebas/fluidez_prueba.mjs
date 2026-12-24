@@ -1,10 +1,11 @@
 // 0.20.0 · Fluidez: pantallas al instante, cambios al momento (y vuelta atrás), abrir con lo guardado, versiones enteras, repintado por
 // zonas y cada lista en su sitio. En Chrome, con el motor de Supabase de verdad y la red simulada (_banco.mjs).
 // Uso: node pruebas/fluidez_prueba.mjs    ·    SOLO=5 node pruebas/fluidez_prueba.mjs
-import { abrirChrome, servir, datosBanco, hayChrome, espera } from './_banco.mjs';
+import { abrirChrome, servir, datosBanco, hayChrome, espera, versiones } from './_banco.mjs';
 if (!hayChrome()) { console.log('Sin Chrome: esta prueba se salta (ESTUDIO_CHROME=<ruta>).'); process.exit(0); }
 const solo = process.env.SOLO, db0 = await datosBanco(120), F = db0.ficha; delete db0.ficha;
 db0.piezas.push({ ...db0.piezas.find(p => p.id === F), id: 'pz-G', titulo: 'Pieza para escribir', fase: 'guion', formato: 'reel', editado_url: null, version_actual: 0, idea: 'la idea', guion_gancho: 'el gancho' });
+const [VER, NUEVA] = versiones();
 const s = await servir(), chrome = await abrirChrome(), res = [];
 const otraVez = [];
 async function caso(nombre, f, { servidor = s, ...opc } = {}, segunda = false) {
@@ -70,6 +71,20 @@ const T = [
     await x.p.js(`(() => { const f = { ...__red.db.piezas.find(p => p.id === '${F}'), hora: '09:15' }; Object.assign(__red.db.piezas.find(p => p.id === '${F}'), f); __red.db.mensajes.push({ id: 'nuevo', pieza_id: '${F}', espacio_id: f.espacio_id, autor_id: 'u-ayman', texto: 'Recién llegado', creado: new Date().toISOString() }); __red.avisar('piezas', 'UPDATE', f); __red.avisar('mensajes', 'INSERT', __red.db.mensajes.at(-1)); })()`); await espera(900);
     x.ok(/09:15/.test(await x.p.js(`document.querySelector('.pmeta').textContent`)) && await x.p.js(`!!document.querySelector('.tcnt') && document.querySelector('#chl').textContent.includes('Recién llegado')`), 'lo nuevo no sale');
     x.ok(await x.p.js(`__e.isConnected && document.activeElement === __e && __e.value === 'a medias' && __e.selectionStart === 2`), 'se pierde el foco, el cursor o lo escrito'); x.ok(await x.p.js(`__d[0].isConnected && __d[0].open === __d[1]`), 'el desplegable cambia'); x.ok(await x.p.js('scrollY') === y, 'la página salta'); x.ok(await x.p.js(`__v.isConnected && !__v.paused && document.querySelector('#vv') === __v`), 'el vídeo se para'); x.ok(await x.p.js(`__t.isConnected`), 'la barra se vuelve a crear'); }),
+  () => caso('5 · en «Editor», los reels y carruseles pedidos cambian solos con el aviso; «Elegir» lleva a sus propuestas y «Reintentar» pide otra vez', async x => {
+    const L = db0.piezas.find(p => p.formato === 'largo' && ['listo', 'programado', 'publicado'].includes(p.fase) && p.version_actual > 0);
+    const pone = (tabla, id, cambios, tipo = 'UPDATE') => x.p.js(`(() => { const t = __red.db.${tabla} = __red.db.${tabla} || []; let f = t.find(q => q.id === '${id}'); if (!f) t.push(f = { id: '${id}', espacio_id: '${L.espacio_id}', pieza_id: '${L.id}', propuestas: [], error: '', creado: new Date().toISOString() }); Object.assign(f, ${JSON.stringify(cambios)}, { actualizado: new Date().toISOString() }); __red.avisar('${tabla}', '${tipo}', f); })()`);
+    const caja = () => x.p.js(`(document.querySelector('.epet') || {}).innerText || ''`);
+    await x.abrir('#/editor'); x.ok(!(await caja()), 'sale sin haber pedido nada'); const cola = await x.p.js(`document.querySelector('.egrid .cnt').textContent`);
+    await pone('clips_peticiones', 'c1', { estado: 'pedida' }, 'INSERT'); await x.p.hasta(`/Esperando al ordenador/.test((document.querySelector('.epet') || {}).innerText || '')`, 3000);
+    await pone('clips_peticiones', 'c1', { estado: 'trabajando' }); await x.p.hasta(`/Buscando ideas/.test(document.querySelector('.epet').innerText)`, 3000);
+    await pone('clips_peticiones', 'c1', { estado: 'lista', propuestas: [{ titulo: 'Una idea', problema: 'x', gancho: 'y', gancho_pantalla: 'z', solucion: 's', desde: 1, hasta: 30, desde_txt: '0:01', hasta_txt: '0:30', duracion: 29, tramos: [{ desde: 1, hasta: 30, desde_txt: '0:01', hasta_txt: '0:30' }] }] });
+    await x.p.hasta(`/Listo para elegir/.test(document.querySelector('.epet').innerText)`, 3000); x.ok(/1 propuesta/.test(await caja()), 'no dice cuántas hay');
+    await pone('carruseles_peticiones', 'k1', { estado: 'error', error: 'Se cortó' }, 'INSERT'); await x.p.hasta(`/No ha salido/.test(document.querySelector('.epet').innerText)`, 3000);
+    x.ok(await x.p.js(`document.querySelector('.egrid .cnt').textContent`) === cola, 'cambia la cola de edición');
+    await x.p.js(`__red.log.length = 0`); await x.p.pulsar('.epet [data-act="pet-reintentar"]'); await espera(500); x.ok(await x.p.js(`__red.log.filter(l => l.nombre === 'POST /rpc/pedir_carruseles').length`) === 1, '«Reintentar» no pide una vez');
+    await x.p.js(`__red.log.length = 0`); await x.p.pulsar('.epet [data-act="pet-elegir"]'); await x.p.hasta(`location.hash === '#/pieza/${L.id}' && !!document.querySelector('.blk.sacar [data-clip-i]')`, 5000); await espera(900);
+    x.ok(await x.p.js(`(() => { const r = document.querySelector('.blk.sacar [data-clip-i]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })()`), '«Elegir» no deja las propuestas a la vista'); x.ok(!(await x.p.js(`__red.log.some(l => /rpc\\/(pedir|elegir)_/.test(l.nombre))`)), '«Elegir» pide o elige por su cuenta'); }),
   () => caso('5 · un aviso que no cambia nada de lo que se ve no toca la pantalla', async x => {
     await x.abrir('#/pieza/' + F); await x.p.js(`window.__n = 0; new MutationObserver(m => { __n += m.length; }).observe(document.querySelector('#app'), { subtree: true, childList: true, attributes: true, characterData: true }); __red.avisar('piezas', 'UPDATE', { ...__red.db.piezas.find(p => p.id === 'pz-G') })`); await espera(700); x.ok(await x.p.js('__n') === 0, 'cambia ' + await x.p.js('__n') + ' cosas'); }),
   () => caso('6 · al volver atrás, cada lista está donde se dejó; por el menú, arriba', async x => {
@@ -159,12 +174,12 @@ T.push(async () => { if (solo && solo !== '4') return; const q = await servidorS
   await x.abrir('#/pieza/pz-G'); await x.p.hasta(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active && r.active.state === 'activated'))`); await x.p.cdp('Page.reload'); await x.p.hasta(`!!navigator.serviceWorker.controller && !!document.querySelector('.tabbar')`);
   q.caido = true; await x.p.cdp('Page.reload'); await x.p.hasta(`!!document.querySelector('.tabbar') && !!window.__estudio`, 6000); x.ok(true, ''); q.caido = false;
   // una publicación a medias: sw.js nuevo y lo demás viejo → no se instala
-  q.cambia = (r, t) => t && /\.(js|css|html)$/.test(r) ? t.replaceAll('0.20.0', '0.20.9') : null; q.viejo = (r, t) => t && r !== '/sw.js' ? t.replaceAll('0.20.9', '0.20.0') : null; await x.p.js(`__version.buscar().catch(() => {})`); await espera(900); x.ok(await x.p.js(`!document.querySelector('.nueva-version')`), 'avisa con los archivos mezclados');
+  q.cambia = (r, t) => t && /\.(js|css|html)$/.test(r) ? t.replaceAll(VER, NUEVA) : null; q.viejo = (r, t) => t && r !== '/sw.js' ? t.replaceAll(NUEVA, VER) : null; await x.p.js(`__version.buscar().catch(() => {})`); await espera(900); x.ok(await x.p.js(`!document.querySelector('.nueva-version')`), 'avisa con los archivos mezclados');
   q.viejo = null; await espera(300);
   await x.p.js(`document.querySelector('[data-campo=idea]').focus(); window.__sigo = true`); await x.p.cdp('Input.insertText', { text: ' ESCRIBIENDO' }); await x.p.js(`__version.buscar().catch(() => {})`); await x.p.hasta(`!!document.querySelector('.nueva-version')`, 8000); await espera(500);
   x.ok(await x.p.js(`window.__sigo === true && document.querySelector('[data-campo=idea]').value.includes('ESCRIBIENDO') && document.activeElement.dataset.campo === 'idea'`), 'ha recargado mientras se escribía');
-  await x.p.js(`document.querySelector('.nueva-version button').click()`); await x.p.hasta(`!window.__sigo && !!document.querySelector('.tb-pie') && /0\\.20\\.9/.test(document.querySelector('.tb-pie').textContent)`, 9000); await espera(500);
-  x.ok(await x.p.js(`caches.keys().then(k => k.filter(x => x.startsWith('estudio-app-')).join())`) === 'estudio-app-0.20.9', 'quedan archivos de la de antes'); x.ok((await x.fila('pz-G', 'idea')).includes('ESCRIBIENDO'), 'lo escrito no se ha guardado'); x.ok(await x.p.js(`!document.querySelector('.nueva-version')`), 'sigue avisando');
+  await x.p.js(`document.querySelector('.nueva-version button').click()`); await x.p.hasta(`!window.__sigo && !!document.querySelector('.tb-pie') && new RegExp('${NUEVA}').test(document.querySelector('.tb-pie').textContent)`, 9000); await espera(500);
+  x.ok(await x.p.js(`caches.keys().then(k => k.filter(x => x.startsWith('estudio-app-')).join())`) === 'estudio-app-' + NUEVA, 'quedan archivos de la de antes'); x.ok((await x.fila('pz-G', 'idea')).includes('ESCRIBIENDO'), 'lo escrito no se ha guardado'); x.ok(await x.p.js(`!document.querySelector('.nueva-version')`), 'sigue avisando');
 }, { servidor: q }); q.cerrar(); });
 for (let i = 0; i < T.length; i += 6) await Promise.all(T.slice(i, i + 6).map(f => f()));
 for (const f of otraVez) await f();

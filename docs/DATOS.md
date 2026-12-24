@@ -592,6 +592,10 @@ Los límites de la parte 10 y de la parte 11 se añadieron como «no validados»
 Una petición «Sacar clips» de un vídeo largo: `estado` (pedida, trabajando, lista, hecha, error), `propuestas` (de 3 a 6: `desde`, `hasta`, `desde_txt`, `hasta_txt`, `duracion`, `gancho`, `porque`, `estilo`, `titulo`), `error`. La ve quien ve la pieza; la piden y eligen las funciones `pedir_clips` y `elegir_clips` (el dueño); la cambia el trabajador.
 
 
+**En «Editor» (0.21.0, sin SQL):** `datos.peticiones(espacio)` junta las dos tablas y enseña, de cada vídeo y tipo, solo la última:
+`trabajando`, `pedida` y `lista` siempre; `error`, 7 días; `hecha`, nunca. `creado` es la hora a la que se pidió y `actualizado`, desde
+cuándo está en ese estado. Llega sola por el tiempo real (las dos tablas ya estaban publicadas en las partes 21 y 24).
+
 ## El método de la 0.19.0: clips con tramos y «No me convence» (parte 24)
 
 Cada propuesta de `clips_peticiones.propuestas` (hasta 8, < 60 kB) lleva `titulo`, `problema`, `solucion`, `porque`, `cierre`,

@@ -958,6 +958,39 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/data-act="clips-pedir"|data-act="clips-hacer"/.test(h), 'un editor no saca ni elige clips');
   await entra('u-moha');
 }
+// ---------- 0.21.0 · los reels y carruseles pedidos, en «Editor» (aparte de la cola)
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id, K = 'estudio-demo-v4';
+  const cambia = async f => { const db = JSON.parse(localStorage.getItem(K)); f(db); localStorage.setItem(K, JSON.stringify(db)); for (const [t, g] of globalThis.__oyentes || []) if (t === 'storage') g({ key: K }); };
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo de las peticiones', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://ejemplo.test/pet.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id);
+  const trozo = h => (/<section class="ecard epet">[^]*?<\/section>/.exec(h) || [''])[0].split('<div class="qrow"').filter(x => x.includes(L.id));
+  const mira = async (quien = 'u-moha') => { await entra(quien); const h = await ver('#/editor'); return { h, filas: trozo(h) }; };
+  const nCola = h => (/<h3>En cola<\/h3><span class="cnt">(\d+)/.exec(h) || [])[1];
+  const antes = await mira(); ok(!antes.filas.length, 'peticiones: sin pedir nada de ese vídeo, no sale');
+  const pc = await datos.pedirClips(L.id), pk = await datos.pedirCarruseles(L.id);
+  const pon = (tabla, id, x) => cambia(db => Object.assign(db[tabla].find(q => q.id === id), x));
+  await pon('clips_peticiones', pc.id, { estado: 'trabajando' }); await pon('carruseles_peticiones', pk.id, { estado: 'pedida' });
+  let r = await mira();
+  ok(r.filas.length === 2 && /Largo de las peticiones/.test(r.filas[0]) && /Reels · pedido \d/.test(r.filas[0]) && /Buscando ideas/.test(r.filas[0]) && /Lleva/.test(r.filas[0]), 'peticiones: reels «Buscando ideas», con su vídeo, la hora y lo que lleva');
+  ok(/Carruseles · pedido \d/.test(r.filas[1]) && /Esperando al ordenador/.test(r.filas[1]) && /hace una cada vez/.test(r.filas[1]) && !/data-act/.test(r.filas.join('')), 'peticiones: carruseles «Esperando al ordenador» y por qué; sin botones mientras');
+  ok(nCola(r.h) === nCola(antes.h), 'peticiones: no cuentan en la cola de edición ni la cambian');
+  await cambia(db => { Object.assign(db.editor_estado[0], { que: 'esperando', pieza_id: null }); db.piezas.filter(p => ['pedido', 'corregir'].includes(p.editar)).forEach(p => { p.editar = null; }); });
+  r = await mira(); ok(/Buscando ideas · lleva/.test(r.h) && !/Nada que hacer ahora/.test(r.h), 'peticiones: arriba dice que está buscando ideas, no «Nada que hacer ahora»');
+  await pon('clips_peticiones', pc.id, { estado: 'lista' }); await pon('carruseles_peticiones', pk.id, { estado: 'error', error: 'Se cortó: <b>prueba</b>' });
+  r = await mira();
+  ok(/Listo para elegir/.test(r.filas[0]) && /3 propuestas/.test(r.filas[0]) && /data-act="pet-elegir"/.test(r.filas[0]) && r.filas[0].includes('href="#/pieza/' + L.id), 'peticiones: «Listo para elegir», cuántas y el enlace a la ficha');
+  ok(/No ha salido/.test(r.filas[1]) && /Se cortó: &lt;b&gt;/.test(r.filas[1]) && /data-act="pet-reintentar"/.test(r.filas[1]), 'peticiones: el error, con su motivo (sin HTML dentro) y «Reintentar»');
+  const ay = await mira('u-ayman'); ok(ay.filas.length === 2 && !/pet-reintentar|pet-elegir/.test(ay.h), 'peticiones: un editor las ve, sin «Elegir» ni «Reintentar»');
+  await entra('u-moha'); await datos.pedirCarruseles(L.id);
+  r = await mira(); ok(r.filas.length === 2 && !/No ha salido/.test(r.filas.join('')), 'peticiones: al reintentar, el fallo de antes deja de salir');
+  const viejo = new Date(Date.now() - 8 * 864e5).toISOString();
+  await pon('clips_peticiones', pc.id, { estado: 'error', error: 'x', creado: viejo, actualizado: viejo });
+  r = await mira(); ok(r.filas.length === 1, 'peticiones: un fallo de hace más de 7 días ya no sale');
+  await datos.descartarCarruseles((await datos.peticionCarruseles(L.id)).id);
+  r = await mira(); ok(!r.filas.length, 'peticiones: lo elegido o descartado, fuera');
+}
 // ---------- 0.19.0 · arreglos de la revisión (A1-A3): descartar no bloquea «Hacer», lo retocado se conserva, «Graba este gancho»
 {
   await entra('u-moha');

@@ -138,6 +138,10 @@ node pruebas/conector_prueba.mjs
 
 El **conector** (fase 3) sin red: las 7 herramientas de lectura de `supabase/functions/mcp/herramientas.js` con un Supabase de juguete que aplica las reglas de cada rol (dueño, editor sin «ver todas», colaboradora, otra persona), sus validaciones y errores, que ninguna escribe ni llama a lo prohibido, que cada uso se apunta, que la función nunca nombra la clave maestra y solo acepta tokens de un conector, y la página de consentimiento (`app/conectar.js`, sin navegador). La parte 12 se comprueba en Supabase con `supabase/pruebas_conector.sql` (después de las partes 1 a 12).
 
+**0.21.0:** las peticiones de reels y carruseles en «Editor» se miran en `vistas-humo.mjs` (cada estado, quién ve los botones, que no
+tocan la cola), en `fluidez_prueba.mjs` (`SOLO=5`: cambian solas con el aviso, «Elegir» y «Reintentar») y en `conector_prueba.mjs`
+(`peticiones` no crea nada). `capturas.mjs` enseña una de cada estado.
+
 ## Pruebas del trabajador y de la orden `estudio` (Python)
 
 Necesitan Python 3 (sin paquetes extra). Ninguna toca la red, Supabase de verdad, Claude ni Drive. Todas preparan una carpeta temporal del sistema (prefijo `estudio-…-prueba-`) con una clave de mentira y apuntan ahí las variables `ESTUDIO_*` (clave, registro, caché, copias, entrada…), así que **no leen la clave real ni la configuración del Mac**. Cada una tarda menos de un segundo. Las carpetas temporales de `fuente_prueba.py` y `metricas_prueba.py` se borran al acabar; las de las demás se quedan en la carpeta temporal del sistema (las limpia el sistema).

@@ -1,10 +1,11 @@
 // 0.20.0 · Que lo que dice la app sea verdad: salir, perder el acceso, aprobar, respuestas que se pierden, dos pestañas y versiones.
 // Sale de la revisión de la fluidez (23-12-2026). Cada caso falla con la app de antes de su arreglo.
 // Uso: node pruebas/confianza_prueba.mjs [carpeta de otra app]   ·   SOLO=11 para los que empiezan por «11»
-import { abrirChrome, servir, datosBanco, hayChrome, espera, APP } from './_banco.mjs';
+import { abrirChrome, servir, datosBanco, hayChrome, espera, APP, versiones } from './_banco.mjs';
 if (!hayChrome()) { console.log('Sin Chrome: esta prueba se salta (ESTUDIO_CHROME=<ruta>).'); process.exit(0); }
 const dir = process.argv[2] || APP, solo = process.env.SOLO, db0 = await datosBanco(60), F = db0.ficha; delete db0.ficha;
 db0.piezas.push({ ...db0.piezas.find(p => p.id === F), id: 'pz-G', titulo: 'Pieza para escribir', fase: 'guion', formato: 'reel', editado_url: null, version_actual: 0, idea: 'la idea', guion_gancho: 'el gancho' });
+const [VER, NUEVA] = versiones(dir);
 const s = await servir(dir), chrome = await abrirChrome(), res = [], otraVez = [];
 async function caso(nombre, f, { servidor = s, yo = 'u-moha', db = db0, pag = {}, ms = 45000 } = {}, segunda = false) {
   if (solo && !nombre.startsWith(solo + ' ')) return;
@@ -119,21 +120,21 @@ const T = [
     await x.js(`${E}.focus(); ${E}.select()`); await x.p.cdp('Input.insertText', { text: 'hola' }); ok(/1:30/.test(await x.js(`${E}.nextElementSibling.textContent`)), 'no dice cómo se escribe'); }),
 ];
 // Versiones: cada una, con su propio servidor
-const sube = v => (r, t) => t && /\.(js|css|html)$/.test(r) ? t.replaceAll('0.20.0', v) : null, conSW = async () => { const q = await servir(dir); q.sw = true; return q; };
+const sube = v => (r, t) => t && /\.(js|css|html)$/.test(r) ? t.replaceAll(VER, v) : null, conSW = async () => { const q = await servir(dir); q.sw = true; return q; };
 const guardada = async x => { await x.hasta(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active && r.active.state === 'activated'))`); await x.p.cdp('Page.reload'); await x.hasta(`!!navigator.serviceWorker.controller && !!document.querySelector('.tabbar') && !document.querySelector('.esq')`); };
 const AVISO = `!!document.querySelector('.nueva-version')`, ES = v => `new RegExp('${v}').test((document.querySelector('.tb-pie')||{}).textContent)`, busca = x => x.js(`__version.buscar().catch(() => {})`);
 const aparte = (nombre, f, o) => async () => { if (solo && !nombre.startsWith(solo + ' ')) return; const q = await conSW(); await caso(nombre, (x, ok, nueva) => { q.cambia = q.viejo = q.falta = null; return f(x, ok, nueva, q); }, { servidor: q, ...o }); };
 T.push(
   aparte('10 · la versión nueva no se pone sola con una acción en marcha, y el vídeo sigue en su minuto', async (x, ok, nueva, q) => {
-    await enEdicion(x); await guardada(x); await x.hasta(`(document.querySelector('#vv')||{}).readyState >= 1`); q.cambia = sube('0.20.7'); await busca(x); await x.hasta(AVISO, 9000);
+    await enEdicion(x); await guardada(x); await x.hasta(`(document.querySelector('#vv')||{}).readyState >= 1`); q.cambia = sube(NUEVA); await busca(x); await x.hasta(AVISO, 9000);
     await x.js(`(() => { window.__sigo = 1; const v = document.querySelector('#vv'); v.muted = true; v.currentTime = 3; __red.espera = 1500; const s = document.querySelector('[data-act-change=asignar]'); s.value = s.value === 'u-moha' ? 'u-ayman' : 'u-moha'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await espera(200); await x.js(visible('hidden')); await espera(700); ok(await x.js(`window.__sigo === 1`), 'recarga con una acción en marcha');
-    await x.pasa(`__red.db.piezas.find(p => p.id === '${F}').asignado_a === 'u-moha'`, 'la acción no se guarda'); await x.js(`__red.espera = 30`); await espera(3200); await x.js(visible('visible')); await espera(400); await x.js(visible('hidden')).catch(() => {}); await x.pasa(`!window.__sigo && ${ES('0.20.7')}`, 'cuando ya no hay nada a medias, no se pone', 9000); await x.pasa(`Math.abs((document.querySelector('#vv')||{}).currentTime - 3) < .5`, 'el vídeo vuelve al principio'); }),
+    await x.pasa(`__red.db.piezas.find(p => p.id === '${F}').asignado_a === 'u-moha'`, 'la acción no se guarda'); await x.js(`__red.espera = 30`); await espera(3200); await x.js(visible('visible')); await espera(400); await x.js(visible('hidden')).catch(() => {}); await x.pasa(`!window.__sigo && ${ES(NUEVA)}`, 'cuando ya no hay nada a medias, no se pone', 9000); await x.pasa(`Math.abs((document.querySelector('#vv')||{}).currentTime - 3) < .5`, 'el vídeo vuelve al principio'); }),
   aparte('11 · con un archivo viejo por el camino (cualquiera), la versión nueva no se instala', async (x, ok, nueva, q) => {
-    await x.abrir('#/'); await guardada(x); q.cambia = sube('0.20.7'); q.viejo = (r, t) => r === '/repintar.js' ? t + '\n// VIEJO' : null; await busca(x); await x.nunca(AVISO, 'se instala con un archivo que no es el suyo', 2500);
-    q.viejo = null; await busca(x); await x.pasa(AVISO, 'cuando ya está entera, no avisa', 9000); await x.js(`document.querySelector('.nueva-version button').click()`).catch(() => {}); await x.pasa(ES('0.20.7'), 'no se pone', 9000); ok(await x.js(`fetch('repintar.js').then(r => r.text()).then(t => !/VIEJO/.test(t))`), 'usa el viejo'); }),
+    await x.abrir('#/'); await guardada(x); q.cambia = sube(NUEVA); q.viejo = (r, t) => r === '/repintar.js' ? t + '\n// VIEJO' : null; await busca(x); await x.nunca(AVISO, 'se instala con un archivo que no es el suyo', 2500);
+    q.viejo = null; await busca(x); await x.pasa(AVISO, 'cuando ya está entera, no avisa', 9000); await x.js(`document.querySelector('.nueva-version button').click()`).catch(() => {}); await x.pasa(ES(NUEVA), 'no se pone', 9000); ok(await x.js(`fetch('repintar.js').then(r => r.text()).then(t => !/VIEJO/.test(t))`), 'usa el viejo'); }),
   aparte('11 · si la versión guardada falla al arrancar, se rescata sola con la siguiente', async (x, ok, nueva, q) => {
     q.cambia = (r, t) => r === '/app.js' ? t.replace('async function arrancar() {', `async function arrancar() { if (navigator.serviceWorker.controller) throw new Error('VERSIÓN ROTA');`) : null;
-    await x.abrir('#/'); await x.hasta(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active && r.active.state === 'activated'))`); await x.p.cdp('Page.reload'); await x.hasta(`/VERSIÓN ROTA/.test(document.body.innerText)`); q.cambia = sube('0.20.7'); await x.pasa(ES('0.20.7'), 'se queda rota', 20000); }),
+    await x.abrir('#/'); await x.hasta(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active && r.active.state === 'activated'))`); await x.p.cdp('Page.reload'); await x.hasta(`/VERSIÓN ROTA/.test(document.body.innerText)`); q.cambia = sube(NUEVA); await x.pasa(ES(NUEVA), 'se queda rota', 20000); }),
   aparte('11 · si se abre a mitad de una publicación (falta un archivo), arranca sola cuando ya está entera', async (x, ok, nueva, q) => {
     q.viejo = (r, t) => r === '/memoria.js' ? 'NO ES CÓDIGO (' : null; await x.p.ir(x.url + '/#/'); await espera(3000); ok(!(await x.js(`!!document.querySelector('.tabbar')`)), 'la prueba no rompe nada'); q.viejo = null; await x.pasa(`!!document.querySelector('.tabbar') && window.__arrancada`, 'se queda en «Cargando…»', 32000); }),
   // cada archivo de código, uno a uno: abre sin él y, al rato de estar, arranca sola (sin nada guardado de antes)
@@ -143,8 +144,8 @@ T.push(
   aparte('28 · si el archivo tarda más de medio minuto en estar, lo dice y arranca igual', async (x, ok, nueva, q) => {
     q.falta = '/memoria.js'; await x.p.ir(x.url + '/#/'); await x.pasa(`/Se abrirá sola/.test(document.body.innerText)`, 'no dice nada', 9000); await espera(33000); q.falta = null; await x.pasa(`!!document.querySelector('.tabbar')`, 'se queda en «Cargando…»', 14000); }, { ms: 70000 }),
   aparte('14 · «Actualizar» en la segunda pestaña, sin esperar 4 s', async (x, ok, nueva, q) => {
-    await x.abrir('#/'); await guardada(x); const y = await nueva({ contexto: x.p.contexto }); await y.abrir('#/tablero'); q.cambia = sube('0.20.7'); await busca(x); await x.hasta(AVISO, 9000); await y.hasta(AVISO, 9000); await x.js(`document.querySelector('.nueva-version button').click()`).catch(() => {}); await x.pasa(ES('0.20.7'), 'la primera no se actualiza', 9000);
-    const t = Date.now(); await y.js(`document.querySelector('.nueva-version button').click()`).catch(() => {}); await y.pasa(ES('0.20.7'), 'la segunda no se actualiza', 9000); ok(Date.now() - t < 3000, `tarda ${Date.now() - t} ms`); }),
+    await x.abrir('#/'); await guardada(x); const y = await nueva({ contexto: x.p.contexto }); await y.abrir('#/tablero'); q.cambia = sube(NUEVA); await busca(x); await x.hasta(AVISO, 9000); await y.hasta(AVISO, 9000); await x.js(`document.querySelector('.nueva-version button').click()`).catch(() => {}); await x.pasa(ES(NUEVA), 'la primera no se actualiza', 9000);
+    const t = Date.now(); await y.js(`document.querySelector('.nueva-version button').click()`).catch(() => {}); await y.pasa(ES(NUEVA), 'la segunda no se actualiza', 9000); ok(Date.now() - t < 3000, `tarda ${Date.now() - t} ms`); }),
 );
 const lote = 6; for (let i = 0; i < T.length; i += lote) await Promise.all(T.slice(i, i + lote).map(f => f()));
 for (const [n, antes, f] of otraVez) { await f(); const r = res.find(q => q[0] === n); if (r && !r[1].length) { r[0] += '  (a la segunda: con el ordenador cargado falló «' + antes[0].slice(0, 90) + '»)'; } }

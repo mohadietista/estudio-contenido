@@ -96,6 +96,16 @@ export function teToca(piezas, rol, yo) {
 }
 
 // Tablas que se escuchan en tiempo real (todas llevan espacio_id desde la parte 10: filtro por espacio en el servidor)
+// 0.21.0 · las peticiones de clips y carruseles para la pestaña «Editor»: de cada vídeo y tipo, solo la última (al reintentar se crea
+// otra y la que falló deja de contar). Las que están en marcha o por elegir, siempre; las que fallaron, las de los últimos 7 días.
+const ORDEN_PET = ['trabajando', 'pedida', 'lista', 'error'];
+export function ultimasPeticiones(filas) {
+  const ult = new Map(), limite = Date.now() - 7 * 864e5;
+  for (const x of filas) { const k = x.tipo + ':' + x.pieza_id, y = ult.get(k); if (!y || Date.parse(x.creado) > Date.parse(y.creado)) ult.set(k, x); }
+  return [...ult.values()].filter(x => ORDEN_PET.includes(x.estado) && (x.estado !== 'error' || Date.parse(x.actualizado || x.creado) >= limite))
+    .sort((a, b) => ORDEN_PET.indexOf(a.estado) - ORDEN_PET.indexOf(b.estado) || Date.parse(a.creado) - Date.parse(b.creado));
+}
+const porElegir = xs => (xs || []).filter(x => !x.rechazada).length;
 const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones', 'clips_peticiones', 'carruseles_peticiones'];   // 0.14.2: las propuestas de clips llegan solas; 0.19.0: y las de carruseles
 // Al salir no queda nada de esta persona en el navegador (borradores, correo, espacio, filtros…), salvo el tema (L5)
 export function borrarLocal(guardar = []) {
@@ -602,6 +612,12 @@ function motorDemo() {
       const ruta = `${p.espacio_id}/${p.id}/${uid()}.${archivo.type.split('/')[1].replace('jpeg', 'jpg')}`;
       MINI_DEMO[ruta] = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(archivo) : 'data:,';
       return ruta;
+    },
+    async peticiones(esp) {   // 0.21.0 · las de los vídeos que puede ver (como la RLS de las partes 21 y 24)
+      exigir(rolEn(esp), 'No eres de este espacio.');
+      const de = (tabla, tipo) => (db[tabla] || []).filter(x => { const p = db.piezas.find(q => q.id === x.pieza_id); return x.espacio_id === esp && p && !p.borrado && puedeVer(p); })
+        .map(({ id, pieza_id, estado, error, creado, actualizado, propuestas }) => ({ id, tipo, pieza_id, estado, error: error || '', creado, actualizado, n: estado === 'lista' ? porElegir(propuestas) : 0 }));
+      return ultimasPeticiones([...de('clips_peticiones', 'clip'), ...de('carruseles_peticiones', 'carrusel')]);
     },
     async peticionClips(piezaId) { return (db.clips_peticiones || []).filter(x => x.pieza_id === piezaId).sort((x, y) => y.creado.localeCompare(x.creado))[0] || null; },
     async pedirClips(piezaId) {
@@ -1135,6 +1151,18 @@ function motorSupabase(cfg) {
     },
     async borrarMiniatura(ruta) { if (ruta) await sb.storage.from('miniaturas').remove([ruta]); },
     // 0.14.2 · «Sacar clips» (parte 21)
+    // 0.21.0 · todas las del espacio (la RLS deja ver solo las de los vídeos de uno). Las propuestas pesan: solo se piden las de «lista»
+    async peticiones(esp) {
+      const de = async (tabla, tipo) => {
+        const [a, b] = await Promise.all([
+          sb.from(tabla).select('id,pieza_id,estado,error,creado,actualizado').eq('espacio_id', esp).order('creado', { ascending: false }).limit(200),
+          sb.from(tabla).select('id,propuestas').eq('espacio_id', esp).eq('estado', 'lista'),
+        ]);
+        const filas = suave(a.error, a.data, []) || [], n = new Map((suave(b.error, b.data, []) || []).map(x => [x.id, porElegir(x.propuestas)]));
+        return filas.map(x => ({ ...x, tipo, n: n.get(x.id) || 0 }));
+      };
+      return ultimasPeticiones((await Promise.all([de('clips_peticiones', 'clip'), de('carruseles_peticiones', 'carrusel')])).flat());
+    },
     async peticionClips(piezaId) { const { data, error } = await sb.from('clips_peticiones').select('*').eq('pieza_id', piezaId).order('creado', { ascending: false }).limit(1); return suave(error, (data || [])[0], null) || null; },
     async pedirClips(piezaId) { return ok(await sb.rpc('pedir_clips', { p_pieza: piezaId })); },
     async elegirClips(peticionId, indices, titulos, canalId, ganchos) { return ok(await sb.rpc('elegir_clips', { p_peticion: peticionId, p_elegidas: indices, p_titulos: titulos, p_canal: canalId || null, ...(ganchos ? { p_ganchos: ganchos } : {}) })); },

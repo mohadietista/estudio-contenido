@@ -139,9 +139,9 @@ const como = async (quien, herr, args) => { const sb = supabaseDe(U[quien]); con
 
 console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
-const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'metricas'];
+const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'peticiones', 'metricas'];
 const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'sacar_clips', 'elegir_clips', 'sacar_carruseles', 'elegir_carruseles', 'titulos_y_miniaturas', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
-ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las 10 de leer y las 16 de escribir (con instrucciones y estilos, 0.12.2) (${nombres.length})`);
+ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las de leer (con «peticiones», 0.21.0) y las de escribir, en su orden (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
    && HERRAMIENTAS.filter(h => h.anotaciones.destructiveHint).length === 1, 'las de escribir, marcadas para pedir permiso; solo «a_la_papelera» como destructiva');
@@ -267,6 +267,22 @@ ok(!w.error && BD.piezas.find(p => p.id === idN).guion_desarrollo.startsWith('1.
   ({ r: w } = await como('moha', 'actualizar_pieza', { pieza_id: P(1), titulo: 'Otro' })); ok(w.error && /publicada/.test(w.texto), 'actualizar_pieza: lo publicado no se cambia');
   ({ r: w } = await como('moha', 'titulos_y_miniaturas', { pieza_id: P(1), titulos: ['x'] })); ok(w.error && /publicada/.test(w.texto), 'titulos_y_miniaturas: lo publicado, tampoco');
   pz.fase = antes; }
+// 0.21.0 · «peticiones»: mirar sin pedir
+{ const c = await como('moha', 'peticiones', { espacio_id: E }); w = c.r;
+  ok(!w.error && /No hay reels ni carruseles pedidos/.test(w.texto) && !BD.clips_peticiones.length && !BD.carruseles_peticiones.length, 'peticiones: sin ninguna, lo dice y NO crea nada');
+  const fila = (id, estado, creado, mas) => ({ id, espacio_id: E, pieza_id: P(2), estado, propuestas: [], error: '', creado, actualizado: creado, ...mas }), ya = m => new Date(Date.now() - m * 60000).toISOString();
+  BD.clips_peticiones.push(fila('Q1', 'error', ya(60), { error: 'Se cortó' }), fila('Q2', 'lista', ya(20), { propuestas: [{ titulo: 'Más proteína no es más músculo' }, { titulo: 'La descartada', rechazada: 'nada' }] }));
+  BD.carruseles_peticiones.push(fila('Q3', 'pedida', ya(10)));
+  w = (await como('moha', 'peticiones', { espacio_id: E })).r;
+  ok(w.datos.length === 2 && /Reels de «[^»]+»: listo para elegir \(1 propuesta: «Más proteína no es más músculo»\)/.test(w.texto) && /Carruseles de «[^»]+»: esperando al ordenador/.test(w.texto) && !/Se cortó|La descartada/.test(w.texto) && /<<<DATOS/.test(w.texto),
+    'peticiones: la última de cada tipo, su estado y sus propuestas vivas (el fallo ya reintentado, fuera), como datos');
+  BD.clips_peticiones[1].estado = 'hecha';
+  w = (await como('moha', 'peticiones', { espacio_id: E })).r; ok(w.datos.length === 1, 'peticiones: lo ya elegido no sale en la lista');
+  w = (await como('moha', 'peticiones', { espacio_id: E, pieza_id: P(2) })).r; ok(w.datos.length === 2 && /ya elegidos o descartados/.test(w.texto), 'peticiones: con pieza_id, también lo ya elegido');
+  w = (await como('sara', 'peticiones', { espacio_id: E })).r; ok(!w.error && !w.datos.length, 'peticiones: quien no ve el vídeo no ve sus peticiones');
+  w = (await como('otro', 'peticiones', { espacio_id: E })).r; ok(w.error && /no es tuyo/.test(w.texto), 'peticiones: de otro espacio, error claro');
+  ok(BD.clips_peticiones.length === 2 && BD.carruseles_peticiones.length === 1 && !c.sb.llamadas.some(x => /pedir_/.test(JSON.stringify(x))), 'peticiones: ninguna consulta crea ni cambia una petición');
+  BD.clips_peticiones.length = 0; BD.carruseles_peticiones.length = 0; }
 ({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(!w.error && /Pedido/.test(w.texto) && BD.clips_peticiones.length === 1, 'sacar_clips: pide los mejores momentos');
 ({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(2) })); ok(!w.error && /ya está buscando/.test(w.texto) && BD.clips_peticiones.length === 1, 'sacar_clips: si ya están buscándolos, no pide otra');
 ({ r: w } = await como('moha', 'sacar_clips', { pieza_id: P(1) })); ok(w.error && /vídeo largo/.test(w.texto), 'sacar_clips: solo de un vídeo largo');

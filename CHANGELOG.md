@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.21.0 · sin publicar · Los reels y carruseles pedidos, en «Editor»
+
+Moha (24-12-2026), tras pedirlos desde el móvil y no ver nada en «Editor»: «¿No crees que deberian de psar por ella? asi vemos lo que se está haciendo».
+
+**Cómo se publica:** unir a main (app) y desplegar la función `mcp` (conector). **Sin SQL.** El trabajador no cambia.
+
+- **«Reels y carruseles pedidos»**, un apartado propio en Editor: el vídeo, qué se pidió, la hora y cómo va: «Esperando al ordenador» (y por qué), «Buscando ideas» (y cuánto lleva), «Listo para elegir» (cuántas propuestas y «Elegir», que lleva a ellas en la ficha) o «No ha salido» (el motivo y «Reintentar»). Aparte de la cola de edición: ni la ordena ni la para.
+- Arriba, mientras busca ideas, lo dice; antes ponía «Nada que hacer ahora».
+- **Se pone al día sola**: el aviso en tiempo real ya llegaba, pero solo repintaba la ficha.
+- «Elegir» y «Reintentar», solo el dueño. Un fallo deja de salir al reintentar o a los 7 días.
+- **Conector**: `peticiones` dice cómo van sin pedir nada (`sacar_clips` y `sacar_carruseles` las crean si no existen).
+
 ## 0.20.0 · sin publicar · Pulido: rápida, que responda y bonita
 
 **Cómo se publica:**

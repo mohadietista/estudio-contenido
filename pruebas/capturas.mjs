@@ -7,6 +7,11 @@ const args = process.argv.slice(2), [salida, dir = APP] = args.filter(a => !a.st
 if (!salida || !hayChrome()) { console.log('Falta la carpeta de salida o Chrome.'); process.exit(salida ? 0 : 1); }
 mkdirSync(salida, { recursive: true });
 const db = await datosBanco(42), F = db.ficha, ed = db.editor_estado[0].pieza_id; delete db.ficha;
+// 0.21.0 · en «Editor», una petición de cada estado (--peticiones=no para verlo sin ninguna)
+if (op('peticiones') !== 'no') { const Ls = db.piezas.filter(p => p.formato === 'largo' && p.espacio_id === db.espacios[0].id).slice(0, 3), hace = m => new Date(Date.now() - m * 60000).toISOString();
+  const pon = (t, i, estado, m, mas) => { if (Ls[i]) (db[t] = db[t] || []).push({ id: `${t}-${i}`, espacio_id: Ls[i].espacio_id, pieza_id: Ls[i].id, estado, propuestas: [], error: '', creado: hace(m), actualizado: hace(Math.min(m, 6)), ...mas }); };
+  pon('clips_peticiones', 0, 'lista', 40, { propuestas: [{ titulo: 'Una' }, { titulo: 'Dos' }] }); pon('carruseles_peticiones', 0, 'trabajando', 39); pon('clips_peticiones', 1, 'pedida', 12);
+  pon('carruseles_peticiones', 2, 'error', 90, { error: 'Se cortó mientras se preparaban las propuestas: pulsa «Reintentar».' }); }
 const quien = op('quien') || 'u-moha', s = await servir(dir), chrome = await abrirChrome(), solo = (op('solo') || '').split(',').filter(Boolean); let n = 0;
 const PANT = Object.entries({ 'te-toca': '#/', tablero: '#/tablero', calendario: '#/calendario', editor: '#/editor', metricas: '#/metricas', claude: '#/claude', estilos: '#/estilos', estilo: '#/estilos/natural', ajustes: '#/ajustes', equipo: '#/equipo', mas: '#/mas', 'ficha-revisar': '#/pieza/' + F, 'ficha-editandose': '#/pieza/' + ed, 'ficha-idea': '#/pieza/' + db.piezas.find(p => p.fase === 'guion').id }).filter(([k]) => !solo.length || solo.includes(k));
 // una página por tamaño y tema, que va pasando por todas las pantallas

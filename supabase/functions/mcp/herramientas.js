@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.19.0';
+export const VERSION_CONECTOR = '0.21.0';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -174,6 +174,35 @@ export const HERRAMIENTAS = [
       const t = [est ? `Editor: ${est.que || 'sin datos'}${est.detalle ? ' · ' + est.detalle : ''}` : 'Editor: sin datos'];
       (cola || []).forEach((p, i) => t.push(`${i + 1}. ${p.titulo} · ${p.editar}${p.bruto_ruta ? '' : ' · esperando el bruto'} (id ${p.id})`));
       return { texto: t.join('\n'), datos: { estado: est, cola: cola || [] } };
+    },
+  },
+  {   // 0.21.0 · mirar sin pedir: «sacar_clips» y «sacar_carruseles» crean la petición si no la hay
+    nombre: 'peticiones', titulo: 'Reels y carruseles pedidos',
+    descripcion: 'Cómo van los reels (clips) y los carruseles que se han pedido de los vídeos largos: esperando al ordenador, buscando ideas, listos para elegir (con cuántas propuestas y sus títulos) o con error, y a qué hora se pidieron. Solo mira: nunca pide nada. Con pieza_id, solo los de ese vídeo, también los ya elegidos o descartados. Sin él, lo que está en marcha, por elegir o ha fallado en los últimos 7 días. Solo salen los de los vídeos que puedes ver con tu rol.',
+    parametros: { espacio_id: { tipo: 'uuid' }, pieza_id: { tipo: 'uuid', opcional: true } }, anotaciones: LEER,
+    async ejecutar(sb, a) {
+      const e = await espacioMio(sb, a.espacio_id), pieza = a.pieza_id ? uuid(a.pieza_id, 'pieza_id') : null;
+      const de = async (tabla, tipo) => {
+        const filtra = c => { c = c.eq('espacio_id', e.id); return pieza ? c.eq('pieza_id', pieza) : c; };
+        const [filas, listas] = await Promise.all([
+          q(filtra(sb.from(tabla).select('id, pieza_id, estado, error, creado, actualizado')).order('creado', { ascending: false }).limit(200)),
+          q(filtra(sb.from(tabla).select('id, propuestas')).eq('estado', 'lista')),
+        ]);
+        const vistas = new Set(), props = new Map((listas || []).map(x => [x.id, (x.propuestas || []).filter(y => !y.rechazada).map(y => String(y.titulo || ''))]));
+        return (filas || []).filter(x => !vistas.has(x.pieza_id) && vistas.add(x.pieza_id))   // de cada vídeo, la última
+          .map(x => ({ id: x.id, tipo, pieza_id: x.pieza_id, estado: x.estado, error: x.error || '', pedida: x.creado, actualizado: x.actualizado, propuestas: props.get(x.id) || [] }));
+      };
+      const hace7 = Date.now() - 7 * 864e5;
+      let xs = [...await de('clips_peticiones', 'clips'), ...await de('carruseles_peticiones', 'carruseles')];
+      if (!pieza) xs = xs.filter(x => x.estado !== 'hecha' && (x.estado !== 'error' || Date.parse(x.actualizado || x.pedida) >= hace7));
+      const ids = [...new Set(xs.map(x => x.pieza_id))];
+      const ps = ids.length ? await q(sb.from('piezas').select('id, titulo').eq('espacio_id', e.id).is('borrado', null).in('id', ids)) : [];
+      const tit = new Map((ps || []).map(p => [p.id, p.titulo]));
+      xs = xs.filter(x => tit.has(x.pieza_id)).map(x => ({ ...x, titulo: tit.get(x.pieza_id) }));
+      if (!xs.length) return { texto: pieza ? 'De ese vídeo no se han pedido reels ni carruseles (o no lo puedes ver).' : 'No hay reels ni carruseles pedidos ahora mismo.', datos: [] };
+      const EST = { pedida: 'esperando al ordenador', trabajando: 'buscando ideas', lista: 'listo para elegir', hecha: 'ya elegidos o descartados', error: 'no ha salido' };
+      const lineas = xs.map(x => `- ${x.tipo === 'clips' ? 'Reels' : 'Carruseles'} de «${x.titulo}»: ${EST[x.estado] || x.estado}${x.estado === 'lista' ? ` (${x.propuestas.length} ${x.propuestas.length === 1 ? 'propuesta' : 'propuestas'}: ${x.propuestas.map(t => `«${t}»`).join(', ')})` : ''}${x.estado === 'error' && x.error ? `: ${x.error}` : ''} · pedido ${x.pedida} (pieza ${x.pieza_id})`);
+      return { texto: `Reels y carruseles pedidos (horas en UTC):\n${ajeno('peticiones', lineas.join('\n'))}`, datos: xs };
     },
   },
   {
@@ -664,7 +693,7 @@ Nunca
 - Cambiar el equipo, los permisos, los canales, el reparto o las instrucciones: eso se hace en la app.
 
 Herramientas
-- Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático) y «metricas» (lo publicado y cómo va).
+- Ver: «mis_espacios», «instrucciones_del_espacio», «piezas» (lista con filtros), «pieza» (todo de una pieza), «calendario» (la semana o el mes), «canales», «cola_edicion» (qué hace el editor automático), «peticiones» (cómo van los reels y carruseles pedidos, sin pedir nada) y «metricas» (lo publicado y cómo va).
 - Planificar: «crear_pieza», «actualizar_pieza» (título, idea, guion, indicaciones…), «cambiar_fase» (solo entre idea, guion, por grabar y grabado), «mover_pieza» (fecha y hora) y «asignar» (quién la edita).
 - Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura) y, de un vídeo largo ya editado, «sacar_clips» y «elegir_clips», y de uno ya aprobado, «sacar_carruseles» y «elegir_carruseles» (primero se aprueba el texto; después se montan); «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
 - Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.

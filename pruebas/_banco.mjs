@@ -12,6 +12,8 @@ const AQUI = dirname(fileURLToPath(import.meta.url));
 export const CHROME = process.env.ESTUDIO_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const hayChrome = () => existsSync(CHROME);
 export const APP = join(AQUI, '..', 'app');
+// La versión de la app que se prueba y una siguiente inventada: las pruebas de versiones no la llevan escrita a mano (0.21.0)
+export const versiones = (dir = APP) => { const v = /VERSION = '([^']+)'/.exec(readFileSync(join(dir, 'app.js'), 'utf8'))[1]; return [v, v.replace(/\d+$/, '97')]; };
 export const espera = ms => new Promise(r => setTimeout(r, ms));
 
 // Los datos: los del modo de prueba (inventados) y hasta `n` piezas repartidas por fases y días, con un segundo espacio

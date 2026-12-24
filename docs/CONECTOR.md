@@ -93,6 +93,7 @@ confirmación); las que escriben, no (las dos piden permiso). Cada una dice en s
 | `calendario` | Semana o mes, con quién edita y si la puede abrir o mover | RPC `calendario` |
 | `canales` | Canales del espacio y su reparto | `canales` |
 | `cola_edicion` | Qué hace el editor automático y la cola | `editor_estado` + `piezas` (RLS: «ver todas») |
+| `peticiones` | Cómo van los reels y carruseles pedidos, sin pedir nada (0.21.0) | `clips_peticiones` + `carruseles_peticiones` (RLS: quien ve el vídeo) |
 | `metricas` | Cifras de una pieza o del periodo, frente a su mediana | `metricas_piezas` / `metricas_cuenta` (RLS: `puede_ver_metricas`) |
 
 ### 5.2 Después, escribir (0.9.2, hecho)
