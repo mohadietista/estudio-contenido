@@ -1,6 +1,6 @@
 # Cambios
 
-## 0.22.1 · sin publicar · Menos tráfico de Supabase y hasta 10 miniaturas
+## 0.22.1 · 24-12-2026 · Menos tráfico de Supabase y hasta 10 miniaturas
 
 **Cómo se publica:** 1) SQL, parte 26 (`supabase/parte26_diez_miniaturas.sql`); 2) unir a main; 3) desplegar la función `mcp`.
 
