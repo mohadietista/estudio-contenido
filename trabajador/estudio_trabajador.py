@@ -230,7 +230,7 @@ class Supa:
     def cambiar(self, tabla, cambios, **eq):
         return self._t("PATCH", f"/rest/v1/{tabla}?" + self._q(**eq), cambios, {"Prefer": "return=minimal"})
 
-    # 0.22.1: «3600» a secas no es una cabecera válida y Supabase no la mandaba: el navegador no guardaba nada. Los nombres llevan la huella
+    # 0.22.1: «3600» a secas no es una cabecera válida. Ojo: en los enlaces firmados manda la caducidad del enlace. Los nombres llevan la huella
     # del contenido o la versión, así que un archivo no cambia nunca bajo el mismo nombre
     def subir(self, ruta, contenido):
         return self._t("POST", f"/storage/v1/object/{CUBO}/{urllib.parse.quote(ruta)}", contenido,
