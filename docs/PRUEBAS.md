@@ -180,6 +180,14 @@ python3 pruebas/trabajador_chat_prueba.py
 
 El **chat con Claude** del trabajador, con un `lanzar()` falso que escribe la respuesta y el `acciones.json` como lo haría Claude. Comprueba: sin nada pendiente no lanza nada; respuesta y acciones válidas en el chat de una pieza; acciones que no pasan la comprobación se rechazan; si falla, la pregunta queda en «error» (la app enseña «Reintentar»); solo contesta al dueño y varias preguntas seguidas dan una respuesta; lo que se quedó «pensando» se recupera; cerrojo propio; seguridad (un editor que intenta colar órdenes en el chat, aprobar solo si el dueño lo pide claramente); y `--probar` no lanza a Claude ni toca nada.
 
+### `pruebas/formatos_prueba.py` · 0.22.0
+
+```sh
+python3 pruebas/formatos_prueba.py
+```
+
+Los formatos de un clip (la espec, que nada salga de su carpeta y dos montajes de verdad), la ficha con su formato, las miniaturas a Drive y que el trabajador encuentre `ffmpeg` con la ruta mínima de macOS.
+
 ### `pruebas/gpu_buzon_prueba.py` · 16 comprobaciones (0.18.0, unos 3 min, sin Claude)
 
 ```sh

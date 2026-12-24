@@ -158,8 +158,8 @@ for bad in (["../fuera.json"], ["x; rm -rf /"], [".directo/gpu-1.fin"]):
 T.hacer_gpu(trabajo, "ab12", ["curl", "x"])
 ok((trabajo / ".directo/gpu-ab12.fin").read_text() == "2" and "no conozco ese script" in (trabajo / ".directo/gpu-ab12.log").read_text(), "un script que no es de la lista no se ejecuta")
 import shutil as _sh  # noqa: E402
-ok(set(T.scripts_gpu()) == {"transcribir_bruto", "repeticiones", "transcribir_por_palabra", "clon", "cortar_clips", "exportar_videotoolbox"},
-   "la lista de lo que va fuera: transcribir, repeticiones, clon, cortar_clips y la exportación con VideoToolbox (nada más)")
+ok(set(T.scripts_gpu()) == {"transcribir_bruto", "repeticiones", "transcribir_por_palabra", "clon", "cortar_clips", "formato_clip", "exportar_videotoolbox"},
+   "la lista de lo que va fuera: transcribir, repeticiones, clon, cortar_clips, formato_clip (0.22.0) y la exportación con VideoToolbox (nada más)")
 for f_, que in ((lambda: T.args_clon(trabajo, ["preparar", str(tmp)]), "clon con otra carpeta"),
                 (lambda: T.args_clon(trabajo, ["borrar", str(trabajo)]), "clon con otra orden"),
                 (lambda: T.args_clon(trabajo, ["montar", str(trabajo), "; rm"]), "clon con un argumento raro"),

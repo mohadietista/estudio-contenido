@@ -368,6 +368,20 @@ def cuenta_de(sb, canal_id):
     return str(c.get("cuenta") or c.get("nombre") or "").strip()[:40]
 
 
+def perfil_de(T, cuenta):
+    """0.22.0 · la cabecera del carrusel de texto: el nombre y la cara de esa cuenta, de `Marca/perfiles_carrusel.json` de la
+    biblioteca común ({"@cuenta": {"nombre", "foto"}}; la foto, un archivo de esa misma carpeta). Sin ella: la cuenta y su inicial."""
+    marca = T.BIBLIOTECA / "Marca"
+    try:
+        x = json.loads((marca / "perfiles_carrusel.json").read_text(encoding="utf-8")).get(cuenta) or {}
+    except (OSError, ValueError, AttributeError):
+        x = {}
+    if not isinstance(x, dict):
+        x = {}
+    foto = marca / Path(str(x.get("foto") or "")).name if x.get("foto") else None
+    return {"nombre": str(x.get("nombre") or "")[:40], "foto": str(foto) if foto and foto.is_file() else ""}
+
+
 def enlace_carpeta(carpeta, espera=60):
     """El enlace de Drive de una carpeta de «2 · Editados para revisar» (Google Drive para ordenador le pone su id)."""
     import time   # noqa: PLC0415
@@ -515,10 +529,13 @@ def montar_uno(sb, T, R_, p):
     letras = carpeta / "letras"   # las letras, de donde estén en la biblioteca común (sin internet)
     letras.mkdir(exist_ok=True)
     for src, nombre in ((T.BIBLIOTECA / "Plantillas/clips_cortos/fonts/NunitoSans-Black.ttf", "NunitoSans-Black.ttf"),
-                        (T.BIBLIOTECA / "Plantillas/clips_cortos/fonts/NunitoSans-ExtraBold.ttf", "NunitoSans-ExtraBold.ttf")):
+                        (T.BIBLIOTECA / "Plantillas/clips_cortos/fonts/NunitoSans-ExtraBold.ttf", "NunitoSans-ExtraBold.ttf"),
+                        (Path(__file__).resolve().parent.parent / "app/vendor/fuentes/inter-latin.woff2", "inter-latin.woff2")):
         if src.is_file():
             shutil.copyfile(src, letras / nombre)
     espec["fuentes"] = str(letras)
+    if car["tipo"] == "guardar":
+        espec["perfil"] = perfil_de(T, cuenta)
     (carpeta / "espec.json").write_text(json.dumps(espec, ensure_ascii=False, indent=1), encoding="utf-8")
     T.paso(sb, pid, "Montando las diapositivas")
     salida = carpeta / f"v{vn}"

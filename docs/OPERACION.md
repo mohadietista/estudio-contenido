@@ -58,6 +58,13 @@ Ver lo último: `tail -50 ~/Library/Logs/estudio-trabajador.log`.
 - El trabajador apunta el error una vez por hora y vuelve a intentarlo cada 15 s; no hay que hacer nada.
 - Mirar el estado en status.supabase.com y en el panel del proyecto (pausas por inactividad o por cuota, ver §8).
 
+### La carpeta de un vídeo de YouTube (0.22.0)
+- «2 · Editados para revisar/<título del vídeo>/»: el editado, «Miniaturas» y «Recursos». La crea el Mac al editar el vídeo o al subir una
+  miniatura; también vale una hecha a mano con el título del vídeo.
+- Una miniatura de la carpeta no sale en la ficha: el nombre de la carpeta no es el título de ningún vídeo sin publicar (lo dice el
+  registro), la ficha ya tiene 4, o Drive aún la está subiendo.
+- Qué carpeta es de qué vídeo y qué miniaturas han entrado: `carpetas-videos.json` y `miniaturas-vistas.json`, en la caché del trabajador.
+
 ### Drive no sincroniza
 - Los brutos no llegan a «1 · Brutos ESTUDIO» en el Mac, o se quedan «Subiéndose». El trabajador espera a que un archivo
   termine de subir antes de recogerlo; si Drive está parado, no recoge nada y no rompe nada.

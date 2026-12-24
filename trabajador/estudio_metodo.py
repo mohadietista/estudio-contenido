@@ -282,7 +282,12 @@ Cada reel: GANCHO → POR QUÉ PASA → SOLUCIÓN QUE SE PUEDE APLICAR → CIERR
 Escribe `{salida}` con la lista JSON, los mejores primero, sin texto alrededor:
 [{{"titulo": "el mensaje en una frase", "problema": "…", "porque": "por qué funciona", "gancho_pantalla": "…",
   "tramos": [{{"desde": segundos, "hasta": segundos, "texto": "lo que se dice en ese tramo, tal cual"}}, …],
-  "solucion": "qué se lleva el que lo ve, en una frase", "cierre": "con qué frase termina", "graba": "solo si hace falta, si no vacío"}}]"""
+  "solucion": "qué se lleva el que lo ve, en una frase", "cierre": "con qué frase termina", "graba": "solo si hace falta, si no vacío",
+  "formato": "horizontal" | "vertical" | "pizarra"}}]
+"formato" es cómo se monta (uno por reel, el que mejor lo cuente; Moha lo puede cambiar): "horizontal" (el vídeo a lo ancho con el
+título arriba: una frase u opinión fuerte), "vertical" (él a pantalla completa con subtítulos: un consejo directo y cercano) o
+"pizarra" (él abajo y arriba dibujos que aparecen según habla: un proceso, una comparación o causa y efecto, que se pueda dibujar
+con 3 a 6 cosas sencillas)."""
 
 PROMPT_CARRUSELES = COMUN + """
 PASO B · CARRUSELES. De esos problemas, propón hasta {maximo} carruseles de Instagram (si solo hay 2 buenos, 2; si ninguno, ninguno),
@@ -290,8 +295,9 @@ de estos dos diseños (mejor alguno de cada):
 - "frase" · PANTALLA DIVIDIDA: dos fotogramas de Moha, uno encima de otro, con una frase en cada mitad. De 4 a 6 diapositivas; cada
   una con "arriba" y "abajo" (de 3 a 12 palabras cada mitad) y el segundo del vídeo del que sale cada una ("t_arriba", "t_abajo").
   Lee antes la ficha del estilo (`{ficha}`).
-- "guardar" · TEXTO EN NEGRO: fondo negro y texto blanco, nada más. De 4 a 7 diapositivas; cada una con UNA idea: "titulo" (de 2 a
-  10 palabras, se lee grande) y, si hace falta, "texto" (como mucho 16 palabras), y "t", el segundo del vídeo del que sale.
+- "guardar" · TEXTO EN NEGRO: como un mensaje suyo, con su cara y su nombre arriba y el texto en uno o dos párrafos cortos. De 4 a 7
+  diapositivas; cada una con UNA idea: "titulo" (el primer párrafo: una frase entera de 4 a 16 palabras, con su punto; no es un
+  titular) y, si hace falta, "texto" (el segundo párrafo, como mucho 26 palabras), y "t", el segundo del vídeo del que sale.
 
 Moha: «tiene que ser coherente el carrusel, no pueden ser como cosas sin sentido». LO MÁS IMPORTANTE:
 - Cada carrusel cuenta UNA idea de principio a fin: el problema (la portada, como lo diría el que lo tiene) → por qué pasa → qué
@@ -353,6 +359,9 @@ def _txt(v, n):
     return str(v or "").replace("\x00", "").strip()[:n]
 
 
+FORMATOS_CLIP = {"horizontal": "clip-horizontal", "vertical": "clip-vertical", "pizarra": "clip-pizarra"}   # 0.22.0: cada formato es un estilo
+
+
 def limpiar_clip(c, segs, dur):
     """Una propuesta de clip, comprobada por código. Devuelve (propuesta, []) o (None, [motivos])."""
     if not isinstance(c, dict):
@@ -412,7 +421,7 @@ def limpiar_clip(c, segs, dur):
     p = {"titulo": titulo, "problema": problema, "solucion": solucion, "porque": _txt(c.get("porque"), 300), "cierre": _txt(c.get("cierre"), 200),
          "gancho": gancho[:300], "gancho_pantalla": gp, "tramos": tramos, "duracion": round(durt),
          # para lo de antes (una sola franja): el primer tramo
-         "desde": tramos[0]["desde"], "hasta": tramos[0]["hasta"], "desde_txt": tramos[0]["desde_txt"], "hasta_txt": tramos[0]["hasta_txt"], "estilo": ""}
+         "desde": tramos[0]["desde"], "hasta": tramos[0]["hasta"], "desde_txt": tramos[0]["desde_txt"], "hasta_txt": tramos[0]["hasta_txt"], "estilo": FORMATOS_CLIP.get(str(c.get("formato") or "").strip().lower(), "")}
     if graba:
         p["graba"] = graba
     return p, []
@@ -464,7 +473,7 @@ def limpiar_carrusel(c, segs, dur):
             x = {"titulo": _txt(d.get("titulo"), 140), "texto": _txt(d.get("texto"), 300), "t": _seg(d.get("t"), dur)}
             if not (x["titulo"] or x["texto"]):
                 continue
-            if len(x["titulo"].split()) > 12 or len(x["texto"].split()) > 20:
+            if len(x["titulo"].split()) > 20 or len(x["texto"].split()) > 32:
                 motivos.append(f"la diapositiva {n} tiene demasiado texto (una idea por diapositiva)")
             if x["t"] is None:
                 motivos.append(f"la diapositiva {n} no dice de qué segundo del vídeo sale")

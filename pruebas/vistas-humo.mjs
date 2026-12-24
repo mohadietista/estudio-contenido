@@ -915,13 +915,13 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const v = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Vídeo con packaging', fase: 'guion', formato: 'largo' });
   let h = await ver('#/pieza/' + v.id);
   ok(/class="blk paquete"/.test(h) && /data-act="tit-add"/.test(h) && /data-act-change="mini-subir"/.test(h), 'en un vídeo de YouTube, el bloque «Título y miniatura» (vacío, para rellenar)');
-  const ruta = await datos.subirMiniatura(v.id, new Blob(['png'], { type: 'image/png' }));
+  const { ruta } = await datos.subirMiniatura(v.id, new Blob(['png'], { type: 'image/png' }));
   await datos.actualizarPieza(v.id, { titulos: [{ texto: 'Cómo ganar masa muscular', elegido: false }, { texto: 'Masa muscular sin perder velocidad', elegido: true }],
     miniaturas: [{ id: 'a', nota: 'Antes y después', ruta, elegida: true }, { id: 'b', nota: 'Solo cara', url: 'https://drive.google.com/file/d/x/view', elegida: false }] });
   await entra('u-moha'); h = await ver('#/pieza/' + v.id);
   ok((h.match(/data-act-change="tit-texto"/g) || []).length === 2 && /Título final: <b>«Masa muscular sin perder velocidad»<\/b>/.test(h), 'los títulos, con el elegido como «título final»');
   ok(/class="mini elegida"><div class="mini-img"><img src="[^"]+"/.test(h) && /Ver en Drive/.test(h), 'las miniaturas: la imagen (enlace firmado) y la de Drive; la elegida, marcada');
-  let err = ''; try { await datos.subirMiniatura(v.id, new Blob(['x'.repeat(10)], { type: 'image/gif' })); } catch (e) { err = e.message; } ok(/JPG, PNG o WebP/.test(err), 'solo JPG, PNG o WebP');
+  let err = ''; try { await datos.subirMiniatura(v.id, { size: 41 * 1024 * 1024, type: 'image/png' }); } catch (e) { err = e.message; } ok(/más de 40 MB/.test(err), 'solo se rechaza una imagen de más de 40 MB (0.22.0)');
   h = await ver('#/tablero');
   ok(/<a class="nc con-mini" href="#\/pieza\/[^"]+"><img class="nc-mini"/.test(h) || /con-mini/.test(await ver('#/tablero')), 'en el tablero, la miniatura elegida de portada');
   const r = await datos.crearPieza(S.esp.id, { canal_id: ig, titulo: 'Reel sin packaging', fase: 'guion', formato: 'reel' });
@@ -957,6 +957,24 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-ayman'); h = await ver('#/pieza/' + L.id).catch(() => '');
   ok(!/data-act="clips-pedir"|data-act="clips-hacer"/.test(h), 'un editor no saca ni elige clips');
   await entra('u-moha');
+}
+// ---------- 0.22.0 · el formato de cada clip y las miniaturas que van a Drive
+{
+  await entra('u-moha');
+  const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id, K = 'estudio-demo-v4';
+  const cambia = async f => { const db = JSON.parse(localStorage.getItem(K)); f(db); localStorage.setItem(K, JSON.stringify(db)); for (const [t, g] of globalThis.__oyentes || []) if (t === 'storage') g({ key: K }); };
+  const L = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Largo de los formatos', fase: 'grabado', formato: 'largo' });
+  await datos.subirEditado(L.id, 'https://ejemplo.test/f.mp4', 'v1').catch(() => {}); await datos.listoParaRevisar(L.id).catch(() => {}); await datos.aprobar(L.id); await datos.pedirClips(L.id);
+  await cambia(db => { db.estilos = (db.estilos || []).filter(e => !/^clip-/.test(e.clave)); }); await entra('u-moha');
+  let h = await ver('#/pieza/' + L.id); ok(!/data-clip-formato/.test(h), 'formatos: sin los estilos de clip en el espacio, no se ofrecen (como antes)');
+  await cambia(db => { for (const [k, n] of [['clip-horizontal', 'Clip · Horizontal'], ['clip-vertical', 'Clip · Vertical'], ['clip-pizarra', 'Clip · Pizarra']]) db.estilos.push({ ...(db.estilos[0] || {}), id: 'e-' + k, espacio_id: S.esp.id, clave: k, nombre: n, formato: 'vertical', estado: 'activo', secciones: {}, n_reglas: 0 });
+    db.clips_peticiones.find(x => x.pieza_id === L.id).propuestas[1].estilo = 'clip-pizarra'; });
+  await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  const el = i => (h.match(new RegExp(`value="([a-z-]+)" data-clip-formato="${i}" checked`)) || [])[1];
+  ok((h.match(/data-clip-formato="0"/g) || []).length === 3 && el(0) === 'clip-horizontal' && el(1) === 'clip-pizarra', 'formatos: tres por clip, marcado el que propone el editor (o el de siempre)');
+  const ms = [{ id: 'a', nota: '', ruta: 'x/y/a.jpg', alta: 'x/y/a-alta.jpg', elegida: true }, { id: 'b', nota: '', ruta: 'x/y/b.jpg', url: 'https://drive.google.com/file/d/b/view' }];
+  await cambia(db => { db.piezas.find(p => p.id === L.id).miniaturas = ms; }); await entra('u-moha'); h = await ver('#/pieza/' + L.id);
+  ok(/Va a Drive con el ordenador encendido/.test(h) && /href="https:\/\/drive\.google\.com\/file\/d\/b\/view"[^>]*>[^]*?Abrir en Drive/.test(h), 'miniaturas: dice si está de camino a Drive o enlaza a su archivo');
 }
 // ---------- 0.21.0 · los reels y carruseles pedidos, en «Editor» (aparte de la cola)
 {

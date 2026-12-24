@@ -592,6 +592,12 @@ Los límites de la parte 10 y de la parte 11 se añadieron como «no validados»
 Una petición «Sacar clips» de un vídeo largo: `estado` (pedida, trabajando, lista, hecha, error), `propuestas` (de 3 a 6: `desde`, `hasta`, `desde_txt`, `hasta_txt`, `duracion`, `gancho`, `porque`, `estilo`, `titulo`), `error`. La ve quien ve la pieza; la piden y eligen las funciones `pedir_clips` y `elegir_clips` (el dueño); la cambia el trabajador.
 
 
+**El formato de un clip (0.22.0, sin SQL)** es su `estilo`: `clip-horizontal`, `clip-vertical` o `clip-pizarra`. Lo propone el editor en
+`propuestas[].estilo`; si el dueño elige otro, la app lo cambia en la pieza recién creada.
+
+**`piezas.miniaturas[]` (0.22.0, sin SQL):** `ruta` es la imagen ligera (la que se ve); `alta`, la buena mientras espera a que el ordenador la
+guarde en Drive; después, `alta` desaparece y queda `url`, su enlace.
+
 **En «Editor» (0.21.0, sin SQL):** `datos.peticiones(espacio)` junta las dos tablas y enseña, de cada vídeo y tipo, solo la última:
 `trabajando`, `pedida` y `lista` siempre; `error`, 7 días; `hecha`, nunca. `creado` es la hora a la que se pidió y `actualizado`, desde
 cuándo está en ese estado. Llega sola por el tiempo real (las dos tablas ya estaban publicadas en las partes 21 y 24).

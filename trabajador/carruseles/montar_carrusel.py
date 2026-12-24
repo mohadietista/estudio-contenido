@@ -9,7 +9,8 @@ ESPEC.json:
   {"tipo": "frase|guardar", "cuenta": "@tucuenta",
    "diapos": [...],                       # frase: {"arriba", "abajo", "xa", "ya", "xb", "yb"}; guardar: {"titulo", "texto"}
    "fotos": ["/ruta/01a.jpg", ...],       # frase: dos por diapositiva (arriba y abajo); guardar: ninguna
-   "fuentes": "/ruta/a/las/letras"}       # carpeta con NunitoSans-Black.ttf y NunitoSans-ExtraBold.ttf (opcional)
+   "perfil": {"nombre": "Moha", "foto": "/ruta/cara.jpg"},   # guardar: la cabecera (opcional; sin foto, la inicial)
+   "fuentes": "/ruta/a/las/letras"}       # carpeta con las letras de LETRAS (opcional)
 Deja SALIDA/01.jpg, 02.jpg… (JPEG ligeros) y escribe sus rutas, una por línea.
 """
 import hashlib
@@ -25,7 +26,7 @@ from urllib.parse import quote
 AQUI = Path(__file__).resolve().parent
 CHROME = os.environ.get("ESTUDIO_CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 FFMPEG = os.environ.get("ESTUDIO_FFMPEG") or shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
-LETRAS = ("NunitoSans-Black.ttf", "NunitoSans-ExtraBold.ttf")
+LETRAS = ("NunitoSans-Black.ttf", "NunitoSans-ExtraBold.ttf", "inter-latin.woff2")
 MAX = {"arriba": 220, "abajo": 220, "titulo": 160, "texto": 600, "etiqueta": 48}
 
 
@@ -86,7 +87,14 @@ def comprobar(espec):
     cuenta = espec.get("cuenta", "")
     if not isinstance(cuenta, str) or len(cuenta) > 40:
         raise Mal("cuenta: texto corto")
-    return {"tipo": tipo, "diapos": limpias, "fotos": fotos, "cuenta": cuenta, "fuentes": espec.get("fuentes") or ""}
+    perfil = espec.get("perfil") or {}
+    if not isinstance(perfil, dict) or not isinstance(perfil.get("nombre", ""), str) or len(perfil.get("nombre", "")) > 40:
+        raise Mal("perfil: un nombre corto")
+    cara = perfil.get("foto") or ""
+    if cara and not (isinstance(cara, str) and Path(cara).is_absolute() and Path(cara).suffix.lower() in (".jpg", ".jpeg") and Path(cara).is_file()):
+        raise Mal("la foto del perfil no existe o no es un JPEG")
+    return {"tipo": tipo, "diapos": limpias, "fotos": fotos, "cuenta": cuenta, "fuentes": espec.get("fuentes") or "",
+            "nombre": perfil.get("nombre", ""), "cara": cara}
 
 
 def datos_de(e, n, d, fotos):
@@ -95,7 +103,8 @@ def datos_de(e, n, d, fotos):
     if e["tipo"] == "frase":
         return {"a": f"{n:02d}a.jpg", "b": f"{n:02d}b.jpg", "ta": d["arriba"], "tb": d["abajo"],
                 "xa": d["xa"], "xb": d["xb"], "ya": d["ya"], "yb": d["yb"], "za": d["za"], "zb": d["zb"]}
-    return {"n": n, "total": total, "titulo": d["titulo"], "texto": d["texto"], "cuenta": e["cuenta"]}
+    return {"n": n, "total": total, "titulo": d["titulo"], "texto": d["texto"], "cuenta": e["cuenta"], "nombre": e["nombre"],
+            "cara": "cara.jpg" if e["cara"] else ""}
 
 
 def _una_captura(url, png, n):
@@ -145,6 +154,8 @@ def montar(espec, salida):
             for n in range(1, len(e["diapos"]) + 1):
                 shutil.copyfile(e["fotos"][2 * n - 2], td / f"{n:02d}a.jpg")
                 shutil.copyfile(e["fotos"][2 * n - 1], td / f"{n:02d}b.jpg")
+        if e["tipo"] == "guardar" and e["cara"]:
+            shutil.copyfile(e["cara"], td / "cara.jpg")
         for n, d in enumerate(e["diapos"], 1):
             png = td / f"{n:02d}.png"
             url = plantilla.as_uri() + "#" + quote(json.dumps(datos_de(e, n, d, e["fotos"]), ensure_ascii=False))

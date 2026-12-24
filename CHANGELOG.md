@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.22.0 · sin publicar · Tres formatos de clip, carrusel con tu cabecera y miniaturas a Drive
+
+**Cómo se publica:** copiar los tres estilos `clip-*.md` a la skill `editar-reel` de la bóveda y unir a main. **Sin SQL.** El conector no cambia.
+
+- **Tres formatos de clip** (Moha, 24-12-2026: «hacer 3 formatos diferentes»): «Horizontal» (el de siempre), «Vertical» (él a pantalla completa, con los subtítulos de sus reels) y «Pizarra» (él abajo y arriba dibujos que aparecen según habla, o recursos). El editor propone uno por clip y se cambia al elegir, o después en la ficha. Cada formato es un estilo de edición: aprende de las correcciones como los demás.
+- Vertical y Pizarra los monta `trabajador/clips/formato_clip.py`: el Claude que edita solo escribe datos (qué dibujo, qué palabra, qué segundo) y el script los comprueba enteros. Donde el vídeo largo ya lleva un gráfico, se enseña entero.
+- **Carrusel de texto** (Moha: «te adjunto foto de como los quiero pero con letra más pequeña»): su cara, su nombre y su cuenta arriba, y el texto en párrafos cortos. La cara y el nombre de cada cuenta, en `Marca/perfiles_carrusel.json` de la biblioteca común; sin ella, la inicial.
+- **Una carpeta por vídeo de YouTube** (Moha: «Puede ser que a partir de ahora los videos de youtube vayan en una carpeta con el video más sus miniaturas y sus recursos?»): «2 · Editados para revisar/<título>/», con el editado, «Miniaturas» y «Recursos». El editado llega ahí; lo que haya en «Recursos» se le da al editor (también en los clips de ese vídeo); y se reconoce aunque se renombre. Lo que ya estaba suelto se sigue encontrando.
+- **Miniaturas de YouTube**: se suben pesen lo que pesen (antes, 2 MB como mucho). Se ajustan solas en el navegador y la buena se guarda en la carpeta del vídeo, con su enlace en la ficha. Y al revés: una imagen que se deje en esa carpeta aparece en la ficha en un par de minutos (4 por ficha). En ConteniOS queda solo una ligera, que también gasta menos tráfico.
+- **Arreglado:** el trabajador no encontraba `ffmpeg` ni `ffprobe` (la ruta que da macOS no lleva `~/.local/bin`): proponía reels y carruseles sin la transcripción por palabra y con la duración a 0. Si vuelve a fallar, lo dice en el registro.
+
 ## 0.21.0 · 24-12-2026 · Los reels y carruseles pedidos, en «Editor»
 
 Moha (24-12-2026), tras pedirlos desde el móvil y no ver nada en «Editor»: «¿No crees que deberian de psar por ella? asi vemos lo que se está haciendo».

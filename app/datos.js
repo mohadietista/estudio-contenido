@@ -106,6 +106,24 @@ export function ultimasPeticiones(filas) {
     .sort((a, b) => ORDEN_PET.indexOf(a.estado) - ORDEN_PET.indexOf(b.estado) || Date.parse(a.creado) - Date.parse(b.creado));
 }
 const porElegir = xs => (xs || []).filter(x => !x.rechazada).length;
+// 0.22.0 · una miniatura, tal como sale del diseño (hasta 40 MB): aquí, en el navegador, se hacen dos JPEG. La ligera es la que se ve en
+// ConteniOS; la buena va a su carpeta de Drive y no pasa de 1,9 MB (YouTube tampoco pide más). Así no hay límite que estorbe ni se
+// gasta tráfico enseñando la grande.
+export async function prepararMiniatura(archivo) {
+  if (archivo.size > 40 * 1024 * 1024) throw new Error('Esa imagen pesa más de 40 MB: expórtala más ligera.');
+  if (typeof document === 'undefined' || !document.createElement('canvas').getContext) return { ligera: archivo, alta: archivo };
+  const url = URL.createObjectURL(archivo), img = new Image();
+  try {
+    img.src = url; try { await img.decode(); } catch (e) { throw new Error('No se ha podido abrir esa imagen: prueba con JPG o PNG.'); }
+    const hacer = (ancho, calidad) => new Promise((ok, mal) => {
+      const k = Math.min(1, ancho / img.naturalWidth), c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? ok(b) : mal(new Error('No se ha podido preparar la imagen.')), 'image/jpeg', calidad);
+    });
+    let alta = null; for (const [a, q] of [[2560, .94], [2560, .88], [1920, .92], [1920, .85], [1280, .9], [1280, .75]]) { alta = await hacer(a, q); if (alta.size <= 1.9 * 1024 * 1024) break; }
+    return { alta, ligera: await hacer(960, .8) };
+  } finally { URL.revokeObjectURL(url); }
+}
 const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones', 'clips_peticiones', 'carruseles_peticiones'];   // 0.14.2: las propuestas de clips llegan solas; 0.19.0: y las de carruseles
 // Al salir no queda nada de esta persona en el navegador (borradores, correo, espacio, filtros…), salvo el tema (L5)
 export function borrarLocal(guardar = []) {
@@ -607,11 +625,9 @@ function motorDemo() {
     // 0.14.1 · miniaturas (parte 20): en el modo de prueba, la imagen solo vive en esta pestaña
     async subirMiniatura(piezaId, archivo) {
       const p = pieza(piezaId); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño sube miniaturas.');
-      if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error('La miniatura tiene que ser JPG, PNG o WebP.');
-      if (archivo.size > 2 * 1024 * 1024) throw new Error('Como mucho 2 MB por miniatura.');
-      const ruta = `${p.espacio_id}/${p.id}/${uid()}.${archivo.type.split('/')[1].replace('jpeg', 'jpg')}`;
-      MINI_DEMO[ruta] = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(archivo) : 'data:,';
-      return ruta;
+      const { ligera } = await prepararMiniatura(archivo), ruta = `${p.espacio_id}/${p.id}/${uid()}.jpg`;
+      MINI_DEMO[ruta] = typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(ligera) : 'data:,';
+      return { ruta };   // en la prueba no hay ordenador que la lleve a Drive
     },
     async peticiones(esp) {   // 0.21.0 · las de los vídeos que puede ver (como la RLS de las partes 21 y 24)
       exigir(rolEn(esp), 'No eres de este espacio.');
@@ -1137,12 +1153,12 @@ function motorSupabase(cfg) {
     async edicion(piezaId) { return ok(await sb.from('ediciones').select('*').eq('pieza_id', piezaId).maybeSingle()); },
     // Vista previa del cubo privado «previas»: enlace firmado de 1 h (solo lo consigue quien es miembro del espacio)
     async subirMiniatura(piezaId, archivo) {   // 0.14.1 (parte 20): al cubo privado, en <espacio>/<pieza>/<archivo>
-      if (!/^image\/(jpeg|png|webp)$/.test(archivo.type)) throw new Error('La miniatura tiene que ser JPG, PNG o WebP.');
-      if (archivo.size > 2 * 1024 * 1024) throw new Error('Como mucho 2 MB por miniatura.');
+      const { ligera, alta } = await prepararMiniatura(archivo);
       const p = ok(await sb.from('piezas').select('id, espacio_id').eq('id', piezaId).single());
-      const ruta = `${p.espacio_id}/${p.id}/${crypto.randomUUID()}.${archivo.type.split('/')[1].replace('jpeg', 'jpg')}`;
-      ok(await sb.storage.from('miniaturas').upload(ruta, archivo, { contentType: archivo.type, upsert: false }));
-      return ruta;
+      const base = `${p.espacio_id}/${p.id}/${crypto.randomUUID()}`, sube = (r, b) => sb.storage.from('miniaturas').upload(r, b, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' }).then(ok);
+      await sube(base + '.jpg', ligera);
+      try { await sube(base + '-alta.jpg', alta); } catch (e) { await sb.storage.from('miniaturas').remove([base + '.jpg']).catch(() => {}); throw e; }
+      return { ruta: base + '.jpg', alta: base + '-alta.jpg' };   // `alta` se quita sola cuando el ordenador la guarda en Drive
     },
     async urlsMiniaturas(rutas) {   // enlaces firmados (1 h), de una vez
       const rs = [...new Set((rutas || []).filter(Boolean))]; if (!rs.length) return {};

@@ -1,26 +1,30 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <!--
-ConteniOS 0.19.0 · Diapositiva «texto en negro» (1080×1350; tipo interno `guardar`). Moha (22-12-2026): «pantalla en negro con
-texto simplemente». Fondo negro liso, texto blanco y la cuenta pequeña abajo: nada más. Plantilla FIJA: el montaje solo le pasa
-los datos en el #hash como JSON y aquí se ponen con textContent (son datos: nunca HTML).
-  {"titulo": "Una idea, en grande", "texto": "Una frase que la explica.", "cuenta": "@tucuenta"}
-La letra (Nunito Sans), contenida: título de 88 px como mucho. Una cifra («200-300
-gramos», «3 o 4 kilos») no se parte entre dos líneas. «|» fuerza un salto de línea; los asteriscos de antes se quitan.
+ConteniOS 0.22.0 · Diapositiva «texto en negro» (1080×1350; tipo interno `guardar`). Moha (24-12-2026), con uno de ejemplo: «te
+adjunto foto de como los quiero pero con letra más pequeña de tamaño» y, al ver la muestra: «asi están perfectos». Fondo negro liso,
+arriba la cara redonda, el nombre y la cuenta, y debajo el texto en párrafos cortos, en letra normal. Plantilla FIJA: el montaje
+solo le pasa los datos en el #hash como JSON y aquí se ponen con textContent (son datos: nunca HTML).
+  {"titulo": "Primer párrafo.", "texto": "Segundo párrafo.", "cuenta": "@tucuenta", "nombre": "Tu nombre", "cara": "cara.jpg"}
+La letra (Inter) va a 54 px en todas; si un texto muy largo no cabe, sube la cabecera y, si hace falta, baja el tamaño. Sin cara, la
+inicial. Una cifra («200-300 gramos», «3 o 4 kilos») no se parte entre dos líneas. «|» fuerza un salto de línea.
 -->
 <style>
-@font-face{font-family:NunitoX;font-weight:900;src:url(fuentes/NunitoSans-Black.ttf)}
-@font-face{font-family:NunitoX;font-weight:700;src:url(fuentes/NunitoSans-ExtraBold.ttf)}
+@font-face{font-family:InterX;font-weight:100 900;src:url(fuentes/inter-latin.woff2)}
 *{margin:0;padding:0;box-sizing:border-box}
 body{position:relative}
-html,body{width:1080px;height:1350px;overflow:hidden;background:#000;color:#fff;font-family:NunitoX,Arial,sans-serif}
-#caja{position:absolute;left:96px;right:96px;top:120px;bottom:170px;display:flex;flex-direction:column;justify-content:center;gap:40px}
-h1{font-weight:900;line-height:1.06;letter-spacing:-.01em;white-space:pre-line;overflow-wrap:normal;text-wrap:balance}
-.texto{font-weight:700;line-height:1.28;white-space:pre-line;text-wrap:pretty}
-#cuenta{position:absolute;left:96px;bottom:72px;font-weight:700;font-size:30px;letter-spacing:.02em;color:#fff;opacity:.6}
+html,body{width:1080px;height:1350px;overflow:hidden;background:#000;color:#fff;font-family:InterX,Arial,sans-serif}
+#caja{position:absolute;left:92px;right:92px;top:350px}
+.yo{display:flex;align-items:center;gap:28px;margin-bottom:44px}
+.yo img,.yo i{width:116px;height:116px;border-radius:50%;object-fit:cover;flex:none}
+.yo i{display:grid;place-items:center;background:#26262b;font-style:normal;font-weight:700;font-size:52px}
+.yo b{display:block;font-weight:700;font-size:42px;letter-spacing:-.01em;line-height:1.2}
+.yo span{display:block;font-size:34px;color:#8b8b90;line-height:1.3}
+#t{font-size:54px;font-weight:400;line-height:1.36;letter-spacing:-.012em}
+#t p{white-space:pre-line;text-wrap:pretty;overflow-wrap:break-word}
+#t p+p{margin-top:.72em}
 </style></head><body>
-<div id="caja"><h1 id="t"></h1><div class="texto" id="x"></div></div>
-<div id="cuenta"></div>
+<div id="caja"><div class="yo"><div><b id="n"></b><span id="c"></span></div></div><div id="t"></div></div>
 <script>
 let d = {};
 try { d = JSON.parse(decodeURIComponent(location.hash.slice(1))) || {}; } catch (e) { d = {}; }
@@ -29,19 +33,21 @@ const protege = s => String(s || '').replace(/\*/g, '').slice(0, 600)
   .replace(/(\d)\s*[-–]\s*(?=\d)/g, '$1\u2011')
   .replace(/(\d)\s+(o|y|a)\s+(?=\d)/g, '$1\u00a0$2\u00a0')
   .replace(/(\d[\d.,\u2011]*)\s+(?=[%€\p{L}])/gu, '$1\u00a0')
-  .replaceAll('|', '\n');
-const t = document.getElementById('t'), x = document.getElementById('x'), caja = document.getElementById('caja');
-t.textContent = protege(d.titulo);
-x.textContent = protege(d.texto);
-if (!x.textContent.trim()) x.remove();
-document.getElementById('cuenta').textContent = String(d.cuenta || '').slice(0, 40);
-function cabe() { return caja.scrollHeight <= caja.clientHeight + 1 && t.scrollWidth <= caja.clientWidth + 1 && (!x.isConnected || x.scrollWidth <= caja.clientWidth + 1); }
-function ajustar() {   // tamaño contenido, 88 como mucho (Moha, 23-12: más pequeña); si no cabe, baja más
-  let lo = 40, hi = 88;
-  const pon = s => { t.style.fontSize = s + 'px'; if (x.isConnected) x.style.fontSize = Math.max(34, Math.round(s * .54)) + 'px'; };
-  while (hi - lo > 1) { const m = Math.floor((lo + hi) / 2); pon(m); if (cabe()) lo = m; else hi = m; }
-  pon(lo);
+  .replaceAll('|', '\n').trim();
+const t = document.getElementById('t'), caja = document.getElementById('caja'), yo = document.querySelector('.yo');
+const cuenta = String(d.cuenta || '').slice(0, 40), nombre = String(d.nombre || '').slice(0, 40) || cuenta.replace(/^@/, '');
+document.getElementById('n').textContent = nombre; document.getElementById('c').textContent = cuenta === nombre ? '' : cuenta;
+const cara = /^[\w.-]+$/.test(d.cara || '') ? document.createElement('img') : document.createElement('i');
+if (cara.tagName === 'IMG') cara.src = d.cara; else cara.textContent = (nombre[0] || '').toUpperCase();
+if (nombre) yo.prepend(cara); else yo.remove();
+for (const x of [d.titulo, d.texto]) { const s = protege(x); if (s) { const p = document.createElement('p'); p.textContent = s; t.append(p); } }
+function ajustar() {   // primero sube la cabecera; solo si ni así cabe, baja la letra
+  for (let s = 54; s >= 36; s -= 2) {
+    t.style.fontSize = s + 'px';
+    const top = Math.min(350, 1350 - 110 - caja.offsetHeight); if (top >= 110) { caja.style.top = top + 'px'; return; }
+  }
+  caja.style.top = '110px';
 }
-document.fonts.ready.then(() => { ajustar(); document.body.dataset.listo = '1'; });
+Promise.all([document.fonts.load('400 54px InterX'), document.fonts.load('700 42px InterX'), cara.decode ? cara.decode().catch(() => {}) : null]).then(() => { ajustar(); document.body.dataset.listo = '1'; });
 </script>
 </body></html>

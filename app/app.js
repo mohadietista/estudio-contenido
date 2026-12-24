@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.21.0';
-import { ico, redIco } from './iconos.js?v=0.21.0';
-import { crearBorradores, igual } from './borradores.js?v=0.21.0';
-import { crearMemoria } from './memoria.js?v=0.21.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.21.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.0';
+import { ico, redIco } from './iconos.js?v=0.22.0';
+import { crearBorradores, igual } from './borradores.js?v=0.22.0';
+import { crearMemoria } from './memoria.js?v=0.22.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.22.0';
 
-export const VERSION = '0.21.0';
+export const VERSION = '0.22.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -879,8 +879,9 @@ function bloquePaquete(p, edita, dueno, urls) {
     : `<ul class="tits-leer">${ts.map(t => `<li${t.elegido ? ' class="elegido"' : ''}>${esc(t.texto)}${t.elegido ? ' <span class="pill ok">Elegido</span>' : ''}</li>`).join('')}</ul>`;
   const mini = (m, i) => {
     const src = m.ruta ? urls[m.ruta] : null;
-    const img = src ? `<img src="${esc(src)}" alt="Miniatura ${i + 1}" loading="lazy">` : m.url ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Drive</a>` : `<span class="mini-vacia">${ico('eye')}Solo la idea</span>`;
-    return `<div class="mini${m.elegida ? ' elegida' : ''}"><div class="mini-img">${img}</div>
+    const img = src ? `<img src="${esc(src)}" alt="Miniatura ${i + 1}" loading="lazy">` : m.url && !m.ruta ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Drive</a>` : `<span class="mini-vacia">${ico('eye')}Solo la idea</span>`;
+    const drive = !m.ruta ? '' : m.url ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('folder')}Abrir en Drive</a>` : m.alta ? `<span class="mini-drive">${ico('clock')}Va a Drive con el ordenador encendido</span>` : '';
+    return `<div class="mini${m.elegida ? ' elegida' : ''}"><div class="mini-img">${img}</div>${drive}
       ${edita ? `<label class="mini-el"><input type="radio" name="mini-el" data-act-change="mini-elegir" data-i="${i}" ${m.elegida ? 'checked' : ''}>${m.elegida ? 'Elegida' : 'Elegir'}</label>
         <textarea class="inp" data-act-change="mini-nota" data-i="${i}" rows="2" maxlength="300" placeholder="Texto: 3 palabras… fondo, cara, contraste">${esc(m.nota || '')}</textarea>
         <button class="btn sm ghost danger" data-act="mini-quitar" data-i="${i}">${ico('trash')}Quitar</button>`
@@ -891,9 +892,9 @@ function bloquePaquete(p, edita, dueno, urls) {
     ${elegido && elegido.texto ? `<p class="help">Título final: <b>«${esc(elegido.texto)}»</b></p>` : ''}
     <label class="f">Miniaturas<span class="faint small"> · hasta 4 ideas, con su imagen o su enlace de Drive</span></label>
     <div class="minis">${ms.map(mini).join('')}</div>
-    ${edita && ms.length < 4 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/jpeg,image/png,image/webp" data-act-change="mini-subir" hidden></label>` : ''}
+    ${edita && ms.length < 4 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/*" data-act-change="mini-subir" hidden></label>` : ''}
       <input class="inp" id="mini-url" type="url" placeholder="o pega un enlace de Drive (o deja solo la idea)"><button class="btn sm" data-act="mini-enlace">${ico('plus')}Añadir</button></div>
-      ${dueno ? '<p class="help">JPG, PNG o WebP, hasta 2 MB. Las imágenes solo las ve quien ve la pieza.</p>' : ''}` : ''}
+      ${dueno ? '<p class="help">Súbela tal cual, sin mirar cuánto pesa: se ajusta sola para YouTube y se guarda en la carpeta de este vídeo, en Drive.</p>' : ''}` : ''}
   </section>`;
 }
 // 0.19.1 (P3) · los títulos y las miniaturas de `p` son siempre lo que hay en pantalla: cada tecla y cada botón los cambia al momento
@@ -916,20 +917,21 @@ async function guardarPaquete(a, el, ctx = S.ctx, p = S.pieza) {
   if (a === 'tit-elegir') xs = xs.map((t, j) => ({ ...t, elegido: j === i }));
   if (a === 'mini-nota' && xs[i]) xs[i].nota = el.value.trim().slice(0, 300);
   if (a === 'mini-elegir') xs = xs.map((m, j) => ({ ...m, elegida: j === i }));
-  if (a === 'mini-quitar') { const m = xs.splice(i, 1)[0]; borrar = m && m.ruta; if (m && m.elegida && xs[0]) xs[0].elegida = true; }
+  if (a === 'mini-quitar') { const m = xs.splice(i, 1)[0]; borrar = m && [m.ruta, m.alta].filter(Boolean); if (m && m.elegida && xs[0]) xs[0].elegida = true; }
   if (a === 'mini-enlace') xs.push({ id: idCorto(), nota: '', ...(u ? { url: u } : {}), elegida: !xs.length });
   p[c] = xs; anota(ctx, c, xs);
   if (!['tit-texto', 'mini-nota'].includes(a)) await repintarPaquete();
   if (a === 'tit-add') { const t = $$('[data-act-change="tit-texto"]').at(-1); if (t) t.focus(); }
-  if (await guardarTexto(ctx, c) && borrar) await datos.borrarMiniatura(borrar).catch(() => {});   // primero se guarda; después se borra la imagen
+  if (await guardarTexto(ctx, c) && borrar) for (const r of borrar) await datos.borrarMiniatura(r).catch(() => {});   // primero se guarda; después se borra la imagen
 }
 async function subirMini(s, ctx = S.ctx, p = S.pieza) {
   const f = s.files && s.files[0]; if (!f || !p) return;
+  if (s.disabled) return; s.disabled = true; const bt = s.closest('label'); if (bt) bt.classList.add('ocupado'); toast('Subiendo la miniatura…');
   try {
-    const ruta = await datos.subirMiniatura(ctx.id, f), url = await datos.urlsMiniaturas([ruta]).catch(() => ({}));
+    const { ruta, alta } = await datos.subirMiniatura(ctx.id, f), url = await datos.urlsMiniaturas([ruta]).catch(() => ({}));
     const q = S.pieza && S.pieza.id === ctx.id ? S.pieza : p; Object.assign(S.miniUrls = S.miniUrls || {}, url);   // si se ha vuelto a pintar mientras subía, la de ahora
-    q.miniaturas = [...(q.miniaturas || []), { id: idCorto(), nota: '', ruta, elegida: !(q.miniaturas || []).length }]; anota(ctx, 'miniaturas', q.miniaturas); repintarPaquete(); await guardarTexto(ctx, 'miniaturas');
-  } catch (e) { toast(motivo(e), 1); }
+    q.miniaturas = [...(q.miniaturas || []), { id: idCorto(), nota: '', ruta, ...(alta ? { alta } : {}), elegida: !(q.miniaturas || []).length }]; anota(ctx, 'miniaturas', q.miniaturas); repintarPaquete(); await guardarTexto(ctx, 'miniaturas'); toast('Miniatura subida');
+  } catch (e) { toast(motivo(e), 1); } finally { s.disabled = false; s.value = ''; if (bt) bt.classList.remove('ocupado'); }
 }
 function piezaDeOtroEspacio(p) {
   const e = S.espacios.find(x => x.id === p.espacio_id);
@@ -1315,12 +1317,12 @@ const carrEdit = pet => store.get('carr:' + pet.id, {});
 const clipEdit = pet => store.get('clip:' + pet.id, {});
 function clipDe(pet, i) {   // 0.19.0 · la propuesta de clip i con lo que haya retocado Moha (sobrevive a volver a pintar)
   const x = pet.propuestas[i], e = clipEdit(pet)[i] || {};
-  return { on: !x.rechazada && (e.on != null ? e.on : true), titulo: e.titulo != null ? e.titulo : String(x.titulo || '').replace(/\*/g, ''), gp: e.gp != null ? e.gp : x.gancho_pantalla || '' };
+  return { on: !x.rechazada && (e.on != null ? e.on : true), titulo: e.titulo != null ? e.titulo : String(x.titulo || '').replace(/\*/g, ''), gp: e.gp != null ? e.gp : x.gancho_pantalla || '', formato: e.formato || x.estilo || 'clip-horizontal' };
 }
 function guardarClip(el) {
   const pet = S.petClips; if (!pet) return;
-  const i = +(el.dataset.clipI ?? el.dataset.clipTit ?? el.dataset.clipGp), st = clipEdit(pet), e = { ...(st[i] || {}) };
-  if (el.dataset.clipI != null) e.on = el.checked; else if (el.dataset.clipTit != null) e.titulo = el.value; else e.gp = el.value;
+  const i = +(el.dataset.clipI ?? el.dataset.clipTit ?? el.dataset.clipGp ?? el.dataset.clipFormato), st = clipEdit(pet), e = { ...(st[i] || {}) };
+  if (el.dataset.clipI != null) e.on = el.checked; else if (el.dataset.clipTit != null) e.titulo = el.value; else if (el.dataset.clipFormato != null) e.formato = el.value; else e.gp = el.value;
   st[i] = e; store.set('clip:' + pet.id, st);
 }
 function carrDe(pet, i) {   // la propuesta i con lo que haya retocado Moha
@@ -1341,6 +1343,9 @@ if (typeof matchMedia === 'function' && typeof document !== 'undefined') {
 // 0.19.0 · los tramos de un clip, en el orden del montaje (los de antes, un solo tramo)
 function tramosDe(x) { return (x && Array.isArray(x.tramos) && x.tramos.length ? x.tramos : x && x.desde != null ? [{ desde: x.desde, hasta: x.hasta }] : []).map(t => ({ desde: +t.desde, hasta: +t.hasta })); }
 function tramosTxt(x) { return tramosDe(x).map(t => `${mmss(t.desde)}–${mmss(t.hasta)}`).join(' → '); }
+// 0.22.0 · los tres formatos de un clip (Moha: «hacer 3 formatos diferentes»): cada uno es un estilo de edición. El editor propone y él elige
+const FORMATOS_CLIP = [['clip-horizontal', 'Horizontal', 'El vídeo a lo ancho y el título arriba'], ['clip-vertical', 'Vertical', 'Tú a pantalla completa, con subtítulos'], ['clip-pizarra', 'Pizarra', 'Tú abajo y arriba los dibujos']];
+const formatosClip = () => FORMATOS_CLIP.filter(([k]) => (S.estilos || []).some(e => e.clave === k && (e.estado || 'activo') === 'activo'));
 const vivas = pet => pet.propuestas.map((x, i) => i).filter(i => !pet.propuestas[i].rechazada);
 const MOTIVOS = [['gancho', 'Gancho flojo'], ['nada', 'No resuelve nada'], ['contado', 'Ya lo he contado'], ['otro', 'Otro']];
 // «No me convence»: el motivo (y una nota, si quiere) se guarda y lo leen el editor y el revisor la próxima vez
@@ -1352,13 +1357,14 @@ function noConvence(tipo, pet, i) {
 }
 function rechazadaTxt(x) { const m = MOTIVOS.find(([v]) => v === x.rechazada); return `<p class="small muted nmc-hecho">${ico('x')}Descartada: ${esc(m ? m[1].toLowerCase() : 'otro motivo')}. Se tendrá en cuenta la próxima vez.</p>`; }
 function propuestasClips(pet) {
-  const viejas = pet.propuestas.length && pet.propuestas.every(x => !x.problema && !Array.isArray(x.tramos));
+  const fmts = formatosClip(), viejas = pet.propuestas.length && pet.propuestas.every(x => !x.problema && !Array.isArray(x.tramos));
   return `${viejas ? `<div class="aviso">${ico('info')}<div>Estas propuestas son del método anterior: no dicen qué problema resuelven ni las ha revisado nadie aparte. Pulsa «Buscar otros» para que vengan con el método nuevo.</div></div>` : ''}
     <p class="help" style="margin-top:0">Marca los que quieres: cada uno será un clip en la cola del editor automático. Puedes cambiar el título y el texto en pantalla. Los que no marques se descartan.</p>
     <div class="clips-prop">${pet.propuestas.map((x, i) => { const ts = tramosDe(x), dur = x.duracion || Math.round(ts.reduce((a, t) => a + t.hasta - t.desde, 0)), ed = clipDe(pet, i);
       const ab = movil() ? '' : ' open';   // 0.19.0: en el móvil, plegadas (y se abre una cada vez)
       return `<div class="clip-prop${x.rechazada ? ' fuera' : ''}"><label class="clip-sel"><input type="checkbox" data-clip-i="${i}"${x.rechazada ? ' disabled' : ed.on ? ' checked' : ''} aria-label="Hacer este clip"></label>
       <div class="grow"><textarea class="inp clip-tit crece" rows="1" data-clip-tit="${i}" maxlength="150" aria-label="Título del clip"${x.rechazada ? ' disabled' : ''}>${esc(ed.titulo)}</textarea>
+        ${!x.rechazada && fmts.length ? `<div class="clip-fmt" role="radiogroup" aria-label="Formato del clip">${fmts.map(([k, t, a]) => `<label class="chip" title="${esc(a)}"><input type="radio" name="cf-${i}" value="${k}" data-clip-formato="${i}"${ed.formato === k ? ' checked' : ''}>${t}</label>`).join('')}</div>` : ''}
         <details class="clip-det"${movil() ? ' name="clip-det"' : ''}${ab}><summary>${ico('list')}${x.problema ? 'Problema, gancho y solución' : 'Detalles'} · ${esc(String(dur))}\u00a0s<span class="grow"></span>${ico('down')}</summary>
         ${x.problema ? `<div class="clip-linea"><span class="clip-et">Problema</span>${esc(x.problema)}</div>` : ''}
         ${x.graba ? `<div class="clip-linea"><span class="clip-et">Graba este gancho</span>«${esc(x.graba)}» <span class="muted">(3-5 s a cámara; el clip espera en «Por grabar» hasta que lo subas)</span></div>`
@@ -2392,6 +2398,7 @@ function enlazarApp(app) {
     if (el.dataset.borrMin != null) { const m = leerMin(el.value); if (m != null) { el.value = mmss(m); el.nextElementSibling.textContent = ''; } return; }   // al salir, ya escrito como se va a mandar
     const d = el.dataset, ctx = S.ctx, p = S.pieza;
     if (d.carrOn != null || d.carrHueco != null) guardarCarr(el);
+    if (d.clipFormato != null) guardarClip(el);
     if (d.clipI != null) { guardarClip(el); const t = $('.clips-txt'); if (t) t.textContent = `Hacer estos clips (${$$('[data-clip-i]').filter(y => y.checked && !y.disabled).length})`; }
     if (d.red) guardarCampo(ctx, 'redes', $$('[data-red]:checked', el.closest('.redes')).map(x => x.dataset.red));
     else if (d.campo && CAMPOS_TEXTO.includes(d.campo)) { anota(ctx, d.campo, el.value); guardarTexto(ctx, d.campo); }
@@ -2662,8 +2669,11 @@ async function onClick(b) {
       if (!idx.length) { toast('Marca al menos un clip', 1); return; }
       const tits = idx.map(i => ($(`[data-clip-tit="${i}"]`) || {}).value || '');
       const gps = idx.map(i => { const g = $(`[data-clip-gp="${i}"]`); return g ? g.value.trim() : null; });   // vacío = sin texto en pantalla; null = el propuesto
-      const canalClips = ($('#clips-canal') || {}).value || null;
-      return accionQuieta(b, async () => { const r = await datos.elegirClips(pet.id, idx, tits, canalClips, gps); store.del('clip:' + pet.id); return r; }, `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
+      const canalClips = ($('#clips-canal') || {}).value || null, fms = idx.map(i => ($(`[data-clip-formato="${i}"]:checked`) || {}).value || '');
+      return accionQuieta(b, async () => { const r = await datos.elegirClips(pet.id, idx, tits, canalClips, gps); store.del('clip:' + pet.id);
+        const ids = (r && r.clips) || []; let mal = 0;   // el formato, en cada clip ya creado (si falla, sale con el propuesto y se dice)
+        await Promise.all(ids.map((c, k) => fms[k] && fms[k] !== (pet.propuestas[idx[k]].estilo || '') ? datos.actualizarPieza(c, { estilo: fms[k] }).catch(() => { mal++; }) : null));
+        if (mal) toast('Los clips están en la cola, pero no se ha podido poner el formato de alguno: elígelo en su ficha', 1); return r; }, `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
     }
     case 'clip-ver': {   // 0.19.0: los tramos, en el orden del montaje, en el vídeo de la ficha (salta de uno a otro y para al final)
       const v = $('#vv') || $('#vp');

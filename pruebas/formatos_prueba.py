@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""0.22.0 · Los formatos de un clip (formato_clip.py), las miniaturas a Drive y la ruta de ffmpeg. Sin red, Claude ni Drive.
+Uso: python3 pruebas/formatos_prueba.py   (medio minuto; monta dos clips cortos de mentira con ffmpeg)"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+tmp = Path(tempfile.mkdtemp(prefix="estudio-formatos-prueba-")).resolve()
+(tmp / "fijado").write_text("espacios=E1\ndueno_id=U-MOHA\n")
+(tmp / "drive").mkdir()
+os.environ.update(ESTUDIO_DOCS_BOVEDA=str(tmp / "docs"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co",
+                  ESTUDIO_LOG=str(tmp / "log"), ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_DRIVE=str(tmp / "drive"), ESTUDIO_EDITADOS=str(tmp / "drive/editados"), ESTUDIO_RESPALDOS=str(tmp / "resp"),
+                  ESTUDIO_DRIVE_RESPALDOS=str(tmp / "x/y/z"), PATH="/usr/bin:/bin:/usr/sbin:/sbin")   # la ruta con la que lo lanza macOS
+sys.path[:0] = [str(RAIZ / "trabajador"), str(RAIZ / "trabajador/clips")]
+import estudio_trabajador as T  # noqa: E402
+import formato_clip as F  # noqa: E402
+
+n = fallos = 0
+
+
+def ok(c, m):
+    global n, fallos
+    n += 1
+    fallos += not c
+    print("  ok  " if c else "  FALLA", m)
+
+
+print("La ruta de los programas")
+import shutil  # noqa: E402
+ok(shutil.which("ffmpeg") and shutil.which("ffprobe"), "con la ruta mínima de macOS, el trabajador encuentra ffmpeg y ffprobe")
+
+print("formato_clip: la espec")
+t = tmp / "trabajo"
+(t / "bruto").mkdir(parents=True)
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=5", "-f", "lavfi", "-i", "sine=f=300:d=5", "-c:v", "libx264", "-preset", "ultrafast",
+                "-c:a", "aac", str(t / "bruto/c.mp4")], check=True)
+(t / "p.txt").write_text("# x\n" + "\n".join(f"{i * .4:.2f}  0:00  {w}" for i, w in enumerate("hola esto es una prueba, chucharías de subtítulos {malo} fin.".split())))
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=green:s=600x600", "-frames:v", "1", str(t / "r.jpg")], check=True)
+base = {"formato": "pizarra", "video": "bruto/c.mp4", "palabras": "p.txt", "salida": "export/z.mp4",
+        "pizarra": {"celdas": [{"fila": 1, "col": 1, "dibujo": "batido", "pie": "proteína", "nota": "no tanta", "t": .3}, {"fila": 1, "col": 2, "trazos": ["M10 10 L190 190"], "t": 1.4, "color": "azul"}],
+                    "flechas": [{"fila": 1, "de": 1, "t": 1.0}]}}
+
+
+def mal(cambio, que):
+    e = json.loads(json.dumps(base))
+    cambio(e)
+    try:
+        F.comprobar(e, t)
+        ok(False, que)
+    except F.Mal:
+        ok(True, que)
+
+
+mal(lambda e: e.update(video="../../etc/hosts"), "rechaza un vídeo fuera de la carpeta")
+mal(lambda e: e.update(salida="/tmp/x.mp4"), "rechaza una salida fuera de la carpeta")
+mal(lambda e: e.update(salida="bruto/c.mp4"), "no pisa el vídeo de entrada")
+mal(lambda e: e["pizarra"]["celdas"][0].update(dibujo="no-existe"), "un dibujo que no existe: lo dice")
+mal(lambda e: e["pizarra"]["celdas"][1].update(trazos=["M0 0 L10 10 <script>"]), "un trazo con otra cosa")
+mal(lambda e: e["pizarra"]["celdas"][1].update(trazos=["M0 0 L9999 10"]), "un trazo que se sale de su caja")
+mal(lambda e: e["pizarra"]["celdas"][1].update(col=1), "dos dibujos en el mismo sitio")
+mal(lambda e: e["pizarra"]["celdas"][0].update(t=float("nan")), "un segundo que no es un número")
+mal(lambda e: e.update(arriba=[{"desde": 1, "hasta": 2, "archivo": "/etc/hosts"}]), "un recurso de fuera")
+mal(lambda e: e.update(tramos=[[2, 4], [0, 1]]), "tramos desordenados")
+ok(all(F.trazo_a_puntos(d) for ds in F.DIBUJOS.values() for d in ds), f"los {len(F.DIBUJOS)} dibujos se leen")
+o = F.comprobar({**base, "tramos": [[0, 1.2], [2, 5]], "reemplazos": {"chucharías": "chucherías"}}, t)
+g = F.grupos(F.leer_palabras(o), 4.2)
+txt = " | ".join(x[2] for x in g)
+ok("chucherías" in txt and "{" not in txt and all(len(x[2]) <= 16 for x in g) and abs(F.en_salida(o, 2.5) - 1.7) < 1e-6 and F.en_salida(o, 1.5) is None, f"subtítulos corregidos, cortos y a su tiempo tras quitar una pausa · {txt}")
+
+print("formato_clip: montar de verdad, como lo pide el buzón")
+for nombre, e in (("pizarra", {**base, "tapados": [[3, 4]], "arriba": [{"desde": 3, "hasta": 4, "archivo": "r.jpg"}], "gancho_pantalla": "Una prueba"}),
+                  ("vertical", {"formato": "vertical", "video": "bruto/c.mp4", "palabras": "p.txt", "salida": "export/v.mp4", "tramos": [[0, 2], [2.5, 5]], "gancho_pantalla": "Una prueba de texto en pantalla"})):
+    (t / f"{nombre}.json").write_text(json.dumps(e))
+    T.hacer_gpu(t, "ab" if nombre == "pizarra" else "cd", ["formato_clip", f"{nombre}.json"])
+    log = (t / ".directo" / f"gpu-{'ab' if nombre == 'pizarra' else 'cd'}.log").read_text()
+    s = t / e["salida"]
+    w, h, fps, d = F.medidas(s) if s.exists() else (0, 0, 0, 0)
+    ok((w, h) == (1080, 1920) and abs(d - (5 if nombre == "pizarra" else 4.5)) < .15 and s.with_name(s.stem + "_control.jpg").exists(), f"{nombre}: 1080×1920, {d:.2f} s y su hoja de control · {log.strip()[-160:]}")
+from PIL import Image  # noqa: E402
+
+
+def foto(s, seg):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(seg), "-i", str(s), "-frames:v", "1", str(tmp / "f.png")], check=True)
+    return Image.open(tmp / "f.png").convert("RGB")
+
+
+im = foto(t / "export/z.mp4", 2.7)
+ok(min(im.getpixel((20, 20))) > 235 and sum(1 for x in range(0, 1080, 4) for y in range(150, 900, 4) if max(im.getpixel((x, y))) < 110) > 150, "la pizarra es clara y a los 2,7 s ya hay dibujos")
+r_ = foto(t / "export/z.mp4", 3.5).getpixel((540, 480))
+ok(r_[1] > 90 and r_[0] < 60, f"el recurso sale arriba en su momento · {r_}")
+(t / "mala.json").write_text(json.dumps({**base, "video": "/etc/hosts"}))
+T.hacer_gpu(t, "ef", ["formato_clip", "mala.json"])
+ok((t / ".directo/gpu-ef.fin").read_text() != "0" and "Espec no válida" in (t / ".directo/gpu-ef.log").read_text(), "una espec mala no se monta y dice por qué")
+
+print("La ficha del clip, con su formato")
+E, P = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+clip = {"id": P, "formato": "clip", "estilo": "clip-vertical", "indicaciones": "Clip del vídeo. En vertical, con subtítulos grandes.", "clip_de": {"desde": 1, "hasta": 9}}
+f1 = T.ficha_de_trabajo(clip, t, []).read_text()
+ok("estilos/clip-vertical.md" in f1 and "subtítulos grandes" not in f1, "con formato: su estilo manda y ya no pide subtítulos grandes")
+f2 = T.ficha_de_trabajo({**clip, "estilo": "natural"}, t, []).read_text()
+ok("paso 11" in f2 and "subtítulos grandes" in f2, "sin formato: como antes")
+
+print("Las miniaturas, a Drive")
+
+
+class SB:
+    def __init__(self):
+        self.p = {"id": P, "espacio_id": E, "titulo": "Cómo ganar masa: guía / 2026", "borrado": None,
+                  "miniaturas": [{"id": "abc123", "nota": "", "ruta": f"{E}/{P}/a.jpg", "alta": f"{E}/{P}/a-alta.jpg", "elegida": True}, {"id": "zzz", "nota": "idea"}]}
+        self.cubo, self.bajadas = {f"{E}/{P}/a-alta.jpg": b"\xff\xd8" + b"x" * 5000}, 0
+
+    def consulta(self, tabla, q):
+        return [json.loads(json.dumps(self.p))] if tabla == "piezas" else []
+
+    def bajar(self, cubo, ruta):
+        self.bajadas += 1
+        return self.cubo[ruta]
+
+    def borrar_de(self, cubo, rutas):
+        for x in rutas:
+            self.cubo.pop(x, None)
+
+    def cambiar(self, tabla, cambios, **eq):
+        self.p.update(cambios)
+
+
+sb = SB()
+T.mis_espacios = lambda _s: [E]
+enlaces = [None]
+T.enlace_original = lambda x: enlaces[0]
+ok(T.miniaturas_a_drive(sb) == 0 and sb.p["miniaturas"][0].get("alta") and len(sb.cubo) == 1 and len(list((tmp / "drive/editados").glob("*/Miniaturas/*.jpg"))) == 1,
+   "guardada, pero sin enlace de Drive todavía: no se borra nada del cubo y se vuelve a mirar")
+enlaces[0] = "https://drive.google.com/file/d/abc/view"
+sb.p["miniaturas"].append({"id": "nueva", "nota": "la acaba de añadir Moha"})
+ok(T.miniaturas_a_drive(sb) == 1 and sb.bajadas == 1, "con enlace: hecha, sin bajarla otra vez")
+m = sb.p["miniaturas"]
+ok(m[0]["url"] == enlaces[0] and "alta" not in m[0] and m[0]["ruta"] and m[0]["elegida"] and len(m) == 3 and not sb.cubo, "se apunta el enlace, se quita la grande del cubo y las demás no se tocan")
+d1 = T.carpeta_video(sb.p)
+ok(T.carpeta_video({**sb.p, "titulo": "Otro título"}) == d1 and T.carpeta_video({"id": "33333333-0000-0000-0000-000000000000", "titulo": sb.p["titulo"]}) != d1,
+   f"la carpeta del vídeo es siempre la misma, y otro vídeo con igual título tiene la suya · {d1.name}")
+sb.p["miniaturas"] = [{"id": "x", "alta": f"{E}/99999999-9999-9999-9999-999999999999/a-alta.jpg"}, {"id": "y", "alta": "../../x.jpg"}]
+ok(T.miniaturas_a_drive(sb) == 0 and sb.bajadas == 1, "una ruta de otra pieza, o rara, no se baja")
+
+print("La carpeta de cada vídeo: lo que deja Moha")
+import time  # noqa: E402
+sb = SB()
+sb.p.update(miniaturas=[], titulo="Mi vídeo: de prueba")
+(tmp / "cache/carpetas-videos.json").unlink()   # otro vídeo, sin carpeta todavía
+subidas = {}
+sb.subir_a = lambda cubo, ruta, datos, tipo: subidas.update({ruta: datos})
+ids = {}
+T._id_drive = lambda x: ids.setdefault(Path(x).name, "id" + "0" * 9 + str(len(ids)))
+T.enlace_original = lambda x: f"https://drive.google.com/file/d/{T._id_drive(x)}/view"
+c = T.EDITADOS_DRIVE / "Mi vídeo de prueba"
+(c / "Recursos").mkdir(parents=True)
+(c / "Miniaturas").mkdir()
+viejo = time.time() - 300
+
+
+def deja(x, tam="1600x900"):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=blue:s={tam}", "-frames:v", "1", str(x)], check=True)
+    os.utime(x, (viejo, viejo))
+
+
+for k in range(5):
+    deja(c / (f"Gemini {k}.png" if k % 2 else f"Miniaturas/otra {k}.jpg"))
+deja(c / "Recursos/arroz (1).jpg")
+_ahora = T.datetime
+
+
+class Luego(_ahora):   # como si hubieran pasado dos minutos (el ctime no se puede falsear)
+    @classmethod
+    def now(cls, tz=None):
+        return _ahora.now(tz) + T.timedelta(minutes=2)
+
+
+T.datetime = Luego
+ok(T.recoger_miniaturas(sb) == 4 and len(subidas) == 4 and all(r_.startswith(f"{E}/{P}/") and len(b) < 200_000 for r_, b in subidas.items()), "las imágenes sueltas o en «Miniaturas» van a la ficha, ligeras (4 como mucho; la quinta espera)")
+m = sb.p["miniaturas"]
+ok(not any(x.get("elegida") for x in m) and all(x["url"].startswith("https://drive.google.com/") and "alta" not in x for x in m), "cada una con su enlace, y ninguna elegida: la elige Moha")
+ok(T.recoger_miniaturas(sb) == 0 and len(subidas) == 4, "no entran dos veces")
+sb.p["miniaturas"] = m[1:]
+ok(T.recoger_miniaturas(sb) == 1 and len({x["ruta"] for x in sb.p["miniaturas"]} & {m[0]["ruta"]}) == 0, "si quita una, entra la que esperaba (y la quitada no vuelve)")
+(c / "Gemini 1.png").rename(c / "Miniaturas/Gemini 1.png")
+sb.p["miniaturas"] = []
+ok(T.recoger_miniaturas(sb) == 0, "una que solo ha cambiado de sitio no vuelve a entrar")
+deja(T.EDITADOS_DRIVE / "Mi vídeo de prueba/a medias.png")
+T.datetime = _ahora
+ok(T.recoger_miniaturas(sb) == 0, "la que está llegando, se espera")
+c.rename(T.EDITADOS_DRIVE / "V20 lo que sea")
+ids["V20 lo que sea"] = ids["Mi vídeo de prueba"]
+ok(T.carpeta_video(sb.p, crear=False) == T.EDITADOS_DRIVE / "V20 lo que sea", "si Moha renombra la carpeta, se la sigue reconociendo")
+c = T.EDITADOS_DRIVE / "V20 lo que sea"
+(c / "v1.mp4").write_bytes(b"x")
+(c / "Recursos/toma.mp4").write_bytes(b"y")
+ok([x.name for x in T.editados_de(sb.p)] == ["v1.mp4"], "el editado se encuentra en su carpeta (los vídeos de «Recursos» no cuentan)")
+t2 = tmp / "trabajo2"
+t2.mkdir()
+ok(T.copiar_recursos(sb.p, t2) == 2 and T.copiar_recursos(sb.p, t2) == 0 and (t2 / "recursos/arroz 1.jpg").exists(), "los recursos, a la carpeta de trabajo, una sola vez")
+ok("arroz 1.jpg" in T.ficha_de_trabajo({**sb.p, "formato": "largo"}, t2, []).read_text(), "y el editor sabe que los tiene")
+
+print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
+sys.exit(1 if fallos else 0)
