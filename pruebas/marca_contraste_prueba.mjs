@@ -21,7 +21,7 @@ const man = JSON.parse(readFileSync(join(RAIZ, 'app', 'manifest.webmanifest'), '
 const index = readFileSync(join(RAIZ, 'app', 'index.html'), 'utf8');
 ok(man.name === 'ConteniOS' && man.short_name === 'ConteniOS' && man.theme_color === '#111114', 'el manifiesto se llama ConteniOS, con el fondo oscuro grafito (0.13.1)');
 ok(/<title>ConteniOS<\/title>/.test(index) && /apple-mobile-web-app-title" content="ConteniOS"/.test(index) && /favicon-32\.png/.test(index), 'título, nombre en la pantalla de inicio y favicon');
-ok(/fill="#130E1F"/.test(readFileSync(join(RAIZ, 'app', 'icon.svg'), 'utf8')) && /#C8F031/.test(readFileSync(join(RAIZ, 'app', 'icon.svg'), 'utf8')), 'el icono es el de MZ1 (noche, C lavanda y play lima)');
+ok(/fill="#0A0A0A"/.test(readFileSync(join(RAIZ, 'app', 'icon.svg'), 'utf8')) && /#C8F031/.test(readFileSync(join(RAIZ, 'app', 'icon.svg'), 'utf8')), 'el icono es el de MZ1 (fondo negro, C lavanda y play lima)');
 const lima = [...css.matchAll(/([^{}]+)\{[^}]*background(?:-color)?:\s*#C8F031/gi)].map(m => m[1].trim());
 ok(!lima.length, 'la lima no se usa de fondo directo en ningún sitio (solo a través del botón principal en oscuro)' + (lima.length ? ': ' + lima.join(', ') : ''));
 ok(!/#0077B6|#39C6FF|0,\s*119,\s*182|57,\s*198,\s*255/i.test(css), 'no queda el azul de antes en los estilos');

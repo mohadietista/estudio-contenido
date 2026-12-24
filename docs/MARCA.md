@@ -11,7 +11,7 @@ Desde la 0.13.0 la app se llama **ConteniOS** (antes «Estudio de contenido»). 
 
 | Archivo | Qué es |
 |---|---|
-| `app/icon.svg`, `app/icon-512.png`, `app/icon-192.png` | El icono: noche violeta, la C en lavanda clara y el play en lima. 192 y 512 sirven también como «maskable». |
+| `app/icon.svg`, `app/icon-512.png`, `app/icon-192.png` | El icono: fondo negro `#0A0A0A` (desde la 0.22.2; antes, noche violeta), la C en lavanda clara y el play en lima. 192 y 512 sirven también como «maskable». |
 | `app/apple-touch-icon.png` (180), `app/favicon-32.png` | El icono del iPhone y el de la pestaña (además de `icon.svg`). |
 | `app/marca/logotipo-claro.svg`, `logotipo-oscuro.svg` | El logotipo con «OS» en su caja: en la barra lateral, al entrar y en la portada de la guía. |
 | `app/marca/simbolo-claro.svg`, `simbolo-oscuro.svg` | Solo el símbolo, de una tinta. |

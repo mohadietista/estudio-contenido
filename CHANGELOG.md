@@ -1,10 +1,11 @@
 # Cambios
 
-## 0.22.2 · 24-12-2026 · Icono con las esquinas redondeadas
+## 0.22.2 · 24-12-2026 · Icono negro y con las esquinas redondeadas
 
 **Cómo se publica:** unir a main. **Sin SQL.**
 
 - El icono de la pestaña y de los accesos del navegador (`icon.svg` y `favicon-32.png`) lleva las esquinas redondeadas, como Nutri OS y x10 (Moha: «¿Podemos cambiarlo y hacerlo así redondeado que es más bonito?»). Los del móvil (192, 512 y 180) siguen cuadrados a propósito: el teléfono los redondea él.
+- Fondo negro (`#0A0A0A`) en todos los iconos, también los del móvil; antes, noche violeta (Moha: «porque es asi como azul oscuro? me gusta más negro»). Los colores de la app no cambian.
 
 ## 24-12-2026 · Los clips salen sin los gráficos del vídeo largo (solo el trabajador; la app sigue en la 0.22.1)
 
