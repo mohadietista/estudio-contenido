@@ -51,7 +51,7 @@ huella = lambda: {n: hashlib.sha1((panel / n).read_bytes()).hexdigest() for n in
 antes = huella()
 huella_reales = {n: hashlib.sha1((PANEL_REAL / n).read_bytes()).hexdigest() for n in NOMBRES} if reales else {}
 
-os.environ.update(ESTUDIO_DOCS_BOVEDA=str(tmp / "docs-boveda"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+os.environ.update(ESTUDIO_EDITADOS=str(tmp / "drive-editados"), ESTUDIO_DOCS_BOVEDA=str(tmp / "docs-boveda"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_PANEL_DIR=str(panel),
                   ESTUDIO_ENTRADA=str(tmp / "no-existe"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))

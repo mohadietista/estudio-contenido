@@ -37,7 +37,7 @@ else:   # muestra con la misma forma
     (skills / CARPETAS[1] / "_plantilla.md").write_text("# Estilo de edición: <nombre>\n")
 huella_reales = {str(f): hashlib.sha1(f.read_bytes()).hexdigest() for c in CARPETAS for f in (REALES / c).glob("*.md")} if reales else {}
 
-os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+os.environ.update(ESTUDIO_EDITADOS=str(tmp / "drive-editados"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_SKILLS=str(skills),
                   ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_ENTRADA=str(tmp / "no-existe"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))

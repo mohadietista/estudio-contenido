@@ -240,6 +240,9 @@ aprobar sin que el dueño lo pida, leer datos de clientes ni enseñar claves.
 
 ## Lo que se guarda en el dispositivo (0.20.0)
 
+- **Los enlaces firmados** (`estudio-firmas`, 0.22.1): los de vistas previas, miniaturas y carruseles que ya ha visto esa persona. Valen 12 horas (antes 1, y no se
+  guardaban) para que el navegador no se baje lo mismo cada vez. Consecuencia: a quien se quita del equipo le puede valer un enlace que ya tenía hasta 12 horas; no
+  consigue ninguno nuevo. Se borran al cerrar sesión y no se usan con otra cuenta.
 - **La foto** (`estudio-foto`): la lista de piezas, el equipo, los canales y los estilos del último espacio, para abrir al instante. Solo se enseña si hay una sesión guardada; si resulta ser de otra persona, se borra. No lleva enlaces firmados ni mensajes.
 - **Los borradores** (`estudio-borr:…`): lo escrito y aún sin guardar.
 - Al cerrar sesión se borra todo (menos el tema y la hora de salida, `contenios-salida`, que avisa a las demás pestañas para que se cierren y se vacíen). También sin conexión: la sesión se borra del dispositivo; el servidor no se entera hasta que caduca. Si a alguien se le quita el acceso, en su dispositivo puede verse lo último hasta que la app vuelve a tener conexión; entonces se borra.

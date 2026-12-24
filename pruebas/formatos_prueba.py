@@ -188,6 +188,7 @@ ok(T.miniaturas_a_drive(sb) == 0 and sb.bajadas == 1, "una ruta de otra pieza, o
 
 print("La carpeta de cada vídeo: lo que deja Moha")
 import time  # noqa: E402
+T.MAX_MINIATURAS = 4   # para probar qué pasa cuando no caben
 sb = SB()
 sb.p.update(miniaturas=[], titulo="Mi vídeo: de prueba")
 (tmp / "cache/carpetas-videos.json").unlink()   # otro vídeo, sin carpeta todavía

@@ -28,7 +28,7 @@ do $$ begin
     alter table piezas add constraint piezas_titulos_validos check (_paquete_valido(titulos, 5, 'texto'));
   end if;
   if not exists (select 1 from pg_constraint where conname = 'piezas_miniaturas_validas') then
-    alter table piezas add constraint piezas_miniaturas_validas check (_paquete_valido(miniaturas, 4, 'nota'));
+    alter table piezas add constraint piezas_miniaturas_validas check (_paquete_valido(miniaturas, 4, 'nota'));   -- desde la parte 26, 10
   end if;
 end $$;
 

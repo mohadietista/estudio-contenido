@@ -124,6 +124,28 @@ export async function prepararMiniatura(archivo) {
     return { alta, ligera: await hacer(960, .8) };
   } finally { URL.revokeObjectURL(url); }
 }
+// 0.22.1 · los enlaces firmados se guardan en el dispositivo y se reutilizan 11 horas (valen 12): con el mismo enlace, el navegador aprovecha
+// lo que ya se bajó. Antes cambiaban cada vez que se abría la app y se volvía a bajar todo. Son de la persona: al salir, se borran.
+const DURA_FIRMA = 12 * 3600, CLAVE_FIRMAS = 'estudio-firmas';
+export function crearFirmas() {
+  let de = null, m = {};
+  const guarda = () => { try { localStorage.setItem(CLAVE_FIRMAS, JSON.stringify({ de, m })); } catch (e) { /* sin sitio: solo mientras la app esté abierta */ } };
+  const abre = yo => { if (de === yo) return; de = yo; m = {}; try { const x = JSON.parse(localStorage.getItem(CLAVE_FIRMAS)); if (x && x.de === yo) m = x.m || {}; } catch (e) { /* nada */ } };
+  return {
+    // las que ya hay (de esa persona) y las que faltan; `firma(faltan)` devuelve { ruta: enlace }
+    async lee(yo, cubo, rutas, firma) {
+      if (!yo) return firma(rutas); abre(yo); const ya = Date.now(), k = r => cubo + ':' + r, faltan = rutas.filter(r => !(m[k(r)] && m[k(r)].h > ya));
+      if (faltan.length) {
+        const o = await firma(faltan); if (de !== yo) return o;   // entre medias ha salido
+        for (const r of faltan) if (o[r]) m[k(r)] = { u: o[r], h: ya + (DURA_FIRMA - 3600) * 1000 };
+        for (const x of Object.keys(m)) if (m[x].h <= ya) delete m[x]; const ks = Object.keys(m); if (ks.length > 400) ks.slice(0, ks.length - 400).forEach(x => delete m[x]); guarda();
+      }
+      return Object.fromEntries(rutas.filter(r => m[k(r)]).map(r => [r, m[k(r)].u]));
+    },
+    quita(rutas) { for (const x of Object.keys(m)) if (rutas.some(r => x.endsWith(':' + r))) delete m[x]; guarda(); },
+    vacia() { m = {}; de = null; try { localStorage.removeItem(CLAVE_FIRMAS); } catch (e) { /* nada */ } },
+  };
+}
 const TABLAS_VIVO = ['piezas', 'versiones', 'correcciones', 'mensajes', 'miembros', 'canales', 'editor_estado', 'ediciones', 'clips_peticiones', 'carruseles_peticiones'];   // 0.14.2: las propuestas de clips llegan solas; 0.19.0: y las de carruseles
 // Al salir no queda nada de esta persona en el navegador (borradores, correo, espacio, filtros…), salvo el tema (L5)
 export function borrarLocal(guardar = []) {
@@ -1055,7 +1077,7 @@ function motorSupabase(cfg) {
   const suave = (error, valor, def) => { if (error && deRed(error)) throw new SinRed(); return error ? def : valor; };   // «esa parte aún no está» no es lo mismo que «no hay red»: sin red, se queda lo que se sabía
   const traducir = e => { if (deRed(e)) return new SinRed(); const m = nombreNuevo(String(e.message || e)); if (/permission|policy|42501|sin permiso/i.test(m)) return new SinPermiso(m.replace(/^.*sin permiso:?\s*/i, '') || undefined); return new Error(m); };
   const contar = (piezas, abiertas) => { const n = {}; abiertas.forEach(c => { n[c.pieza_id] = (n[c.pieza_id] || 0) + 1; }); return piezas.map(p => ({ ...p, correcciones_abiertas: n[p.id] || 0 })); };
-  let yoId = null, salida = 0; const firmadas = new Map(), SESION = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`, SALIDA = 'contenios-salida';
+  let yoId = null, salida = 0; const firmadas = crearFirmas(), SESION = `sb-${new URL(cfg.url).hostname.split('.')[0]}-auth-token`, SALIDA = 'contenios-salida';
   const quitarSesion = () => { try { for (const k of [SESION, SESION + '-code-verifier', SESION + '-user']) localStorage.removeItem(k); } catch (e) { /* da igual */ } };
   // 0.20.0 · lo que pasa en otra pestaña: si allí se cierra la sesión (o entra otra persona), aquí también
   window.addEventListener('storage', e => {
@@ -1082,9 +1104,9 @@ function motorSupabase(cfg) {
       const mia = ++salida; motor.saliendo = true;
       const fin = sb.auth.signOut().catch(() => {}).then(() => { if (salida === mia) quitarSesion(); });   // si termina tarde, la sesión no vuelve
       await Promise.race([fin, new Promise(r => setTimeout(r, 4000))]);
-      yoId = null; quitarSesion(); borrarLocal(); try { localStorage.setItem(SALIDA, String(Date.now())); } catch (e) { /* da igual */ } motor.saliendo = false;
+      yoId = null; firmadas.vacia(); quitarSesion(); borrarLocal(); try { localStorage.setItem(SALIDA, String(Date.now())); } catch (e) { /* da igual */ } motor.saliendo = false;
     },
-    olvidarFirmas() { firmadas.clear(); },
+    olvidarFirmas() { firmadas.vacia(); },
     // 0.6.0 (H3/L3): cada tabla, solo lo de este espacio (filtro en el servidor), y el aviso dice qué tabla cambió y la fila
     // (la app la aplica sin recargarlo todo). Con la pestaña oculta, el canal se cierra; al volver, se recarga una vez.
     escuchar(esp, f) {
@@ -1160,12 +1182,11 @@ function motorSupabase(cfg) {
       try { await sube(base + '-alta.jpg', alta); } catch (e) { await sb.storage.from('miniaturas').remove([base + '.jpg']).catch(() => {}); throw e; }
       return { ruta: base + '.jpg', alta: base + '-alta.jpg' };   // `alta` se quita sola cuando el ordenador la guarda en Drive
     },
-    async urlsMiniaturas(rutas) {   // enlaces firmados (1 h), de una vez
+    async urlsMiniaturas(rutas) {   // enlaces firmados, de una vez
       const rs = [...new Set((rutas || []).filter(Boolean))]; if (!rs.length) return {};
-      const { data } = await sb.storage.from('miniaturas').createSignedUrls(rs, 3600);
-      const o = {}; (data || []).forEach(x => { if (x.signedUrl) o[x.path] = x.signedUrl; }); return o;
+      return firmadas.lee(yoId, 'miniaturas', rs, async f => { const { data } = await sb.storage.from('miniaturas').createSignedUrls(f, DURA_FIRMA); const o = {}; (data || []).forEach(x => { if (x.signedUrl) o[x.path] = x.signedUrl; }); return o; });
     },
-    async borrarMiniatura(ruta) { if (ruta) await sb.storage.from('miniaturas').remove([ruta]); },
+    async borrarMiniatura(ruta) { if (ruta) firmadas.quita([ruta]); if (ruta) await sb.storage.from('miniaturas').remove([ruta]); },
     // 0.14.2 · «Sacar clips» (parte 21)
     // 0.21.0 · todas las del espacio (la RLS deja ver solo las de los vídeos de uno). Las propuestas pesan: solo se piden las de «lista»
     async peticiones(esp) {
@@ -1190,17 +1211,19 @@ function motorSupabase(cfg) {
     async elegirCarruseles(peticionId, elegidas, canalId) { return ok(await sb.rpc('elegir_carruseles', { p_peticion: peticionId, p_elegidas: elegidas, p_canal: canalId || null })); },
     async descartarCarruseles(peticionId) { ok(await sb.rpc('descartar_carruseles', { p_peticion: peticionId })); },
     async rehacerCarrusel(piezaId, negro) { ok(await sb.rpc('rehacer_carrusel', { p_pieza: piezaId, p_negro: !!negro })); },
-    async urlsCarrusel(rutas) {   // enlaces firmados (1 h) para ver y para descargar, de una vez
+    async urlsCarrusel(rutas) {   // enlaces firmados para ver y para descargar, de una vez
       const rs = [...new Set((rutas || []).filter(Boolean))]; if (!rs.length) return {};
-      const [v, b] = await Promise.all([sb.storage.from('carruseles').createSignedUrls(rs, 3600), sb.storage.from('carruseles').createSignedUrls(rs, 3600, { download: true })]);
-      const o = {}; ((v && v.data) || []).forEach(x => { if (x.signedUrl) o[x.path] = { ver: x.signedUrl, bajar: x.signedUrl }; });
-      ((b && b.data) || []).forEach(x => { if (x.signedUrl && o[x.path]) o[x.path].bajar = x.signedUrl; }); return o;
+      return firmadas.lee(yoId, 'carruseles', rs, async f => {
+        const [v, b] = await Promise.all([sb.storage.from('carruseles').createSignedUrls(f, DURA_FIRMA), sb.storage.from('carruseles').createSignedUrls(f, DURA_FIRMA, { download: true })]);
+        const o = {}; ((v && v.data) || []).forEach(x => { if (x.signedUrl) o[x.path] = { ver: x.signedUrl, bajar: x.signedUrl }; });
+        ((b && b.data) || []).forEach(x => { if (x.signedUrl && o[x.path]) o[x.path].bajar = x.signedUrl; }); return o;
+      });
     },
 
     async previaUrl(ruta) {
-      if (!ruta) return null; const c = firmadas.get(ruta); if (c && c.hasta > Date.now()) return c.url;
-      const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, 3600)); const url = d && d.signedUrl;
-      if (url) firmadas.set(ruta, { url, hasta: Date.now() + 50 * 60000 }); return url || null;
+      if (!ruta) return null;
+      const o = await firmadas.lee(yoId, 'previas', [ruta], async () => { const d = ok(await sb.storage.from('previas').createSignedUrl(ruta, DURA_FIRMA)); return d && d.signedUrl ? { [ruta]: d.signedUrl } : {}; });
+      return o[ruta] || null;
     },
     async moverPieza(id, fecha, hora, senal) { let q = sb.rpc('mover_pieza', { p_pieza: id, p_fecha: fecha === undefined ? null : (fecha || null), p_hora: hora === undefined ? null : (hora || null), p_cambiar_fecha: fecha !== undefined, p_cambiar_hora: hora !== undefined }); if (senal && q.abortSignal) q = q.abortSignal(senal); ok(await q); },
     async quitarMiembro(esp, miembroId) { ok(await sb.rpc('quitar_miembro', { p_miembro: miembroId })); },

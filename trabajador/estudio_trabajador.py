@@ -230,9 +230,11 @@ class Supa:
     def cambiar(self, tabla, cambios, **eq):
         return self._t("PATCH", f"/rest/v1/{tabla}?" + self._q(**eq), cambios, {"Prefer": "return=minimal"})
 
+    # 0.22.1: «3600» a secas no es una cabecera válida y Supabase no la mandaba: el navegador no guardaba nada. Los nombres llevan la huella
+    # del contenido o la versión, así que un archivo no cambia nunca bajo el mismo nombre
     def subir(self, ruta, contenido):
         return self._t("POST", f"/storage/v1/object/{CUBO}/{urllib.parse.quote(ruta)}", contenido,
-                       {"Content-Type": "video/mp4", "x-upsert": "true", "Cache-Control": "3600"})
+                       {"Content-Type": "video/mp4", "x-upsert": "true", "Cache-Control": GUARDA})
 
     def consulta(self, tabla, q):
         """GET con filtros de PostgREST ya escritos (in., is., order…)."""
@@ -258,7 +260,7 @@ class Supa:
 
     def subir_a(self, cubo, ruta, contenido, tipo):
         return self._t("POST", f"/storage/v1/object/{cubo}/{urllib.parse.quote(ruta)}", contenido,
-                       {"Content-Type": tipo, "x-upsert": "true", "Cache-Control": "3600"})
+                       {"Content-Type": tipo, "x-upsert": "true", "Cache-Control": GUARDA})
 
     def bajar(self, cubo, ruta):
         return self._t("GET", f"/storage/v1/object/{cubo}/{urllib.parse.quote(ruta)}", None, {"X-Crudo": "1"})
@@ -816,7 +818,10 @@ EDITADOS_DRIVE = Path(os.environ.get("ESTUDIO_EDITADOS", DRIVE / "2 · Editados 
 RUTA_ALTA = re.compile(r"([0-9a-f-]{36})/([0-9a-f-]{36})/[0-9a-zA-Z_-]{1,70}\.(jpg|png|webp)")
 IMAGENES = (".jpg", ".jpeg", ".png", ".webp")
 VIDEOS_CARPETA = (".mp4", ".mov", ".m4v")
-MAX_MINIATURAS = 4   # las que admite una ficha (parte 20)
+MAX_MINIATURAS = 10   # las que admite una ficha (parte 26; antes, 4)
+
+
+GUARDA = "max-age=2592000"   # 30 días en el navegador
 
 
 def _json_apunta(nombre, cambios):

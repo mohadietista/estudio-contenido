@@ -232,6 +232,7 @@ h1.ptitle[contenteditable=true]:focus{background:var(--hover);box-shadow:0 0 0 2
 .vprev video,.vprev iframe{display:block;width:100%;max-height:70vh;background:#000;border-radius:var(--r2);border:0}
 .vprev iframe{aspect-ratio:9/16;max-height:62vh;max-width:380px;margin:0 auto}
 .vprev video{max-width:100%;margin:0 auto}
+.vprev video.espera{aspect-ratio:16/9;object-fit:contain}
 .vtag{font-size:var(--l2);color:var(--muted);font-weight:600;margin-bottom:6px}
 .minuto{width:84px;flex:none;text-align:center;font-variant-numeric:tabular-nums}
 .borrador{display:flex;flex-direction:column;gap:8px;margin-top:8px}

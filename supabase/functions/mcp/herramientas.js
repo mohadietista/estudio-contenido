@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.21.0';
+export const VERSION_CONECTOR = '0.22.1';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -436,9 +436,9 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
   {   // 0.14.1 (parte 20) · Moha: «para Youtube, para las fichas habría que dejar un hueco para las miniaturas y los títulos»
     nombre: 'titulos_y_miniaturas', titulo: 'Títulos y miniaturas de un vídeo',
-    descripcion: 'Pone las opciones de título (hasta 5) y las ideas de miniatura (hasta 4, solo texto: qué se ve, el texto de 3 palabras…; las imágenes se suben desde la app) de una pieza, y cuál es la elegida (1, 2…). «modo»: «añadir» (por defecto, detrás de las que ya hay) o «sustituir». Solo quien puede cambiar la ficha (el dueño).',
+    descripcion: 'Pone las opciones de título (hasta 5) y las ideas de miniatura (hasta 10, solo texto: qué se ve, el texto de 3 palabras…; las imágenes se suben desde la app) de una pieza, y cuál es la elegida (1, 2…). «modo»: «añadir» (por defecto, detrás de las que ya hay) o «sustituir». Solo quien puede cambiar la ficha (el dueño).',
     parametros: { pieza_id: { tipo: 'uuid' }, titulos: { tipo: 'textos', n: 5, max: 150, opcional: true }, titulo_elegido: { tipo: 'entero', min: 1, max: 5, opcional: true },
-      miniaturas: { tipo: 'textos', n: 4, max: 300, opcional: true }, miniatura_elegida: { tipo: 'entero', min: 1, max: 4, opcional: true }, modo: { tipo: 'enum', valores: ['añadir', 'sustituir'], opcional: true } },
+      miniaturas: { tipo: 'textos', n: 10, max: 300, opcional: true }, miniatura_elegida: { tipo: 'entero', min: 1, max: 10, opcional: true }, modo: { tipo: 'enum', valores: ['añadir', 'sustituir'], opcional: true } },
     anotaciones: ESCRIBE,
     async ejecutar(sb, a) {
       const p = await piezaVisible(sb, a.pieza_id, 'id,titulo,fase,titulos,miniaturas');
@@ -446,9 +446,9 @@ const HERRAMIENTAS_ESCRIBIR = [
       const sust = a.modo === 'sustituir';
       const limpia = (xs, n, max) => (Array.isArray(xs) ? xs : []).map(x => String(x || '').trim().slice(0, max)).filter(Boolean).slice(0, n);
       let ts = [...(sust && a.titulos ? [] : (p.titulos || [])), ...limpia(a.titulos, 5, 150).map(texto => ({ texto, elegido: false }))];
-      let ms = [...(sust && a.miniaturas ? [] : (p.miniaturas || [])), ...limpia(a.miniaturas, 4, 300).map(nota => ({ id: Math.random().toString(36).slice(2, 10), nota, elegida: false }))];
+      let ms = [...(sust && a.miniaturas ? [] : (p.miniaturas || [])), ...limpia(a.miniaturas, 10, 300).map(nota => ({ id: Math.random().toString(36).slice(2, 10), nota, elegida: false }))];
       if (ts.length > 5) mal('Como mucho 5 títulos: usa «modo»: «sustituir».');
-      if (ms.length > 4) mal('Como mucho 4 miniaturas: usa «modo»: «sustituir».');
+      if (ms.length > 10) mal('Como mucho 10 miniaturas: usa «modo»: «sustituir».');
       if (a.titulo_elegido != null) { if (!ts[a.titulo_elegido - 1]) mal('No hay ese título.'); ts = ts.map((x, i) => ({ ...x, elegido: i === a.titulo_elegido - 1 })); }
       if (a.miniatura_elegida != null) { if (!ms[a.miniatura_elegida - 1]) mal('No hay esa miniatura.'); ms = ms.map((x, i) => ({ ...x, elegida: i === a.miniatura_elegida - 1 })); }
       const filas = await q(sb.from('piezas').update({ titulos: ts, miniaturas: ms }).eq('id', p.id).select('id'));

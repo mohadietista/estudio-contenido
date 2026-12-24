@@ -595,7 +595,7 @@ Una petición «Sacar clips» de un vídeo largo: `estado` (pedida, trabajando, 
 **El formato de un clip (0.22.0, sin SQL)** es su `estilo`: `clip-horizontal`, `clip-vertical` o `clip-pizarra`. Lo propone el editor en
 `propuestas[].estilo`; si el dueño elige otro, la app lo cambia en la pieza recién creada.
 
-**`piezas.miniaturas[]` (0.22.0, sin SQL):** `ruta` es la imagen ligera (la que se ve); `alta`, la buena mientras espera a que el ordenador la
+**`piezas.miniaturas[]` (0.22.0; hasta 10 desde la parte 26):** `ruta` es la imagen ligera (la que se ve); `alta`, la buena mientras espera a que el ordenador la
 guarde en Drive; después, `alta` desaparece y queda `url`, su enlace.
 
 **En «Editor» (0.21.0, sin SQL):** `datos.peticiones(espacio)` junta las dos tablas y enseña, de cada vídeo y tipo, solo la última:

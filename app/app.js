@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.0';
-import { ico, redIco } from './iconos.js?v=0.22.0';
-import { crearBorradores, igual } from './borradores.js?v=0.22.0';
-import { crearMemoria } from './memoria.js?v=0.22.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.22.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.1';
+import { ico, redIco } from './iconos.js?v=0.22.1';
+import { crearBorradores, igual } from './borradores.js?v=0.22.1';
+import { crearMemoria } from './memoria.js?v=0.22.1';
+import { repintar, soltarHtml } from './repintar.js?v=0.22.1';
 
-export const VERSION = '0.22.0';
+export const VERSION = '0.22.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -838,13 +838,22 @@ function fuenteVideo(p, ed, pvUrl) {
   if (p.bruto_url && driveId(p.bruto_url) && !(p.asignado_claude && p.bruto_ruta)) return { tipo: 'bruto', titulo: 'Bruto', etiqueta: 'Bruto', url: p.bruto_url };
   return null;
 }
-function videoFicha(f, pvUrl, vert, conIds, editadoUrl) {   // 0.18.2: editadoUrl, para poner «Ver en Drive» y «Descargar» también bajo la vista previa
+// 0.22.1 · la vista previa de un vídeo largo pesa unos 20 MB y el navegador se la bajaba con solo abrir la ficha: ahora, cuando se le da a
+// reproducir. Mientras, de portada, su miniatura (la elegida o la primera que haya). Los cortos pesan poco: como siempre.
+function cargaVideo(vert, p) {
+  if (vert) return 'preload="metadata"';
+  const ms = ((p || {}).miniaturas || []).filter(m => m.ruta && (S.miniUrls || {})[m.ruta]), m = ms.find(x => x.elegida) || ms[0];
+  return `preload="none" class="espera"${m ? ` poster="${esc(S.miniUrls[m.ruta])}"` : ''}`;
+}
+// Lleva el vídeo a un segundo, también si aún no se ha cargado (entonces se carga y, al saber cuánto dura, salta: «loadedmetadata»)
+function alSegundo(v, s) { S.vt[kVid()] = s; if (v.readyState >= 1) v.currentTime = s; else { v.preload = 'metadata'; v.load(); } }
+function videoFicha(f, pvUrl, vert, conIds, editadoUrl, p) {   // 0.18.2: editadoUrl, para poner «Ver en Drive» y «Descargar» también bajo la vista previa
   if (!f) return '';
   const id = x => conIds ? ` id="${x}"` : '';
   let cuerpo;
-  if (f.tipo === 'previa') cuerpo = `<video${id('vp')} controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>`;
+  if (f.tipo === 'previa') cuerpo = `<video${id('vp')} controls playsinline ${cargaVideo(vert, p)} src="${esc(pvUrl)}"></video>`;
   else if (f.tipo === 'publicado') cuerpo = videoPublicado(f.url, vert);
-  else if (f.tipo === 'editado' && esVideoDirecto(f.url)) cuerpo = `<video${id('vv')} controls playsinline preload="metadata" src="${esc(f.url)}"></video>`;
+  else if (f.tipo === 'editado' && esVideoDirecto(f.url)) cuerpo = `<video${id('vv')} controls playsinline ${cargaVideo(vert, p)} src="${esc(f.url)}"></video>`;
   else if (driveId(f.url)) cuerpo = `<iframe${id('vf')} src="https://drive.google.com/file/d/${esc(driveId(f.url))}/preview" allow="autoplay" title="${esc(f.etiqueta)}" loading="lazy"></iframe>`;
   else cuerpo = `<p class="help">Este enlace no se puede ver aquí.</p>`;
   const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlacesEditado(f.url) : f.tipo === 'previa' && editadoUrl ? enlacesEditado(editadoUrl) : f.tipo === 'bruto' ? enlacesBruto(f.url) : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
@@ -890,9 +899,9 @@ function bloquePaquete(p, edita, dueno, urls) {
   return `<section class="blk paquete"><div class="bhd"><h2>${ico('portada')}Título y miniatura</h2></div>
     <label class="f">Títulos<span class="faint small"> · hasta 5; marca el elegido</span></label>${tit}
     ${elegido && elegido.texto ? `<p class="help">Título final: <b>«${esc(elegido.texto)}»</b></p>` : ''}
-    <label class="f">Miniaturas<span class="faint small"> · hasta 4 ideas, con su imagen o su enlace de Drive</span></label>
+    <label class="f">Miniaturas<span class="faint small"> · hasta 10, con su imagen, su enlace de Drive o solo la idea</span></label>
     <div class="minis">${ms.map(mini).join('')}</div>
-    ${edita && ms.length < 4 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/*" data-act-change="mini-subir" hidden></label>` : ''}
+    ${edita && ms.length < 10 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/*" data-act-change="mini-subir" hidden></label>` : ''}
       <input class="inp" id="mini-url" type="url" placeholder="o pega un enlace de Drive (o deja solo la idea)"><button class="btn sm" data-act="mini-enlace">${ico('plus')}Añadir</button></div>
       ${dueno ? '<p class="help">Súbela tal cual, sin mirar cuánto pesa: se ajusta sola para YouTube' + (funciona('claude') ? ' y se guarda en la carpeta de este vídeo, en Drive. Las que dejes en esa carpeta también salen aquí.' : '.') + '</p>' : ''}` : ''}
   </section>`;
@@ -1038,10 +1047,10 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   const hayVideoRev = !!p.editado_url;
   const fuente = fuenteVideo(p, ed, pvUrl);
   const videoHtml = hayVideoRev && previaRev
-    ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa${ed.previa_seg ? ' · dura ' + mmss(ed.previa_seg) : ''} · ${esc(hechaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video>
+    ? `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-previa"><div class="vtag">Vista previa${ed.previa_seg ? ' · dura ' + mmss(ed.previa_seg) : ''} · ${esc(hechaTxt(ed.previa_hora))}</div><video id="vv" controls playsinline ${cargaVideo(vert, p)} src="${esc(pvUrl)}"></video>
       <div class="vlinks">${enlacesEditado(p.editado_url)}</div></div>`
-    : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true)
-    : videoFicha(fuente, pvUrl, vert, true, p.editado_url);
+    : hayVideoRev && fuente && fuente.tipo === 'editado' ? videoFicha(fuente, pvUrl, vert, true, null, p)
+    : videoFicha(fuente, pvUrl, vert, true, p.editado_url, p);
   // 0.13.4 · «Corregir aquí» debajo del vídeo, como en la Panel (Moha: «prefiero que salga debajo del vídeo […] le daba a
   // "Corregir aquí" y se abría una cajita para ponerle comentarios y se marcaba el minuto solo»). Hasta que se aprueba; después,
   // «Editar» la vuelve a abrir; publicada, nada.
@@ -2685,7 +2694,7 @@ async function onClick(b) {
       if (v._parar) v.removeEventListener('timeupdate', v._parar);
       if (v._soltar) v.removeEventListener('pause', v._soltar);
       if (v._mira) v.removeEventListener('seeking', v._mira);
-      let k = 0; v.currentTime = ts[0][0];
+      let k = 0; alSegundo(v, ts[0][0]);
       const soltar = () => { if (v._parar) v.removeEventListener('timeupdate', v._parar); v.removeEventListener('pause', v._soltar); v.removeEventListener('seeking', v._mira); v._parar = v._soltar = v._mira = null; };
       let saltando = true;   // los saltos que hace «Ver» no cuentan como que lo has movido tú
       v._parar = () => { saltando = false; if (v.currentTime < ts[k][1]) return; k += 1; if (k < ts.length) { saltando = true; v.currentTime = ts[k][0]; return; } soltar(); v.pause(); };
@@ -2856,7 +2865,7 @@ async function onClick(b) {
     }
     case 'ir-min': {   // 9 · el minuto de una corrección lleva el vídeo ahí
       const v = $('#vv') || $('#vp'); if (!v) return;
-      try { v.currentTime = +b.dataset.s; } catch (e) { /* aún sin cargar */ }
+      alSegundo(v, +b.dataset.s);
       const r_ = v.getBoundingClientRect(); if (r_.top < 0 || r_.bottom > innerHeight) v.scrollIntoView({ block: 'nearest', behavior: suave() });
       return;
     }

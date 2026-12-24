@@ -25,7 +25,7 @@ for d in (".claude/skills/editar-reel", ".claude/skills/editar-video-youtube", "
 (pkm / ".claude/agents/animador-video.md").write_text("---\nname: animador-video\ndescription: Animador\ntools: Bash, Read, Write, Edit, Glob, Grep, Skill, WebFetch\n---\n\nEres el animador.\n")
 (pkm / ".claude/agents/documentalista-video.md").write_text("---\nname: documentalista-video\ndescription: Documentalista\ntools: Bash, Read, Write, Glob, Grep, WebSearch, WebFetch\n---\n\nBuscas fuentes.\n")
 (pkm / "CLAUDE.md").write_text("bóveda\n")
-os.environ.update(ESTUDIO_PKM=str(pkm), ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_LOG=str(tmp / "log"), ESTUDIO_TRABAJO=str(tmp / "trabajo"),
+os.environ.update(ESTUDIO_EDITADOS=str(tmp / "drive-editados"), ESTUDIO_PKM=str(pkm), ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_LOG=str(tmp / "log"), ESTUDIO_TRABAJO=str(tmp / "trabajo"),
                   ESTUDIO_CLAUDE_JSON=str(tmp / "claude.json"), ESTUDIO_PLUGIN_HYPERFRAMES=str(tmp / "sin-plugin"), ESTUDIO_FIJADO=str(tmp / "fijado"),
                   ESTUDIO_BIBLIOTECA=str(tmp / "biblioteca"), ESTUDIO_DRIVE=str(tmp / "drive"), ESTUDIO_UNA_VARIABLE="no-debe-pasar")
 (tmp / "claude.json").write_text(json.dumps({"mcpServers": {"chatcut_desktop": {"type": "stdio", "command": "/x/chatcut-mcp"}, "otro": {"type": "http", "url": "http://127.0.0.1:1/mcp"}}}))

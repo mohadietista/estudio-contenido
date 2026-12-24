@@ -17,7 +17,7 @@ tmp = Path(tempfile.mkdtemp(prefix="estudio-ejemplos-prueba-"))
 (tmp / "clave").write_text("sb_secret_" + "x" * 30)
 os.chmod(tmp / "clave", 0o600)
 (tmp / "fijado").write_text("espacios=E1\ndueno_id=U1\n")
-os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+os.environ.update(ESTUDIO_EDITADOS=str(tmp / "drive-editados"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_SKILLS=str(tmp / "sin-skills"),
                   ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_SIN_LANZAR="1")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))

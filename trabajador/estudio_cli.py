@@ -20,7 +20,7 @@ Uso:
   estudio mover <id> [--fecha F|--sin-fecha] [--hora H]
   estudio mandar-editar <id> [--estilo natural|lista|clon|testimonio|pizarra]
   estudio paquete <id> [--titulo T]… [--elegido N] [--miniatura IDEA]… [--miniatura-elegida N] [--sustituir]
-                                                     títulos (hasta 5) e ideas de miniatura (hasta 4) de un vídeo
+                                                     títulos (hasta 5) e ideas de miniatura (hasta 10) de un vídeo
   estudio papelera <id> --si                         (a la papelera; se recupera 30 días)
   estudio copia [--probar]                           copia a Obsidian ahora (si está activada)
 Sale con 1 si algo no se pudo hacer (y dice por qué), con 2 si falta la clave o el espacio."""
@@ -209,8 +209,8 @@ def o_paquete(sb, a):
     ts = ([] if a.sustituir and nuevos_t else list(actual.get("titulos") or [])) + [{"texto": t, "elegido": False} for t in nuevos_t]
     ms = ([] if a.sustituir and nuevas_m else list(actual.get("miniaturas") or [])) + [
         {"id": "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(8)), "nota": m, "elegida": False} for m in nuevas_m]
-    if len(ts) > 5 or len(ms) > 4:
-        raise Fallo("como mucho 5 títulos y 4 miniaturas (usa --sustituir)")
+    if len(ts) > 5 or len(ms) > 10:
+        raise Fallo("como mucho 5 títulos y 10 miniaturas (usa --sustituir)")
     if a.elegido:
         if not 1 <= a.elegido <= len(ts):
             raise Fallo("no hay ese título")

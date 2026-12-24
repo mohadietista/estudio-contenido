@@ -1,5 +1,15 @@
 # Cambios
 
+## 0.22.1 · sin publicar · Menos tráfico de Supabase y hasta 10 miniaturas
+
+**Cómo se publica:** 1) SQL, parte 26 (`supabase/parte26_diez_miniaturas.sql`); 2) unir a main; 3) desplegar la función `mcp`.
+
+- **Menos tráfico** (Moha, 24-12-2026: «haz los ajustes para que que supabase no consuma tanto»). Medido en los registros: abrir la ficha de un vídeo largo se bajaba su vista previa (unos 20 MB) sin darle a reproducir, y cada visita, otra vez.
+  - La vista previa de un vídeo largo se descarga al reproducirla o al ir a un minuto. Mientras, su miniatura de portada.
+  - Los enlaces firmados valen 12 horas (antes 1) y se guardan en el dispositivo: con el mismo enlace, el navegador usa lo que ya tiene. Al cerrar sesión se borran.
+  - Los archivos se subían con una cabecera de caché mal escrita y el navegador no podía guardarlos. Arreglado en los nuevos.
+- **Hasta 10 miniaturas por ficha** (antes 4), también en la orden `estudio` y en el conector.
+
 ## 0.22.0 · 24-12-2026 · Tres formatos de clip, carrusel con tu cabecera y miniaturas a Drive
 
 **Cómo se publica:** copiar los tres estilos `clip-*.md` a la skill `editar-reel` de la bóveda y unir a main. **Sin SQL.** El conector no cambia.

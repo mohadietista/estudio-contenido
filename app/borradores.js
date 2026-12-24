@@ -13,7 +13,7 @@ export function unirMiniaturas(base, mio, hay) {
   const B = base || [], M = mio || [], H = hay || [], sin = m => { if (!m.ruta) return m; const { alta, url, ...r } = m; return r; }, de = (xs, id) => xs.find(x => x.id === id);
   if (![...B, ...M, ...H].every(x => x && x.id) || !igual(H.filter(x => de(B, x.id)).map(sin), B.map(sin))) return null;
   const junta = M.map(m => { const h = m.ruta && de(H, m.id); if (!h) return m; const { alta, url, ...r } = m; return { ...r, ...(h.alta ? { alta: h.alta } : {}), ...(h.url ? { url: h.url } : {}) }; });
-  return [...junta, ...H.filter(x => !de(B, x.id) && !de(M, x.id)).map(x => junta.some(y => y.elegida) ? { ...x, elegida: false } : x)].slice(0, 4);
+  return [...junta, ...H.filter(x => !de(B, x.id) && !de(M, x.id)).map(x => junta.some(y => y.elegida) ? { ...x, elegida: false } : x)].slice(0, 10);
 }
 
 export function crearBorradores(store) {

@@ -58,7 +58,7 @@ def huella(*carpetas):
 antes_reales = huella(*(REALES / c for c in CARPETAS), REF_REAL) if reales else {}
 antes_tabla = hashlib.sha1(TABLA_REAL.read_bytes()).hexdigest() if TABLA_REAL.exists() else None
 
-os.environ.update(ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
+os.environ.update(ESTUDIO_EDITADOS=str(tmp / "drive-editados"), ESTUDIO_CLAVE_ARCHIVO=str(tmp / "clave"), ESTUDIO_URL="https://prueba.supabase.co", ESTUDIO_LOG=str(tmp / "log"),
                   ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_FIJADO=str(tmp / "fijado"), ESTUDIO_SKILLS=str(skills),
                   ESTUDIO_REFERENCIAS=str(refs_dir), ESTUDIO_TABLA_ESTILOS=str(tabla), ESTUDIO_DRIVE_REFERENCIAS=str(drive_refs),
                   ESTUDIO_PANEL_DIR=str(tmp / "sin-panel"), ESTUDIO_ENTRADA=str(tmp / "no-existe"), ESTUDIO_PKM=str(tmp / "pkm"))
