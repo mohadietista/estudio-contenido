@@ -7,8 +7,8 @@ const V = '0.21.0', C = 'estudio-app-' + V;
 // La huella de cada archivo (la pone herramientas/version.mjs): solo se guarda si es exactamente el de esta versión
 const HUELLAS = {
   'index.html': '31bdbb98bac1847d4b2b3fef78d72659',
-  'estilos.css': '3e8e4004e5dc246d195536da4f60e67a',
-  'app.js': '3ac64dc4a3af8661fda8aff4cb2aea7c',
+  'estilos.css': 'f60457126d9b924fc18cd1600171ab43',
+  'app.js': 'c32634a023f22aee4f9fd309172e00ad',
   'datos.js': '623401b5ca2203f5b7df987e2253e33b',
   'borradores.js': '42122e0d9ff3b7117317c1e5ab41d928',
   'memoria.js': '2be49a20ae370b7a3dcf56c2de9edbdb',

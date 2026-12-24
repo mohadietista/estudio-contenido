@@ -982,7 +982,15 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   r = await mira();
   ok(/Listo para elegir/.test(r.filas[0]) && /3 propuestas/.test(r.filas[0]) && /data-act="pet-elegir"/.test(r.filas[0]) && r.filas[0].includes('href="#/pieza/' + L.id), 'peticiones: «Listo para elegir», cuántas y el enlace a la ficha');
   ok(/No ha salido/.test(r.filas[1]) && /Se cortó: &lt;b&gt;/.test(r.filas[1]) && /data-act="pet-reintentar"/.test(r.filas[1]), 'peticiones: el error, con su motivo (sin HTML dentro) y «Reintentar»');
-  const ay = await mira('u-ayman'); ok(ay.filas.length === 2 && !/pet-reintentar|pet-elegir/.test(ay.h), 'peticiones: un editor las ve, sin «Elegir» ni «Reintentar»');
+  const ay = await mira('u-ayman'); ok(ay.filas.length === 2 && !/data-act="pet-/.test(ay.h), 'peticiones: un editor las ve, sin «Elegir» ni «Reintentar»');
+  // lo que encontró el revisor (24-12): quitar el aviso, vídeo sin aprobar, errores técnicos y propuestas todas descartadas
+  await entra('u-moha'); await pon('carruseles_peticiones', pk.id, { error: 'No ha salido: HTTPError(500, /Users/x). Pulsa «Reintentar».' });
+  r = await mira(); ok(/Algo falló al prepararlas/.test(r.filas[1]) && !/HTTPError|[Pp]ulsa/.test(r.filas[1]) && /data-act="pet-quitar"/.test(r.filas[1]), 'peticiones: el error técnico, en claro, y se puede «Quitar»');
+  await pon('carruseles_peticiones', pk.id, { error: 'Límite de uso de Claude: se vuelve a pedir más tarde.' }); r = await mira(); ok(/inténtalo más tarde/.test(r.filas[1]) && !/se vuelve a pedir/.test(r.filas[1]), 'peticiones: el límite de uso no promete que se repite solo');
+  await pon('piezas', L.id, { fase: 'editando' }); r = await mira(); ok(/Aprueba el vídeo para reintentar/.test(r.filas[1]) && !/pet-reintentar/.test(r.filas[1]), 'peticiones: con el vídeo sin aprobar, no ofrece «Reintentar»');
+  await pon('piezas', L.id, { fase: 'listo' });
+  const props = (await datos.peticionClips(L.id)).propuestas; await pon('clips_peticiones', pc.id, { propuestas: props.map(x => ({ ...x, rechazada: 'nada' })) });
+  r = await mira(); ok(/Sin propuestas/.test(r.filas[0]) && /data-act="pet-otros"/.test(r.filas[0]) && !/pet-elegir/.test(r.filas[0]), 'peticiones: con todas descartadas, «Buscar otros» en vez de «Elegir»');
   await entra('u-moha'); await datos.pedirCarruseles(L.id);
   r = await mira(); ok(r.filas.length === 2 && !/No ha salido/.test(r.filas.join('')), 'peticiones: al reintentar, el fallo de antes deja de salir');
   const viejo = new Date(Date.now() - 8 * 864e5).toISOString();

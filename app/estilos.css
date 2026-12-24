@@ -408,7 +408,8 @@ details.ecard[open]>summary svg.ui{transform:rotate(180deg)}
 /* cola con flechas y grupos (0.4.0, paso 2b) */
 .qlink{color:var(--text);text-decoration:none;min-width:0}
 /* reels y carruseles pedidos (0.21.0) */
-.epet .qrow{align-items:flex-start;padding:12px 2px}.epet .btn{flex:none;align-self:center}
+.epet .qrow{align-items:flex-start;padding:12px 2px}.epet-b{flex:none;align-self:center;display:flex;flex-direction:column;gap:4px}@media (min-width:1000px){.epet-b{flex-direction:row-reverse}}
+.blk.sacar,.blk.sacar .sacar-sub{scroll-margin-top:110px}
 .epet .qt{overflow-wrap:anywhere}.epet-e{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px}.epet-e>span:last-child{overflow-wrap:anywhere;min-width:0}
 .qord{display:flex;gap:2px;flex:none}
 .qord .iconbtn:first-child svg.ui{transform:rotate(180deg)}

@@ -1458,17 +1458,25 @@ function bloqueAuto(p, dueno) {
 // está haciendo»). Van aparte de la cola de edición: no la ordenan ni la paran; solo comparten ordenador, que hace una cosa cada vez.
 const PET_TXT = { trabajando: ['Buscando ideas', 'acc'], pedida: ['Esperando al ordenador', ''], lista: ['Listo para elegir', 'ok'], error: ['No ha salido', 'warn'] };
 const petTipo = x => x.tipo === 'clip' ? 'Reels' : 'Carruseles';
+// El motivo, en claro: sin errores técnicos (el detalle entero está en la ficha) ni «pulsa Reintentar» (el botón está al lado, si se puede)
+function petError(x) {
+  const e = String(x.error || '').replace(/[:.]?\s*pulsa «Reintentar»\.?\s*$/i, '').trim();
+  return !e ? 'No se han podido preparar las propuestas' : /l[ií]mite de uso/i.test(e) ? 'Claude llegó a su límite de uso: inténtalo más tarde' : /^No ha salido:/.test(e) ? 'Algo falló al prepararlas' : e.length > 160 ? e.slice(0, 157).trim() + '…' : e;
+}
 function bloquePedidos(xs, vivo, E) {
   if (!xs.length) return '';
   const ocupado = E.que && E.que !== 'esperando' || xs.some(x => x.estado === 'trabajando');
   const detalle = x => x.estado === 'trabajando' ? (vivo ? `Lleva ${llevaTxt(x.actualizado)}` : 'El ordenador no responde: puede haberse parado')
     : x.estado === 'pedida' ? (!vivo ? 'Empieza solo cuando se encienda' : ocupado ? 'Está con otra cosa: hace una cada vez' : 'Empieza en un momento')
-    : x.estado === 'lista' ? `${x.n} ${x.n === 1 ? 'propuesta' : 'propuestas'}` : x.error || 'No se han podido preparar las propuestas.';
-  const boton = x => !esDueno() ? '' : x.estado === 'lista' ? `<button class="btn sm primary" data-act="pet-elegir" data-id="${esc(x.pieza_id)}" data-t="${x.tipo}" aria-label="Elegir ${petTipo(x).toLowerCase()}">Elegir</button>`
-    : x.estado === 'error' ? `<button class="btn sm" data-act="pet-reintentar" data-id="${esc(x.pieza_id)}" data-t="${x.tipo}">${ico('refresh')}Reintentar</button>` : '';
-  return `<section class="ecard epet"><div class="ech"><h3>Reels y carruseles pedidos</h3><span class="cnt">${xs.length}</span></div>${xs.map(x => { const [t, c] = PET_TXT[x.estado];
+    : x.estado === 'lista' ? (x.n ? `${x.n} ${x.n === 1 ? 'propuesta' : 'propuestas'}` : 'Todas descartadas') : petError(x) + (esDueno() && !lista(x) ? '. Aprueba el vídeo para reintentar' : '');
+  const lista = x => !faseAntes((S.piezas.find(p => p.id === x.pieza_id) || {}).fase, 'listo');   // solo se sacan de un vídeo aprobado
+  const quitar = x => `<button class="btn sm ghost" data-act="pet-quitar" data-id="${esc(x.id)}" data-t="${x.tipo}">Quitar</button>`;
+  const boton = x => !esDueno() ? '' : x.estado === 'lista' && !x.n ? `${lista(x) ? `<button class="btn sm" data-act="pet-otros" data-id="${esc(x.id)}" data-pieza="${esc(x.pieza_id)}" data-t="${x.tipo}">Buscar otros</button>` : ''}${quitar(x)}`
+    : x.estado === 'lista' ? `<button class="btn sm primary" data-act="pet-elegir" data-id="${esc(x.pieza_id)}" data-t="${x.tipo}" aria-label="Elegir ${petTipo(x).toLowerCase()}">Elegir</button>`
+    : x.estado === 'error' ? `${lista(x) ? `<button class="btn sm" data-act="pet-reintentar" data-id="${esc(x.pieza_id)}" data-t="${x.tipo}">${ico('refresh')}Reintentar</button>` : ''}${quitar(x)}` : '';
+  return `<section class="ecard epet"><div class="ech"><h3>Reels y carruseles pedidos</h3><span class="cnt">${xs.length}</span></div>${xs.map(x => { const [t, c] = x.estado === 'lista' && !x.n ? ['Sin propuestas', ''] : PET_TXT[x.estado], bs = boton(x);
     return `<div class="qrow" data-clave="${esc(x.tipo + x.pieza_id)}"><span class="qn">${ico(x.tipo === 'clip' ? 'corto' : 'file')}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(tituloPieza(x.pieza_id))}</span>
-      <span class="qs">${petTipo(x)} · pedido ${esc(horaTxt(x.creado))}</span><span class="qs epet-e"><span class="est ${c}">${t}</span><span>${esc(detalle(x))}</span></span></a>${boton(x)}</div>`; }).join('')}</section>`;
+      <span class="qs">${petTipo(x)} · pedido ${esc(horaTxt(x.creado))}</span><span class="qs epet-e"><span class="est ${c}">${t}</span><span>${esc(detalle(x))}</span></span></a>${bs ? `<span class="epet-b">${bs}</span>` : ''}</div>`; }).join('')}</section>`;
 }
 async function vistaEditor() {
   const hoyC = hoyIso(), kCal = `cal:${sumarDias(hoyC, -60)}:${sumarDias(hoyC, 120)}`;
@@ -1495,7 +1503,7 @@ async function vistaEditor() {
     ${P.length ? `<span class="echip"><b>${P.length}</b> por editar</span>` : ''}${sinBruto.length ? `<span class="echip"><b>${sinBruto.length}</b> esperando el bruto</span>` : ''}${C.length + Dr.filter(x => x.motivo !== 'subiendo').length ? `<span class="echip"><b>${C.length + Dr.filter(x => x.motivo !== 'subiendo').length}</b> por recoger</span>` : ''}${Dr.some(x => x.motivo === 'subiendo') ? `<span class="echip"><b>${Dr.filter(x => x.motivo === 'subiendo').length}</b> subiéndose a Drive</span>` : ''}${hoyN ? `<span class="echip"><b>${hoyN}</b> hecha${hoyN === 1 ? '' : 's'} hoy</span>` : ''}</div>`;
   const e = E.que === 'editando' && E.pieza_id ? ediciones.find(x => x.pieza_id === E.pieza_id) : null;
   if (k === 'mudo') h += `<section class="ahora mudo"><span class="ah-ic">${ico('info')}</span><div class="ah-tx"><div class="eyebrow">El ordenador no responde</div><h2>Puede estar apagado o dormido</h2>
-    <p class="muted">Última señal: ${esc(horaTxt(E.latido) || '—')}. Al encenderlo sigue donde lo dejó${E.que && E.que !== 'esperando' ? `: estaba ${esc((QUE_TXT[E.que] || E.que).toLowerCase())}${E.pieza_id ? ' «' + esc(tit(E.pieza_id)) + '»' : ''}` : ''}.</p></div></section>`;
+    <p class="muted">Última señal: ${esc(horaTxt(E.latido) || '—')}. ${buscando ? 'Estaba buscando ideas: si se cortó, se podrá reintentar' : 'Al encenderlo sigue donde lo dejó'}${E.que && E.que !== 'esperando' ? `: estaba ${esc((QUE_TXT[E.que] || E.que).toLowerCase())}${E.pieza_id ? ' «' + esc(tit(E.pieza_id)) + '»' : ''}` : ''}.</p></div></section>`;
   else if (E.que === 'editando' && E.pieza_id) {
     const u = e && (e.pasos || []).at(-1);
     h += `<section class="ahora activo editando"><span class="ah-ic">${ico('film')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot prog"></span>Editando ahora${e && e.version && e.version !== 'v1' ? ' · corrección ' + esc(e.version) : ''}</div>
@@ -1508,7 +1516,7 @@ async function vistaEditor() {
       <h2>${esc(String(E.detalle || '').replace(/:.*$/, '').replace(/ \(\d+ %\)$/, '') || QUE_TXT[E.que])}</h2>${isNaN(pc) ? '' : `<div class="pbar"><i style="width:${pc}%"></i></div>`}</div></section>`;
   } else if (buscando) h += `<section class="ahora activo"><span class="ah-ic">${ico('spark')}</span><div class="ah-tx"><div class="eyebrow"><span class="dot activo"></span>Buscando ideas · lleva ${esc(llevaTxt(buscando.actualizado))}</div>
     <h2>${petTipo(buscando)} de ${linkPieza(buscando.pieza_id)}</h2><p class="muted">Cuando acabe, las propuestas salen aquí abajo para elegir.</p></div></section>`;
-  else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : enEspera ? `Va a por los ${petTipo(enEspera).toLowerCase()} que has pedido` : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length || enEspera ? 'Empieza en un momento.' : 'Cuando pidas una edición en ConteniOS, la verás aquí.')}</p></div></section>`;
+  else h += `<section class="ahora quieto"><span class="ah-ic ok">${ico('check')}</span><div class="ah-tx"><div class="eyebrow">Al día</div><h2>${P.length ? 'Va a por la siguiente edición' : enEspera ? `Va a por los ${petTipo(enEspera).toLowerCase()} pedidos` : 'Nada que hacer ahora'}</h2><p class="muted">${esc(E.detalle && E.detalle !== 'Nada pendiente' ? E.detalle : P.length || enEspera ? 'Empieza en un momento.' : 'Cuando pidas una edición en ConteniOS, la verás aquí.')}</p></div></section>`;
   const flechas = (pid, i, n) => (n > 1 && puedeOrdenarCola() ? `<span class="qord"><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="antes" aria-label="Subir en la cola"${i ? '' : ' disabled'}>${ico('down')}</button><button class="iconbtn" data-act="cola-mover" data-id="${esc(pid)}" data-a="despues" aria-label="Bajar en la cola"${i < n - 1 ? '' : ' disabled'}>${ico('down')}</button></span>` : '');
   const cola = (P.length && (sinBruto.length || C.length || Dr.length) ? `<div class="qgrp">Por editar<span>con el bruto, en este orden</span></div>` : '') + P.map((x, i) => `<div class="qrow"><span class="qn">${i + 1}</span><a class="grow qlink" href="#/pieza/${esc(x.pieza_id)}"><span class="qt">${esc(x.titulo || tituloPieza(x.pieza_id))}</span><span class="qs">${x.tipo === 'corrección' ? 'Corrección' : 'Edición'}${chipCanal((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) ? ' · ' + esc((canalDe((S.piezas.find(q => q.id === x.pieza_id) || {}).canal_id) || {}).nombre || '') : ''}</span></a>
       ${mueve ? `${flechas(x.pieza_id, i, P.length)}` : ''}</div>`).join('')
@@ -2643,6 +2651,8 @@ async function onClick(b) {
     // 0.21.0 · desde «Editor»: a sus propuestas en la ficha, o pedirlas otra vez
     case 'pet-elegir': { store.set('tab:' + b.dataset.id, 'edicion'); go('#/pieza/' + b.dataset.id); const n = b.dataset.t === 'clip' ? 0 : 1;
       for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 100)); if (vistaActual() !== 'pieza') return; const d = $$('.blk.sacar .sacar-sub')[n] || $('.blk.sacar'); if (d) { d.scrollIntoView({ block: 'start', behavior: suave() }); return; } } return; }
+    case 'pet-quitar': return accionQuieta(b, () => b.dataset.t === 'clip' ? datos.descartarClips(b.dataset.id) : datos.descartarCarruseles(b.dataset.id), 'Quitado');
+    case 'pet-otros': return accionQuieta(b, async () => { const c = b.dataset.t === 'clip'; await (c ? datos.descartarClips(b.dataset.id) : datos.descartarCarruseles(b.dataset.id)); return c ? datos.pedirClips(b.dataset.pieza) : datos.pedirCarruseles(b.dataset.pieza); }, 'Pedido: el editor buscará otros');
     case 'pet-reintentar': return accionQuieta(b, () => b.dataset.t === 'clip' ? datos.pedirClips(b.dataset.id) : datos.pedirCarruseles(b.dataset.id), 'Pedido otra vez');
     case 'clips-pedir': return accionQuieta(b, () => datos.pedirClips(id), 'Pedido: el editor buscará los mejores momentos');
     case 'clips-descartar': if (!(await preguntar('¿Descartar estas propuestas?', 'Descartar'))) return; store.del('clip:' + b.dataset.id); return accionQuieta(b, () => datos.descartarClips(b.dataset.id), 'Propuestas descartadas');
