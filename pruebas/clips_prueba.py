@@ -249,6 +249,21 @@ T.preparar_clips(sb)
 v = next(x for x in F.t["piezas"] if x["id"] == viejo["id"])
 dv = T._duracion(next((Path(v["bruto_ruta"]) / "bruto").glob("*.mp4"))) if v.get("bruto_ruta") else 0
 ok(23 <= dv <= 25.5, f"un clip de antes (un solo tramo, sin «tramos») sigue saliendo igual ({dv:.1f} s)")
+print("Con la versión sin gráficos del vídeo largo, el clip sale de ella")
+import subprocess as _sp
+lt = T.ruta_de_trabajo(largo["bruto_ruta"]) / "trabajo"; lt.mkdir(exist_ok=True)
+d_ed = T._duracion(T.editado_local(sb, largo))
+def limpio_y_clip(dur, k):
+    _sp.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x00ff00:s=320x180:r=24", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", str(dur), "-c:v", "libx264", "-c:a", "aac", str(lt / "limpio.mp4")], check=True)
+    q = {**clip, "id": f"0000001{k}-0000-0000-0000-000000000000", "titulo": f"Clip limpio {k}", "bruto_ruta": None}
+    F.t["piezas"].append(q); T.preparar_clips(sb)
+    q = next(x for x in F.t["piezas"] if x["id"] == q["id"]); tr = Path(q["bruto_ruta"])
+    rgb = _sp.run(["ffmpeg", "-v", "error", "-i", str(next((tr / "bruto").glob("*.mp4"))), "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    F.t["piezas"].remove(q)
+    return rgb[1] > 200 and rgb[0] < 60 and rgb[2] < 60, (tr / ".sin_graficos").exists()
+ok(limpio_y_clip(d_ed, 1) == (True, True), "si dura lo mismo que el editado, los tramos se cortan de la versión limpia y la ficha lo sabe")
+ok(limpio_y_clip(d_ed - 3, 2) == (False, False), "si no dura lo mismo, no se usa: el clip sale del editado, sin cambiar de sitio")
+(lt / "limpio.mp4").unlink()
 graba = {**clip, "id": "0000000e-0000-0000-0000-000000000000", "titulo": "Con gancho grabado", "fase": "grabado", "bruto_ruta": None,
          "clip_de": {"desde": 2, "hasta": 8, "tramos": [{"desde": 2, "hasta": 8}], "graba": "¿Te levantas sin energía?"}}
 F.t["piezas"].append(graba)

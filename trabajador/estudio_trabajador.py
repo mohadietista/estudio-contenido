@@ -1284,6 +1284,8 @@ def ficha_de_trabajo(p, trabajo, corrs, otras=()):
         + (f"## Clip de un vídeo largo\n\nEl bruto son {texto_tramos(p['clip_de'])} del vídeo largo YA EDITADO (horizontal), ya unidos en ese orden"
            + (" y, delante, el gancho que grabó Moha aparte" if p["clip_de"].get("graba") else "")
            + (f"; texto en pantalla los 3 primeros segundos: {ajeno('texto en pantalla', p['clip_de'].get('gancho_pantalla'), 120)}" if p["clip_de"].get("gancho_pantalla") else "") + ". "
+           + ("Viene SIN los gráficos ni la música del vídeo largo: se ve a Moha todo el rato. No los añadas ni uses «tapados». " if (trabajo / ".sin_graficos").exists() else
+              "No había versión sin gráficos: si en algún trozo sale un gráfico, dilo en las dudas o en la nota de la versión. ")
            + (f"Su formato es «{p['estilo']}»: móntalo como dice `.claude/skills/editar-reel/estilos/{p['estilo']}.md` (manda sobre lo demás en cómo se ve). 9:16, "
               "sin cortes de voz que se noten en las uniones, sin cortinillas ni efectos dentro. Empieza y acaba en palabra entera.\n\n"
               if str(p.get("estilo") or "") in FORMATOS_CLIP else
@@ -2258,6 +2260,21 @@ def unir_tramos(video, tramos, dest, gancho=None):
         return r.returncode == 0 and dest.exists()
 
 
+def limpio_de(p, video):
+    """El mismo montaje sin gráficos, cortinillas, música ni efectos (`trabajo/limpio.mp4` del vídeo largo), para los clips
+    (Moha, 24-12-2026: «que se me vea a mí solo […] Quitar los gráficos»). Solo vale si dura lo mismo que el editado: así
+    los minutos elegidos caen en el mismo sitio. Si no lo hay o no cuadra, None y el clip sale del editado."""
+    tr = ruta_de_trabajo(p.get("bruto_ruta"))
+    f = tr / "trabajo" / "limpio.mp4" if tr else None
+    if not f or not f.is_file():
+        return None
+    a, b = _duracion(f), _duracion(video)
+    if a and b and abs(a - b) <= 0.15:
+        return f
+    log(f"clips: «{f}» no dura lo mismo que el editado; se usa el editado")
+    return None
+
+
 def preparar_clips(sb):
     """Cada clip elegido (pieza «clip» con sus tramos y su vídeo largo) que aún no tiene «bruto»: se cortan sus tramos del
     editado y se unen en el orden del montaje (0.19.0). Si lleva «Graba este gancho», espera a que llegue la grabación (la recoge
@@ -2297,7 +2314,8 @@ def preparar_clips(sb):
                 trabajo = R_.libre(TRABAJO_DIR / ("Estudio - " + R_.seguro(c.get("titulo") or "Clip")))
             (trabajo / "bruto").mkdir(parents=True, exist_ok=True)
             dest = trabajo / "bruto" / ("clip - " + nombre_limpio(c.get("titulo") or "clip") + ".mp4")
-            if not unir_tramos(video, tramos, dest, gancho):
+            limpio = limpio_de(madre, video)
+            if not unir_tramos(limpio or video, tramos, dest, gancho):
                 dest.unlink(missing_ok=True)   # el gancho sigue donde estaba: el reintento lo vuelve a encontrar
                 sb.cambiar("piezas", {"editar": "error", "editor_dudas": "No se han podido cortar y unir los tramos del vídeo largo."}, id=c["id"])
                 continue
@@ -2306,6 +2324,7 @@ def preparar_clips(sb):
                 for x in vids:
                     shutil.move(str(x), str(trabajo / "gancho" / x.name))
             (trabajo / ".tramos_unidos").write_text(ahora())
+            (trabajo / ".sin_graficos").write_text(ahora()) if limpio else (trabajo / ".sin_graficos").unlink(missing_ok=True)
             copiar_recursos(madre, trabajo, R_.EDITADOS)   # 0.22.0: los del vídeo largo, por si sirven en el clip
             sb.cambiar("piezas", {"bruto_ruta": str(trabajo)}, id=c["id"])
             partes_txt = " + ".join(f"{_mmss(t['desde'])}-{_mmss(t['hasta'])}" for t in tramos)

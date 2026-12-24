@@ -1,5 +1,14 @@
 # Cambios
 
+## 24-12-2026 · Los clips salen sin los gráficos del vídeo largo (solo el trabajador; la app sigue en la 0.22.1)
+
+Moha: «en los clips que hagamos tenemos que intentar quitar esa parte de pizarra y que se me vea a mí solo […] Quitar los gráficos y demás». Y después: «edita conteniOS para que lo haga así».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- El editor de vídeos largos deja `trabajo/limpio.mp4`: el mismo montaje, solo con Moha y su voz (sin gráficos, cortinillas, música ni efectos). Está en la skill `editar-video-youtube`, paso 9a.
+- Al preparar un clip, sus tramos se cortan de ahí si dura lo mismo que el editado. Si no existe o no cuadra, sale del editado, como antes, y la ficha pide avisar si se ve algún gráfico.
+
 ## 0.22.1 · 24-12-2026 · Menos tráfico de Supabase y hasta 10 miniaturas
 
 **Cómo se publica:** 1) SQL, parte 26 (`supabase/parte26_diez_miniaturas.sql`); 2) unir a main; 3) desplegar la función `mcp`.
