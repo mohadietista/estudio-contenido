@@ -592,7 +592,7 @@ const NOMBRE_CAMPO = { titulo: 'título', idea: 'idea', guion_gancho: 'gancho', 
 function bloqueSinGuardar() {
   const por = new Map(); for (const x of textosSinGuardar()) por.set(x.id, [...(por.get(x.id) || []), x]); if (!por.size) return '';
   const filas = [...por].map(([id, xs]) => { const p = S.piezas.find(y => y.id === id), choque = xs.some(x => x.d.choque), cs = cap(xs.map(x => NOMBRE_CAMPO[x.campo]).join(', '));
-    return p ? `<button class="fila" data-act="texto-abrir" data-id="${esc(id)}" data-t="${xs.every(x => x.campo === 'indicaciones') ? 'edicion' : 'guion'}"><span class="tt-ico asignar">${ico('edit')}</span><div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s"><span>${esc(cs)} · ${choque ? 'hay otra versión guardada: elige cuál se queda' : 'sin guardar'}</span></div></div>${ico('right')}</button>`
+    return p ? `<button class="fila" data-act="texto-abrir" data-id="${esc(id)}" data-t="${xs.every(x => x.campo === 'indicaciones') ? 'edicion' : xs.every(x => ['titulos', 'miniaturas'].includes(x.campo)) ? 'resumen' : 'guion'}"><span class="tt-ico asignar">${ico('edit')}</span><div class="grow"><div class="t">${esc(p.titulo)}</div><div class="s"><span>${esc(cs)} · ${choque ? 'hay otra versión guardada: elige cuál se queda' : 'sin guardar'}</span></div></div>${ico('right')}</button>`
       : `<div class="fila"><span class="tt-ico asignar">${ico('info')}</span><div class="grow"><div class="t">Una pieza que ya no está</div><div class="s"><span>${esc(cs)}: «${esc(verValor(xs[0].d.v).slice(0, 120))}»</span></div></div><button class="btn sm ghost" data-act="texto-descartar" data-id="${esc(id)}">Descartar</button></div>`; }).join('');
   return `<section class="sec sin-guardar"><h2>${ico('info')}Sin guardar<span class="grow"></span>${[...por.values()].flat().some(x => !x.d.choque) ? `<button class="btn sm" data-act="textos-reintentar">${ico('refresh')}Guardar ahora</button>` : ''}</h2><div class="lista">${filas}</div></section>`;
 }
@@ -896,7 +896,8 @@ function bloquePaquete(p, edita, dueno, urls) {
         <button class="btn sm ghost danger" data-act="mini-quitar" data-i="${i}">${ico('trash')}Quitar</button>`
         : `${m.elegida ? '<span class="pill ok">Elegida</span>' : ''}<p class="small">${esc(m.nota || '')}</p>`}</div>`;
   };
-  return `<section class="blk paquete"><div class="bhd"><h2>${ico('portada')}Título y miniatura</h2></div>
+  // 0.22.1 · en «Resumen», debajo del vídeo (Moha: «que salgan en […] resumen debajo del vídeo antes que el guion»), y se pliega con la flecha
+  return `<details class="blk plegable paquete" data-pleg="paquete"${plegado('paquete') ? '' : ' open'}><summary class="bhd"><h2>${ico('portada')}Títulos y miniaturas</h2><span class="grow"></span>${ms.length ? `<span class="pill">${ms.length}</span>` : ''}${ico('down')}</summary>
     <label class="f">Títulos<span class="faint small"> · hasta 5; marca el elegido</span></label>${tit}
     ${elegido && elegido.texto ? `<p class="help">Título final: <b>«${esc(elegido.texto)}»</b></p>` : ''}
     <label class="f">Miniaturas<span class="faint small"> · hasta 10, con su imagen, su enlace de Drive o solo la idea</span></label>
@@ -904,8 +905,10 @@ function bloquePaquete(p, edita, dueno, urls) {
     ${edita && ms.length < 10 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/*" data-act-change="mini-subir" hidden></label>` : ''}
       <input class="inp" id="mini-url" type="url" placeholder="o pega un enlace de Drive (o deja solo la idea)"><button class="btn sm" data-act="mini-enlace">${ico('plus')}Añadir</button></div>
       ${dueno ? '<p class="help">Súbela tal cual, sin mirar cuánto pesa: se ajusta sola para YouTube' + (funciona('claude') ? ' y se guarda en la carpeta de este vídeo, en Drive. Las que dejes en esa carpeta también salen aquí.' : '.') + '</p>' : ''}` : ''}
-  </section>`;
+  </details>`;
 }
+// Lo que cada persona deja plegado en «Resumen» vale para todas las piezas y se recuerda en este dispositivo
+const plegado = k => store.get('pleg:' + k, false);
 // 0.19.1 (P3) · los títulos y las miniaturas de `p` son siempre lo que hay en pantalla: cada tecla y cada botón los cambia al momento
 // (y el bloque se repinta aquí mismo), y se guardan enteros y en orden. Así un guardado lento no pisa al siguiente.
 const limpiaTitulo = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 150);
@@ -1128,14 +1131,14 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   const tb = (campo, titulo, valor, edit, ph) => edit || (valor || '').trim() ? textoBloque(campo, titulo, valor, edit, ph) : '';
   const hayGuion = editaFicha || [p.idea, p.guion_gancho, p.guion_desarrollo, p.guion_cta, p.indicaciones].some(x => (x || '').trim());
   const paquete = bloquePaquete(p, editaFicha, dueno, miniUrls);
-  const guion = `<div class="g2${paquete ? ' dos' : ''}"><section class="blk"><div class="bhd"><h2>${ico('file')}Idea y guion</h2></div>
+  const guion = `<div class="g2"><section class="blk"><div class="bhd"><h2>${ico('file')}Idea y guion</h2></div>
     ${hayGuion ? '' : '<p class="vacio">Todavía no hay guion.</p>'}
     ${tb('idea', 'Idea', p.idea, editaFicha, 'De qué va y por qué ahora')}
     ${tb('guion_gancho', carr ? 'Portada' : 'Gancho', p.guion_gancho, editaFicha, carr ? 'La primera diapositiva: la frase que hace parar' : 'Los primeros segundos')}
     ${tb('guion_desarrollo', carr ? 'Diapositivas' : 'Desarrollo', p.guion_desarrollo, editaFicha, carr ? 'Una línea por diapositiva, en orden' : 'Los puntos, en orden')}
     ${tb('guion_cta', carr ? 'Última diapositiva' : 'Llamada a la acción', p.guion_cta, editaFicha, carr ? 'Qué hacer al terminar (guardar, comentar…)' : 'Cómo cierra')}
     ${puedeMandarA(p, dueno) ? '' : tb('indicaciones', 'Indicaciones para quien edita', p.indicaciones, dueno, 'Estilo, música, qué cortar, referencias…')}
-</section>${paquete}</div>`;
+</section></div>`;
 
   const macOn = macEncendido();
   const chat = `<section class="blk"><div class="bhd"><h2>${ico('chat')}Chat de la pieza</h2></div>
@@ -1153,21 +1156,22 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   const uv = p.versiones.at(-1);
   const redesTxt = (p.redes || []).map(x => `<span class="rd">${redIco(x)}${esc((REDES.find(y => y.id === x) || {}).nombre || x)}</span>`).join('');
   const fila = (icono, titulo, html, extra = '') => `<div class="rfila${extra}"><span class="ric">${ico(icono)}</span><div class="grow"><span class="rt">${titulo}</span>${html}</div></div>`;
-  const esencial = `<section class="blk resumen"><div class="bhd"><h2>${ico('status')}Lo esencial</h2><span class="grow"></span>${editaFicha && !['idea', 'guion'].includes(p.fase) ? bTab('guion', 'Ver el guion', false) : ''}</div>
+  const esencial = `<details class="blk plegable resumen" data-pleg="esencial"${plegado('esencial') ? '' : ' open'}><summary class="bhd"><h2>${ico('status')}Lo esencial</h2><span class="grow"></span>${ico('down')}</summary>
     ${fila('bulb', 'Idea', p.idea ? `<p class="rtx clamp4">${esc(p.idea)}</p>` : `<p class="rtx vacio-t">Sin idea escrita</p>`)}
     ${p.guion_gancho ? fila('flag', 'Gancho', `<p class="rtx una">${esc(p.guion_gancho)}</p>`) : ''}
     ${fila('film', 'Última versión', uv ? `<p class="rtx">v${uv.n}${uv.creado ? ' · ' + esc(fechaHora(uv.creado)) : ''}${uv.nota ? ' · «' + esc(uv.nota) + '»' : ''}</p>` : `<p class="rtx vacio-t">${p.bruto_ruta || p.bruto_url ? 'Con bruto, sin editar todavía' : 'Sin editar todavía'}</p>`)}
     ${abiertas.length ? fila('edit', `Correcciones abiertas · ${abiertas.length}`, `<ul class="rlist">${abiertas.slice(0, 3).map(c => `<li><span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>${esc(c.texto)}</li>`).join('')}</ul>${abiertas.length > 3 ? `<p class="rtx small muted">y ${abiertas.length - 3} más</p>` : ''}`) : ''}
     ${nombreEstiloPieza(p) ? fila('paleta', 'Estilo de edición', `<p class="rtx">${esc(nombreEstiloPieza(p))}</p>`) : ''}
     ${fila('link', 'Redes', redesTxt ? `<div class="rredes">${redesTxt}</div>` : `<p class="rtx vacio-t">Sin redes</p>`)}
-    ${p.publicado_url && !esInstagram(p.publicado_url) ? fila('check', 'Publicado', enlace(p.publicado_url, 'Ver la publicación')) : ''}</section>`;   // en Instagram ya está la tarjeta del vídeo
+    ${p.publicado_url && !esInstagram(p.publicado_url) ? fila('check', 'Publicado', enlace(p.publicado_url, 'Ver la publicación')) : ''}
+    ${editaFicha && !['idea', 'guion'].includes(p.fase) ? `<div class="botonera">${bTab('guion', 'Ver el guion', false)}</div>` : ''}</details>`;   // en Instagram ya está la tarjeta del vídeo
   // El hueco del vídeo cuando todavía no hay: dice en qué está la pieza
   const huecoEstado = esperaGancho(p) ? ['upload', 'Te toca: graba el gancho', `Súbelo como «${archivoGancho(p)}»`] : p.editar === 'editando' ? ['film', 'Editándose…', ultimoPaso] : ['pedido', 'corregir'].includes(p.editar) ? ['clock', 'En cola del editor automático', p.bruto_ruta ? '' : cortaSolo(p) || 'Falta el bruto']
     : p.bruto_ruta || p.bruto_url ? ['download', 'Bruto recogido', p.asignado_a ? (p.asignado_a === S.yo.id ? 'Lo editas tú' : `Lo edita ${nombreEditor(p)}`) : 'Sin editar todavía'] : faseAntes(p.fase, 'grabado') ? ['film', 'Sin grabar', faseNombre(p.fase)] : ['film', faseNombre(p.fase), ''];
   const hueco = `<section class="blk hueco ${vert ? 'vert' : 'hor'}"><div class="hueco-in"><span class="hueco-ic">${ico(huecoEstado[0])}</span><b>${esc(huecoEstado[1])}</b>${huecoEstado[2] ? `<span>${esc(huecoEstado[2])}</span>` : ''}</div></section>`;
   const resultados = bloqueResultados(p);
   const tFinal = ((p.titulos || []).find(t => t.elegido && t.texto) || {}).texto;
-  const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${carr && p.carrusel ? bloqueCarrusel(p, carrUrls) : ''}${ancho ? '' : videoResumen}<div class="rgrid${ancho && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !carr ? `<div class="rmedia">${videoResumen || hueco}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
+  const resumen = `${tFinal ? `<p class="titulo-final">${ico('portada')}<span>Título final: <b>«${esc(tFinal)}»</b></span></p>` : ''}${carr && p.carrusel ? bloqueCarrusel(p, carrUrls) : ''}${ancho ? '' : videoResumen + paquete}<div class="rgrid${ancho && !carr ? ' con-hueco ' + (vert ? 'vert' : 'hor') : ''}">${ancho && !carr ? `<div class="rmedia">${videoResumen || hueco}${paquete}</div>` : ''}<div class="resc">${esencial}${resultados}${props}</div></div>`;
   const cajaMac = bloqueMac(p, ed, null);
   // 0.13.5 · las indicaciones de una pieza que edita una persona a mano, a la vista en Edición (para quien la edita y para el dueño)
   const indPersona = p.asignado_a && !p.asignado_claude && (dueno || mia) && ((p.indicaciones || '').trim() || (dueno && p.fase !== 'publicado'))
@@ -2427,7 +2431,7 @@ function enlazarApp(app) {
     }
     if (e.key !== 'Enter' || e.isComposing) return;
     const boton = { correo: 'enviar-enlace', codigo: 'entrar-codigo', 'nuevo-esp': 'crear-espacio', 'inv-correo': 'invitar', 'inv-nombre': 'invitar' }[el.id]; if (boton) { e.preventDefault(); const b = $(`[data-act="${boton}"]`, app); if (b) b.click(); return; } if ('titulo' in el.dataset) { e.preventDefault(); el.blur(); } else if (el.id === 'chtx' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); const b = $('.chin .btn.primary', app); if (b) b.click(); } });
-  on('toggle', el => { if (el.classList.contains('datos') && S.pieza) store.set('datos:' + S.pieza.id, el.open); if (el.classList.contains('eact')) store.set('actAbierta', el.open); }, true);
+  on('toggle', el => { if (el.classList.contains('datos') && S.pieza) store.set('datos:' + S.pieza.id, el.open); if (el.dataset.pleg) store.set('pleg:' + el.dataset.pleg, !el.open); if (el.classList.contains('eact')) store.set('actAbierta', el.open); }, true);
   // Vídeo: el minuto sigue al vídeo («Corregir aquí · 17:07», en vivo) y se recuerda por dónde ibas al volver a la ficha
   const kVid = () => S.pieza.id + ':' + S.pieza.version_actual;
   on('loadedmetadata', el => { if (mediaFicha(el) && S.vt[kVid()]) el.currentTime = S.vt[kVid()]; }, true);

@@ -41,8 +41,8 @@ const tareas = [
   () => atras('la idea', '[data-campo=idea]', enA('idea'), 'guion'),
   () => atras('el gancho', '[data-campo=guion_gancho]', enA('guion_gancho'), 'guion'),
   () => atras('el título', '[data-titulo]', enA('titulo'), 'guion'),
-  () => atras('una opción de título', '[data-act-change=tit-texto]', enA('titulos'), 'guion'),
-  () => atras('la nota de una miniatura', '[data-act-change=mini-nota]', enA('miniaturas'), 'guion'),
+  () => atras('una opción de título', '[data-act-change=tit-texto]', enA('titulos'), 'resumen'),
+  () => atras('la nota de una miniatura', '[data-act-change=mini-nota]', enA('miniaturas'), 'resumen'),
   () => atras('el chat', '#chtx', async x => { x.ok(!(await x.val('#chtx')).includes('MARCA'), 'sale en el chat de B'); await x.irA('#/pieza/' + A, 'Pieza A'); x.ok((await x.val('#chtx')).includes('MARCA'), 'no está al volver a A'); }, 'chat'),
   () => atras('el editado y su nota', '#editado', async x => { x.ok(!(await x.val('#editado')), 'sale en B'); await x.irA('#/pieza/' + A, 'Pieza A'); x.ok((await x.val('#editado') || '').includes('MARCA'), 'no está al volver a A'); }, 'edicion'),
   () => caso('R1 · una corrección a medias se queda en su pieza', async x => {
@@ -60,10 +60,10 @@ const tareas = [
       x.ok(await x.bd(A, 'idea') === `LO NUEVO ${q}`, 'ha pisado lo del servidor'); const t = await x.texto(); x.ok(t.includes(`LO NUEVO ${q}`) && /Lo tuyo/.test(t), 'no enseña los dos');
       await x.p.js(`document.querySelector('[data-act=campo-elegir][data-q=${q}]').click()`); await x.p.calma(600); x.ok((await x.bd(A, 'idea')).includes(q === 'mio' ? 'MARCA-mio' : 'LO NUEVO servidor'), 'no queda lo elegido: ' + q); x.ok((await x.val('[data-campo=idea]')).includes(q === 'mio' ? 'MARCA-mio' : 'LO NUEVO servidor'), 'en pantalla no queda lo elegido: ' + q); } }),
   () => caso('P3 · dos títulos seguidos con la red lenta: se guardan los dos', async x => {
-    await x.abrir('#/pieza/' + A); await x.p.js('__red.espera = 400'); await x.escribe('[data-act-change=tit-texto][data-i="0"]', ' PRIMERO'); await x.escribe('[data-act-change=tit-texto][data-i="1"]', ' SEGUNDO'); await x.salir(); await x.p.calma(3000);
+    await x.abrir('#/pieza/' + A); await x.p.js(`document.querySelector('[data-act=tab][data-t=resumen]').click()`); await x.p.calma(200); await x.p.js('__red.espera = 400'); await x.escribe('[data-act-change=tit-texto][data-i="0"]', ' PRIMERO'); await x.escribe('[data-act-change=tit-texto][data-i="1"]', ' SEGUNDO'); await x.salir(); await x.p.calma(3000);
     const t = JSON.stringify(await x.bd(A, 'titulos')); x.ok(t.includes('PRIMERO') && t.includes('SEGUNDO'), 'falta uno: ' + t); }),
   () => caso('P3 · añadir, escribir y quitar títulos deprisa: queda lo que se ve', async x => {
-    await x.abrir('#/pieza/' + A); await x.p.js('__red.espera = 250'); await x.escribe('[data-act-change=tit-texto][data-i="1"]', ' DOS'); await x.p.js(`document.querySelector('[data-act=tit-quitar][data-i="0"]').click()`); await x.p.calma(60, true); await x.p.js(`document.querySelector('[data-act=tit-add]').click()`); await x.p.calma(2600);
+    await x.abrir('#/pieza/' + A); await x.p.js(`document.querySelector('[data-act=tab][data-t=resumen]').click()`); await x.p.calma(200); await x.p.js('__red.espera = 250'); await x.escribe('[data-act-change=tit-texto][data-i="1"]', ' DOS'); await x.p.js(`document.querySelector('[data-act=tit-quitar][data-i="0"]').click()`); await x.p.calma(60, true); await x.p.js(`document.querySelector('[data-act=tit-add]').click()`); await x.p.calma(2600);
     const ve = await x.p.js(`JSON.stringify([...document.querySelectorAll('[data-act-change=tit-texto]')].map(e => e.value))`), hay = JSON.stringify((await x.bd(A, 'titulos')).map(t => t.texto)); x.ok(ve === hay && hay === JSON.stringify([`dos ${A} DOS`, '']), `en pantalla ${ve}, guardado ${hay}`); }),
   () => caso('P4 · un aviso en tiempo real no borra el editado ni la nota', async x => {
     await x.abrir('#/pieza/' + A); await x.p.js(`document.querySelector('[data-act=tab][data-t=edicion]').click()`); await x.escribe('#editado', 'https://drive.google.com/x'); await x.escribe('#nota-ed', 'mi nota'); await x.salir(); await x.p.calma(600);

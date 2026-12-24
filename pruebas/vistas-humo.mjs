@@ -63,6 +63,7 @@ for (const u of ['u-moha', 'u-ayman', 'u-sara']) {
     const h = await ver('#/pieza/' + deAyman.id);
     ok(/La edita Ayman/.test(h) && !/Lista para editar/.test(h), '«Qué toca»: una pieza de Ayman dice «La edita Ayman», no lo del Mac');
     ok(/Lo esencial/.test(h) && /class="blk plegable datos"/.test(h) && /Editar datos/.test(h), 'Resumen: lo esencial y «Editar datos» plegado');
+    ok(/data-pleg="esencial" open/.test(h), 'Resumen: «Lo esencial» abierto y con flecha para plegarlo');
     ok(!/Instagram · Instagram/.test(h), 'la lista de canales no repite la plataforma');
     // M5: un nombre con HTML se escapa (en el botón «Escribir a …»)
     const mA = S.miembros.find(m => m.usuario_id === 'u-ayman'); const nombreReal = mA.nombre; mA.nombre = '<img src=x onerror=alert(1)>';
@@ -914,7 +915,8 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const yt = (S.canales.find(c => c.plataforma === 'youtube') || S.canales[0]).id, ig = (S.canales.find(c => c.plataforma === 'instagram') || S.canales[0]).id;
   const v = await datos.crearPieza(S.esp.id, { canal_id: yt, titulo: 'Vídeo con packaging', fase: 'guion', formato: 'largo' });
   let h = await ver('#/pieza/' + v.id);
-  ok(/class="blk paquete"/.test(h) && /data-act="tit-add"/.test(h) && /data-act-change="mini-subir"/.test(h), 'en un vídeo de YouTube, el bloque «Título y miniatura» (vacío, para rellenar)');
+  ok(/class="blk plegable paquete"/.test(h) && /data-act="tit-add"/.test(h) && /data-act-change="mini-subir"/.test(h), 'en un vídeo de YouTube, el bloque «Título y miniatura» (vacío, para rellenar)');
+  { const pan = k => (h.split(`data-panel="${k}"`)[1] || '').split('data-panel="')[0], R = pan('resumen'); ok(/data-pleg="paquete" open/.test(R) && !/paquete/.test(pan('guion')) && R.indexOf('data-pleg="paquete"') < R.indexOf('data-pleg="esencial"'), '0.22.1 · títulos y miniaturas, en «Resumen» (antes de «Lo esencial») y ya no en «Guion»'); }
   const { ruta } = await datos.subirMiniatura(v.id, new Blob(['png'], { type: 'image/png' }));
   await datos.actualizarPieza(v.id, { titulos: [{ texto: 'Cómo ganar masa muscular', elegido: false }, { texto: 'Masa muscular sin perder velocidad', elegido: true }],
     miniaturas: [{ id: 'a', nota: 'Antes y después', ruta, elegida: true }, { id: 'b', nota: 'Solo cara', url: 'https://drive.google.com/file/d/x/view', elegida: false }] });
@@ -925,9 +927,9 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   h = await ver('#/tablero');
   ok(/<a class="nc con-mini" href="#\/pieza\/[^"]+"><img class="nc-mini"/.test(h) || /con-mini/.test(await ver('#/tablero')), 'en el tablero, la miniatura elegida de portada');
   const r = await datos.crearPieza(S.esp.id, { canal_id: ig, titulo: 'Reel sin packaging', fase: 'guion', formato: 'reel' });
-  ok(!/class="blk paquete"/.test(await ver('#/pieza/' + r.id)), 'en un reel de Instagram, no sale');
+  ok(!/class="blk plegable paquete"/.test(await ver('#/pieza/' + r.id)), 'en un reel de Instagram, no sale');
   await entra('u-ayman'); h = await ver('#/pieza/' + v.id).catch(() => '');
-  ok(/class="blk paquete"/.test(h) && !/data-act="tit-add"/.test(h) && !/mini-subir/.test(h) && /class="elegido">Masa muscular sin perder velocidad/.test(h), 'un editor lo ve, sin poder cambiarlo');
+  ok(/class="blk plegable paquete"/.test(h) && !/data-act="tit-add"/.test(h) && !/mini-subir/.test(h) && /class="elegido">Masa muscular sin perder velocidad/.test(h), 'un editor lo ve, sin poder cambiarlo');
   await entra('u-moha');
 }
 // ---------- 0.14.2 · «Sacar clips» de un vídeo largo: pedir, elegir de las propuestas, clips del vídeo y «Sale de»
