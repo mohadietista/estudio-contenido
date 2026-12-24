@@ -1,6 +1,6 @@
 # Cambios
 
-## 0.22.0 · sin publicar · Tres formatos de clip, carrusel con tu cabecera y miniaturas a Drive
+## 0.22.0 · 24-12-2026 · Tres formatos de clip, carrusel con tu cabecera y miniaturas a Drive
 
 **Cómo se publica:** copiar los tres estilos `clip-*.md` a la skill `editar-reel` de la bóveda y unir a main. **Sin SQL.** El conector no cambia.
 
