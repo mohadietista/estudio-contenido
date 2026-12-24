@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.22.2 · 24-12-2026 · Icono con las esquinas redondeadas
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- El icono de la pestaña y de los accesos del navegador (`icon.svg` y `favicon-32.png`) lleva las esquinas redondeadas, como Nutri OS y x10 (Moha: «¿Podemos cambiarlo y hacerlo así redondeado que es más bonito?»). Los del móvil (192, 512 y 180) siguen cuadrados a propósito: el teléfono los redondea él.
+
 ## 24-12-2026 · Los clips salen sin los gráficos del vídeo largo (solo el trabajador; la app sigue en la 0.22.1)
 
 Moha: «en los clips que hagamos tenemos que intentar quitar esa parte de pizarra y que se me vea a mí solo […] Quitar los gráficos y demás». Y después: «edita conteniOS para que lo haga así».

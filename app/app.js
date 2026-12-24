@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.1';
-import { ico, redIco } from './iconos.js?v=0.22.1';
-import { crearBorradores, igual } from './borradores.js?v=0.22.1';
-import { crearMemoria } from './memoria.js?v=0.22.1';
-import { repintar, soltarHtml } from './repintar.js?v=0.22.1';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.2';
+import { ico, redIco } from './iconos.js?v=0.22.2';
+import { crearBorradores, igual } from './borradores.js?v=0.22.2';
+import { crearMemoria } from './memoria.js?v=0.22.2';
+import { repintar, soltarHtml } from './repintar.js?v=0.22.2';
 
-export const VERSION = '0.22.1';
+export const VERSION = '0.22.2';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };

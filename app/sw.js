@@ -3,12 +3,12 @@
    huella), no se instala y se reintenta más tarde. La nueva espera; la página avisa («Hay una versión nueva · Actualizar») y entonces se cambia todo de golpe.
    Cualquier cambio en app/ pide subir la versión y lanzar herramientas/version.mjs (lo mira pruebas/version_prueba.mjs): si no, no llegaría a nadie.
    Solo guarda lo de la propia app, nunca datos de Supabase. Caché distinta de la de la app Panel. */
-const V = '0.22.1', C = 'estudio-app-' + V;
+const V = '0.22.2', C = 'estudio-app-' + V;
 // La huella de cada archivo (la pone herramientas/version.mjs): solo se guarda si es exactamente el de esta versión
 const HUELLAS = {
-  'index.html': 'a144fc8cb3b3ce7c22c3b575f0cbcd2e',
+  'index.html': 'dc263d498f09214c743ad07f9abd1ee8',
   'estilos.css': 'c2a01434ca2a40aea2f283f75fe7aecb',
-  'app.js': 'f2c064b410e9cfa4dea313a971707191',
+  'app.js': '6d4500185a1d68ff37f566791f03f5fe',
   'datos.js': '920a39ef069654474b097038387b095d',
   'borradores.js': '100721c33c2eadb523f513861347a137',
   'memoria.js': '2be49a20ae370b7a3dcf56c2de9edbdb',
@@ -18,7 +18,7 @@ const HUELLAS = {
   'rescate.js': 'e3e886e9c9a3f9f26b0af4bc0728884b',
   'tema.js': '502f0fced504907b74d51bfb7498f5a8',
   'sw-registro.js': 'd0ced73af96540002c62a15fd9be4ebf',
-  'conectar.html': '14ff0fd3c938f4c0afd2f67981918972',
+  'conectar.html': 'f56e064434bdcfef32c5d9402b6ab7a5',
   'conectar.js': '157fdc6148f1e6942ca5413f0a498e49',
   'manifest.webmanifest': '656d01917a106ce52e02855e53f35e51',
   'vendor/supabase-2.45.4.min.js': '96277ec00e19df476d7396a8a2586b41',
@@ -27,8 +27,8 @@ const HUELLAS = {
   'icon-192.png': '78c291297660ff7252c97f4f8ad21d8f',
   'icon-512.png': '7c450106f125c5b111a25c8f0361850b',
   'apple-touch-icon.png': '9d1c943fb9270970c9786741b78303d5',
-  'icon.svg': '4de24d02fdf304d8bfc867f6df148f96',
-  'favicon-32.png': '61f7c5388d6bce70a3ff64907048694d',
+  'icon.svg': 'db22c48d86d612dcac646de4dfdd99c8',
+  'favicon-32.png': 'f8a7eb899fb5f612feda4496eaedd51a',
   'marca/logotipo-claro.svg': '94161ca081ac9ec7687a7975f4c71afd',
   'marca/logotipo-oscuro.svg': '9b57cbac714cfabffcd493679a9c1c04',
 };
