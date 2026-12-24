@@ -245,6 +245,10 @@ class Supa:
     def cambiar_q(self, tabla, cambios, q):
         return self._t("PATCH", f"/rest/v1/{tabla}?{q}", cambios, {"Prefer": "return=minimal"})
 
+    def cambiar_si(self, tabla, cambios, q):
+        """Cambia las filas que cumplan `q` y devuelve cuántas han sido (0 = ya no estaba como se leyó)."""
+        return len(self._t("PATCH", f"/rest/v1/{tabla}?{q}&select=id", cambios, {"Prefer": "return=representation"}) or [])
+
     def borrar_filas(self, tabla, q):
         return self._t("DELETE", f"/rest/v1/{tabla}?{q}", None, {"Prefer": "return=minimal"})
 
@@ -815,14 +819,20 @@ VIDEOS_CARPETA = (".mp4", ".mov", ".m4v")
 MAX_MINIATURAS = 4   # las que admite una ficha (parte 20)
 
 
-def _json_cache(nombre, nuevo=None):
+def _json_apunta(nombre, cambios):
+    """Añade (o cambia) esas claves en un JSON de la caché, con turno: la vuelta y una edición pueden escribir a la vez."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with open(CACHE / (nombre + ".lock"), "w") as turno:
+        fcntl.flock(turno, fcntl.LOCK_EX)
+        x = {**_json_cache(nombre), **cambios}
+        tmp = CACHE / f"{nombre}.{os.getpid()}.tmp"
+        tmp.write_text(json.dumps(x, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(CACHE / nombre)
+    return x
+
+
+def _json_cache(nombre):
     f = CACHE / nombre
-    if nuevo is not None:
-        CACHE.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text(json.dumps(nuevo, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(f)
-        return nuevo
     try:
         x = json.loads(f.read_text(encoding="utf-8"))
         return x if isinstance(x, dict) else {}
@@ -860,7 +870,7 @@ def carpeta_video(p, crear=True, raiz=None):
         d = raiz / x["nombre"]
         if not x.get("drive"):
             x["drive"] = _id_drive(d)
-            _json_cache("carpetas-videos.json", {**mapa, p["id"]: x})
+            _json_apunta("carpetas-videos.json", {p["id"]: x})
         return d
     dirs = sorted(d for d in raiz.iterdir() if d.is_dir() and not d.name.startswith(".") and not d.name.endswith("(carrusel)"))
     d = next((d for d in dirs if x.get("drive") and _id_drive(d) == x["drive"]), None)   # renombrada en Drive
@@ -875,26 +885,39 @@ def carpeta_video(p, crear=True, raiz=None):
         if d.exists():   # la de otro vídeo con el mismo título
             d = raiz / f"{nombre} - {p['id'][:4]}"
         d.mkdir(exist_ok=True)
-    _json_cache("carpetas-videos.json", {**mapa, p["id"]: {"nombre": d.name, "drive": _id_drive(d)}})
+    _json_apunta("carpetas-videos.json", {p["id"]: {"nombre": d.name, "drive": _id_drive(d)}})
     return d
 
 
-def editados_de(p, raiz=None):
-    """Los vídeos que hay en la carpeta de ese vídeo (no los de «Recursos»), del más antiguo al más nuevo."""
+def videos_en_carpeta(p, raiz=None):
+    """Los vídeos sueltos en la carpeta de ese vídeo (no los de «Recursos»), del más antiguo al más nuevo."""
     d = carpeta_video(p, crear=False, raiz=raiz)
     return sorted((x for x in d.iterdir() if x.is_file() and x.suffix.lower() in VIDEOS_CARPETA and not x.name.startswith(".")), key=lambda x: x.stat().st_mtime) if d else []
+
+
+def editados_de(p, raiz=None):
+    """De esos, los que se llaman como la pieza o como su carpeta de trabajo (con o sin «Estudio - », la fecha y «vN»): un vídeo de
+    recurso que se haya quedado suelto no es el editado."""
+    pelado = lambda t: re.sub(r"( v\d+)?( \(sin iconos\))?$", "", re.sub(r"^(Estudio - |\d{4}-\d{2}-\d{2} - )+", "", str(t or ""))).strip()   # noqa: E731
+    suyos = [x for x in (pelado(p.get("titulo")), pelado(Path(str(p.get("bruto_ruta") or "")).name)) if x]
+    return [x for x in videos_en_carpeta(p, raiz) if any(_igual_nombre(pelado(x.stem), s) for s in suyos)]
 
 
 def copiar_recursos(p, trabajo, raiz=None):
     """Lo de «Recursos» de la carpeta del vídeo, a `recursos/` de la carpeta de trabajo (fotos, vídeos y audio, de 1 GB como mucho)."""
     d = carpeta_video(p, crear=False, raiz=raiz)
     src = next((x for x in d.iterdir() if x.is_dir() and x.name.lower() == "recursos"), None) if d else None
-    n = 0
+    n, total = 0, 0
     for x in sorted(src.rglob("*"))[:200] if src else []:
         try:
             if x.is_symlink() or not x.is_file() or x.name.startswith(".") or x.suffix.lower() not in (*IMAGENES, *VIDEOS_CARPETA, ".wav", ".mp3", ".m4a") or x.stat().st_size > 1024 ** 3:
                 continue
-            dest = Path(trabajo) / "recursos" / (nombre_limpio(x.stem) + x.suffix.lower())
+            total += x.stat().st_size
+            if total > 3 * 1024 ** 3:
+                log(f"recursos de «{p.get('titulo')}»: más de 3 GB; el resto se queda en Drive")
+                break
+            sub = " - ".join(x.relative_to(src).with_suffix("").parts)   # con su subcarpeta: dos «foto.jpg» no se pisan
+            dest = Path(trabajo) / "recursos" / (nombre_limpio(sub) + x.suffix.lower())
             if dest.exists() and dest.stat().st_size == x.stat().st_size:
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -905,18 +928,38 @@ def copiar_recursos(p, trabajo, raiz=None):
     return n
 
 
+def _espera(clave, horas=1):
+    """Una miniatura que no ha podido entrar no se vuelve a mirar hasta dentro de una hora (cada mirada son consultas a ConteniOS)."""
+    _json_apunta("miniaturas-espera.json", {clave: datetime.now().timestamp() + horas * 3600})
+
+
+def _cambiar_miniaturas(sb, pid, f):
+    """Lee las miniaturas de una pieza, les aplica `f` y las escribe solo si nadie ha tocado la pieza entre medias (si no, otra vez).
+    `f` devuelve la lista nueva, o None para no cambiar nada. Devuelve si se ha escrito."""
+    for _ in range(4):
+        fila = (sb.consulta("piezas", f"select=miniaturas,actualizado&id=eq.{pid}") or [None])[0]
+        if not fila:
+            return False
+        ms = f([dict(x) for x in fila.get("miniaturas") or []])
+        if ms is None:
+            return False
+        if sb.cambiar_si("piezas", {"miniaturas": ms}, f"id=eq.{pid}&actualizado=eq.{urllib.parse.quote(str(fila.get('actualizado')))}"):
+            return True
+    raise RuntimeError("la ficha está cambiando: se prueba en la próxima vuelta")
+
+
 def recoger_miniaturas(sb):
     """Las imágenes que Moha deja en la carpeta de un vídeo (sueltas o en «Miniaturas»), a su ficha. Cada una entra una sola vez: si
     la quita de la ficha, no vuelve. Solo pregunta a ConteniOS si hay alguna nueva."""
     if not EDITADOS_DRIVE.is_dir():
         return 0
-    vistas = _json_cache("miniaturas-vistas.json")
+    vistas, espera, ya = _json_cache("miniaturas-vistas.json"), _json_cache("miniaturas-espera.json"), datetime.now().timestamp()
     nuevas = {}
     for d in EDITADOS_DRIVE.iterdir():
         if not d.is_dir() or d.name.startswith(".") or d.name.endswith("(carrusel)"):
             continue
         for x in [*d.iterdir(), *(y for c in d.iterdir() if c.is_dir() and c.name.lower() == "miniaturas" for y in c.iterdir())]:
-            if not x.is_file() or x.name.startswith(".") or x.suffix.lower() not in IMAGENES or f"{d.name}/{x.name}" in vistas:
+            if not x.is_file() or x.name.startswith(".") or x.suffix.lower() not in IMAGENES or f"{d.name}/{x.name}" in vistas or espera.get(f"{d.name}/{x.name}", 0) > ya:
                 continue
             st = x.stat()
             if st.st_size and datetime.now().timestamp() - max(st.st_mtime, st.st_ctime) > 45:   # que haya terminado de llegar
@@ -929,15 +972,18 @@ def recoger_miniaturas(sb):
         p = next((p for p in videos if (mapa.get(p["id"]) or {}).get("nombre") == nombre), None) or next((p for p in videos if carpeta_video(p, crear=False) == EDITADOS_DRIVE / nombre), None)
         if not p:
             log_una_vez(f"carpeta:{nombre[:80]}", f"«{nombre}» tiene miniaturas, pero ningún vídeo sin publicar se llama así: ponle a la carpeta el título del vídeo", 86400)
+            _json_apunta("miniaturas-espera.json", {f"{nombre}/{x.name}": ya + 3600 for x in xs})
             continue
         for x in sorted(xs, key=lambda x: -x.stat().st_mtime):   # si no caben todas, las más nuevas
             try:
                 r = _miniatura_a_ficha(sb, p, x, vistas)
             except Exception as ex:   # noqa: BLE001  una que falla no para las demás
                 log_una_vez(f"mini:{x.name[:80]}", f"miniatura {x.name} de «{p.get('titulo')}»: {ex!r}")
+                _espera(f"{nombre}/{x.name}")
                 continue
             if r == "llena":   # las que sobran entran si quita alguna de la ficha
                 log_una_vez(f"llena:{p['id']}", f"«{p.get('titulo')}»: ya tiene {MAX_MINIATURAS} miniaturas; las demás se quedan en Drive", 86400)
+                _json_apunta("miniaturas-espera.json", {f"{nombre}/{y.name}": ya + 3600 for y in xs if f"{nombre}/{y.name}" not in _json_cache("miniaturas-vistas.json")})
                 break
             hechas += r == "puesta"
     return hechas
@@ -947,15 +993,17 @@ def _miniatura_a_ficha(sb, p, x, vistas):
     import subprocess   # noqa: PLC0415
     import uuid   # noqa: PLC0415
     ident, clave = _id_drive(x), f"{x.parent.name if x.parent.name.lower() != 'miniaturas' else x.parent.parent.name}/{x.name}"
-    if ident and ident in vistas.values():   # la misma, movida o con otro nombre
-        vistas[clave] = ident
-        _json_cache("miniaturas-vistas.json", vistas)
+    if not ident:
+        return "sin enlace"   # Drive aún la está subiendo: en la próxima vuelta (sin esperar aquí, que pararía el latido y el chat)
+    if ident in vistas.values():   # la misma, movida o con otro nombre
+        _json_apunta("miniaturas-vistas.json", {clave: ident})
         return "vista"
-    url = enlace_original(x)
-    if not url:
-        return "sin enlace"   # Drive aún la está subiendo
-    leer = lambda: ((sb.consulta("piezas", f"select=miniaturas&id=eq.{p['id']}") or [{}])[0].get("miniaturas") or [])   # noqa: E731
-    if len(leer()) >= MAX_MINIATURAS:
+    url = f"https://drive.google.com/file/d/{ident}/view"
+    hay = (sb.consulta("piezas", f"select=miniaturas&id=eq.{p['id']}") or [{}])[0].get("miniaturas") or []
+    if any(ident in str(m.get("url") or "") for m in hay):   # ya está en la ficha (la subió desde ConteniOS)
+        _json_apunta("miniaturas-vistas.json", {clave: ident})
+        return "vista"
+    if len(hay) >= MAX_MINIATURAS:
         return "llena"
     with tempfile.TemporaryDirectory(prefix="mini-") as td:
         ligera = Path(td) / "l.jpg"
@@ -964,13 +1012,17 @@ def _miniatura_a_ficha(sb, p, x, vistas):
             raise ValueError(f"no se puede abrir la imagen ({(r.stderr or '').strip()[-120:]})")
         ruta = f"{p['espacio_id']}/{p['id']}/{uuid.uuid4()}.jpg"
         sb.subir_a("miniaturas", ruta, ligera.read_bytes(), "image/jpeg")
-    ms = leer()   # otra vez, justo antes de escribir
-    if len(ms) >= MAX_MINIATURAS:
+    nueva = {"id": uuid.uuid4().hex[:8], "nota": "", "ruta": ruta, "url": url, "elegida": False}
+    try:
+        puesta = _cambiar_miniaturas(sb, p["id"], lambda ms: [*ms, nueva] if len(ms) < MAX_MINIATURAS else None)
+    except Exception:
+        sb.borrar_de("miniaturas", [ruta])
+        raise
+    if not puesta:
         sb.borrar_de("miniaturas", [ruta])
         return "llena"
-    sb.cambiar("piezas", {"miniaturas": [*ms, {"id": uuid.uuid4().hex[:8], "nota": "", "ruta": ruta, "url": url, "elegida": False}]}, id=p["id"])
-    vistas[clave] = ident
-    _json_cache("miniaturas-vistas.json", vistas)
+    vistas[clave] = ident   # también en esta misma vuelta
+    _json_apunta("miniaturas-vistas.json", {clave: ident})
     log(f"miniatura de «{p.get('titulo')}» desde su carpeta de Drive: {x.name}")
     return "puesta"
 
@@ -985,12 +1037,19 @@ def miniaturas_a_drive(sb):
     except OSError:
         pass
     ahora_ = datetime.now(timezone.utc) - timedelta(minutes=10)   # con margen, por si los relojes no van iguales
-    hechas, pendientes = 0, False
+    hechas, pend, ya = 0, _json_cache("miniaturas-pendientes.json"), datetime.now().timestamp()
+    # las que no se han podido guardar llevan su cuenta: cada 2 minutos al principio, cada hora si falla mucho, y a los 7 días se dejan
+    tocan = {k.split("/")[1] for k, v in pend.items() if v.get("cuando", 0) <= ya and k.count("/") == 2 and not v.get("fuera")}
     for e in mis_espacios(sb):
-        for p in sb.consulta("piezas", f"select=id,espacio_id,titulo,miniaturas&espacio_id=eq.{e}&borrado=is.null&miniaturas=neq.%5B%5D&actualizado=gte.{urllib.parse.quote(desde)}"):
+        campos = f"select=id,espacio_id,titulo,miniaturas&espacio_id=eq.{e}&borrado=is.null&miniaturas=neq.%5B%5D"
+        filas = {p["id"]: p for p in sb.consulta("piezas", f"{campos}&actualizado=gte.{urllib.parse.quote(desde)}")}
+        if tocan - set(filas):
+            filas.update({p["id"]: p for p in sb.consulta("piezas", f"{campos}&id=in.({','.join(sorted(tocan))})")})
+        for p in filas.values():
             for m in p.get("miniaturas") or []:
                 alta = str((m or {}).get("alta") or "")
-                if not alta:
+                v = pend.get(alta) or {}
+                if not alta or v.get("fuera") or v.get("cuando", 0) > ya:
                     continue
                 r_ = RUTA_ALTA.fullmatch(alta)
                 if not r_ or r_.group(1) != p["espacio_id"] or r_.group(2) != p["id"]:
@@ -1003,11 +1062,13 @@ def miniaturas_a_drive(sb):
                     url = None
                 if url:
                     hechas += 1
+                    if v:
+                        _json_apunta("miniaturas-pendientes.json", {alta: {**v, "fuera": True}})
                 else:
-                    pendientes = True
-    if not pendientes:
-        CACHE.mkdir(parents=True, exist_ok=True)
-        marca.write_text(ahora_.isoformat())
+                    n, primera = v.get("n", 0) + 1, v.get("primera") or ya
+                    _json_apunta("miniaturas-pendientes.json", {alta: {"n": n, "primera": primera, "cuando": ya + (100 if n < 15 else 3600), "fuera": ya - primera > 7 * 86400}})
+    CACHE.mkdir(parents=True, exist_ok=True)
+    marca.write_text(ahora_.isoformat())
     return hechas
 
 
@@ -1021,20 +1082,19 @@ def _guardar_miniatura(sb, p, m, alta, ext):
             raise ValueError("lo que ha llegado no es una imagen")
         tmp = dest.with_name("." + dest.name + ".parte")
         tmp.write_bytes(datos)
-        _json_cache("miniaturas-vistas.json", {**_json_cache("miniaturas-vistas.json"), f"{d.parent.name}/{dest.name}": ""})   # ya está en la ficha
+        _json_apunta("miniaturas-vistas.json", {f"{d.parent.name}/{dest.name}": ""})   # ya está en la ficha
         tmp.replace(dest)
-    url = enlace_original(dest)
-    if not url:
+    ident = _id_drive(dest)
+    if not ident:
         return None   # Drive aún no le ha dado su enlace: en la próxima vuelta (el archivo ya está)
-    # se lee otra vez justo antes de escribir y solo se toca esa miniatura: Moha puede estar cambiando las demás
-    fila = (sb.consulta("piezas", f"select=miniaturas&id=eq.{p['id']}") or [{}])[0]
-    ms, esta = [], False
-    for x in fila.get("miniaturas") or []:
-        if x.get("alta") == alta:
-            x, esta = {**{k: v for k, v in x.items() if k != "alta"}, "url": url}, True
-        ms.append(x)
-    if esta:
-        sb.cambiar("piezas", {"miniaturas": ms}, id=p["id"])
+    _json_apunta("miniaturas-vistas.json", {f"{d.parent.name}/{dest.name}": ident})   # por su id: aunque Moha la mueva o la renombre
+    url = f"https://drive.google.com/file/d/{ident}/view"
+
+    def enlazada(ms):   # solo se toca esa: Moha puede estar cambiando las demás
+        if not any(x.get("alta") == alta for x in ms):
+            return None
+        return [{**{k: v for k, v in x.items() if k != "alta"}, "url": url} if x.get("alta") == alta else x for x in ms]
+    if _cambiar_miniaturas(sb, p["id"], enlazada):
         log(f"miniatura de «{p.get('titulo')}» en Drive: {dest.name}")
     sb.borrar_de("miniaturas", [alta])
     return url
@@ -2019,7 +2079,8 @@ def editado_local(sb, p):
         vs = sorted((x for x in ed.iterdir() if x.suffix.lower() in exts and tit and tit in re.sub(r"\s+", " ", x.stem.lower())), key=lambda x: x.stat().st_mtime)
         if vs:
             return vs[-1]
-    return None
+    solo = videos_en_carpeta(p, ed)   # 0.22.0: el único vídeo de su carpeta, aunque se llame de otra forma
+    return solo[0] if len(solo) == 1 else None
 
 
 def _duracion(video):

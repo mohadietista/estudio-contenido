@@ -223,7 +223,7 @@ def comprobar(e, trabajo):
     if not isinstance(e, dict) or e.get("formato") not in ("vertical", "pizarra"):
         raise Mal("formato: vertical o pizarra")
     V = (".mp4", ".mov", ".m4v")
-    o = {"formato": e["formato"], "video": _ruta(trabajo, e.get("video"), "video", V), "salida": _ruta(trabajo, e.get("salida"), "salida", (".mp4",), False)}
+    o = {"trabajo": trabajo, "formato": e["formato"], "video": _ruta(trabajo, e.get("video"), "video", V), "salida": _ruta(trabajo, e.get("salida"), "salida", (".mp4",), False)}
     if o["salida"] == o["video"]:
         raise Mal("la salida no puede ser el vídeo de entrada")
     o["w"], o["h"], o["fps"], o["dur"] = medidas(o["video"])
@@ -525,9 +525,17 @@ def montar(o):
         errores.close()
         if cod != 0 or not tmp.exists():
             raise RuntimeError(f"ffmpeg no ha montado el clip: {txt.strip()[-400:]}")
-        shutil.move(str(tmp), str(o["salida"]))
-    hoja = o["salida"].with_name(o["salida"].stem + "_control.jpg")
-    subprocess.run([_bin("ffmpeg"), "-v", "error", "-y", "-i", str(o["salida"]), "-vf", f"fps={10 / total:.5f},scale=324:-2,tile=5x2", "-frames:v", "1", "-q:v", "3", str(hoja)], capture_output=True, timeout=300)
+        hoja_td = td / "hoja.jpg"
+        subprocess.run([_bin("ffmpeg"), "-v", "error", "-y", "-i", str(tmp), "-vf", f"fps={10 / total:.5f},scale=324:-2,tile=5x2", "-frames:v", "1", "-q:v", "3", str(hoja_td)], capture_output=True, timeout=300)
+        # montar tarda: antes de dejar nada, se mira otra vez que la carpeta de salida siga siendo la suya (y no un enlace a otra)
+        hoja = o["salida"].with_name(o["salida"].stem + "_control.jpg")
+        if o["salida"].parent.resolve() != o["salida"].parent or not o["salida"].parent.is_relative_to(o["trabajo"]):
+            raise RuntimeError("la carpeta de salida ha cambiado mientras se montaba")
+        for de, a in ((tmp, o["salida"]), (hoja_td, hoja)):
+            if de.exists():
+                if a.is_symlink():
+                    a.unlink()
+                shutil.move(str(de), str(a))
     return o["salida"], hoja, total
 
 

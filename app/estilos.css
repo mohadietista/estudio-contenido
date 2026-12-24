@@ -1105,7 +1105,7 @@ body:not(.listo),body:not(.listo) .tabbar{transition:none!important}
 .paquete .mini.elegida{border-color:var(--btn);box-shadow:0 0 0 1px var(--btn)}
 .paquete .mini-img{aspect-ratio:16/9;border-radius:var(--r2);overflow:hidden;background:var(--card2);display:grid;place-items:center}
 .paquete .mini-img img{width:100%;height:100%;object-fit:cover;display:block}
-.clip-fmt{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.clip-fmt .chip{cursor:pointer}
+.clip-fmt{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .paquete .mini-drive,.paquete .mini-vacia{display:inline-flex;align-items:center;gap:6px;font-size:var(--l2);color:var(--muted)}
 .paquete .mini-el{display:flex;align-items:center;gap:6px;font-size:var(--l2);font-weight:600}
 .paquete .mini textarea.inp{min-height:52px;font-size:var(--l2)}
@@ -1231,9 +1231,10 @@ details.hechas .clist{margin-top:4px}
 .nmc[open]>summary{background:color-mix(in srgb,var(--line) 40%,transparent)}
 .nmc-caja{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--bg)}
 .nmc-motivos{display:flex;flex-wrap:wrap;gap:6px}
-.nmc-motivos .chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:var(--rp);border:1px solid var(--line);background:var(--card);font-size:var(--l2);font-weight:600;cursor:pointer}
-.nmc-motivos .chip:has(input:checked){border-color:var(--accent);color:var(--accent)}
-.nmc-motivos input{accent-color:var(--accent);margin:0}
+.nmc-motivos .chip,.clip-fmt .chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:var(--rp);border:1px solid var(--line);background:var(--card);font-size:var(--l2);font-weight:600;cursor:pointer}
+.nmc-motivos .chip:has(input:checked),.clip-fmt .chip:has(input:checked){border-color:var(--accent);color:var(--accent)}
+.nmc-motivos input,.clip-fmt input{accent-color:var(--accent);margin:0}
+@media (max-width:420px){.clip-fmt{flex-wrap:nowrap}.clip-fmt .chip{flex:1 1 auto;justify-content:center;padding:0 6px;gap:4px}}
 .nmc-caja .botonera{margin:0}
 .nmc-hecho{display:flex;align-items:center;gap:6px;margin:6px 0 0}
 @media (max-width:520px){.clip-et{display:block;min-width:0;margin:0 0 1px}}
@@ -1350,7 +1351,7 @@ details.tocado[open]>:not(summary){animation:abre 160ms var(--curva)}
 .sheet:focus{outline:none}.entrar .aviso{margin:0 0 16px}
 /* con el dedo: al menos 44 px para acertar, y los campos a 16 px (si no, el iPhone hace zoom) */
 @media (pointer:coarse){
-  .btn,.btn.sm,.iconbtn,.vsw button,.cfil,.enlace,.tb,.ftab,.nmc-motivos .chip,.redes label,.tb-menu .iconbtn,.gnuevo,.menu-mostrar{min-height:44px}
+  .btn,.btn.sm,.iconbtn,.vsw button,.cfil,.enlace,.tb,.ftab,.nmc-motivos .chip,.clip-fmt .chip,.redes label,.tb-menu .iconbtn,.gnuevo,.menu-mostrar{min-height:44px}
   .iconbtn,.menu-mostrar{min-width:44px}.inp,.props select.inp,.props input.inp,.miembro select.inp,.reparto select.inp,.metr .mfil .mcta,.sacar .clip-gp .inp,.paquete .mini textarea.inp{font-size:var(--campo);min-height:44px}
   .plegable>summary,.leyenda>summary,.mas>summary,.col>summary,details.hechas>summary,.carr-det>summary,.clip-det>summary,.pets-antes>summary,summary.ech{min-height:44px}
   .vlinks.bajo .enlace,.vlinks .enlace.sm{min-height:44px}

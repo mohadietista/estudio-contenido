@@ -96,6 +96,28 @@ ok(r_[1] > 90 and r_[0] < 60, f"el recurso sale arriba en su momento · {r_}")
 T.hacer_gpu(t, "ef", ["formato_clip", "mala.json"])
 ok((t / ".directo/gpu-ef.fin").read_text() != "0" and "Espec no válida" in (t / ".directo/gpu-ef.log").read_text(), "una espec mala no se monta y dice por qué")
 
+(tmp / "fuera").mkdir()
+(t / "salta").mkdir()
+_run = F.subprocess.run
+
+
+def cambiazo(cmd, *a, **k):   # mientras se monta, la carpeta de salida pasa a ser un enlace a otra
+    r = _run(cmd, *a, **k)
+    if "tile=5x2" in " ".join(map(str, cmd)) and not (t / "salta").is_symlink():
+        (t / "salta").rmdir()
+        (t / "salta").symlink_to(tmp / "fuera")
+    return r
+
+
+F.subprocess.run = cambiazo
+try:
+    F.montar(F.comprobar({"formato": "vertical", "video": "bruto/c.mp4", "palabras": "p.txt", "salida": "salta/x.mp4", "tramos": [[0, 1]]}, t))
+    ok(False, "no debería dejar nada fuera")
+except RuntimeError:
+    ok(not list((tmp / "fuera").iterdir()), "si cambian la carpeta de salida por un enlace mientras monta, no escribe fuera")
+F.subprocess.run = _run
+(t / "salta").unlink()
+
 print("La ficha del clip, con su formato")
 E, P = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
 clip = {"id": P, "formato": "clip", "estilo": "clip-vertical", "indicaciones": "Clip del vídeo. En vertical, con subtítulos grandes.", "clip_de": {"desde": 1, "hasta": 9}}
@@ -109,11 +131,15 @@ print("Las miniaturas, a Drive")
 
 class SB:
     def __init__(self):
-        self.p = {"id": P, "espacio_id": E, "titulo": "Cómo ganar masa: guía / 2026", "borrado": None,
+        self.p = {"id": P, "espacio_id": E, "titulo": "Cómo ganar masa: guía / 2026", "borrado": None, "actualizado": "1",
                   "miniaturas": [{"id": "abc123", "nota": "", "ruta": f"{E}/{P}/a.jpg", "alta": f"{E}/{P}/a-alta.jpg", "elegida": True}, {"id": "zzz", "nota": "idea"}]}
+        self.antes = None
         self.cubo, self.bajadas = {f"{E}/{P}/a-alta.jpg": b"\xff\xd8" + b"x" * 5000}, 0
 
+    consultas = 0
+
     def consulta(self, tabla, q):
+        self.consultas += 1
         return [json.loads(json.dumps(self.p))] if tabla == "piezas" else []
 
     def bajar(self, cubo, ruta):
@@ -124,24 +150,39 @@ class SB:
         for x in rutas:
             self.cubo.pop(x, None)
 
-    def cambiar(self, tabla, cambios, **eq):
-        self.p.update(cambios)
+    def cambiar_si(self, tabla, cambios, q):
+        if self.antes:   # Moha guarda algo justo entre la lectura y la escritura
+            f, self.antes = self.antes, None
+            f(self.p)
+            self.p["actualizado"] = str(int(self.p["actualizado"]) + 1)
+        if not q.endswith("actualizado=eq." + self.p["actualizado"]):
+            return 0
+        self.p.update(cambios, actualizado=str(int(self.p["actualizado"]) + 1))
+        return 1
 
 
 sb = SB()
 T.mis_espacios = lambda _s: [E]
-enlaces = [None]
-T.enlace_original = lambda x: enlaces[0]
+ids = {}
+sin_id = [True]
+T._id_drive = lambda x: "" if sin_id[0] else ids.setdefault(Path(x).name, "id" + "0" * 9 + str(len(ids)))
 ok(T.miniaturas_a_drive(sb) == 0 and sb.p["miniaturas"][0].get("alta") and len(sb.cubo) == 1 and len(list((tmp / "drive/editados").glob("*/Miniaturas/*.jpg"))) == 1,
    "guardada, pero sin enlace de Drive todavía: no se borra nada del cubo y se vuelve a mirar")
-enlaces[0] = "https://drive.google.com/file/d/abc/view"
-sb.p["miniaturas"].append({"id": "nueva", "nota": "la acaba de añadir Moha"})
+sin_id[0] = False
+(tmp / "cache/miniaturas-pendientes.json").write_text(json.dumps({f"{E}/{P}/a-alta.jpg": {"n": 1, "primera": 1, "cuando": 0}}))   # ya le toca
+sb.antes = lambda p: (p["miniaturas"][0].update(nota="escrita entre medias"), p["miniaturas"].append({"id": "nueva", "nota": "la acaba de añadir Moha"}))
 ok(T.miniaturas_a_drive(sb) == 1 and sb.bajadas == 1, "con enlace: hecha, sin bajarla otra vez")
 m = sb.p["miniaturas"]
-ok(m[0]["url"] == enlaces[0] and "alta" not in m[0] and m[0]["ruta"] and m[0]["elegida"] and len(m) == 3 and not sb.cubo, "se apunta el enlace, se quita la grande del cubo y las demás no se tocan")
+ok(m[0]["nota"] == "escrita entre medias" and m[0]["url"].startswith("https://drive.google.com/file/d/id") and "alta" not in m[0] and m[0]["ruta"] and m[0]["elegida"] and len(m) == 3 and not sb.cubo, "se apunta el enlace sin perder lo que Moha guardó a la vez, se quita la grande del cubo y las demás no se tocan")
+hecha = next((tmp / "drive/editados").glob("*/Miniaturas/*.jpg"))
+hecha.rename(hecha.with_name("la buena.jpg"))
+ids["la buena.jpg"] = ids[hecha.name]
+os.utime(hecha.with_name("la buena.jpg"), (1, 1))
+
 d1 = T.carpeta_video(sb.p)
 ok(T.carpeta_video({**sb.p, "titulo": "Otro título"}) == d1 and T.carpeta_video({"id": "33333333-0000-0000-0000-000000000000", "titulo": sb.p["titulo"]}) != d1,
    f"la carpeta del vídeo es siempre la misma, y otro vídeo con igual título tiene la suya · {d1.name}")
+(tmp / "cache/miniaturas.desde").unlink(missing_ok=True)
 sb.p["miniaturas"] = [{"id": "x", "alta": f"{E}/99999999-9999-9999-9999-999999999999/a-alta.jpg"}, {"id": "y", "alta": "../../x.jpg"}]
 ok(T.miniaturas_a_drive(sb) == 0 and sb.bajadas == 1, "una ruta de otra pieza, o rara, no se baja")
 
@@ -150,11 +191,9 @@ import time  # noqa: E402
 sb = SB()
 sb.p.update(miniaturas=[], titulo="Mi vídeo: de prueba")
 (tmp / "cache/carpetas-videos.json").unlink()   # otro vídeo, sin carpeta todavía
-subidas = {}
+viejos_ids, subidas = dict(ids), {}
 sb.subir_a = lambda cubo, ruta, datos, tipo: subidas.update({ruta: datos})
 ids = {}
-T._id_drive = lambda x: ids.setdefault(Path(x).name, "id" + "0" * 9 + str(len(ids)))
-T.enlace_original = lambda x: f"https://drive.google.com/file/d/{T._id_drive(x)}/view"
 c = T.EDITADOS_DRIVE / "Mi vídeo de prueba"
 (c / "Recursos").mkdir(parents=True)
 (c / "Miniaturas").mkdir()
@@ -179,10 +218,22 @@ class Luego(_ahora):   # como si hubieran pasado dos minutos (el ctime no se pue
 
 
 T.datetime = Luego
+antes_ms = [{"id": "ya", "ruta": "r", "url": f"https://drive.google.com/file/d/{viejos_ids['la buena.jpg']}/view"}]
+sb0 = SB()
+sb0.p.update(titulo="Cómo ganar masa: guía / 2026", miniaturas=list(antes_ms), id="44444444-4444-4444-4444-444444444444")
+sb0.subir_a = lambda *a: ok(False, "no tenía que subir nada")
+otros = [d for d in T.EDITADOS_DRIVE.iterdir() if d.name.startswith("Mi vídeo")]
+for d in otros:
+    d.rename(tmp / d.name)
+ok(T.recoger_miniaturas(sb0) == 0 and sb0.p["miniaturas"] == antes_ms, "una subida desde ConteniOS y luego renombrada en Drive no se duplica")
+for d in otros:
+    (tmp / d.name).rename(d)
 ok(T.recoger_miniaturas(sb) == 4 and len(subidas) == 4 and all(r_.startswith(f"{E}/{P}/") and len(b) < 200_000 for r_, b in subidas.items()), "las imágenes sueltas o en «Miniaturas» van a la ficha, ligeras (4 como mucho; la quinta espera)")
 m = sb.p["miniaturas"]
 ok(not any(x.get("elegida") for x in m) and all(x["url"].startswith("https://drive.google.com/") and "alta" not in x for x in m), "cada una con su enlace, y ninguna elegida: la elige Moha")
-ok(T.recoger_miniaturas(sb) == 0 and len(subidas) == 4, "no entran dos veces")
+sb.consultas = 0
+ok(T.recoger_miniaturas(sb) == 0 and len(subidas) == 4 and sb.consultas == 0, "no entran dos veces, y la que no cabe no gasta consultas cada vez")
+(tmp / "cache/miniaturas-espera.json").unlink()   # ha pasado una hora
 sb.p["miniaturas"] = m[1:]
 ok(T.recoger_miniaturas(sb) == 1 and len({x["ruta"] for x in sb.p["miniaturas"]} & {m[0]["ruta"]}) == 0, "si quita una, entra la que esperaba (y la quitada no vuelve)")
 (c / "Gemini 1.png").rename(c / "Miniaturas/Gemini 1.png")
@@ -195,12 +246,15 @@ c.rename(T.EDITADOS_DRIVE / "V20 lo que sea")
 ids["V20 lo que sea"] = ids["Mi vídeo de prueba"]
 ok(T.carpeta_video(sb.p, crear=False) == T.EDITADOS_DRIVE / "V20 lo que sea", "si Moha renombra la carpeta, se la sigue reconociendo")
 c = T.EDITADOS_DRIVE / "V20 lo que sea"
-(c / "v1.mp4").write_bytes(b"x")
+(c / "Estudio - Mi vídeo de prueba v3.mp4").write_bytes(b"x")
+(c / "cocina suelta.mp4").write_bytes(b"z")
 (c / "Recursos/toma.mp4").write_bytes(b"y")
-ok([x.name for x in T.editados_de(sb.p)] == ["v1.mp4"], "el editado se encuentra en su carpeta (los vídeos de «Recursos» no cuentan)")
+ok([x.name for x in T.editados_de(sb.p)] == ["Estudio - Mi vídeo de prueba v3.mp4"], "el editado se encuentra en su carpeta (ni los de «Recursos» ni uno suelto con otro nombre)")
+(c / "Recursos/b").mkdir()
+deja(c / "Recursos/b/arroz (1).jpg", "300x300")
 t2 = tmp / "trabajo2"
 t2.mkdir()
-ok(T.copiar_recursos(sb.p, t2) == 2 and T.copiar_recursos(sb.p, t2) == 0 and (t2 / "recursos/arroz 1.jpg").exists(), "los recursos, a la carpeta de trabajo, una sola vez")
+ok(T.copiar_recursos(sb.p, t2) == 3 and (t2 / "recursos/b - arroz 1.jpg").exists() and T.copiar_recursos(sb.p, t2) == 0 and (t2 / "recursos/arroz 1.jpg").exists(), "los recursos, a la carpeta de trabajo, una sola vez")
 ok("arroz 1.jpg" in T.ficha_de_trabajo({**sb.p, "formato": "largo"}, t2, []).read_text(), "y el editor sabe que los tiene")
 
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))

@@ -879,8 +879,8 @@ function bloquePaquete(p, edita, dueno, urls) {
     : `<ul class="tits-leer">${ts.map(t => `<li${t.elegido ? ' class="elegido"' : ''}>${esc(t.texto)}${t.elegido ? ' <span class="pill ok">Elegido</span>' : ''}</li>`).join('')}</ul>`;
   const mini = (m, i) => {
     const src = m.ruta ? urls[m.ruta] : null;
-    const img = src ? `<img src="${esc(src)}" alt="Miniatura ${i + 1}" loading="lazy">` : m.url && !m.ruta ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Drive</a>` : `<span class="mini-vacia">${ico('eye')}Solo la idea</span>`;
-    const drive = !m.ruta ? '' : m.url ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('folder')}Abrir en Drive</a>` : m.alta ? `<span class="mini-drive">${ico('clock')}Va a Drive con el ordenador encendido</span>` : '';
+    const img = src ? `<img src="${esc(src)}" alt="Miniatura ${i + 1}" loading="lazy">` : m.url && !m.ruta ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver en Drive</a>` : `<span class="mini-vacia">${ico('eye')}${m.ruta ? 'La imagen no ha cargado' : 'Solo la idea'}</span>`;
+    const drive = !m.ruta ? '' : m.url ? `<a class="mini-drive" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${ico('folder')}Abrir en Drive</a>` : m.alta && funciona('claude') ? `<span class="mini-drive">${ico('clock')}Va a Drive con el ordenador encendido</span>` : '';
     return `<div class="mini${m.elegida ? ' elegida' : ''}"><div class="mini-img">${img}</div>${drive}
       ${edita ? `<label class="mini-el"><input type="radio" name="mini-el" data-act-change="mini-elegir" data-i="${i}" ${m.elegida ? 'checked' : ''}>${m.elegida ? 'Elegida' : 'Elegir'}</label>
         <textarea class="inp" data-act-change="mini-nota" data-i="${i}" rows="2" maxlength="300" placeholder="Texto: 3 palabras… fondo, cara, contraste">${esc(m.nota || '')}</textarea>
@@ -894,7 +894,7 @@ function bloquePaquete(p, edita, dueno, urls) {
     <div class="minis">${ms.map(mini).join('')}</div>
     ${edita && ms.length < 4 ? `<div class="subida mini-add">${dueno ? `<label class="btn sm">${ico('upload')}Subir imagen<input type="file" accept="image/*" data-act-change="mini-subir" hidden></label>` : ''}
       <input class="inp" id="mini-url" type="url" placeholder="o pega un enlace de Drive (o deja solo la idea)"><button class="btn sm" data-act="mini-enlace">${ico('plus')}Añadir</button></div>
-      ${dueno ? '<p class="help">Súbela tal cual, sin mirar cuánto pesa: se ajusta sola para YouTube y se guarda en la carpeta de este vídeo, en Drive.</p>' : ''}` : ''}
+      ${dueno ? '<p class="help">Súbela tal cual, sin mirar cuánto pesa: se ajusta sola para YouTube' + (funciona('claude') ? ' y se guarda en la carpeta de este vídeo, en Drive. Las que dejes en esa carpeta también salen aquí.' : '.') + '</p>' : ''}` : ''}
   </section>`;
 }
 // 0.19.1 (P3) · los títulos y las miniaturas de `p` son siempre lo que hay en pantalla: cada tecla y cada botón los cambia al momento
@@ -2487,6 +2487,8 @@ async function guardarTextoYa(ctx, campo, desde) {
       if (cortada && desde < tCorte) throw new SinRed();   // ya se sabe que no hay red desde que se puso a la cola
       const q = await conLimite(senal => datos.guardarCampoTexto(ctx.id, campo, [d.base, ...(d.duda || [])], d.v, senal, () => { mandado = true; }));   // comprueba y guarda a la vez (parte 25)
       const otro = 'choque' in q ? { hay: q.choque } : null;
+      const junto = otro && B.unir(ctx, campo, otro.hay);   // 0.22.0: solo había cambiado el ordenador (el enlace de Drive): se juntan y se guarda
+      if (junto) { ctx.srv[campo] = otro.hay; if (S.pieza && S.pieza.id === ctx.id) S.pieza[campo] = junto.v; return guardarTextoYa(ctx, campo, desde); }
       if (otro) { B.choque(ctx, campo, otro.hay); mem.tocar('pieza:' + ctx.id, p => ({ ...p, [campo]: otro.hay })); }
       else {
         bien = true; ctx.srv[campo] = d.v; if (S.ctx && S.ctx.id === ctx.id) S.ctx.srv[campo] = d.v; B.guardado(ctx, campo, d.v);
@@ -2669,11 +2671,11 @@ async function onClick(b) {
       if (!idx.length) { toast('Marca al menos un clip', 1); return; }
       const tits = idx.map(i => ($(`[data-clip-tit="${i}"]`) || {}).value || '');
       const gps = idx.map(i => { const g = $(`[data-clip-gp="${i}"]`); return g ? g.value.trim() : null; });   // vacío = sin texto en pantalla; null = el propuesto
-      const canalClips = ($('#clips-canal') || {}).value || null, fms = idx.map(i => ($(`[data-clip-formato="${i}"]:checked`) || {}).value || '');
-      return accionQuieta(b, async () => { const r = await datos.elegirClips(pet.id, idx, tits, canalClips, gps); store.del('clip:' + pet.id);
-        const ids = (r && r.clips) || []; let mal = 0;   // el formato, en cada clip ya creado (si falla, sale con el propuesto y se dice)
-        await Promise.all(ids.map((c, k) => fms[k] && fms[k] !== (pet.propuestas[idx[k]].estilo || '') ? datos.actualizarPieza(c, { estilo: fms[k] }).catch(() => { mal++; }) : null));
-        if (mal) toast('Los clips están en la cola, pero no se ha podido poner el formato de alguno: elígelo en su ficha', 1); return r; }, `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
+      const canalClips = ($('#clips-canal') || {}).value || null, fms = idx.map(i => ($(`[data-clip-formato="${i}"]:checked`) || {}).value || ''); let mal = 0;
+      await accionQuieta(b, async () => { const r = await datos.elegirClips(pet.id, idx, tits, canalClips, gps); store.del('clip:' + pet.id);
+        const ids = (r && r.clips) || [];   // el formato, en cada clip ya creado; sus indicaciones ya no dicen cómo se ve (lo dice el formato)
+        await Promise.all(ids.map((c, k) => fms[k] ? datos.leerCampo(c, 'indicaciones').catch(() => null).then(t => datos.actualizarPieza(c, { estilo: fms[k], ...(t ? { indicaciones: t.replace(' En vertical, con subtítulos grandes.', '') } : {}) })).catch(() => { mal++; }) : null)); return r; }, `${idx.length} ${idx.length === 1 ? 'clip, a la cola' : 'clips, a la cola'} del editor automático`);
+      if (mal) toast('Los clips están en la cola, pero no se ha podido poner el formato de alguno: elígelo en su ficha', 1); return;
     }
     case 'clip-ver': {   // 0.19.0: los tramos, en el orden del montaje, en el vídeo de la ficha (salta de uno a otro y para al final)
       const v = $('#vv') || $('#vp');

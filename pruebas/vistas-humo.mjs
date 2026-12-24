@@ -972,6 +972,11 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   await entra('u-moha'); h = await ver('#/pieza/' + L.id);
   const el = i => (h.match(new RegExp(`value="([a-z-]+)" data-clip-formato="${i}" checked`)) || [])[1];
   ok((h.match(/data-clip-formato="0"/g) || []).length === 3 && el(0) === 'clip-horizontal' && el(1) === 'clip-pizarra', 'formatos: tres por clip, marcado el que propone el editor (o el de siempre)');
+  const { unirMiniaturas } = await import('../app/borradores.js');
+  const b0 = [{ id: 'a', nota: '', ruta: 'r', alta: 'R' }, { id: 'c', nota: 'idea' }];
+  const u = unirMiniaturas(b0, [{ id: 'a', nota: 'escribiendo', ruta: 'r', alta: 'R' }, { id: 'c', nota: 'idea' }], [{ id: 'a', nota: '', ruta: 'r', url: 'https://d' }, { id: 'c', nota: 'idea' }, { id: 'n', nota: '', ruta: 'q', url: 'https://e' }]);
+  ok(u && u.length === 3 && u[0].nota === 'escribiendo' && u[0].url === 'https://d' && !u[0].alta && u[2].id === 'n', 'miniaturas: el enlace de Drive que pone el ordenador y la nota que se está escribiendo se juntan, sin preguntar');
+  ok(unirMiniaturas(b0, b0, [{ id: 'a', nota: 'de otra persona', ruta: 'r' }, b0[1]]) === null && unirMiniaturas(b0, b0, [b0[0]]) === null, 'miniaturas: si otra persona cambió una nota o quitó una, se sigue preguntando');
   const ms = [{ id: 'a', nota: '', ruta: 'x/y/a.jpg', alta: 'x/y/a-alta.jpg', elegida: true }, { id: 'b', nota: '', ruta: 'x/y/b.jpg', url: 'https://drive.google.com/file/d/b/view' }];
   await cambia(db => { db.piezas.find(p => p.id === L.id).miniaturas = ms; }); await entra('u-moha'); h = await ver('#/pieza/' + L.id);
   ok(/Va a Drive con el ordenador encendido/.test(h) && /href="https:\/\/drive\.google\.com\/file\/d\/b\/view"[^>]*>[^]*?Abrir en Drive/.test(h), 'miniaturas: dice si está de camino a Drive o enlaza a su archivo');
