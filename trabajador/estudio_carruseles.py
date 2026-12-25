@@ -163,7 +163,7 @@ Escribe SOLO `{salida}` con este JSON, sin texto alrededor (todas las casillas, 
 {{"notas": {{"número": nota, …}}, "motivos": {{"número": "por qué no vale (solo las de 2 o menos)", …}}}}.
 Nada más: no toques otras carpetas."""
 POR_HOJA = 30   # 5 × 6
-ZOOM_FOTO = 1.5   # el zoom de cada mitad en «pantalla dividida» (y el encuadre que mira Claude en la hoja)
+ZOOM_FOTO = 1.0   # «pantalla dividida»: el plano entero, sin acercar la cara (Moha, 25-12-2026: «No coger tomas de mi cara tan cerca»). También es el encuadre de la hoja que mira Claude
 
 
 def encuadre(r, z=ZOOM_FOTO):

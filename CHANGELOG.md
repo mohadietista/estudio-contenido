@@ -8,6 +8,7 @@ Moha: «no solo pantalla negra y texto o hacer uno y uno, uno texto otro mi cara
 
 - De los carruseles que aprueba el juez, los dos primeros (los que la app trae marcados) son uno de «Pantalla dividida» y otro de «Texto en negro», mejor de problemas distintos. Antes eran los dos de más nota, y podían ser del mismo diseño.
 - Si en la primera ronda no pasa ninguno de un diseño, se piden en la segunda. Si tampoco sale uno bueno, no se fuerza.
+- «Pantalla dividida»: el plano entero, sin acercar la cara (el zoom pasa de 1,5 a 1). Moha: «me has cogido justo como hablando a cámara y demasiado cerca […] No coger tomas de mi cara tan cerca».
 
 ## 0.22.3 · 24-12-2026 · El logo lleva al inicio
 
