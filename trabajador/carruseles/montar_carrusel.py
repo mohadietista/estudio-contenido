@@ -11,7 +11,8 @@ ESPEC.json:
    "fotos": ["/ruta/01a.jpg", ...],       # frase: dos por diapositiva (arriba y abajo); guardar: ninguna
    "perfil": {"nombre": "Moha", "foto": "/ruta/cara.jpg"},   # guardar: la cabecera (opcional; sin foto, la inicial)
    "fuentes": "/ruta/a/las/letras"}       # carpeta con las letras de LETRAS (opcional)
-Deja SALIDA/01.jpg, 02.jpg… (JPEG ligeros) y escribe sus rutas, una por línea.
+Deja SALIDA/01.jpg, 02.jpg… (1080×1350, ligeros, para verlos en la app) y SALIDA/alta/01.jpg… (2160×2700, para publicar: van a
+Drive), y escribe las rutas de los ligeros, una por línea.
 """
 import hashlib
 import json
@@ -108,15 +109,15 @@ def datos_de(e, n, d, fotos):
 
 
 def _una_captura(url, png, n):
-    """Una captura de Chrome, recortada a 1080×1350 (la ventana, más alta: abajo es donde a veces queda sin pintar)."""
+    """Una captura de Chrome al doble (2160×2700), recortada (la ventana, más alta: abajo es donde a veces queda sin pintar)."""
     alta = png.with_name(png.stem + "-alta.png")
     alta.unlink(missing_ok=True)
     r = subprocess.run([CHROME, "--headless", "--hide-scrollbars", "--allow-file-access-from-files", "--disable-gpu",
-                        "--force-device-scale-factor=1", "--run-all-compositor-stages-before-draw", "--virtual-time-budget=6000",
+                        "--force-device-scale-factor=2", "--run-all-compositor-stages-before-draw", "--virtual-time-budget=6000",
                         "--window-size=1080,1650", f"--screenshot={alta}", url], capture_output=True, text=True, timeout=120)
     if r.returncode != 0 or not alta.exists():
         raise RuntimeError(f"Chrome no ha sacado la diapositiva {n}: {(r.stderr or '')[-200:]}")
-    r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(alta), "-vf", "crop=1080:1350:0:0", str(png)], capture_output=True, text=True, timeout=120)
+    r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(alta), "-vf", "crop=2160:2700:0:0", str(png)], capture_output=True, text=True, timeout=120)
     if r.returncode != 0 or not png.exists():
         raise RuntimeError(f"no se ha podido recortar la diapositiva {n}")
     return hashlib.sha256(png.read_bytes()).hexdigest()
@@ -138,7 +139,8 @@ def montar(espec, salida):
     e = comprobar(espec)
     salida = Path(salida)
     salida.mkdir(parents=True, exist_ok=True)
-    for viejo in salida.glob("[0-9][0-9].jpg"):   # las de un montaje anterior de esta carpeta
+    (salida / "alta").mkdir(exist_ok=True)
+    for viejo in [*salida.glob("[0-9][0-9].jpg"), *salida.glob("alta/[0-9][0-9].jpg")]:   # las de un montaje anterior de esta carpeta
         viejo.unlink()
     hechas = []
     with tempfile.TemporaryDirectory(prefix="carrusel-") as td:
@@ -161,8 +163,10 @@ def montar(espec, salida):
             url = plantilla.as_uri() + "#" + quote(json.dumps(datos_de(e, n, d, e["fotos"]), ensure_ascii=False))
             capturar(url, png, n)
             jpg = salida / f"{n:02d}.jpg"
-            r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(png), "-q:v", "4", str(jpg)], capture_output=True, text=True, timeout=120)
-            if r.returncode != 0 or not jpg.exists():
+            alta = salida / "alta" / jpg.name
+            r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(png), "-pix_fmt", "yuvj444p", "-q:v", "1", "-qmin", "1", str(alta),
+                                "-vf", "scale=1080:1350:flags=lanczos", "-pix_fmt", "yuvj444p", "-q:v", "2", str(jpg)], capture_output=True, text=True, timeout=120)
+            if r.returncode != 0 or not jpg.exists() or not alta.exists():
                 raise RuntimeError(f"no se ha podido pasar a JPEG la diapositiva {n}")
             hechas.append(jpg)
     return hechas

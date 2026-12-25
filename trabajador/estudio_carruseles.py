@@ -573,8 +573,8 @@ def montar_uno(sb, T, R_, p):
         dest.mkdir(parents=True, exist_ok=True)
         for viejo in dest.glob("*.jpg"):
             viejo.unlink()
-        for j in jpgs:
-            shutil.copyfile(j, dest / j.name)
+        for j in jpgs:   # a Drive, la de alta calidad: es la que se publica (Moha, 25-12-2026: «se ve como borroso»)
+            shutil.copyfile(j.parent / "alta" / j.name, dest / j.name)
         drive = enlace_carpeta(dest)
     except OSError as ex:
         T.log(f"carrusel «{titulo}»: no he podido copiarlo a Drive: {ex!r}")

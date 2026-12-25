@@ -261,7 +261,8 @@ ok(all(0 < d["ya"] < 1 and 0 < d["yb"] < 1 for d in espec1["diapos"]) and not an
 ok(len(REVISIONES) == 2, "la revisión de las caras: dos pasadas independientes, una vez por vídeo (vale la que aprueban las dos)")
 from PIL import Image  # noqa: E402  (la misma que usa cortar_clips.py)
 im = Image.open(dest / "01.jpg")
-ok(im.size == (1080, 1350), f"1080×1350 · {im.size}")
+ligera = Image.open(tmp / "cache" / "carruseles-piezas" / car1["id"] / "v1" / "01.jpg")
+ok(im.size == (2160, 2700) and ligera.size == (1080, 1350), f"a Drive, en alta (2160×2700); en la app, la ligera (1080×1350) · {im.size} {ligera.size}")
 
 print("Uno de texto en negro, en otro canal: con su cuenta abajo, sin fotos y sin reglas de marca")
 car2 = {**car1, "fase": "editando", "editar": "pedido", "version_actual": 0, "editado_url": None, "id": "0000000d-0000-0000-0000-000000000000", "titulo": "Las claves para ganar masa", "canal_id": "C-MZ", "editar_pedido": "2026-12-22T12:30:00",
@@ -272,7 +273,7 @@ c2 = next(x for x in F.t["piezas"] if x["id"] == car2["id"])
 espec = json.loads((tmp / "cache" / "carruseles-piezas" / car2["id"] / "espec.json").read_text())
 ok(c2["fase"] == "para_revisar" and len(c2["carrusel"]["imagenes"]) == 5 and "marca" not in espec and espec["cuenta"] == "@otracuenta" and espec["fotos"] == [] and espec["perfil"] == {"nombre": "", "foto": ""},
    f"montado con la cuenta de ese canal, sin fotos ni marca · {c2['fase']} {espec.get('cuenta')} {c2.get('editor_dudas')}")
-im2 = Image.open(tmp / "editados" / "Las claves para ganar masa (carrusel)" / "02.jpg").convert("RGB")
+im2 = Image.open(tmp / "editados" / "Las claves para ganar masa (carrusel)" / "02.jpg").convert("RGB").resize((1080, 1350))
 fondo = [im2.getpixel((x, y)) for x, y in ((10, 10), (1070, 10), (10, 1340), (1070, 700), (540, 30))]
 ok(all(max(px) < 12 for px in fondo), f"fondo negro liso · {fondo}")
 blancos = sum(1 for x in range(0, 1080, 6) for y in range(150, 1180, 6) if min(im2.getpixel((x, y))) > 235)

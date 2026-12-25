@@ -8,6 +8,7 @@ Moha: «los que hagamos podemos poner en la última algo así como "Comenta VIDE
 
 - Si la llamada a la acción del carrusel o la del vídeo largo lleva «Comenta PALABRA y te mando el vídeo completo», el montaje añade una última diapositiva con esa frase. Sin palabra no pone nada: antes tiene que existir la automatización.
 - No la repite, no pasa de 10 diapositivas y, si se quita con una corrección, no vuelve. En «Pantalla dividida», si no hay fotos buenas para una más, el carrusel sale sin ella.
+- **Más calidad en Drive:** las diapositivas van a 2160×2700 y casi sin comprimir (antes, la misma copia ligera de la app, a 1080×1350). Moha: «He descargado las fotos desde drive y se ve como borroso». En la app se sigue viendo la ligera, con algo menos de compresión.
 
 ## 25-12-2026 · Carruseles: uno de cada diseño por vídeo (solo el trabajador; la app sigue en la 0.22.3)
 
