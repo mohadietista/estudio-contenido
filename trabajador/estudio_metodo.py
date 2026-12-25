@@ -291,7 +291,8 @@ con 3 a 6 cosas sencillas)."""
 
 PROMPT_CARRUSELES = COMUN + """
 PASO B · CARRUSELES. De esos problemas, propón hasta {maximo} carruseles de Instagram (si solo hay 2 buenos, 2; si ninguno, ninguno),
-de estos dos diseños (mejor alguno de cada):
+de estos dos diseños. Moha quiere UNO DE CADA por vídeo: propón al menos uno de «frase» y uno de «guardar», de problemas distintos
+(solo si el vídeo da para ello: ninguno de relleno):
 - "frase" · PANTALLA DIVIDIDA: dos fotogramas de Moha, uno encima de otro, con una frase en cada mitad. De 4 a 6 diapositivas; cada
   una con "arriba" y "abajo" (de 3 a 12 palabras cada mitad) y el segundo del vídeo del que sale cada una ("t_arriba", "t_abajo").
   Lee antes la ficha del estilo (`{ficha}`).
@@ -319,6 +320,12 @@ REHACER = """
 REHAZ estas propuestas, que no han pasado la revisión (lee los motivos y arréglalos; si no tienen arreglo, déjalas fuera):
 {suspensas}
 Escribe `{salida}` con la lista JSON de las rehechas (el mismo formato), sin texto alrededor. Esta vez no hace falta `{problemas}`."""
+
+DISENOS = {"frase": "pantalla dividida", "guardar": "texto en negro"}
+FALTA_DISENO = """
+De momento no hay ningún carrusel de {falta} que haya pasado la revisión, y Moha quiere uno de cada diseño por vídeo. Propón hasta 2 de
+ese diseño, mejor de un problema que no esté en estos ya aprobados: {hechos}. Si el vídeo no da para uno bueno, no lo fuerces.
+Escribe `{salida}` con la lista JSON (el mismo formato), junto con las rehechas si las hay."""
 
 FINAL = """
 Nada más: no montes ni renderices, no toques otras carpetas, no escribas en la bóveda."""
@@ -598,10 +605,15 @@ def metodo(T, tipo, carpeta, titulo, dur, segs, refs, ficha=None):
         salida.unlink(missing_ok=True)
         prompt = base.format(salida=salida, **datos)
         if ronda == 2:
-            if not pendientes:
+            falta = faltan_disenos(aprobadas) if tipo == "carrusel" else []
+            if not pendientes and not falta:
                 break
-            prompt = base.format(salida=salida, **datos) + REHACER.format(
-                suspensas=json.dumps(pendientes, ensure_ascii=False, indent=1)[:12000], salida=salida, problemas=carpeta / "problemas.json")
+            prompt = base.format(salida=salida, **datos)
+            if pendientes:
+                prompt += REHACER.format(suspensas=json.dumps(pendientes, ensure_ascii=False, indent=1)[:12000], salida=salida, problemas=carpeta / "problemas.json")
+            if falta:
+                prompt += FALTA_DISENO.format(falta=" ni de ".join(f"«{DISENOS[f]}» (\"{f}\")" for f in falta), salida=salida,
+                                              hechos=json.dumps([p["problema"] for p in aprobadas], ensure_ascii=False)[:2000])
         T.lanzar_chat(prompt + FINAL, carpeta, T.PKM, 1)
         try:
             crudas = json.loads(salida.read_text())
@@ -622,17 +634,35 @@ def metodo(T, tipo, carpeta, titulo, dur, segs, refs, ficha=None):
                 aprobadas.append({**p, "juez": {"puntos": v["puntos"], "nota": v.get("nota", "")}, **({"avisos": v["avisos"]} if v.get("avisos") else {})})
             else:
                 pendientes.append({"propuesta": p, "motivos": v["motivos"], "puntos": v.get("puntos"), "quien": "juez"})
-        if ronda == 2 or not pendientes:
+        if ronda == 2 or not (pendientes or (tipo == "carrusel" and faltan_disenos(aprobadas))):
             suspendidas += [{**x, "ronda": ronda} for x in pendientes]
             break
         suspendidas += [{**x, "ronda": 1, "rehecha": True} for x in pendientes]   # se rehacen una vez
     aprobadas.sort(key=lambda p: -sum(p["juez"]["puntos"].values()))
     aprobadas = sin_repetidas(aprobadas, tipo)
+    if tipo == "carrusel":
+        aprobadas = uno_de_cada(aprobadas)
     try:
         problemas = json.loads((carpeta / "problemas.json").read_text())
     except (OSError, ValueError):
         problemas = []
     return aprobadas[:MAX_PROPUESTAS], suspendidas, problemas
+
+
+def faltan_disenos(props):
+    return [d for d in DISENOS if not any(p.get("tipo") == d for p in props)]
+
+
+def uno_de_cada(props):
+    """Los dos primeros (los que la app trae marcados) son el mejor de cada diseño, a poder ser de problemas distintos. Si solo ha
+    pasado un diseño, se quedan como estaban: nada de relleno. `props` llega de mejor a peor."""
+    pares = [(a, b) for i, a in enumerate(props) for b in props[i + 1:] if a["tipo"] != b["tipo"]]
+    if not pares:
+        return props
+    mismo = lambda a, b: bool(a.get("problema_n")) and a.get("problema_n") == b.get("problema_n")   # noqa: E731
+    nota = lambda p: sum(p["juez"]["puntos"].values())   # noqa: E731
+    par = max(pares, key=lambda ab: (not mismo(*ab), nota(ab[0]) + nota(ab[1])))
+    return [*par] + [p for p in props if p is not par[0] and p is not par[1]]
 
 
 def sin_repetidas(props, tipo):

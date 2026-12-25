@@ -112,6 +112,20 @@ r = M.sin_repetidas([{"tipo": "guardar", "titulo": "A", "problema_n": 2, "diapos
                      {"tipo": "guardar", "titulo": "B", "problema_n": 2, "diapos": [{"titulo": "Salgo de casa sin desayunar"}]},
                      {"tipo": "frase", "titulo": "C", "problema_n": 2, "diapos": [{"arriba": "Otra portada"}]}], "carrusel")
 ok([x["titulo"] for x in r] == ["A", "C"], f"dos carruseles del mismo tipo para el mismo problema: se queda el mejor · {[x['titulo'] for x in r]}")
+print("Uno de cada diseño por vídeo")
+
+
+def carr(tipo, titulo, n, nota):
+    return {"tipo": tipo, "titulo": titulo, "problema": titulo, "problema_n": n, "juez": {"puntos": {"gancho": nota}}}
+
+
+r = M.uno_de_cada([carr("guardar", "A", 1, 25), carr("guardar", "B", 2, 24), carr("guardar", "C", 3, 23), carr("guardar", "D", 4, 22), carr("guardar", "E", 5, 21), carr("frase", "F", 6, 18)])
+ok([x["titulo"] for x in r][:3] == ["A", "F", "B"], f"los dos primeros, uno de texto y uno de pantalla dividida, aunque tenga menos nota · {[x['titulo'] for x in r]}")
+r = M.uno_de_cada([carr("guardar", "A", 1, 25), carr("frase", "B", 1, 24), carr("frase", "C", 2, 20)])
+ok([x["titulo"] for x in r] == ["A", "C", "B"], f"mejor de problemas distintos · {[x['titulo'] for x in r]}")
+r = M.uno_de_cada([carr("guardar", "A", 1, 25), carr("guardar", "B", 2, 24)])
+ok([x["titulo"] for x in r] == ["A", "B"], "si solo ha pasado un diseño, se queda como estaba: nada de relleno")
+ok(M.faltan_disenos([carr("guardar", "A", 1, 25)]) == ["frase"] and M.faltan_disenos([]) == ["frase", "guardar"], "sabe qué diseño falta")
 print("Carruseles (diseño 2): con sus palabras retocadas, el minuto del que sale cada diapositiva y los avisos del revisor")
 FR3 = [(0, 5, "Muchas veces no me da tiempo a desayunar antes de clase."), (5.5, 10, "Entonces lo que hago es dejarlo preparado la noche antes, ¿vale?"),
        (10.5, 15, "No es lo mismo una tostada que un bocadillo entero."), (15.5, 20, "Así que mañana prepara una tostada con fruta.")]
@@ -150,5 +164,25 @@ LLAMADAS.clear()
 aprob, susp, _ = M.metodo(T2, "carrusel", td2, "Vídeo", 20, tx3, [], ficha="ficha.md")
 ok(len(aprob) == 1 and aprob[0]["avisos"] == [{"diapo": 3, "aviso": "Falta decir de qué tamaño"}], f"los avisos del revisor (cifras o comparaciones a las que les falta una condición) quedan en la propuesta · {aprob and aprob[0].get('avisos')}")
 ok(any(x.startswith("Eres el juez de los ") for x in LLAMADAS), "el juez de los carruseles lee las diapositivas seguidas (su propio criterio)")
+frase = {"tipo": "frase", "titulo": "Desayuna sin prisa", "problema": "q", "solucion": "s", "pie": "Guárdalo.", "diapos": [
+    {"arriba": "Muchas veces no te da tiempo", "abajo": "a desayunar antes de clase.", "t_arriba": 1, "t_abajo": 3}, {"arriba": "Lo que hago es", "abajo": "dejarlo preparado la noche antes.", "t_arriba": 6, "t_abajo": 8},
+    {"arriba": "No es lo mismo una tostada", "abajo": "que un bocadillo entero.", "t_arriba": 11, "t_abajo": 13}, {"arriba": "Mañana prepara", "abajo": "una tostada con fruta.", "t_arriba": 16, "t_abajo": 18}]}
+PEDIDOS = []
+
+
+class T3(T2):
+    @staticmethod
+    def lanzar_chat(prompt, carpeta, base, horas):
+        r = T2.lanzar_chat(prompt, carpeta, base, horas)
+        if not prompt.startswith("Eres el juez"):
+            PEDIDOS.append(prompt)
+            if "no hay ningún carrusel de" in prompt:
+                Path(re.search(r"Escribe `(.+?propuestas_\d\.json)`", prompt).group(1)).write_text(json.dumps([frase]))
+        return r
+
+
+aprob, _, _ = M.metodo(T3, "carrusel", td2, "Vídeo", 20, tx3, [], ficha="ficha.md")
+ok(len(PEDIDOS) == 2 and "«pantalla dividida» (\"frase\")" in PEDIDOS[1] and "REHAZ" not in PEDIDOS[1] and [x["tipo"] for x in aprob] == ["guardar", "frase"],
+   f"si en la primera ronda solo pasa texto, en la segunda pide uno con su cara · {[x['tipo'] for x in aprob]}")
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(1 if fallos else 0)

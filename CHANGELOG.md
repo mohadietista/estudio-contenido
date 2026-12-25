@@ -1,5 +1,14 @@
 # Cambios
 
+## 25-12-2026 · Carruseles: uno de cada diseño por vídeo (solo el trabajador; la app sigue en la 0.22.3)
+
+Moha: «no solo pantalla negra y texto o hacer uno y uno, uno texto otro mi cara de cada vídeo».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- De los carruseles que aprueba el juez, los dos primeros (los que la app trae marcados) son uno de «Pantalla dividida» y otro de «Texto en negro», mejor de problemas distintos. Antes eran los dos de más nota, y podían ser del mismo diseño.
+- Si en la primera ronda no pasa ninguno de un diseño, se piden en la segunda. Si tampoco sale uno bueno, no se fuerza.
+
 ## 0.22.3 · 24-12-2026 · El logo lleva al inicio
 
 **Cómo se publica:** unir a main. **Sin SQL.**
