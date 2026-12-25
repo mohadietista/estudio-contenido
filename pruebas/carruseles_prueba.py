@@ -264,6 +264,9 @@ im = Image.open(dest / "01.jpg")
 ligera = Image.open(tmp / "cache" / "carruseles-piezas" / car1["id"] / "v1" / "01.jpg")
 ok(im.size == (2160, 2700) and ligera.size == (1080, 1350), f"a Drive, en alta (2160×2700); en la app, la ligera (1080×1350) · {im.size} {ligera.size}")
 
+crudo = (dest / "01.jpg").read_bytes()
+ok(crudo[6:10] == b"JFIF" and [c[1:3] for c in im.layer] == [(2, 2), (1, 1), (1, 1)] and not im.info.get("progressive"), f"JPEG normal (JFIF, 4:2:0): Instagram lo reconoce · {crudo[6:10]} {im.layer}")
+
 print("Uno de texto en negro, en otro canal: con su cuenta abajo, sin fotos y sin reglas de marca")
 car2 = {**car1, "fase": "editando", "editar": "pedido", "version_actual": 0, "editado_url": None, "id": "0000000d-0000-0000-0000-000000000000", "titulo": "Las claves para ganar masa", "canal_id": "C-MZ", "editar_pedido": "2026-12-22T12:30:00",
         "carrusel": {"tipo": "guardar", "diapos": pet["propuestas"][1]["diapos"], "pie": "x"}}

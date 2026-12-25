@@ -1,5 +1,9 @@
 # Cambios
 
+## 25-12-2026 · Carruseles en JPEG normal (solo el trabajador; la app sigue en la 0.22.3)
+
+Moha: «Instagram no me deja subir las fotos, me dice que no las reconoce». Salían en 4:4:4 y sin cabecera JFIF; ahora, 4:2:0 y con ella, como la foto de un móvil. **Cómo se publica:** unir a main. **Sin SQL.**
+
 ## 25-12-2026 · Carruseles: la última diapositiva pide la palabra (solo el trabajador; la app sigue en la 0.22.3)
 
 Moha: «los que hagamos podemos poner en la última algo así como "Comenta VIDEO o la palabra que sea, y para enviarles el video completo"».

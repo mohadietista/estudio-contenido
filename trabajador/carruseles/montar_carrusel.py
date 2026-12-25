@@ -163,9 +163,9 @@ def montar(espec, salida):
             url = plantilla.as_uri() + "#" + quote(json.dumps(datos_de(e, n, d, e["fotos"]), ensure_ascii=False))
             capturar(url, png, n)
             jpg = salida / f"{n:02d}.jpg"
-            alta = salida / "alta" / jpg.name
-            r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(png), "-pix_fmt", "yuvj444p", "-q:v", "1", "-qmin", "1", str(alta),
-                                "-vf", "scale=1080:1350:flags=lanczos", "-pix_fmt", "yuvj444p", "-q:v", "2", str(jpg)], capture_output=True, text=True, timeout=120)
+            alta = salida / "alta" / jpg.name   # 4:2:0 y con cabecera JFIF: en 4:4:4 Instagram no reconocía las fotos (25-12-2026)
+            r = subprocess.run([FFMPEG, "-v", "error", "-y", "-i", str(png), "-vf", "setsar=1", "-pix_fmt", "yuvj420p", "-q:v", "1", "-qmin", "1", str(alta),
+                                "-vf", "scale=1080:1350:flags=lanczos,setsar=1", "-pix_fmt", "yuvj420p", "-q:v", "2", str(jpg)], capture_output=True, text=True, timeout=120)
             if r.returncode != 0 or not jpg.exists() or not alta.exists():
                 raise RuntimeError(f"no se ha podido pasar a JPEG la diapositiva {n}")
             hechas.append(jpg)
