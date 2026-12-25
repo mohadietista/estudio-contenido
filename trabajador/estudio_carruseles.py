@@ -14,6 +14,7 @@ pasa a sí mismo como `T` para reutilizar sus piezas (Supabase, el editado, el C
 Las diapositivas van a «2 · Editados para revisar/<título> (carrusel)/» (Drive) y, ligeras, al cubo privado «carruseles».
 """
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -475,6 +476,20 @@ def montar(sb, T, probar=False):
     return None
 
 
+PALABRA = re.compile(r"[Cc]omenta\s+[«\"]?([A-ZÁÉÍÓÚÜÑ0-9]{3,20})[»\"]?\s+y\s+te\s+mando\s+el\s+v[ií]deo")
+
+
+def con_palabra(car, *ctas, titulo=""):
+    """La última diapositiva: «Comenta PALABRA y te mando el vídeo completo por privado» (Moha, 25-12-2026). La palabra sale de la
+    llamada a la acción de la pieza o, si no la lleva, de la del vídeo largo; sin palabra (no hay automatización), nada."""
+    m = next((m for m in (PALABRA.search(str(x or "")) for x in ctas) if m), None)
+    if not m or len(car["diapos"]) >= 10 or any(f"Comenta {m.group(1)}" in " ".join(str(v) for v in d.values()) for d in car["diapos"]):
+        return car
+    fin = ({"arriba": f"Comenta {m.group(1)}", "abajo": "y te mando el vídeo completo por privado."} if car["tipo"] == "frase"
+           else {"titulo": f"Comenta {m.group(1)} y te mando el vídeo completo por privado.", "texto": f"Se llama «{titulo[:200]}»." if titulo else ""})
+    return {**car, "diapos": [*car["diapos"], fin]}
+
+
 def montar_uno(sb, T, R_, p):
     car, pid, titulo = dict(p["carrusel"]), p["id"], p.get("titulo") or "Carrusel"
     corregir = p.get("editar") == "corregir"
@@ -499,6 +514,9 @@ def montar_uno(sb, T, R_, p):
         car = nuevo
     madre = next(iter(T._piezas(sb, "select={COLS}" + f"&id=eq.{p['pieza_madre']}")), None) if p.get("pieza_madre") else None
     video = video_largo(T, sb, madre) if madre else None
+    sin_palabra = car
+    if not corregir:   # al corregir manda el texto que ya hay: si Moha la quita, no vuelve
+        car = con_palabra(car, p.get("guion_cta"), (madre or {}).get("guion_cta"), titulo=(madre or {}).get("titulo") or "")
     if car["tipo"] == "frase" and not video:
         return mal("No encuentro el vídeo largo en este ordenador (ni el bruto en su carpeta de trabajo ni el editado en «2 · Editados para revisar»): sin él no hay fotos para el carrusel.")
     fotos, pos = [], []
@@ -508,6 +526,9 @@ def montar_uno(sb, T, R_, p):
         cuantas = 2 * len(car["diapos"])
         cambiar_mitades = [m for i in cambiar for m in (2 * i, 2 * i + 1)]
         nums = elegir_caras(T, madre["id"], pid, buenas, cuantas, car.get("fotos"), cambiar_mitades) if buenas else None
+        if not nums and buenas and car is not sin_palabra:   # no llegan las fotos para la última: sin ella, antes que sin carrusel
+            car, cuantas = sin_palabra, 2 * len(sin_palabra["diapos"])
+            nums = elegir_caras(T, madre["id"], pid, buenas, cuantas, car.get("fotos"), cambiar_mitades)
         if not nums:
             hay = len(buenas or [])
             motivo = ("no he podido mirar los fotogramas del vídeo" if buenas is None

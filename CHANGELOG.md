@@ -1,5 +1,14 @@
 # Cambios
 
+## 25-12-2026 · Carruseles: la última diapositiva pide la palabra (solo el trabajador; la app sigue en la 0.22.3)
+
+Moha: «los que hagamos podemos poner en la última algo así como "Comenta VIDEO o la palabra que sea, y para enviarles el video completo"».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- Si la llamada a la acción del carrusel o la del vídeo largo lleva «Comenta PALABRA y te mando el vídeo completo», el montaje añade una última diapositiva con esa frase. Sin palabra no pone nada: antes tiene que existir la automatización.
+- No la repite, no pasa de 10 diapositivas y, si se quita con una corrección, no vuelve. En «Pantalla dividida», si no hay fotos buenas para una más, el carrusel sale sin ella.
+
 ## 25-12-2026 · Carruseles: uno de cada diseño por vídeo (solo el trabajador; la app sigue en la 0.22.3)
 
 Moha: «no solo pantalla negra y texto o hacer uno y uno, uno texto otro mi cara de cada vídeo».

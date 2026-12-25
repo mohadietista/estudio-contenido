@@ -278,6 +278,22 @@ ok(all(max(px) < 12 for px in fondo), f"fondo negro liso · {fondo}")
 blancos = sum(1 for x in range(0, 1080, 6) for y in range(150, 1180, 6) if min(im2.getpixel((x, y))) > 235)
 ok(200 < blancos < 900, f"con el texto blanco, legible y contenido (no enorme) · {blancos} puntos blancos")
 
+print("La última diapositiva: «Comenta PALABRA y te mando el vídeo completo»")
+CTA_P = "👉 Comenta VOLUMEN y te mando el vídeo completo por privado."
+g5, f5 = {"tipo": "guardar", "diapos": pet["propuestas"][1]["diapos"]}, {"tipo": "frase", "diapos": fr["diapos"]}
+r = EC.con_palabra(g5, "", "Enlace a mi WhatsApp.\n" + CTA_P, titulo="Mi vídeo")
+ok(len(r["diapos"]) == 6 and r["diapos"][-1] == {"titulo": "Comenta VOLUMEN y te mando el vídeo completo por privado.", "texto": "Se llama «Mi vídeo»."} and len(g5["diapos"]) == 5,
+   f"en texto negro, con la palabra del vídeo largo · {r['diapos'][-1]}")
+ok(EC.con_palabra(f5, CTA_P)["diapos"][-1] == {"arriba": "Comenta VOLUMEN", "abajo": "y te mando el vídeo completo por privado."}, "en pantalla dividida, partida en dos mitades")
+ok(EC.con_palabra(r, CTA_P) is r and EC.con_palabra(g5, "Comenta por aquí abajo", None) is g5 and EC.con_palabra({**g5, "diapos": g5["diapos"] * 2}, CTA_P)["diapos"] == g5["diapos"] * 2,
+   "no se repite, sin palabra no se inventa y nunca pasa de 10")
+car5 = {**car2, "id": "00000015-0000-0000-0000-000000000000", "titulo": "Con palabra", "guion_cta": CTA_P, "fase": "editando", "editar": "pedido", "version_actual": 0, "editado_url": None,
+        "editar_pedido": "2026-12-22T12:40:00", "carrusel": {"tipo": "guardar", "diapos": pet["propuestas"][1]["diapos"], "pie": "x"}}
+F.t["piezas"].append(car5)
+T.trabajo(sb)
+c5 = next(x for x in F.t["piezas"] if x["id"] == car5["id"])
+ok(c5["fase"] == "para_revisar" and len(c5["carrusel"]["imagenes"]) == len(c5["carrusel"]["diapos"]) == 6, f"montado de verdad, con una más · {c5['fase']} {c5.get('editor_dudas')}")
+
 print("Una corrección del dueño: el texto cambia y se vuelve a montar")
 F.t["correcciones"].append({"id": "R1", "pieza_id": car1["id"], "texto": "En la 2, abajo: «con cabeza, siempre». Quita la última y cambia la foto de la 1.", "autor_id": "U-MOHA",
                             "hecha": False, "version": 1, "minuto": None, "creado": "2026-12-22T13:00:00"})
