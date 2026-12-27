@@ -363,7 +363,9 @@ SUSPENDE (aprobado: false) si pasa cualquiera de estas cosas:
   «como he dicho», o necesita algo dicho antes;
 - el gancho no nombra un problema, un error o una creencia que el público reconozca como suyo;
 - a los 3 segundos (unas 9 palabras) todavía no se sabe de qué va: rodeos («un error muy común es…», «te voy a contar una cosa») o
-  una condición larga y general;
+  una condición larga y general. OJO: una vivencia («a mí me pasó en una competición…») o una escena SÍ es un buen gancho aunque no
+  diga el problema en voz alta, si el texto en pantalla lo nombra; no la suspendas por ser una anécdota ni porque la lección llegue
+  después (el de la miel, que empezaba así, fue de los que mejor han ido);
 - no hay una solución concreta que se pueda aplicar;
 - hace falta haber visto el vídeo largo para entenderlo;
 - el título promete algo que la pieza no da;

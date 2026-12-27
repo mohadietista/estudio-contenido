@@ -8,6 +8,7 @@ Moha: «mejora la skill para que saque los siguientes clips bien».
 
 - **Sin rodeos:** se rechazan los ganchos que empiezan por «un error muy común es…», «te voy a contar una cosa», «tengo que ser sincero contigo», «lo primero…» o «¿qué hacemos para…?». El juez suspende si a los 3 segundos no se sabe de qué va.
 - **Dónde buscar el arranque:** los 20 segundos de antes y de después de la solución; primero una vivencia, luego una escena, la queja del atleta o una frase rotunda.
+- **Las vivencias valen de gancho:** el juez no las suspende por ser una anécdota si el texto en pantalla nombra el problema (la primera versión suspendía el de la miel, de 2.200 vistas).
 - **Un trozo, un clip:** dos clips que comparten el 40 % o más del más corto cuentan como uno (en el V16, dos usaban la misma explicación de la báscula).
 - **Pizarra:** el título y el primer dibujo ya están hechos en el primer fotograma. Antes, unos 3 segundos con media pantalla en blanco.
 
