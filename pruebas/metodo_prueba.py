@@ -71,7 +71,7 @@ ok(p is None and any("cifras" in m for m in motivos), "una cifra que no se dice 
 
 print("El juez (sin Claude): 5 como mucho, de mejor a peor; las suspendidas se rehacen una vez")
 td = Path(tempfile.mkdtemp(prefix="metodo-prueba-"))
-FR2 = [(i * 10.0, i * 10.0 + 9.5, f"Frase número {['uno', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho'][i]} con su problema y su solución.") for i in range(8)]
+FR2 = [(i * 10.0, i * 10.0 + 9.5, f"Frase número {chr(97 + i) * 3} con su problema y su solución.") for i in range(21)]
 tx2 = M.Tx(FR2, palabras_de(FR2))
 (td / "transcripcion.txt").write_text("x")
 LLAMADAS = []
@@ -94,15 +94,29 @@ class T:
             return 0, "ok"
         sal = re.search(r"Escribe `(.+?propuestas_\d\.json)`", prompt).group(1)
         Path(sal).write_text(json.dumps([{"titulo": f"Propuesta {'ABCDEFG'[k]}", "problema": "p", "solucion": "s", "gancho_pantalla": "Algo que te pasa siempre",
-                                          "tramos": [{"desde": k * 10.0, "hasta": k * 10.0 + 9.4}, {"desde": (k + 1) * 10.0 % 80, "hasta": (k + 1) * 10.0 % 80 + 9.4},
-                                                     {"desde": (k + 2) * 10.0 % 80, "hasta": (k + 2) * 10.0 % 80 + 9.4}]} for k in range(7)]))
+                                          "tramos": [{"desde": (3 * k + j) * 10.0, "hasta": (3 * k + j) * 10.0 + 9.4} for j in range(3)]} for k in range(7)]))
         return 0, "ok"
 
 
-aprob, susp, _ = M.metodo(T, "clip", td, "Vídeo", 80, tx2, [])
+aprob, susp, _ = M.metodo(T, "clip", td, "Vídeo", 210, tx2, [])
 pts = [sum(x["juez"]["puntos"].values()) for x in aprob]
 ok(len(aprob) == 5 and pts == sorted(pts, reverse=True), f"aprueba 7 y enseña 5, de mejor a peor · {pts}")
 ok(LLAMADAS == ["Eres el editor de Mo", "Eres el juez de cont"], "sin suspendidas, no hay segunda ronda")
+# 27-12-2026 · rodeos y material repetido (casos reales de esa semana)
+for t in ("Un error muy común es añadir frutos secos.", "Aquí tengo que ser sincero contigo, porque como dietista", "¿Qué hacemos para tener energía?",
+          "Si eres de los que toma Aquarius para hidratarse después de un entrenamiento, te voy a contar una cosa."):
+    ok(M.rodeo(t), f"«{t[:40]}…» da un rodeo")
+for t in ("No puedes acabar el entrenamiento de pesas más cansado de lo que lo has empezado.", "Mañana por la mañana quiero ir a un open mat.",
+          "Tres señales de que estás en la categoría de peso equivocada.", "Si te comes un cocido y te vas a hacer jiu-jitsu"):
+    ok(not M.rodeo(t), f"«{t[:40]}…» no")
+T_ = lambda *xs: [{"desde": a, "hasta": b} for a, b in xs]  # noqa: E731
+V16 = [{"titulo": "báscula 1", "gancho": "Como limpio", "tramos": T_((0, 6.95), (89.56, 97.03), (104.72, 112.35), (293.94, 326.33))},
+       {"titulo": "pesas", "gancho": "No puedes acabar", "tramos": T_((767, 820.47))},
+       {"titulo": "verdura", "gancho": "Si tú eres", "tramos": T_((523.02, 553.67), (563.58, 587.05))},
+       {"titulo": "líquidas", "gancho": "no soy capaz", "tramos": T_((438.32, 447.17), (480.48, 520.11))},
+       {"titulo": "báscula 2", "gancho": "oye, estoy comiendo", "tramos": T_((85.92, 89.53), (293.94, 339.89))}]
+ok([p["titulo"] for p in M.sin_repetidas(V16, "clip")] == ["báscula 1", "pesas", "verdura", "líquidas"], "los dos clips de la báscula del V16 (misma explicación) son uno; los demás se quedan")
+
 r = M.sin_repetidas([{"titulo": "A", "gancho": "No me da tiempo a desayunar.", "tramos": [{"desde": 438.3}]},
                      {"titulo": "B", "gancho": "No me da tiempo a desayunar.", "tramos": [{"desde": 438.3}]},
                      {"titulo": "C", "gancho": "Otra cosa distinta.", "tramos": [{"desde": 439.5}]},

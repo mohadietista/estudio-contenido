@@ -1,5 +1,16 @@
 # Cambios
 
+## 27-12-2026 · Clips con mejor arranque (solo el trabajador; la app sigue en la 0.22.3)
+
+Moha: «mejora la skill para que saque los siguientes clips bien».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- **Sin rodeos:** se rechazan los ganchos que empiezan por «un error muy común es…», «te voy a contar una cosa», «tengo que ser sincero contigo», «lo primero…» o «¿qué hacemos para…?». El juez suspende si a los 3 segundos no se sabe de qué va.
+- **Dónde buscar el arranque:** los 20 segundos de antes y de después de la solución; primero una vivencia, luego una escena, la queja del atleta o una frase rotunda.
+- **Un trozo, un clip:** dos clips que comparten el 40 % o más del más corto cuentan como uno (en el V16, dos usaban la misma explicación de la báscula).
+- **Pizarra:** el título y el primer dibujo ya están hechos en el primer fotograma. Antes, unos 3 segundos con media pantalla en blanco.
+
 ## 25-12-2026 · Carruseles en JPEG normal (solo el trabajador; la app sigue en la 0.22.3)
 
 Moha: «Instagram no me deja subir las fotos, me dice que no las reconoce». Salían en 4:4:4 y sin cabecera JFIF; ahora, 4:2:0 y con ella, como la foto de un móvil. **Cómo se publica:** unir a main. **Sin SQL.**

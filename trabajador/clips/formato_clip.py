@@ -380,9 +380,13 @@ class Pizarra:
         caja = min(200.0, alto - 175) if len(filas) == 2 else min(300.0, alto - 220, 1000 / cols - 90)
         if o["titulo"]:
             f = self._cabe(letra, o["titulo"], 980, 76)
-            self.cosas.append((0.0, .9, "texto", o["titulo"], 540, 105, f, COLORES["tinta"]))
+            self.cosas.append((-1.0, .9, "texto", o["titulo"], 540, 105, f, COLORES["tinta"]))   # entero desde el primer fotograma
         orden = {f: i for i, f in enumerate(sorted(filas))}
         cy = lambda f: arriba + alto * orden[f] + (alto - 30) / 2   # noqa: E731
+        # Nunca una pizarra vacía al empezar (Moha, 27-12-2026): sin un recurso en el segundo 0, el primer dibujo ya está hecho
+        primera = min(range(len(o["celdas"])), key=lambda k: en(o["celdas"][k]["t"]), default=None)
+        if any(en(a) <= .05 for a, _, _ in o["arriba"]):
+            primera = None
         for n, c in enumerate(o["celdas"]):
             t, color, x, y = en(c["t"]), COLORES[c["color"]], xs[c["col"] - 1], cy(c["fila"])
             k = caja / 200
@@ -390,6 +394,8 @@ class Pizarra:
             tr = [a_mano(s, n * 37 + i) for i, s in enumerate(tr)]
             largo = [self._largo(s) for s in tr]
             dura, ac = min(1.1, .45 + sum(largo) / 2600), 0.0
+            if n == primera:
+                t = -(dura + .6)   # con su pie; la nota, si la hay, se escribe enseguida
             for s, q in zip(tr, largo):
                 parte = dura * q / max(1, sum(largo))
                 self.cosas.append((t + ac, parte, "trazo", s, color, 8))

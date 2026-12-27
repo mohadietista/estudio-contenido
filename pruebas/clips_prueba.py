@@ -144,14 +144,15 @@ trab = TR / "Estudio - Cómo ganar masa muscular"
 (trab / "export").mkdir(parents=True)
 largo["bruto_ruta"] = str(trab)
 editado = trab / "export" / "Estudio - Cómo ganar masa muscular v2.mp4"
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=40", "-f", "lavfi", "-i", "sine=frequency=330:duration=40",
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=70", "-f", "lavfi", "-i", "sine=frequency=330:duration=70",
                 "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(editado)], check=True)
 F.t["piezas"].append(largo)
 F.t["clips_peticiones"].append({"id": "P1", "espacio_id": "E1", "pieza_id": largo["id"], "estado": "pedida", "propuestas": [], "error": "", "creado": "2026-12-21T10:00:00"})
 PROMPTS_C = []
 FRASES = [(0, 6, "Duermo ocho horas y me levanto cansado igual."), (6.5, 14, "Por ejemplo, el café de la tarde te despierta de noche."),
           (14.5, 24, "El problema es que cenas demasiado tarde."), (24.5, 33, "Cena dos horas antes y deja el móvil fuera."),
-          (33.5, 40, "Así vas a descansar mucho mejor.")]
+          (33.5, 40, "Así vas a descansar mucho mejor."),
+          (40.5, 52, "Ese café de la tarde te despierta de noche."), (52.5, 66, "Cambia el café de la tarde por un descafeinado y duermes.")]   # otro trozo: dos clips no comparten explicación
 R.transcribir = lambda video, trabajo, segundos=None, salida=None: {"texto": "…", "segmentos": [{"start": a, "end": b, "text": t} for a, b, t in FRASES]}
 
 
@@ -172,7 +173,7 @@ BUENA = {"titulo": "Cenas demasiado tarde", "problema": "Duerme y se levanta can
          "gancho_pantalla": "¿Te levantas sin energía?", "cierre": "Cena dos horas antes",
          "tramos": [{"desde": 0, "hasta": 6.2, "texto": FRASES[0][2]}, {"desde": 14.5, "hasta": 33.2, "texto": FRASES[2][2] + " " + FRASES[3][2]}]}
 MULETILLA = {**BUENA, "titulo": "El café de la tarde", "tramos": [{"desde": 6.5, "hasta": 33.2, "texto": " ".join(t for _, _, t in FRASES[1:4])}]}
-FLOJA = {**BUENA, "titulo": "Flojo: sin gancho", "gancho_pantalla": "Algo pasa", "tramos": [{"desde": 14.5, "hasta": 40, "texto": " ".join(t for _, _, t in FRASES[2:])}]}
+FLOJA = {**BUENA, "titulo": "Flojo: sin gancho", "gancho_pantalla": "Algo pasa", "tramos": [{"desde": 14.5, "hasta": 40, "texto": " ".join(t for _, _, t in FRASES[2:5])}]}
 JUEZ_VIO = []
 
 
@@ -192,7 +193,7 @@ def lanzar_clips(prompt, esfuerzo, horas, turnos):
             pc.write_text(json.dumps([{"problema": "Duerme y se levanta cansado"}]))
             Path(m.group(1)).write_text(json.dumps([MULETILLA, BUENA, FLOJA] if "SOLO_FLOJAS" not in prompt else [FLOJA]))
         else:   # rehace: la de la muletilla, ya sin ella; la floja, igual de floja
-            arreglada = {**MULETILLA, "titulo": "Arreglada: cena antes", "tramos": [{"desde": 14.5, "hasta": 40, "texto": " ".join(t for _, _, t in FRASES[2:])}]}
+            arreglada = {**MULETILLA, "titulo": "Arreglada: cena antes", "tramos": [{"desde": 40.5, "hasta": 66, "texto": " ".join(t for _, _, t in FRASES[5:])}]}
             Path(m.group(1)).write_text(json.dumps([arreglada, FLOJA] if "SOLO_FLOJAS" not in prompt else [FLOJA]))
     return 0, "ok"
 

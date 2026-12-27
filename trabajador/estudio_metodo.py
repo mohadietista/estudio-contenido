@@ -31,6 +31,12 @@ MULETILLAS = ("por ejemplo", "o sea", "osea", "luego", "y aqui", "y aca", "enton
               "como os decia", "como decia", "pues", "bueno", "vale", "y", "pero", "ademas", "tambien", "es decir", "en plan", "digamos",
               "mira", "aqui", "por eso", "total", "de hecho", "claro", "otra cosa", "otro error", "lo siguiente", "el siguiente",
               "en segundo lugar", "en tercer lugar", "despues", "y ahora", "ahora bien", "eso", "esto", "esta", "este")
+# Rodeos: entradas que gastan los 3 primeros segundos sin decir nada. Moha (27-12-2026): «mejora la skill para que saque los
+# siguientes clips bien»; los clips flojos de esa semana empezaban así. Unos, solo al principio; otros, en cualquier punto del arranque.
+RODEOS_INICIO = ("un error muy comun", "un error comun", "el error mas comun", "lo primero", "hoy te", "hoy os", "hoy vamos", "hoy quiero", "en este video",
+                 "vamos a ver", "vamos con", "que hacemos", "te voy a explicar", "os voy a explicar", "quiero explicarte", "quiero contarte")
+RODEOS = ("te voy a contar una cosa", "os voy a contar una cosa", "tengo que ser sincero", "te voy a ser sincero", "voy a ser sincero", "te cuento una cosa")
+MISMO_MATERIAL = 0.4   # dos clips que comparten el 40 % del más corto son el mismo clip
 MOTIVOS_RECHAZO = {"gancho": "el gancho es flojo", "nada": "no resuelve nada", "contado": "ya lo he contado", "otro": "otro motivo"}
 
 
@@ -49,6 +55,13 @@ def empieza_a_medias(t):
     """¿Arranca con una muletilla o un conector que deja la frase a medias? (por ejemplo, o sea, luego, y aquí, entonces…)"""
     n = norm(t)
     return next((m for m in MULETILLAS if n == m or n.startswith(m + " ")), None)
+
+
+def rodeo(t):
+    """¿El arranque da un rodeo antes de decir el problema? Devuelve cuál (o None)."""
+    n = norm(t)
+    cerca = " ".join(n.split()[:24])
+    return next((m for m in RODEOS_INICIO if n == m or n.startswith(m + " ")), None) or next((m for m in RODEOS if f" {m} " in f" {cerca} "), None)
 
 
 def mmss(s):
@@ -275,6 +288,14 @@ Cada reel: GANCHO → POR QUÉ PASA → SOLUCIÓN QUE SE PUEDE APLICAR → CIERR
   funcione (la frase más fuerte, delante). Frases completas, cortando en las pausas (los segundos de la transcripción), y NUNCA
   cambies el sentido de lo que dice ni juntes una causa con una solución que no es la suya.
 - Prohibido que el gancho empiece a medias: «por ejemplo», «o sea», «luego», «y aquí», «entonces», «así que», «como he dicho»…
+- Prohibidos los rodeos: «un error muy común es…», «te voy a contar una cosa», «tengo que ser sincero contigo», «lo primero…»,
+  «¿qué hacemos para…?». A los 3 segundos el que lo ve ya tiene que saber de qué problema se habla. Tampoco sirve una condición
+  larga y general («si eres una persona que suda mucho o entrena en ambientes calurosos y necesita…»).
+- Antes de elegir el arranque, mira los 20 segundos ANTERIORES y POSTERIORES a la solución: la mejor entrada suele estar ahí. Por
+  este orden: algo que le pasó a él o a un atleta («a mí me pasó en una competición…»); una escena del tatami que se ve («te comes
+  un cocido y te vas a hacer jiu-jitsu y te están aplastando»); la queja del atleta con sus palabras; una frase rotunda («no puedes
+  acabar las pesas más cansado de lo que has empezado»). Si nombra el deporte o la situación, mejor.
+- Cada reel, con su propio material: dos reels no pueden usar el mismo trozo de explicación aunque cambie el gancho.
 - «gancho_pantalla»: el texto en pantalla de los 3 primeros segundos; dice el problema con otras palabras (no repite lo que se oye),
   de 3 a 9 palabras.
 - Si el tema es muy bueno pero no hay ninguna frase de gancho en el vídeo, propón el reel igual con "graba": la frase que Moha
@@ -341,6 +362,8 @@ SUSPENDE (aprobado: false) si pasa cualquiera de estas cosas:
 - el gancho (lo primero que se oye{pantalla}) empieza a medias: «por ejemplo», «o sea», «luego», «y aquí», «entonces», «así que»,
   «como he dicho», o necesita algo dicho antes;
 - el gancho no nombra un problema, un error o una creencia que el público reconozca como suyo;
+- a los 3 segundos (unas 9 palabras) todavía no se sabe de qué va: rodeos («un error muy común es…», «te voy a contar una cosa») o
+  una condición larga y general;
 - no hay una solución concreta que se pueda aplicar;
 - hace falta haber visto el vídeo largo para entenderlo;
 - el título promete algo que la pieza no da;
@@ -412,6 +435,9 @@ def limpiar_clip(c, segs, dur):
     m = empieza_a_medias(gancho)
     if m:
         motivos.append(f"el gancho empieza a medias («{m}…»)")
+    v = rodeo(gancho)
+    if v:
+        motivos.append(f"el gancho da un rodeo («{v}…»): empieza directamente en el problema, la escena o la frase rotunda")
     gp = _txt(c.get("gancho_pantalla"), 90)
     if not gp:
         motivos.append("falta el texto del gancho en pantalla")
@@ -665,10 +691,20 @@ def uno_de_cada(props):
     return [*par] + [p for p in props if p is not par[0] and p is not par[1]]
 
 
+def mismo_material(a, b):
+    """Qué parte del clip más corto (0-1) sale también en el otro."""
+    ta, tb = ([(float(t["desde"]), float(t["hasta"])) for t in p.get("tramos") or [] if t.get("hasta") is not None] for p in (a, b))
+    corto = min(sum(y - x for x, y in ta), sum(y - x for x, y in tb))
+    comun = sum(max(0.0, min(y, v) - max(x, u)) for x, y in ta for u, v in tb)
+    return comun / corto if corto > 0 else 0.0
+
+
 def sin_repetidas(props, tipo):
-    """Dos propuestas con el mismo gancho (o el mismo primer tramo, o la misma portada) son la misma: se queda la mejor."""
+    """Dos propuestas con el mismo gancho, o que comparten buena parte del vídeo (o el mismo primer tramo, o la misma portada) son la misma: se queda la mejor."""
     out, vistos = [], []
     for p in props:
+        if tipo == "clip" and any(mismo_material(p, q) >= MISMO_MATERIAL for q in out):
+            continue   # el mismo trozo del vídeo con otro gancho: el que lo ve lo oye dos veces
         if tipo == "clip":
             clave = (norm(p.get("graba") or p.get("gancho") or "")[:60], round(float(p["tramos"][0]["desde"])) if p.get("tramos") else None)
             repetida = any(clave[0] and clave[0] == v[0] or (clave[1] is not None and v[1] is not None and abs(clave[1] - v[1]) <= 2) for v in vistos)
