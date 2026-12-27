@@ -6,8 +6,9 @@ Moha: «los titulos están mal son feos y demasiado pequeños los que salen arri
 
 **Cómo se publica:** unir a main. **Sin SQL.**
 
-- **Vertical:** dos líneas en Poppins de hasta 112 px (antes 54), en cajas redondeadas, blanca y azul, 3 segundos.
+- **Vertical:** dos líneas (tres si es largo) en Poppins de hasta 112 px (antes 54), en cajas redondeadas, blanca y azul, 3 segundos.
 - **Pizarra:** el título, en dos líneas grandes y la segunda en azul.
+- **Todo dentro de lo que se ve en Reels y Shorts** (Moha: «ten en cuenta las medidas de pantalla de reels, donde pueden salir, las zonas que no se ven»): títulos, dibujos y subtítulos, entre 288 y 1382 de alto y 100 y 980 de ancho. En la pizarra, el título va grande 3,5 s y luego deja sitio a los dibujos; la pizarra llega hasta 1100. En vertical, `escala` baja a Moha para que el título no le tape.
 - Se parte solo por donde la letra sale más grande; con « | » en el texto, por donde se diga.
 
 ## 27-12-2026 · Clips con mejor arranque (solo el trabajador; la app sigue en la 0.22.3)

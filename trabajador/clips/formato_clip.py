@@ -13,6 +13,7 @@ ESPEC.json (todos los segundos, los del vídeo de entrada):
   {"formato": "pizarra", "video": "bruto/clip.mp4", "palabras": "palabras.txt", "salida": "export/clip.mp4",
    "tramos": [[0.0, 12.4], [12.9, 30.2]],     # opcional: lo que se queda (para quitar pausas); sin esto, entero
    "centro_x": 0.55,                          # dónde está él a lo ancho (0-1)
+   "escala": 0.86,                            # opcional, solo vertical (0.8-1): él más pequeño y más abajo, para que el título quepa encima
    "sub_y": 1330,                             # opcional, solo vertical: altura de los subtítulos (el pecho)
    "reemplazos": {"chucharías": "chucherías"}, "quitar": [13.4],   # palabras mal transcritas
    "gancho_pantalla": "¿Más proteína, más músculo?",   # los 3 primeros segundos, en dos líneas (« | » = dónde partir); en la pizarra, su título
@@ -37,13 +38,24 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 LETRAS = AQUI / "letras"
-W, H, MEDIO = 1080, 1920, 960
+W, H, MEDIO = 1080, 1920, 1100   # MEDIO: hasta dónde llega la pizarra
+# Lo que se ve en Reels y Shorts a pantalla completa (medido el 25-12-2026 en dos capturas de Moha: editor/subtitulos/simular_movil.py):
+# títulos, dibujos y subtítulos van dentro. Arriba tapan los botones de Instagram; abajo, el pie; a los lados, el móvil recorta.
+SEGURO_Y, SEGURO_X = (288, 1382), (100, 980)
+TITULO_DURA = 3.5   # en la pizarra, el título va grande al principio y luego deja sitio a los dibujos
 COLORES = {"tinta": (29, 36, 51), "azul": (0, 119, 182), "rojo": (211, 58, 44)}
 PAPEL = (251, 250, 246)
 
 
 def _bin(n):
     return shutil.which(n) or next((str(p) for p in (Path.home() / ".local/bin" / n, Path("/opt/homebrew/bin") / n) if p.exists()), n)
+
+
+def _fondo(f):
+    """El color del borde de un dibujo, para que no se note dónde acaba (el del papel, si es transparente)."""
+    from PIL import Image   # noqa: PLC0415
+    c = Image.open(f).convert("RGBA").getpixel((2, 2))
+    return "%02x%02x%02x" % (c[:3] if c[3] > 200 else PAPEL)
 
 
 class Mal(ValueError):
@@ -244,6 +256,7 @@ def comprobar(e, trabajo):
     q = e.get("quitar") or []
     if not isinstance(q, list) or len(q) > 60:
         raise Mal("quitar: una lista de segundos")
+    o["escala"] = _num(e.get("escala", 1), .8, 1, "escala")   # vertical: él más pequeño y más abajo, para que el título quepa encima
     o["quitar"] = [_num(x, 0, o["dur"], "quitar") for x in q]
     o["arriba"], o["celdas"], o["flechas"], o["titulo"] = [], [], [], ""
     if o["formato"] == "vertical":
@@ -337,7 +350,7 @@ def _ts(s):
 
 
 def escribir_ass(ruta, o, total):
-    y = 1014 if o["formato"] == "pizarra" else o["sub_y"]
+    y = MEDIO + 54 if o["formato"] == "pizarra" else min(o["sub_y"], SEGURO_Y[1] - 32)
     L = ["[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920", "WrapStyle: 2", "", "[V4+ Styles]",
          "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
          "Style: S,Poppins,64,&H00FFFFFF,&H00000000,&H70000000,-1,1,3.5,2,5,60,60,0,1",
@@ -359,7 +372,12 @@ def en_dos_lineas(texto, mide):
     if len(ws) < 3:
         return [texto]
     k = min(range(1, len(ws)), key=lambda n: max(mide(" ".join(ws[:n])), mide(" ".join(ws[n:]))))
-    return [" ".join(ws[:k]), " ".join(ws[k:])]
+    dos = [" ".join(ws[:k]), " ".join(ws[k:])]
+    if len(ws) < 6 or max(map(mide, dos)) <= mide("m" * 13):
+        return dos
+    # muy largo: tres líneas, para que la letra no se quede pequeña ni se salga
+    i, j = min(((i, j) for i in range(1, len(ws) - 1) for j in range(i + 1, len(ws))), key=lambda q: max(mide(" ".join(x)) for x in (ws[:q[0]], ws[q[0]:q[1]], ws[q[1]:])))
+    return [" ".join(ws[:i]), " ".join(ws[i:j]), " ".join(ws[j:])]
 
 
 def titulo_vertical(o, ruta):
@@ -369,10 +387,10 @@ def titulo_vertical(o, ruta):
     E, tam = 2, 112
     letra = lambda n: ImageFont.truetype(str(LETRAS / "Poppins-Bold.ttf"), n * E)   # noqa: E731
     lineas = en_dos_lineas(o["gancho"], letra(100).getlength)
-    while tam > 60 and max(letra(tam).getlength(x) for x in lineas) / E > 900:
+    while tam > 60 and max(letra(tam).getlength(x) / E + tam * .62 for x in lineas) > SEGURO_X[1] - SEGURO_X[0]:
         tam -= 2
-    f, alto, sep = letra(tam), round(tam * 1.32), 12
-    im, y = Image.new("RGBA", (W * E, H * E), (0, 0, 0, 0)), 96
+    f, alto, sep = letra(tam), round(tam * 1.2), 8
+    im, y = Image.new("RGBA", (W * E, H * E), (0, 0, 0, 0)), SEGURO_Y[0] + 8
     cajas = []
     for n, x in enumerate(lineas):
         an = f.getlength(x) / E + tam * .62
@@ -384,8 +402,8 @@ def titulo_vertical(o, ruta):
     im.paste((0, 0, 0, 255), (0, 0), sombra.filter(ImageFilter.GaussianBlur(14 * E)))
     dib = ImageDraw.Draw(im)
     for x, (a, b, c, d), n in cajas:
-        dib.rounded_rectangle([a * E, b * E, c * E, d * E], tam * .26 * E, fill=COLORES["azul"] if n else (255, 255, 255))
-        dib.text((540 * E, (b + d) / 2 * E), x, font=f, fill=(255, 255, 255) if n else (17, 20, 28), anchor="mm")
+        dib.rounded_rectangle([a * E, b * E, c * E, d * E], tam * .26 * E, fill=COLORES["azul"] if n == len(lineas) - 1 and n else (255, 255, 255))
+        dib.text((540 * E, (b + d) / 2 * E), x, font=f, fill=(255, 255, 255) if n == len(lineas) - 1 and n else (17, 20, 28), anchor="mm")
     im.resize((W, H), Image.LANCZOS).save(ruta)
 
 
@@ -402,17 +420,17 @@ class Pizarra:
         en = lambda t: en_salida(o, t, borde=True)   # noqa: E731
         filas = {c["fila"] for c in o["celdas"]}
         cols = max([c["col"] for c in o["celdas"]] or [1])
+        self.titulo = []
         lineas = en_dos_lineas(o["titulo"], letra(80).getlength) if o["titulo"] else []
-        arriba = {0: 70, 1: 190, 2: 292}[len(lineas)]
-        alto = (925 - arriba) / max(1, len(filas))
-        xs = {1: [540], 2: [300, 780], 3: [195, 540, 885]}[cols]
-        caja = min(200.0, alto - 175) if len(filas) == 2 else min(300.0, alto - 220, 1000 / cols - 90)
+        arriba = SEGURO_Y[0] + 6
+        alto = (MEDIO - 20 - arriba) / max(1, len(filas))
+        xs = {1: [540], 2: [320, 760], 3: [240, 540, 840]}[cols]
+        caja = min(200.0, alto - 175) if len(filas) == 2 else min(300.0, alto - 220, 880 / cols - 70)
         if o["titulo"]:
-            tam = 118   # grande y en dos líneas, la segunda en azul (Moha, 27-12-2026: «demasiado pequeños»); entero desde el primer fotograma
-            while tam > 56 and max(letra(tam).getlength(x) for x in lineas) / self.ESC > 980:
+            tam = 124   # grande, en dos líneas y la segunda en azul (Moha, 27-12-2026: «demasiado pequeños»)
+            while tam > 56 and max(letra(tam).getlength(x) for x in lineas) / self.ESC > SEGURO_X[1] - SEGURO_X[0]:
                 tam -= 2
-            for n, x in enumerate(lineas):
-                self.cosas.append((-1.0, .9, "texto", x, 540, (95 if len(lineas) > 1 else 105) + n * 112, letra(tam), COLORES["azul" if n else "tinta"]))
+            self.titulo = [(x, SEGURO_Y[0] + 62 + n * round(tam * 1.02), letra(tam), COLORES["azul" if n and n == len(lineas) - 1 else "tinta"]) for n, x in enumerate(lineas)]
         orden = {f: i for i, f in enumerate(sorted(filas))}
         cy = lambda f: arriba + alto * orden[f] + (alto - 30) / 2   # noqa: E731
         # Nunca una pizarra vacía al empezar (Moha, 27-12-2026): sin un recurso en el segundo 0, el primer dibujo ya está hecho
@@ -432,7 +450,7 @@ class Pizarra:
                 parte = dura * q / max(1, sum(largo))
                 self.cosas.append((t + ac, parte, "trazo", s, color, 8))
                 ac += parte
-            hueco = 1000 / cols - 20
+            hueco = 880 / cols - 12
             if c["pie"]:
                 self.cosas.append((t + dura * .7, .5, "texto", c["pie"], x, y + caja / 2 + 52, self._cabe(letra, c["pie"], hueco, 58 if cols == 3 else 70), color))
             if c["nota"]:
@@ -446,7 +464,21 @@ class Pizarra:
             a, b = xs[fl["de"] - 1] + caja / 2 + 22, xs[fl["de"]] - caja / 2 - 22
             c = next(q["color"] for q in o["celdas"] if (q["fila"], q["col"]) == (fl["fila"], fl["de"] + 1))
             self.cosas += [(t, .25, "trazo", a_mano([(a, y), (b, y)], 90 + n), COLORES[c], 9), (t + .25, .12, "trazo", a_mano([(b - 26, y - 24), (b, y), (b - 26, y + 24)], 95 + n), COLORES[c], 9)]
+        self.portada = []   # el primer dibujo, en grande, bajo el título
+        if self.titulo and primera is not None:
+            c = o["celdas"][primera]
+            self.portada = [a_mano([(540 + (px - 100) * 1.7, 730 + (py - 100) * 1.7) for px, py in s], primera * 37 + i) for i, s in enumerate(c["trazos"])]
+            self.pie = (c["pie"], self._cabe(letra, c["pie"], 860, 84), COLORES[c["color"]]) if c["pie"] else None
         self.ultima = None
+
+    def _portada(self, d):
+        E = self.ESC
+        for texto, y, f, color in self.titulo:
+            d.text((540 * E, y * E), texto, font=f, fill=color, anchor="mm")
+        for s in self.portada:
+            d.line([(x * E, y * E) for x, y in s], fill=self.pie[2] if self.pie else COLORES["tinta"], width=12 * E, joint="curve")
+        if self.portada and self.pie:
+            d.text((540 * E, 980 * E), self.pie[0], font=self.pie[1], fill=self.pie[2], anchor="mm")
 
     @staticmethod
     def _largo(s):
@@ -459,6 +491,12 @@ class Pizarra:
 
     def pintar(self, t):
         E = self.ESC
+        if self.titulo and t < TITULO_DURA:
+            if not self.ultima or self.ultima[0] != "portada":
+                im = self.I.new("RGB", (W * E, MEDIO * E), PAPEL)
+                self._portada(self.D.Draw(im))
+                self.ultima = ("portada", im.resize((W, MEDIO), self.I.LANCZOS).tobytes())
+            return self.ultima[1]
         ks = tuple(round(min(1, max(0, (t - c[0]) / max(.01, c[1]))), 3) for c in self.cosas)
         if self.ultima and self.ultima[0] == ks:
             return self.ultima[1]
@@ -512,13 +550,14 @@ def montar(o):
             fc += f"[0:v]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS[v{i}];[0:a]atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st={max(0, b - a - .02):.3f}:d=0.02[a{i}];"
         k = len(o["tramos"])
         fc += "".join(f"[v{i}][a{i}]" for i in range(k)) + f"concat=n={k}:v=1:a=1[vv][aa];[vv]fps={fps:.5f},setsar=1[base];"
-        alto = MEDIO if piz else H
+        alto = H - MEDIO if piz else round(H * o["escala"]) // 2 * 2
         # el recorte de él: la caja más grande con la forma de la salida, centrada en él
         cw = min(o["w"], int(o["h"] * W / alto)) // 2 * 2
         ch = min(o["h"], int(cw * alto / W)) // 2 * 2
         x = int(min(max(o["centro_x"] * o["w"] - cw / 2, 0), o["w"] - cw))
         y = (o["h"] - ch) // 2
         recorte = f"crop={cw}:{ch}:{x}:{y},scale={W}:{alto}:flags=lanczos,setsar=1"
+        falta = 0 if piz else H - alto
         tap = [(en_salida(o, a, True), en_salida(o, b, True)) for a, b in o["tapados"]]
         tap = [(a, b) for a, b in tap if b - a > .05]
         if tap:
@@ -527,6 +566,9 @@ def montar(o):
                    f"[b3]scale={W}:{alto}:force_original_aspect_ratio=decrease:flags=lanczos[g];[f][g]overlay=(W-w)/2:(H-h)/2,setsar=1[e];[r][e]overlay=0:0:enable='{cuando}'[el];")
         else:
             fc += f"[base]{recorte}[el];"
+        if falta:   # la pared sigue hacia arriba: se estiran sus primeras filas (el fondo tiene que ser liso)
+            fc += f"[el]split=2[e1][e2];[e1]crop={W}:6:0:0,scale={W}:{falta}:flags=bilinear,gblur=sigma=12,setsar=1[pared];[pared][e2]vstack[elx];"
+        el = "elx" if falta else "el"
         if piz:
             ent += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{MEDIO}", "-r", f"{fps:.5f}", "-i", "pipe:0"]
             fc += "[1:v]setsar=1[p0];"
@@ -536,16 +578,18 @@ def montar(o):
                 if b - a < .1:
                     continue
                 ent += (["-loop", "1"] if f.suffix.lower() in (".jpg", ".jpeg", ".png") else ["-stream_loop", "-1"]) + ["-t", f"{b - a:.3f}", "-i", str(f)]
-                fc += (f"[{j}:v]scale={W}:{MEDIO}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{MEDIO},setsar=1,fps={fps:.5f},setpts=PTS-STARTPTS+{a:.3f}/TB[q{j}];"
+                caja = (f"scale={SEGURO_X[1] - SEGURO_X[0]}:{MEDIO - SEGURO_Y[0]}:force_original_aspect_ratio=decrease:flags=lanczos,format=rgba,pad={W}:{MEDIO}:(ow-iw)/2:{SEGURO_Y[0]}+(oh-{SEGURO_Y[0]}-ih)/2:color=0x{_fondo(f)}"
+                        if f.suffix.lower() == ".png" else f"scale={W}:{MEDIO}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{MEDIO}")
+                fc += (f"[{j}:v]{caja},setsar=1,fps={fps:.5f},setpts=PTS-STARTPTS+{a:.3f}/TB[q{j}];"
                        f"[{ult}][q{j}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[p{j}];")
                 ult, j = f"p{j}", j + 1
             fc += f"[{ult}][el]vstack,drawbox=x=0:y={MEDIO - 3}:w={W}:h=6:color=0x0077B6:t=fill[t];"
         elif o["gancho"]:
             titulo_vertical(o, td / "titulo.png")
             ent += ["-loop", "1", "-t", "3", "-i", str(td / "titulo.png")]
-            fc += f"[1:v]format=rgba,fps={fps:.5f},fade=t=out:st=2.75:d=0.25:alpha=1[tit];[el][tit]overlay=0:0:eof_action=pass[t];"
+            fc += f"[1:v]format=rgba,fps={fps:.5f},fade=t=out:st=2.75:d=0.25:alpha=1[tit];[{el}][tit]overlay=0:0:eof_action=pass[t];"
         else:
-            fc += "[el]null[t];"
+            fc += f"[{el}]null[t];"
         fc += "[t]ass=s.ass:fontsdir=letras,format=yuv420p[vo]"
         o["salida"].parent.mkdir(parents=True, exist_ok=True)
         tmp = td / "sale.mp4"

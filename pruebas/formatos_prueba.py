@@ -258,5 +258,18 @@ t2.mkdir()
 ok(T.copiar_recursos(sb.p, t2) == 3 and (t2 / "recursos/b - arroz 1.jpg").exists() and T.copiar_recursos(sb.p, t2) == 0 and (t2 / "recursos/arroz 1.jpg").exists(), "los recursos, a la carpeta de trabajo, una sola vez")
 ok("arroz 1.jpg" in T.ficha_de_trabajo({**sb.p, "formato": "largo"}, t2, []).read_text(), "y el editor sabe que los tiene")
 
+# 27-12-2026 · nada importante fuera de lo que se ve en Reels (Moha: «ten en cuenta las medidas de pantalla de reels»)
+from PIL import Image as _I  # noqa: E402
+for _g in ("Cocido y jiu-jitsu: | mala idea", "Por qué recomiendo batido de cacao después de entrenar"):
+    F.titulo_vertical({"gancho": _g}, tmp / "tit.png")
+    _x0, _y0, _x1, _y1 = _I.open(tmp / "tit.png").getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
+    ok(_x0 >= F.SEGURO_X[0] - 1 and _x1 <= F.SEGURO_X[1] + 1 and _y0 >= F.SEGURO_Y[0] and _y1 < 620, f"el título «{_g[:18]}…» cae en la zona visible · {_x0}-{_x1}, {_y0}-{_y1}")
+_o = {"tramos": [(0, 20)], "titulo": "Comer «sano» te impide subir de peso", "arriba": [], "flechas": [],
+      "celdas": [{"fila": f_, "col": c_, "trazos": [s_ for d_ in F.DIBUJOS["bascula"] for s_ in F.trazo_a_puntos(d_)], "pie": "poco calórica", "nota": "", "color": "tinta", "t": 1} for f_ in (1, 2) for c_ in (1, 2, 3)]}
+_p = F.Pizarra(_o)
+for _t in (0, 10):
+    _im = _I.frombytes("RGB", (F.W, F.MEDIO), _p.pintar(_t)).convert("L").point(lambda v: 255 if v < 200 else 0).getbbox()
+    ok(_im and _im[0] >= F.SEGURO_X[0] - 12 and _im[2] <= F.SEGURO_X[1] + 12 and _im[1] >= F.SEGURO_Y[0], f"la pizarra en el segundo {_t}, dentro de la zona visible y sin estar vacía · {_im}")
+
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(1 if fallos else 0)
