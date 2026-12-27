@@ -15,7 +15,7 @@ ESPEC.json (todos los segundos, los del vídeo de entrada):
    "centro_x": 0.55,                          # dónde está él a lo ancho (0-1)
    "sub_y": 1330,                             # opcional, solo vertical: altura de los subtítulos (el pecho)
    "reemplazos": {"chucharías": "chucherías"}, "quitar": [13.4],   # palabras mal transcritas
-   "gancho_pantalla": "¿Más proteína, más músculo?",   # los 3 primeros segundos (en la pizarra, su título)
+   "gancho_pantalla": "¿Más proteína, más músculo?",   # los 3 primeros segundos, en dos líneas (« | » = dónde partir); en la pizarra, su título
    "tapados": [[3.0, 9.5]],                   # donde el vídeo ya lleva un gráfico a pantalla completa: se enseña entero, sin recortar
    "arriba": [{"desde": 4, "hasta": 7, "archivo": "recursos/arroz.mp4"}],   # opcional, pizarra: un recurso en su sitio
    "pizarra": {"titulo": "",
@@ -341,24 +341,52 @@ def escribir_ass(ruta, o, total):
     L = ["[Script Info]", "ScriptType: v4.00+", "PlayResX: 1080", "PlayResY: 1920", "WrapStyle: 2", "", "[V4+ Styles]",
          "Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding",
          "Style: S,Poppins,64,&H00FFFFFF,&H00000000,&H70000000,-1,1,3.5,2,5,60,60,0,1",
-         "Style: G,Poppins,54,&H00141414,&H00FFFFFF,&H00FFFFFF,-1,3,16,0,5,60,60,0,1", "", "[Events]",
+         "", "[Events]",
          "Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text"]
     for a, b, t in grupos(leer_palabras(o), total):
         if b - a > .04 and t:
             L.append(f"Dialogue: 0,{_ts(a)},{_ts(b)},S,,0,0,0,,{{\\pos(540,{y})}}{t}")
-    if o["formato"] == "vertical" and o["gancho"]:
-        lineas, l = [], ""
-        ancho = max(12, math.ceil(len(o["gancho"]) / math.ceil(len(o["gancho"]) / 26)) + 3)   # líneas parecidas: ninguna palabra suelta
-        for w in o["gancho"].split():
-            if l and len(l) + 1 + len(w) > ancho:
-                lineas.append(l)
-                l = w
-            else:
-                l = (l + " " + w).strip()
-        lineas.append(l)
-        for i, l in enumerate(lineas[:4]):
-            L.append(f"Dialogue: 1,{_ts(0)},{_ts(min(3.0, total))},G,,0,0,0,,{{\\pos(540,{150 + i * 84})\\fad(0,150)}}{l}")
     ruta.write_text("\n".join(L) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------- el título de arriba
+def en_dos_lineas(texto, mide):
+    """El texto partido en dos líneas de ancho parecido (la letra sale lo más grande posible). Con « | » se parte donde diga."""
+    if "|" in texto:
+        a, b = (x.strip() for x in texto.split("|", 1))
+        return [x for x in (a, b) if x]
+    ws = texto.split()
+    if len(ws) < 3:
+        return [texto]
+    k = min(range(1, len(ws)), key=lambda n: max(mide(" ".join(ws[:n])), mide(" ".join(ws[n:]))))
+    return [" ".join(ws[:k]), " ".join(ws[k:])]
+
+
+def titulo_vertical(o, ruta):
+    """El gancho en pantalla de «vertical»: dos líneas grandes en cajas redondeadas, la primera blanca y la segunda azul.
+    Moha (27-12-2026), del de antes (54 px y dos cajas pegadas): «los titulos están mal son feos y demasiado pequeños»."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont   # noqa: PLC0415
+    E, tam = 2, 112
+    letra = lambda n: ImageFont.truetype(str(LETRAS / "Poppins-Bold.ttf"), n * E)   # noqa: E731
+    lineas = en_dos_lineas(o["gancho"], letra(100).getlength)
+    while tam > 60 and max(letra(tam).getlength(x) for x in lineas) / E > 900:
+        tam -= 2
+    f, alto, sep = letra(tam), round(tam * 1.32), 12
+    im, y = Image.new("RGBA", (W * E, H * E), (0, 0, 0, 0)), 96
+    cajas = []
+    for n, x in enumerate(lineas):
+        an = f.getlength(x) / E + tam * .62
+        cajas.append((x, (540 - an / 2, y, 540 + an / 2, y + alto), n))
+        y += alto + sep
+    sombra = Image.new("L", im.size, 0)
+    for _, (a, b, c, d), _ in cajas:
+        ImageDraw.Draw(sombra).rounded_rectangle([a * E, (b + 8) * E, c * E, (d + 8) * E], tam * .26 * E, fill=95)
+    im.paste((0, 0, 0, 255), (0, 0), sombra.filter(ImageFilter.GaussianBlur(14 * E)))
+    dib = ImageDraw.Draw(im)
+    for x, (a, b, c, d), n in cajas:
+        dib.rounded_rectangle([a * E, b * E, c * E, d * E], tam * .26 * E, fill=COLORES["azul"] if n else (255, 255, 255))
+        dib.text((540 * E, (b + d) / 2 * E), x, font=f, fill=(255, 255, 255) if n else (17, 20, 28), anchor="mm")
+    im.resize((W, H), Image.LANCZOS).save(ruta)
 
 
 # ---------------------------------------------------------------- la pizarra
@@ -374,13 +402,17 @@ class Pizarra:
         en = lambda t: en_salida(o, t, borde=True)   # noqa: E731
         filas = {c["fila"] for c in o["celdas"]}
         cols = max([c["col"] for c in o["celdas"]] or [1])
-        arriba = 175 if o["titulo"] else 70
+        lineas = en_dos_lineas(o["titulo"], letra(80).getlength) if o["titulo"] else []
+        arriba = {0: 70, 1: 190, 2: 292}[len(lineas)]
         alto = (925 - arriba) / max(1, len(filas))
         xs = {1: [540], 2: [300, 780], 3: [195, 540, 885]}[cols]
         caja = min(200.0, alto - 175) if len(filas) == 2 else min(300.0, alto - 220, 1000 / cols - 90)
         if o["titulo"]:
-            f = self._cabe(letra, o["titulo"], 980, 76)
-            self.cosas.append((-1.0, .9, "texto", o["titulo"], 540, 105, f, COLORES["tinta"]))   # entero desde el primer fotograma
+            tam = 118   # grande y en dos líneas, la segunda en azul (Moha, 27-12-2026: «demasiado pequeños»); entero desde el primer fotograma
+            while tam > 56 and max(letra(tam).getlength(x) for x in lineas) / self.ESC > 980:
+                tam -= 2
+            for n, x in enumerate(lineas):
+                self.cosas.append((-1.0, .9, "texto", x, 540, (95 if len(lineas) > 1 else 105) + n * 112, letra(tam), COLORES["azul" if n else "tinta"]))
         orden = {f: i for i, f in enumerate(sorted(filas))}
         cy = lambda f: arriba + alto * orden[f] + (alto - 30) / 2   # noqa: E731
         # Nunca una pizarra vacía al empezar (Moha, 27-12-2026): sin un recurso en el segundo 0, el primer dibujo ya está hecho
@@ -508,6 +540,10 @@ def montar(o):
                        f"[{ult}][q{j}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{b:.3f})'[p{j}];")
                 ult, j = f"p{j}", j + 1
             fc += f"[{ult}][el]vstack,drawbox=x=0:y={MEDIO - 3}:w={W}:h=6:color=0x0077B6:t=fill[t];"
+        elif o["gancho"]:
+            titulo_vertical(o, td / "titulo.png")
+            ent += ["-loop", "1", "-t", "3", "-i", str(td / "titulo.png")]
+            fc += f"[1:v]format=rgba,fps={fps:.5f},fade=t=out:st=2.75:d=0.25:alpha=1[tit];[el][tit]overlay=0:0:eof_action=pass[t];"
         else:
             fc += "[el]null[t];"
         fc += "[t]ass=s.ass:fontsdir=letras,format=yuv420p[vo]"

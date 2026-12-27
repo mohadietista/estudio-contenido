@@ -1,5 +1,15 @@
 # Cambios
 
+## 27-12-2026 · Títulos de los clips, grandes y con diseño (solo el trabajador; la app sigue en la 0.22.3)
+
+Moha: «los titulos están mal son feos y demasiado pequeños los que salen arriba».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- **Vertical:** dos líneas en Poppins de hasta 112 px (antes 54), en cajas redondeadas, blanca y azul, 3 segundos.
+- **Pizarra:** el título, en dos líneas grandes y la segunda en azul.
+- Se parte solo por donde la letra sale más grande; con « | » en el texto, por donde se diga.
+
 ## 27-12-2026 · Clips con mejor arranque (solo el trabajador; la app sigue en la 0.22.3)
 
 Moha: «mejora la skill para que saque los siguientes clips bien».
