@@ -1492,3 +1492,34 @@ main.chat-g{flex:1;width:100%;display:flex;flex-direction:column;max-width:860px
 .refs-ver a:active{background:var(--sel)}
 .refs-ver a svg{width:16px;height:16px;flex:none;color:var(--accent)}
 .refs-ver .muted{font-size:var(--l2);align-self:center;overflow-wrap:anywhere}
+/* 0.24.0 · leer el guion entero */
+main.lectura{max-width:860px}
+.lec-barra{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.lec-tam{display:flex;gap:8px}
+.lec-barra .btn{min-height:44px;min-width:48px}
+.lec-indice{margin-bottom:16px}.lec-indice ul{list-style:none;margin:0;padding:0}.lec-indice li.sub{padding-left:16px}
+.lec-ir{display:block;width:100%;min-height:44px;padding:8px;border:0;border-radius:var(--r2);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.lec-indice li:not(.sub) .lec-ir{font-weight:700}.lec-ir:hover{background:var(--hover)}.lec-ir:active{background:var(--sel)}
+.lec-hoja{font-size:var(--lec,20px);line-height:1.6;overflow-wrap:anywhere}
+.lec-hoja .lec-tit{display:none}
+.lec-hoja h2{margin:32px 0 12px;font-size:1.3em;line-height:1.25;scroll-margin-top:96px}.lec-parte:first-of-type h2{margin-top:8px}
+.lec-hoja .lec-h{margin:32px 0 8px;font-size:1.08em;line-height:1.35;font-weight:700;scroll-margin-top:96px}
+.lec-hoja p{margin:0 0 16px}
+.lec-hoja ul,.lec-hoja ol{margin:0 0 16px;padding-left:24px}.lec-hoja li{margin:0 0 8px}
+.lec-hoja li.n1{margin-left:24px}.lec-hoja li.n2{margin-left:48px}.lec-hoja li.n3{margin-left:64px}
+.lec-hoja li.ul{list-style-type:circle}.lec-hoja li.ol{list-style-type:decimal}
+.lec-hoja blockquote{margin:0 0 16px;padding:12px 16px;border-left:4px solid var(--accent);border-radius:var(--r1);background:var(--card)}.lec-hoja blockquote p:last-child{margin:0}
+.lec-hoja mark{background:var(--accent-soft);color:inherit}
+.lec-hoja hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+.lec-hoja .lec-nota{font-size:.78em;color:var(--muted)}.lectura.sin-notas .lec-nota{display:none}
+.lec-tabla{overflow-x:auto;margin:0 0 16px}.lec-tabla table{border-collapse:collapse;font-size:.82em;overflow-wrap:normal}.lec-tabla th,.lec-tabla td{padding:8px;border:1px solid var(--line);text-align:left;vertical-align:top;min-width:96px}
+.lec-vieja{margin:16px 0;color:var(--muted)}.lec-vieja>summary{min-height:44px;padding:8px 0;font-size:.82em;cursor:pointer}
+@media print{
+  @page{margin:16mm}
+  body:has(.lectura){background:#fff;padding:0}
+  body:has(.lectura) :is(.tabbar,header.top,.demo-band,.lec-barra,.lec-indice,.toast,.sin-red,.nueva-version,.lec-vieja){display:none!important}
+  main.lectura{max-width:none;margin:0;padding:0}
+  .lec-hoja{font-size:12pt;line-height:1.5}.lec-hoja,.lec-hoja *{color:#111!important;background:none!important;border-color:#bbb!important}
+  .lec-hoja .lec-tit{display:block;margin:0 0 16px;font-size:20pt;line-height:1.2}
+  .lec-hoja .lec-nota{color:#555!important}
+  .lec-hoja :is(h2,.lec-h){break-after:avoid}.lec-hoja :is(blockquote,li,tr){break-inside:avoid}
+}

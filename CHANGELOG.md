@@ -1,5 +1,17 @@
 # Cambios
 
+## 0.24.0 · 28-12-2026 · Leer el guion entero, y en PDF
+
+Moha: «me gustaría tener un sitio donde poder ver el guion completo para grabarlo, porque ahora se ven como casillas pequeñas, o poder exportarlo en pdf o alguna forma de poder leerlo entero».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+**Nuevo**
+- **«Leer guion»**, en la pestaña Guion y arriba en las piezas por grabar: gancho, desarrollo y llamada a la acción seguidos, con la letra a elegir (5 tamaños, se recuerda) e «Ir a un bloque». La pantalla no se apaga mientras se lee, si el navegador deja.
+- Lo que se dice literal (las citas) sale destacado. Las notas en cursiva se pueden quitar. Los apartados que dicen ser versiones anteriores o sustituidas salen plegados.
+- **«Solo la chuleta»**, si el guion tiene una «Chuleta de grabación»: esconde lo demás, también en el PDF. Se recuerda en cada pieza.
+- **PDF:** el guion con su título, sin menús ni versiones anteriores, con «Guardar como PDF» del navegador. Lleva las notas si están a la vista.
+
 ## 0.23.0 · 28-12-2026 · Los vídeos de referencia, en la ficha del estilo
 
 Moha: «me gustaría que si Ayman propone un estilo o yo, con vídeos de ejemplo, esos vídeos queden guardados en su enlace, para yo poder ir a verlos a Instagram y entender lo que quiere que haga».

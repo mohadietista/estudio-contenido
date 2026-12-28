@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.23.0';
-import { ico, redIco } from './iconos.js?v=0.23.0';
-import { crearBorradores, igual } from './borradores.js?v=0.23.0';
-import { crearMemoria } from './memoria.js?v=0.23.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.23.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.24.0';
+import { ico, redIco } from './iconos.js?v=0.24.0';
+import { crearBorradores, igual } from './borradores.js?v=0.24.0';
+import { crearMemoria } from './memoria.js?v=0.24.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.24.0';
 
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -487,6 +487,7 @@ function cuerpoDe(v, nueva) {
   const arg = location.hash.split('/')[2];
   if ((v === 'editor' && rol() !== 'colaborador' || v === 'claude' && esDueno() || v === 'metricas' && puedeMetricas() || v === 'estilos' && puedeEstilos()) && !hayPantalla(v)) return noDisponible(v);
   return v === 'pieza' ? vistaPieza(arg, nueva)
+    : v === 'guion' && arg ? (pantallaDespierta(), vistaLeerGuion(arg))
     : v === 'tablero' && (rol() !== 'editor' || puede('ver_todas_las_piezas')) ? vistaTablero()
     : v === 'calendario' ? vistaCalendario()
     : v === 'equipo' ? vistaEquipo()
@@ -968,6 +969,75 @@ function datosPieza(id) {
   return Promise.all([pza, largo ? mem.lee('clips:' + id, () => datos.peticionClips(id)).catch(() => null) : nada, largo && datos.peticionCarruseles ? mem.lee('carr:' + id, () => datos.peticionCarruseles(id)).catch(() => null) : nada,
     edic, edic.then(previa), mem.lee('editor', () => datos.editorEstado(S.esp.id)).catch(() => null), f ? imgs(f) : null, pza.then(p => imgs(p)), conRes(f) ? cargarMetricas().catch(() => null) : nada]);
 }
+// ------------------------------------------------------------------ leer el guion entero (0.24.0)
+// Moha: «un sitio donde poder ver el guion completo para grabarlo, porque ahora se ven como casillas pequeñas, o poder exportarlo en
+// pdf». Todo seguido y en grande; los guiones llevan Markdown de Obsidian (títulos, listas dentro de listas, tablas, citas, [[enlaces]]).
+// Lo que se dice va en cita («>») y sale destacado; un párrafo entero en cursiva es una nota y se puede esconder. Un apartado cuyo título
+// dice que es una versión anterior o sustituida sale plegado, y no va al PDF.
+const TAMANOS_LEC = [17, 20, 24, 29, 36], VIEJO_LEC = /anterior(es)?\b|sustituid|descartad/i;
+const sinMarcas = t => String(t || '').replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, (_, x) => x.split('/').pop().split('#')[0]).replace(/[*`=]{1,3}/g, '').trim();
+function mdGuion(texto, pre, indice) {
+  const linea = t => esc(String(t).replace(/\[\[[^\]|]*\|([^\]]+)\]\]/g, '$1').replace(/\[\[([^\]]+)\]\]/g, (_, x) => x.split('/').pop().split('#')[0]))
+    .replace(/`([^`]+)`/g, '$1').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/==([^=]+)==/g, '<mark>$1</mark>').replace(/(^|[\s(«])\*([^*\n]+)\*(?=[\s).,;:»]|$)/g, '$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  const out = [], L = String(texto || '').replace(/\r/g, '').split('\n'); let lista = '', plegado = 0, n = 0;
+  const cerrar = () => { if (lista) { out.push(`</${lista}>`); lista = ''; } };
+  const titulo = (nivel, t) => { const k = `${pre}-${++n}`; if (!plegado) indice.push([k, sinMarcas(t), nivel]); out.push(`<h3 class="lec-h" id="${k}">${linea(t)}</h3>`); };
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i], s = l.trim(); let m;
+    if (!s) { if (!/^\s*([-*+]|\d+[.)])\s/.test(L[i + 1] || '')) cerrar(); continue; }
+    if ((m = s.match(/^(#{1,6})\s+(.*)$/))) {
+      cerrar(); const nivel = m[1].length;
+      if (plegado && nivel <= plegado) { out.push('</div></details>'); plegado = 0; }
+      if (!plegado && VIEJO_LEC.test(m[2])) { plegado = nivel; out.push(`<details class="lec-vieja"><summary>${linea(m[2])}</summary><div>`); }
+      else titulo(nivel, m[2]);
+    } else if (/^(-{3,}|\*{3,}|_{3,})$/.test(s)) { cerrar(); out.push('<hr>'); }
+    else if (s[0] === '|') {
+      cerrar(); const filas = []; for (; i < L.length && L[i].trim()[0] === '|'; i++) filas.push(L[i].trim().replace(/^\||\|$/g, '').replace(/\\\|/g, '\u0001').split('|').map(c => c.trim().replace(/\u0001/g, '|'))); i--;
+      const cab = filas[1] && filas[1].every(c => /^:?-+:?$/.test(c)); const fila = (f, t) => `<tr>${f.map(c => `<${t}>${linea(c)}</${t}>`).join('')}</tr>`;
+      out.push(`<div class="lec-tabla"><table>${cab ? `<thead>${fila(filas[0], 'th')}</thead>` : ''}<tbody>${filas.slice(cab ? 2 : 0).map(f => fila(f, 'td')).join('')}</tbody></table></div>`);
+    } else if (s[0] === '>') { cerrar(); const q = []; for (; i < L.length && L[i].trim()[0] === '>'; i++) q.push(L[i].trim().replace(/^>\s?/, '').replace(/^\[!\w+\][-+]?\s*/, '')); i--; out.push(`<blockquote>${q.filter(Boolean).map(x => `<p>${linea(x)}</p>`).join('')}</blockquote>`); }
+    else if ((m = l.match(/^(\s*)([-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/))) {
+      const t = /\d/.test(m[2]) ? 'ol' : 'ul', sangria = Math.min(3, Math.floor(m[1].replace(/\t/g, '  ').length / 2)); if (lista !== t && (!sangria || !lista)) { cerrar(); out.push(`<${t}>`); lista = t; }
+      out.push(`<li class="n${sangria}${sangria ? ' ' + t : ''}"${t === 'ol' ? ` value="${parseInt(m[2], 10)}"` : ''}>${linea(m[3])}</li>`);
+    } else if (/^\*\*[^*]+\*\*:?(\s*[*(].*[)*])?$/.test(s)) { cerrar(); titulo(9, s); }
+    else if (/^\*(?!\*).*[^*]\*$/.test(s) && !/^\*[^*]+\*.*[^*\s].*\*[^*]+\*$/.test(s.replace(/\*\*/g, ''))) { cerrar(); out.push(`<p class="lec-nota">${linea(s.slice(1, -1))}</p>`); }
+    else { cerrar(); out.push(`<p>${linea(s)}</p>`); }
+  }
+  cerrar(); if (plegado) out.push('</div></details>');
+  return out.join('');
+}
+// La «Chuleta de grabación» de los guiones largos: su apartado, hasta el siguiente título de su nivel. '' si no hay
+function chuletaDe(texto) {
+  const L = String(texto || '').split('\n'), i = L.findIndex(l => /^#{1,6}\s.*chuleta de grabaci/i.test(l)); if (i < 0) return '';
+  const nivel = L[i].match(/^#+/)[0].length, j = L.findIndex((l, k) => k > i && /^#{1,6}\s/.test(l) && l.match(/^#+/)[0].length <= nivel);
+  return L.slice(i, j < 0 ? undefined : j).join('\n');
+}
+const hayTextoGuion = p => [p.guion_gancho, p.guion_desarrollo, p.guion_cta].some(x => (x || '').trim());
+async function vistaLeerGuion(id) {
+  let p; try { p = (await datosPieza(id))[0]; } catch (e) { p = e instanceof SinRed && S.piezas.find(x => x.id === id); if (!p) throw e; }
+  if (p.borrado || (p.espacio_id && S.esp && p.espacio_id !== S.esp.id)) return vistaPieza(id);
+  const ctx = { yo: S.yo.id, esp: p.espacio_id || S.esp.id, id, srv: Object.fromEntries(CAMPOS_TEXTO.map(c => [c, p[c]])) }, ver = c => p.fase !== 'publicado' ? B.ver(ctx, c, p[c]) : p[c];   // lo escrito y sin guardar, también
+  const carr = p.formato === 'carrusel', tam = Math.min(TAMANOS_LEC.length - 1, Math.max(0, store.get('lec-tam', 1))), sinNotas = store.get('lec-sin-notas', false), indice = [];
+  const chuleta = carr ? '' : chuletaDe(ver('guion_desarrollo')), solo = !!chuleta && store.get('lec-chuleta:' + id, false);
+  const partes = solo ? `<section class="lec-parte">${mdGuion(chuleta, 'lec0', indice)}</section>` : [['guion_gancho', carr ? 'Portada' : 'Gancho'], ['guion_desarrollo', carr ? 'Diapositivas' : 'Desarrollo'], ['guion_cta', carr ? 'Última diapositiva' : 'Llamada a la acción']]
+    .map(([c, t], i) => { const v = ver(c); if (!(v || '').trim()) return ''; indice.push([`lec${i}`, t, 0]); return `<section class="lec-parte"><h2 id="lec${i}">${t}</h2>${mdGuion(v, `lec${i}`, indice)}</section>`; }).join('');
+  const notas = /class="lec-nota"/.test(partes);
+  return cabecera(ver('titulo') || p.titulo, solo ? 'Chuleta de grabación' : 'Guion completo', '', true) + `<main class="lectura${sinNotas ? ' sin-notas' : ''}" style="--lec:${TAMANOS_LEC[tam]}px" data-titulo-pdf="${esc(ver('titulo') || p.titulo)}">
+    <div class="lec-barra"><div class="lec-tam" role="group" aria-label="Tamaño de la letra"><button class="btn" data-act="lec-tam" data-d="-1" aria-label="Letra más pequeña"${tam === 0 ? ' disabled' : ''}>A−</button><button class="btn" data-act="lec-tam" data-d="1" aria-label="Letra más grande"${tam === TAMANOS_LEC.length - 1 ? ' disabled' : ''}>A+</button></div>
+      ${chuleta ? `<button class="btn${solo ? '' : ' primary'}" data-act="lec-chuleta" data-id="${esc(id)}">${solo ? 'Ver todo el guion' : 'Solo la chuleta'}</button>` : ''}${notas ? `<button class="btn" data-act="lec-notas" aria-pressed="${sinNotas}">${sinNotas ? 'Ver notas' : 'Quitar notas'}</button>` : ''}${partes ? `<button class="btn" data-act="lec-pdf">${ico('file')}PDF</button>` : ''}</div>
+    ${indice.length > 3 ? `<details class="blk plegable lec-indice"><summary class="bhd"><h2>${ico('list')}Ir a un bloque</h2><span class="grow"></span>${ico('down')}</summary><ul>${indice.map(([k, t, n]) => `<li class="${n ? 'sub' : ''}"><button class="lec-ir" data-act="lec-ir" data-a="${k}">${esc(t)}</button></li>`).join('')}</ul></details>` : ''}
+    <article class="lec-hoja"><h1 class="lec-tit">${esc(ver('titulo') || p.titulo)}</h1>${partes || '<p class="vacio">Esta pieza todavía no tiene guion.</p>'}</article></main>`;
+}
+// Mientras se lee, la pantalla no se apaga (si el navegador deja)
+let despierta = null;
+async function pantallaDespierta() {
+  const leyendo = vistaActual() === 'guion' && document.visibilityState === 'visible';
+  try { if (leyendo && !despierta && navigator.wakeLock) { despierta = await navigator.wakeLock.request('screen'); despierta.addEventListener('release', () => { despierta = null; }); if (vistaActual() !== 'guion' && despierta) await despierta.release(); }
+    else if (!leyendo && despierta) await despierta.release(); } catch (e) { despierta = null; }
+}
+document.addEventListener('visibilitychange', pantallaDespierta); window.addEventListener('hashchange', pantallaDespierta);
+
 async function vistaPieza(id, nueva = {}) {
   let todo; try { todo = await datosPieza(id); }
   catch (e) { const f = e instanceof SinRed && S.piezas.find(x => x.id === id); if (!f) throw e; return htmlPieza(id, { ...f, versiones: [], mensajes: [], correcciones: [] }, {}, nueva, 'sinred'); }   // lo que ya se sabe por la lista
@@ -1040,6 +1110,7 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   else if (puedeMandarA(p, dueno) && !p.editar && !p.asignado_a && (p.bruto_ruta || p.bruto_url || !faseAntes(p.fase, 'grabado'))) toca = ['film', 'Lista para editar', 'Escribe las indicaciones y mándala al editor automático.', bTab('edicion', 'Mandar a editar'), ''];
   else if (dueno && !funciona('editor') && !p.asignado_a && ['grabado', 'editando'].includes(p.fase)) toca = ['user', 'Decide quién la edita', 'Asígnala a una persona, o a ti.', bTab('resumen', 'Elegir', true, '[data-act-change=asignar]'), ''];
   else if (editaFicha && ['idea', 'guion'].includes(p.fase)) toca = ['file', p.fase === 'idea' ? 'Es una idea' : 'En guion', [p.idea, p.guion_gancho, p.guion_desarrollo].some(x => (x || '').trim()) ? 'Sigue con el guion cuando quieras.' : 'Todavía no tiene nada escrito: empieza por la idea y el gancho.', bTab('guion', 'Escribir el guion'), ''];
+  else if (p.fase === 'por_grabar' && hayTextoGuion(p)) toca = ['file', 'Por grabar', 'El guion entero y en grande, para leerlo mientras grabas.', `<a class="btn primary" href="#/guion/${esc(id)}">Leer guion</a>`, ''];
   else if (r === 'colaborador' && !editaFicha) toca = ['eye', 'Solo lectura', carr ? 'Puedes escribir en el chat de la pieza.' : 'Puedes subir el bruto y escribir en el chat de la pieza.', '', ''];
   const tocaHtml = toca ? `<div class="toca ${toca[4]}"><span class="toca-ic">${ico(toca[0])}</span><div class="grow"><b>${esc(toca[1])}</b>${toca[2] ? `<span>${esc(toca[2])}</span>` : ''}</div>${toca[3] ? `<div class="toca-bt">${toca[3]}</div>` : ''}</div>` : '';
 
@@ -1131,7 +1202,7 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   const tb = (campo, titulo, valor, edit, ph) => edit || (valor || '').trim() ? textoBloque(campo, titulo, valor, edit, ph) : '';
   const hayGuion = editaFicha || [p.idea, p.guion_gancho, p.guion_desarrollo, p.guion_cta, p.indicaciones].some(x => (x || '').trim());
   const paquete = bloquePaquete(p, editaFicha, dueno, miniUrls);
-  const guion = `<div class="g2"><section class="blk"><div class="bhd"><h2>${ico('file')}Idea y guion</h2></div>
+  const guion = `<div class="g2"><section class="blk"><div class="bhd"><h2>${ico('file')}Idea y guion</h2><span class="grow"></span>${hayTextoGuion(p) ? `<a class="btn sm" href="#/guion/${esc(id)}">${ico('eye')}Leer guion</a>` : ''}</div>
     ${hayGuion ? '' : '<p class="vacio">Todavía no hay guion.</p>'}
     ${tb('idea', 'Idea', p.idea, editaFicha, 'De qué va y por qué ahora')}
     ${tb('guion_gancho', carr ? 'Portada' : 'Gancho', p.guion_gancho, editaFicha, carr ? 'La primera diapositiva: la frase que hace parar' : 'Los primeros segundos')}
@@ -2767,6 +2838,11 @@ async function onClick(b) {
       { const ctx = S.ctx, estilo = ($('#estilo-ed') || {}).value || null, conInd = !!$('#ind-ed');   // se lee ya: mientras se espera a los guardados se puede abrir otra pieza
         return accion(b, async () => { const ind = conInd ? await indicacionesAlDia(ctx) : null; await datos.mandarAEditar(id, { estilo, indicaciones: ind }); if (ind != null) { ctx.srv.indicaciones = ind; B.guardado(ctx, 'indicaciones', ind); } }, 'Mandada a editar: entra en la cola', { hecho: hechoEn(id, p => ['pedido', 'espera', 'editando'].includes(p.editar)) }); }
     case 'cancelar-edicion': if (await preguntar('¿Quitar esta pieza de la cola del editor?', 'Quitar')) return accion(b, () => datos.cancelarEdicion(id), 'Quitada de la cola'); return;
+    case 'lec-tam': store.set('lec-tam', Math.min(TAMANOS_LEC.length - 1, Math.max(0, store.get('lec-tam', 1) + Number(b.dataset.d)))); return render(true);
+    case 'lec-chuleta': { const k = 'lec-chuleta:' + b.dataset.id; store.set(k, !store.get(k, false)); await render(true); scrollTo(0, 0); return; }
+    case 'lec-notas': store.set('lec-sin-notas', !store.get('lec-sin-notas', false)); return render(true);
+    case 'lec-ir': { const d = b.closest('details'), a = document.getElementById(b.dataset.a); if (d) d.open = false; if (a) a.scrollIntoView({ block: 'start' }); return; }
+    case 'lec-pdf': { const antes = document.title; document.title = ($('.lectura') || { dataset: {} }).dataset.tituloPdf || antes; window.addEventListener('afterprint', () => { document.title = antes; }, { once: true }); window.print(); return; }
     case 'tab': {
       const t = b.dataset.t; if (S.pieza) store.set('tab:' + S.pieza.id, t);
       $$('.ftab').forEach(x => { const on = x.dataset.t === t; x.classList.toggle('on', on); x.setAttribute('aria-selected', on); });
