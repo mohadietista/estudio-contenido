@@ -1,5 +1,15 @@
 # Cambios
 
+## 28-12-2026 · Menos consultas a Supabase (solo el trabajador; la app sigue en la 0.22.3)
+
+Moha: «Prepáralos» (a la propuesta de bajar los registros, que rozaban el límite de 1 GB al mes del plan gratis).
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+- Cada consulta deja un registro en Supabase, aunque no haya nada. **El chat se sigue mirando cada 15 segundos**; la cola y las peticiones de clips, carruseles y estilos, cada minuto (la cola y los estilos iban cada 15 s).
+- «Mandar a editar» puede tardar hasta un minuto en empezar. Un bruto nuevo en Drive se sigue viendo cada 15 segundos.
+- Las peticiones que se cortaron se rescatan cada 5 minutos (antes, cada minuto).
+
 ## 27-12-2026 · Títulos de los clips, grandes y con diseño (solo el trabajador; la app sigue en la 0.22.3)
 
 Moha: «los titulos están mal son feos y demasiado pequeños los que salen arriba».

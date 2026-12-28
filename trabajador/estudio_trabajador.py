@@ -65,6 +65,7 @@ DIAS_PUBLICADA = 30      # 0.10.1: la previa final se queda mientras la pieza no
 TOPE_PREVIAS = 700e6     # 0.10.1: si lo guardado pasa de ~700 MB (de 1 GB gratis), fuera primero las publicadas más antiguas
 MB_MINUTO = {"vert": 7e6, "hor": 4e6}   # tamaño aproximado de la previa ligera (540 px crf 30 / 360p crf 33)
 MAX_PREVIA = 50e6        # límite por archivo del plan gratuito de Supabase
+COLA_CADA = 55           # segundos entre miradas a la cola, los clips, los carruseles y los estilos (la vuelta es cada 15 s: sale a 60)
 LATIDO_CADA = 100        # segundos: el latido sube como mucho cada 100 s (la app avisa a los 10 min sin señal)
 QUE = ("esperando", "recogiendo", "identificando", "editando", "revisando")
 # Paso 2b: brutos y ediciones del Estudio. Carpeta de entrada PROPIA (el editor de siempre no la mira: así nunca coge
@@ -518,17 +519,20 @@ def limpiar_previas(sb, espacio):
 
 
 def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanzar_peticiones=None, lanzar_ejemplos=None):
-    """Lo que hace el LaunchAgent cada 15 s: latido (como mucho cada 100 s), la cola en el estado del editor, limpieza (una
+    """Lo que hace el LaunchAgent cada 15 s: latido (como mucho cada 100 s), la cola en el estado del editor (cada minuto), limpieza (una
     vez por hora) y, aparte y cada uno con su cerrojo: el `chat` si hay preguntas a Claude (primero: así una edición de
     horas no lo retrasa) y el `trabajo` si hay algo que recoger o editar."""
     latido(sb)
     if hay_chat(sb) and not chat_en_marcha():
         (lanzar_chat or (lambda: _lanzar("chat")))()
-    colas = {e: cola(sb, e) for e in mis_espacios(sb)}   # H3: una sola consulta de la cola por espacio y vuelta
-    publicar_cola(sb, colas)
+    # 28-12-2026: la cola y las peticiones, cada minuto (cada consulta deja un registro en Supabase, con cuota). El chat, cada vuelta
+    mirar = _toca(CACHE / "cola.mira", COLA_CADA)
+    colas = {e: cola(sb, e) for e in mis_espacios(sb)} if mirar else {}   # H3: una sola consulta de la cola por espacio
+    if mirar:
+        publicar_cola(sb, colas)
     por_buscar = any(sin_bruto(p) and not (CACHE / f".bruto-{p['id']}-{hashlib.sha1(str(p.get('editar_pedido')).encode()).hexdigest()[:8]}").exists() for c in colas.values() for p in c)
     clips = any(p.get("formato") == "clip" and p.get("clip_de") and not p.get("bruto_ruta") and not espera_gancho(p) for c in colas.values() for p in c)
-    if not clips and _toca(CACHE / "clips.mira", 60):
+    if mirar and not clips:
         try:   # sin la parte 21, la tabla no existe: la vuelta sigue igual
             clips = any(sb.consulta("clips_peticiones", f"select=id&espacio_id=eq.{e}&estado=eq.pedida&limit=1") for e in colas)
         except Exception as e_:   # noqa: BLE001
@@ -536,15 +540,15 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
             clips = False
     # 0.19.0 (parte 24): un carrusel con su texto en la cola, o una petición de carruseles por proponer
     carr = any(p.get("formato") == "carrusel" and p.get("carrusel") for c in colas.values() for p in c)
-    if not carr and _toca(CACHE / "carruseles.mira", 60):
+    if mirar and not carr:
         try:   # sin la parte 24, la tabla no existe: la vuelta sigue igual
             carr = any(sb.consulta("carruseles_peticiones", f"select=id&espacio_id=eq.{e}&estado=eq.pedida&limit=1") for e in colas)
         except Exception as e_:   # noqa: BLE001
             log_una_vez("sin-carruseles_peticiones", f"peticiones de carruseles: {str(e_)[:120]} (¿falta la parte 24?)")
             carr = False
     # 0.19.0: una petición que se quedó en «trabajando» (el trabajo se cortó) se rescata aunque la cola esté vacía; nunca la que
-    # está de verdad en marcha (el cerrojo del trabajo, libre, y de hace más de 2 minutos)
-    if _toca(CACHE / "colgadas.mira", 60) and not trabajo_en_marcha():
+    # está de verdad en marcha (el cerrojo del trabajo, libre, y de hace más de 2 minutos). Cada 5 minutos: es raro que pase
+    if _toca(CACHE / "colgadas.mira", 300) and not trabajo_en_marcha():
         for tabla in ("clips_peticiones", "carruseles_peticiones"):
             rescatar_colgadas(sb, tabla, minutos=2)
     if (entradas() or por_buscar or clips or carr or any(p.get("bruto_ruta") for c in colas.values() for p in c)) and not trabajo_en_marcha():
@@ -584,7 +588,7 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
     if _toca(CACHE / "ejemplos.mira", 3600):   # 0.12.0: los vídeos de ejemplo de los estilos, aparte (bajar y cortar tarda)
         (lanzar_ejemplos or (lambda: _lanzar("estilos-ejemplos")))()
     try:   # 0.12.0: gestionar estilos desde el Estudio (cada petición, aparte y con su cerrojo)
-        if hay_peticiones(sb) and not peticiones_en_marcha():
+        if _toca(CACHE / "peticiones.mira", COLA_CADA) and hay_peticiones(sb) and not peticiones_en_marcha():
             (lanzar_peticiones or (lambda: _lanzar("estilos-peticiones")))()
     except Exception as e:   # noqa: BLE001  nunca para la vuelta (p. ej., parte 15 aún sin pasar)
         log_una_vez(f"estilos-peticiones:{type(e).__name__}", f"peticiones de estilos: {e!r}", 86400)
