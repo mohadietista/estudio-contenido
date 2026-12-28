@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.22.3';
-import { ico, redIco } from './iconos.js?v=0.22.3';
-import { crearBorradores, igual } from './borradores.js?v=0.22.3';
-import { crearMemoria } from './memoria.js?v=0.22.3';
-import { repintar, soltarHtml } from './repintar.js?v=0.22.3';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.23.0';
+import { ico, redIco } from './iconos.js?v=0.23.0';
+import { crearBorradores, igual } from './borradores.js?v=0.23.0';
+import { crearMemoria } from './memoria.js?v=0.23.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.23.0';
 
-export const VERSION = '0.22.3';
+export const VERSION = '0.23.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -13,7 +13,7 @@ const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales
 const mem = crearMemoria({ alCambiar: (k, primera) => { if (!primera || DETRAS.test(k)) avisaCambio(); },
   // ya no existe o ya no se puede ver: fuera de la memoria, de las listas y de lo guardado en el dispositivo; la pantalla lo dice
   esFin: e => e instanceof SinPermiso, alPerder: k => { const id = (/^pieza:(.+)$/.exec(k) || [])[1]; if (id) { mem.olvidar(new RegExp(`^(edicion|clips|carr):${id}$`)); tocada(id); componer(); ponerPiezas(S.base.filter(x => x.id !== id)); guardarFoto(); } avisaCambio(); } });
-const DETRAS = /^(ejemplos|papelera|sobremi|ordenadores|desiempre|invitaciones|editor)$/;   // lo que se pinta sin esperar
+const DETRAS = /^(ejemplos|refsEstilos|papelera|sobremi|ordenadores|desiempre|invitaciones|editor)$/;   // lo que se pinta sin esperar
 let tCambio; const avisaCambio = () => { clearTimeout(tCambio); tCambio = setTimeout(() => render(true, true), 16); };
 window.__estudio = { datos, S, mem, pintar: () => { mem.vaciar(); capas.length = 0; return render(true); }, opcionesEditor: v => opcionesEditor(v) }; // para depurar desde la consola (y la prueba de humo)
 
@@ -226,7 +226,7 @@ async function accion(btn, fn, okMsg, opc) {
 const accionQuieta = accion;
 // Todo lo que se ve, al día (sin que un fallo de red deshaga lo que ya está hecho)
 async function alDia() { mem.caducar(); await Promise.allSettled([recargar(), mem.refrescar(DE_PANTALLA())]); }
-const DE_PANTALLA = () => { const v = vistaActual(), id = location.hash.split('/')[2]; return v === 'pieza' ? new RegExp(`^(pieza|clips|carr|edicion):${id}$|^editor$`) : { calendario: /^cal:/, editor: /^(editor$|peticiones$|cal:)/, claude: /^(chat|editor)$/, metricas: /^metricas$/, estilos: /^ejemplos$/, ajustes: /^(papelera|sobremi|ordenadores|desiempre|invitaciones)$/ }[v] || /^$/; };
+const DE_PANTALLA = () => { const v = vistaActual(), id = location.hash.split('/')[2]; return v === 'pieza' ? new RegExp(`^(pieza|clips|carr|edicion):${id}$|^editor$`) : { calendario: /^cal:/, editor: /^(editor$|peticiones$|cal:)/, claude: /^(chat|editor)$/, metricas: /^metricas$/, estilos: /^(ejemplos|refsEstilos)$/, ajustes: /^(papelera|sobremi|ordenadores|desiempre|invitaciones)$/ }[v] || /^$/; };
 
 // ------------------------------------------------------------------ cambios al momento (0.20.0)
 // Una «capa» es un cambio que ya se enseña y que el servidor aún no ha confirmado: se aplica por encima de lo que haya llegado.
@@ -1833,7 +1833,7 @@ function tarjetaEstilo(e) {
       <div class="g-pie">${afinadoHtml(e)}<span class="grow"></span>${def.length ? `<span class="def-dot"></span><span class="canal-txt">${esc(def.map(canalConRed).join(', '))}</span>` : ''}</div></div></a>`;
 }
 // Los ejemplos (enlaces firmados de 1 h) llegan detrás: la galería sale ya, con el hueco de cada vídeo
-function cargarEjemplos() { S.ejemplos = mem.detras('ejemplos', () => datos.ejemplosEstilos(S.esp.id), null, 45 * 60e3); }
+function cargarEjemplos() { S.ejemplos = mem.detras('ejemplos', () => datos.ejemplosEstilos(S.esp.id), null, 45 * 60e3); if (puedePedirEstilos()) S.refsEstilos = mem.detras('refsEstilos', () => datos.referenciasEstilos(S.esp.id), [], 60e3); }
 function vistaEstilos(clave) {
   cargarEjemplos();
   if (clave) return vistaEstilo(decodeURIComponent(clave));
@@ -1954,9 +1954,9 @@ function vistaEstilo(clave) {
         ${rasgosDe(e).length ? `<div class="chips">${rasgosDe(e).map(r => `<span class="chip">${esc(r)}</span>`).join('')}</div>` : ''}
         ${cuandoDe(e) ? `<div class="cuando"><b>Cuándo usarlo</b><p>${esc(cuandoDe(e))}</p></div>` : ''}${afinadoHtml(e, true)}${accionesEstilo(e)}</div>
       ${fl === 'largo' ? `<div class="izq">${mediaEstilo(e, ejemplosDe(e.clave)[0])}</div>` : ''}
-      ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>${esDueno() ? 'Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.' : 'Todavía no se puede elegir en las piezas: lo aprueba el dueño.'}${(pr0 => pr0 ? lineaPedido(pr0) : '')((S.peticiones || []).find(x => x.accion === 'crear' && x.estado === 'hecha' && (x.resultado || {}).clave === e.clave))}</div></div>` : ''}
+      ${e.estado === 'borrador' ? `<div class="aviso info">${ico('info')}<div><b>Borrador</b>${esDueno() ? 'Todavía no se puede elegir en las piezas. Revísalo y, si está bien, apruébalo.' : 'Todavía no se puede elegir en las piezas: lo aprueba el dueño.'}${(pr0 => pr0 ? lineaPedido({ ...pr0, datos: { ...pr0.datos, nota: '' } }) : '')((S.peticiones || []).find(x => x.accion === 'crear' && x.estado === 'hecha' && (x.resultado || {}).clave === e.clave))}</div></div>` : ''}
       ${e.estado === 'archivado' ? `<div class="aviso">${ico('archive')}<div><b>Archivado</b>No sale en los selectores. Recupéralo para volver a usarlo.</div></div>` : ''}
-      ${bloquePeticiones(pets, 'Cambios', false)}${bloquePropuesta(e)}${desplegables(e)}</div></div></main>`;
+      ${bloqueReferencias(e)}${bloquePeticiones(pets, 'Cambios', false)}${bloquePropuesta(e)}${desplegables(e)}</div></div></main>`;
 }
 // «Crear estilo» y «Mejorar con vídeos»: como en el diseño (tipo, nombre, de 1 a 5 vídeos y nota)
 const URL_REF = /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|drive\.google\.com)\/\S*$/i;
@@ -2018,6 +2018,26 @@ function lineaPedido(pr) {
   return trozos.length ? `<p class="pedido-por small muted">${esc(trozos.join(' · '))}</p>` : '';
 }
 const peticionesDe = clave => (S.peticiones || []).filter(x => x.clave === clave);
+// 0.23.0 · los vídeos y la nota con los que se pidió crear o mejorar un estilo (quedan guardados en la petición), para ir a verlos.
+// Solo enlaces https de los sitios que se admiten: lo demás no se convierte en enlace
+function nombreEnlace(url) {
+  try { const u = new URL(url), h = u.hostname.replace(/^(www|m|vm|vt)\./, ''), sitio = /instagram/.test(h) ? 'Instagram' : /tiktok/.test(h) ? 'TikTok' : /youtu/.test(h) ? 'YouTube' : 'Google Drive', t = u.pathname.split('/').filter(Boolean);
+    const cuenta = sitio === 'Instagram' && t.length > 2 && ['p', 'reel', 'reels', 'tv'].includes(t[1]) ? '@' + t[0] : ['TikTok', 'YouTube'].includes(sitio) && /^@/.test(t[0] || '') ? t[0] : '';
+    return [sitio, cuenta]; } catch (e) { return ['Enlace', '']; }
+}
+function enlacesRef(d) {
+  const vs = (d.videos || []).map(String);
+  if (!vs.length && !d.carpeta) return '';
+  return `<ul class="refs-ver">${vs.map(v => { const [sitio, cuenta] = nombreEnlace(v);
+    return URL_REF.test(v) ? `<li><a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${ico('link')}<span>Ver en ${esc(sitio)}${cuenta ? ` · ${esc(cuenta)}` : ''}</span></a></li>` : `<li class="muted">${esc(v)}</li>`; }).join('')}${d.carpeta ? `<li class="muted">Carpeta de Drive «${esc(d.carpeta)}»</li>` : ''}</ul>`;
+}
+const refsDe = clave => { const vistas = new Set(); return [...(S.peticiones || []), ...(S.refsEstilos || [])].filter(x => ['crear', 'mejorar'].includes(x.accion) && (x.accion === 'crear' ? (x.resultado || {}).clave : x.clave) === clave && !vistas.has(x.id) && vistas.add(x.id)).sort((a, b) => String(b.creado).localeCompare(String(a.creado))); };
+function bloqueReferencias(e) {
+  const xs = refsDe(e.clave).filter(x => { const d = x.datos || {}; return (d.videos || []).length || d.carpeta || d.nota; });
+  if (!xs.length) return '';
+  return `<section class="blk est-origen"><div class="bhd"><h2>${ico('film')}Vídeos de referencia</h2></div><ul class="origenes">${xs.map(x => { const d = x.datos || {}, q = x.creado_por && persona(x.creado_por);
+    return `<li><div class="pet-quien">${q ? (x.creado_por === (S.yo || {}).id ? 'Los pusiste tú' : `Los puso ${esc(q.nombre)}`) : 'Referencias'} para ${x.accion === 'crear' ? 'crear el estilo' : 'mejorarlo'}${x.creado ? ` · ${esc(horaCorta(x.creado))}` : ''}</div>${d.nota ? `<p class="origen-nota">«${esc(d.nota)}»</p>` : ''}${enlacesRef(d)}</li>`; }).join('')}</ul></section>`;
+}
 const abiertaDe = clave => peticionesDe(clave).find(ABIERTA);
 const NOMBRE_ACCION = { crear: 'Crear estilo', mejorar: 'Mejorar con vídeos', renombrar: 'Cambiar nombre', editar: 'Editar el texto', archivar: 'Archivar',
   recuperar: 'Recuperar', duplicar: 'Duplicar', aprobar: 'Aprobar el borrador', aceptar: 'Aceptar la propuesta', descartar: 'Descartar la propuesta' };
@@ -2034,6 +2054,7 @@ function filaPeticion(x, conEstilo = true) {
     <div class="pet-t"><b>${esc(NOMBRE_ACCION[x.accion] || x.accion)}</b> ${esc(quien)} <span class="pill ${cl}">${et}</span></div>
     ${x.creado_por && S.yo && x.creado_por !== S.yo.id && persona(x.creado_por) ? `<div class="pet-quien">Lo pidió ${esc(persona(x.creado_por).nombre)}</div>` : ''}
     <div class="pet-s">${x.estado === 'error' ? esc(x.error || 'No se ha podido hacer.') : x.accion === 'mejorar' && (x.resultado || {}).decision ? (x.resultado.decision === 'aceptada' ? 'Propuesta aceptada' : 'Propuesta descartada') : !esDueno() && x.accion === 'mejorar' && x.estado === 'hecha' && (x.resultado || {}).propuesta ? 'Propuesta lista: la revisa el dueño' : !esDueno() && x.accion === 'crear' && x.estado === 'hecha' ? 'Borrador listo: lo revisa el dueño' : ultimo ? esc(ultimo.texto) : x.estado === 'pendiente' ? 'Esperando al editor automático del ordenador' : ''}${x.creado ? ` · <span class="faint">${esc(horaCorta(x.creado))}</span>` : ''}</div>
+    ${conEstilo && ['crear', 'mejorar'].includes(x.accion) ? `${d.nota ? `<p class="origen-nota">«${esc(d.nota)}»</p>` : ''}${enlacesRef(d)}` : ''}
     ${x.estado === 'en_marcha' && (x.pasos || []).length > 1 ? `<ol class="pet-pasos">${x.pasos.map(p => `<li>${esc(p.texto)}</li>`).join('')}</ol>` : ''}</div>${ver}</li>`;
 }
 function bloquePeticiones(xs, titulo = 'En marcha y recientes', conEstilo = true) {

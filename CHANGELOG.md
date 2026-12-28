@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.23.0 · 28-12-2026 · Los vídeos de referencia, en la ficha del estilo
+
+Moha: «me gustaría que si Ayman propone un estilo o yo, con vídeos de ejemplo, esos vídeos queden guardados en su enlace, para yo poder ir a verlos a Instagram y entender lo que quiere que haga».
+
+**Cómo se publica:** unir a main. **Sin SQL** (los enlaces y la nota ya se guardaban en cada petición; no se enseñaban).
+
+**Nuevo**
+- **Ficha del estilo → «Vídeos de referencia»:** quién los puso, cuándo, su nota y un botón por vídeo («Ver en Instagram · @cuenta»). Con los de crear el estilo y los de cada mejora. También en los estilos creados antes de esta versión.
+- **Estilos → «En marcha y recientes»:** los enlaces y la nota en cada petición, también en las que han fallado.
+- Los ve quien ya veía la petición: el dueño, todos; un editor, los suyos.
+
+**Arreglado**
+- **Crear un estilo podía fallar al guardarlo** («El análisis no ha terminado bien»). El encargo a Claude decía la carpeta temporal por su atajo (`/var/…`) y el permiso de escribir iba con la ruta de verdad (`/private/var/…`): unas veces se le negaba escribir. Ahora las dos dicen lo mismo. Vale también para el chat, los clips y los carruseles.
+
 ## 28-12-2026 · Menos consultas a Supabase (solo el trabajador; la app sigue en la 0.22.3)
 
 Moha: «Prepáralos» (a la propuesta de bajar los registros, que rozaban el límite de 1 GB al mes del plan gratis).

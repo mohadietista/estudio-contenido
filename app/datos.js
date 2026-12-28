@@ -594,6 +594,12 @@ function motorDemo() {
     },
     // 0.12.0 · gestionar estilos: cada acción es una petición; aquí (modo de prueba) se «hace» sola al rato, sin ordenador
     // 0.16.0 (parte 22): el editor con «crear_estilos» ve las suyas; el dueño, todas
+    async referenciasEstilos(esp) {   // 0.23.0 · los enlaces y la nota de cada estilo: las ve quien ve las peticiones
+      const r = rolEn(esp), suyas = r === 'editor' && permiso(esp, 'crear_estilos');
+      if (r !== 'dueno' && !suyas) return [];
+      return JSON.parse(JSON.stringify(db.estilos_peticiones.filter(x => x.espacio_id === esp && ['crear', 'mejorar'].includes(x.accion) && x.estado === 'hecha' && (r === 'dueno' || x.creado_por === yo()))
+        .map(x => ({ id: x.id, accion: x.accion, clave: x.clave, datos: x.datos, creado: x.creado, creado_por: x.creado_por, resultado: { clave: (x.resultado || {}).clave } }))));
+    },
     async peticionesEstilos(esp) {
       const r = rolEn(esp), suyas = r === 'editor' && permiso(esp, 'crear_estilos');
       if (r !== 'dueno' && !suyas) return [];
@@ -1291,6 +1297,10 @@ function motorSupabase(cfg) {
       const out = {};
       for (const x of data) if (url[x.video]) (out[x.estilo_clave] = out[x.estilo_clave] || []).push({ url: url[x.video], poster: url[x.poster] || '', titulo: x.titulo || '', detalle: x.detalle || '' });
       return out;
+    },
+    async referenciasEstilos(esp) {   // 0.23.0 · los enlaces y la nota de TODOS los estilos (`peticionesEstilos` solo trae lo último). La RLS decide cuáles
+      const { data, error } = await sb.from('estilos_peticiones').select('id,accion,clave,datos,creado,creado_por,hecho:resultado->>clave').eq('espacio_id', esp).in('accion', ['crear', 'mejorar']).eq('estado', 'hecha').order('creado', { ascending: false }).limit(500);
+      return (suave(error, data, []) || []).map(({ hecho, ...x }) => ({ ...x, resultado: { clave: hecho } }));
     },
     async peticionesEstilos(esp) {   // parte 15 (solo las ve el dueño); si aún no está, ninguna
       const { data, error } = await sb.from('estilos_peticiones').select('*').eq('espacio_id', esp).order('creado', { ascending: false }).limit(40);

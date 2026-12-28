@@ -1483,3 +1483,12 @@ main.chat-g{flex:1;width:100%;display:flex;flex-direction:column;max-width:860px
 .toast{width:max-content}
 @media (max-width:999px){body:has(main.chat-g) .toast{bottom:calc(var(--tab-h) + var(--safe-b) + 124px)}}
 @media (max-width:699px){body:has(.sheet-bg) .toast{bottom:auto;top:calc(var(--safe-t) + 12px)}}
+/* 0.23.0 · vídeos de referencia de un estilo */
+.estilos .est-origen{margin-bottom:16px}
+.origenes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:16px}
+.origen-nota{margin:4px 0 0;font-size:var(--l3);line-height:1.5;overflow-wrap:anywhere}
+.refs-ver{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.refs-ver a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--r2);background:var(--card2);color:var(--text);font-size:var(--l2);font-weight:600;text-decoration:none}
+.refs-ver a:active{background:var(--sel)}
+.refs-ver a svg{width:16px;height:16px;flex:none;color:var(--accent)}
+.refs-ver .muted{font-size:var(--l2);align-self:center;overflow-wrap:anywhere}

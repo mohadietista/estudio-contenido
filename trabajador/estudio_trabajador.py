@@ -2794,8 +2794,13 @@ def _env_claude():
 def lanzar_chat(prompt, td, base=None, horas=0.4, leer=None):
     """Lanza el Claude limitado con la orden de comando_chat(), dentro de `td`. Devuelve (código, salida)."""
     import subprocess   # noqa: PLC0415
+    # 28-12-2026: en el Mac la carpeta temporal es «/var/…», un atajo de «/private/var/…». El permiso de escribir va con la ruta
+    # de verdad y el encargo decía el atajo: a Claude se le negaba escribir y contestaba con el archivo como texto
+    dicha, real = str(td), str(Path(td).resolve())
+    if dicha != real:
+        prompt = prompt.replace(real, dicha).replace(dicha, real)
     try:
-        r_ = subprocess.run(comando_chat(prompt, td, base, leer), cwd=str(Path(td)), capture_output=True, text=True, timeout=int(horas * 3600), env=_env_claude())
+        r_ = subprocess.run(comando_chat(prompt, td, base, leer), stdin=subprocess.DEVNULL, cwd=str(Path(td)), capture_output=True, text=True, timeout=int(horas * 3600), env=_env_claude())
         return r_.returncode, (r_.stdout or r_.stderr)
     except subprocess.TimeoutExpired:
         return -1, f"más de {horas} h"
