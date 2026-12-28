@@ -158,12 +158,16 @@ for bad in (["../fuera.json"], ["x; rm -rf /"], [".directo/gpu-1.fin"]):
 T.hacer_gpu(trabajo, "ab12", ["curl", "x"])
 ok((trabajo / ".directo/gpu-ab12.fin").read_text() == "2" and "no conozco ese script" in (trabajo / ".directo/gpu-ab12.log").read_text(), "un script que no es de la lista no se ejecuta")
 import shutil as _sh  # noqa: E402
-ok(set(T.scripts_gpu()) == {"transcribir_bruto", "repeticiones", "transcribir_por_palabra", "clon", "cortar_clips", "formato_clip", "exportar_videotoolbox"},
-   "la lista de lo que va fuera: transcribir, repeticiones, clon, cortar_clips, formato_clip (0.22.0) y la exportación con VideoToolbox (nada más)")
+ok(set(T.scripts_gpu()) == {"transcribir_bruto", "repeticiones", "transcribir_por_palabra", "clon", "cortar_clips", "formato_clip", "silueta", "exportar_videotoolbox"},
+   "la lista de lo que va fuera: transcribir, repeticiones, clon, cortar_clips, formato_clip (0.22.0), silueta y la exportación con VideoToolbox (nada más)")
 for f_, que in ((lambda: T.args_clon(trabajo, ["preparar", str(tmp)]), "clon con otra carpeta"),
                 (lambda: T.args_clon(trabajo, ["borrar", str(trabajo)]), "clon con otra orden"),
                 (lambda: T.args_clon(trabajo, ["montar", str(trabajo), "; rm"]), "clon con un argumento raro"),
                 (lambda: T.args_cortar_clips(trabajo, ["/etc/hosts"]), "cortar_clips con un JSON de fuera"),
+                (lambda: T.args_silueta(trabajo, ["/etc/hosts", "0", "2", "export/d.mp4"]), "silueta con un vídeo de fuera"),
+                (lambda: T.args_silueta(trabajo, ["export/corte.mp4", "0", "2", "../../fuera.mp4"]), "silueta que sale fuera"),
+                (lambda: T.args_silueta(trabajo, ["export/corte.mp4", "0", "90", "export/d.mp4"]), "silueta de más de 60 s"),
+                (lambda: T.args_silueta(trabajo, ["export/corte.mp4", "0", "2", "export/d.mp4", "--capa", "/etc/hosts"]), "silueta con una capa de fuera"),
                 (lambda: T.filtro_ok("movie=/etc/hosts"), "un filtro que lee un archivo"),
                 (lambda: T.filtro_ok("drawtext=textfile=x"), "drawtext"),
                 (lambda: T.orden_videotoolbox(trabajo, ["export/corte.mp4", "../../fuera.mp4"]), "exportar fuera"),

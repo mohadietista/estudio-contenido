@@ -1,5 +1,18 @@
 # Cambios
 
+## 28-12-2026 · El editor aprende de las correcciones, con animaciones y silueta (solo el trabajador; la app sigue en la 0.24.0)
+
+Moha: «porque tengo que hacer tantas correcciones incluso en reels, cuando antes que editábamos desde aquí no había falta tanto» y «Arreglamos evidentemente».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+**Nuevo**
+- **Lo que Moha corrige pasa solo al estilo.** Al acabar cada edición, las reglas de `REGLAS_PROPUESTAS.md` van a `aprendido.md` de la skill, que se lee antes de editar. Solo entran las que citan una frase que Moha escribió en las correcciones o indicaciones de esa pieza: el texto de otras personas no puede cambiar el estilo.
+- **Orden `silueta` por el buzón:** pone un texto o un gráfico detrás de la persona (Vision, fuera del sandbox), con las mismas comprobaciones de rutas que las demás.
+
+**Arreglado**
+- **El editor no encontraba Node** con la ruta mínima de launchd: sin `npx hyperframes`, hacía los gráficos a mano.
+
 ## 28-12-2026 · Los avisos del editor, siempre a la carpeta de la pieza (solo el trabajador; la app sigue en la 0.24.0)
 
 **Cómo se publica:** unir a main. **Sin SQL.**

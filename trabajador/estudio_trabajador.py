@@ -102,6 +102,9 @@ def _ruta_programas():
     for d in (HOME / ".local/bin", Path("/opt/homebrew/bin")):
         if (d / "ffmpeg").exists() and str(d) not in partes:
             partes.append(str(d))
+    # 28-12-2026 · Node (`npx hyperframes`, las animaciones): sin él, el editor hacía los gráficos a mano y salían más pobres
+    if not any((Path(d) / "node").exists() for d in partes if d):
+        partes += [str(d) for d in (Path("/usr/local/bin"), Path("/opt/homebrew/bin")) if (d / "node").exists() and str(d) not in partes][:1]
     os.environ["PATH"] = ":".join(partes)
 
 
@@ -1365,13 +1368,22 @@ carpeta de trabajo:
   - clips de un largo: `… gpu "{nota}" cortar_clips <clips.json> [--solo ID] [--formato short|franjas|horizontal]` (en el \
 JSON, `export`, `bruto`, `transcripcion` y `salida` dentro de tu carpeta; el color, un filtro sin archivos)
   - clip en formato vertical o pizarra: `… gpu "{nota}" formato_clip <espec.json>` (la espec, en el estilo del formato)
+  - algo DETRÁS de la persona (la palabra del gancho…): `… gpu "{nota}" silueta <vídeo> <inicio> <fin> <salida.mp4> --capa \
+<texto.png o .mov con transparencia, del tamaño del vídeo>` (fondo, capa y persona salen del mismo fotograma; sin sonido, así que \
+el audio sigue siendo el de tu montaje; sin `--capa`, la máscara en blanco y negro). Dale el plano ya con su color. Es lo que hay que \
+usar siempre que algo vaya detrás: no lo dejes delante ni recortes por color
   - exportación final con VideoToolbox: `… gpu "{nota}" exportar_videotoolbox <entrada> <salida.mp4> [--bitrate 14] [--hevc] \
 [--filtro "<color>"] [--audio copiar|aac]`
   Dentro, para codificar, `-c:v libx264 -crf 17 -preset medium`. No dejes enlaces (`ln`) en tu carpeta: si hay uno que sale de \
 ella, el Mac no ejecuta nada.
 - En esta edición NO escribas en el Registro de Claude ni subas la bóveda con git (no puedes; el Mac apunta la edición en la \
-pieza), y no cambies la skill: si de una corrección sale una regla de gusto, escríbela en `{trabajo}/REGLAS_PROPUESTAS.md` \
-(con la frase de Moha y la fecha) y Moha decide si va al estilo.
+pieza), y no cambies la skill.
+- Antes de planear, montar o revisar, lee `aprendido.md` de la skill, si está: son las últimas correcciones de Moha. Si chocan con \
+el estilo o con SKILL.md, mandan ellas; entre dos que choquen, la más nueva. Las del apartado de otro estilo no se aplican a este vídeo, \
+salvo las de técnica (cortes, sonido, sincronía).
+- Si de una corrección o una indicación de Moha sale una regla que sirva para otros vídeos, escríbela en `{trabajo}/REGLAS_PROPUESTAS.md`. \
+El Mac la pasa sola a `aprendido.md` si cumple esto: una viñeta por regla (`- (fecha) **Regla en una frase.** Cómo se hace. Moha: «…»`), \
+con la frase LITERAL de Moha entre «», copiada tal cual. Sin esa frase no pasa. Lo que solo valga para este vídeo no se pone.
 
 """
 
@@ -1431,6 +1443,7 @@ def ajustes_edicion(trabajo):
     ff, fp, py, tr = R_.FFMPEG, getattr(R_, "FFPROBE", R_.FFMPEG.parent / "ffprobe"), R_.PY_TRANSCRIBIR, R_.TRANSCRIBIR
     bash = [f"Bash(python3 {BUZON} *)", "Bash(ffmpeg *)", "Bash(ffprobe *)", f"Bash({ff} *)", f"Bash({fp} *)", f"Bash({py} {tr} *)",
             f"Bash(PATH={ff.parent}:$PATH {py} {tr} *)", "Bash(npx hyperframes *)", "Bash(npx --yes hyperframes *)",
+            "Bash(npx --yes hyperframes@0.8.137 *)", "Bash(npx hyperframes@0.8.137 *)",   # la versión fija de las plantillas
             "Bash(mkdir *)", "Bash(cp *)", "Bash(mv *)", "Bash(ls *)", "Bash(cd *)", "Bash(echo *)", "Bash(cat *)", "Bash(head *)", "Bash(tail *)",
             "Bash(wc *)", "Bash(du *)", "Bash(stat *)", "Bash(sort *)", "Bash(grep *)", "Bash(find *)", "Bash(touch *)", "Bash(open -a ChatCut)"]
     for d in [trabajo, EDITOR_DIR, PKM / ".claude/skills/editar-reel", PKM / ".claude/skills/editar-video-youtube", BIBLIOTECA]:
@@ -1534,6 +1547,7 @@ def scripts_gpu():
             "clon": ("venv", EDITOR_DIR / "clon/clon.py"),
             "cortar_clips": ("sistema", BIBLIOTECA / "Plantillas/clips_cortos/cortar_clips.py"),
             "formato_clip": ("sistema", Path(__file__).resolve().parent / "clips/formato_clip.py"),   # 0.22.0: vertical y pizarra
+            "silueta": ("sistema", Path(__file__).resolve().parent / "silueta.py"),   # 28-12-2026: algo detrás de la persona
             "exportar_videotoolbox": ("ffmpeg", None)}
 
 
@@ -1585,6 +1599,25 @@ def _nombre_ok(n, que):
     if not isinstance(n, str) or not re.fullmatch(r"[\w .()+-]{1,80}", n) or n.startswith("."):
         raise ValueError(f"{que} no válido: {str(n)[:80]}")
     return n
+
+
+def args_silueta(trabajo, args):
+    """silueta <vídeo> <inicio> <fin> <salida.mp4> [--capa <png|mov>]: archivos de su carpeta y un tramo de 60 s como mucho."""
+    args = [str(a) for a in args]
+    if len(args) not in (4, 6) or (len(args) == 6 and args[4] != "--capa"):
+        raise ValueError("silueta: <vídeo> <inicio> <fin> <salida.mp4> [--capa <texto.png o .mov con transparencia>]")
+    if not all(re.fullmatch(r"\d{1,5}(\.\d{1,4})?", x) for x in args[1:3]) or not 0 < float(args[2]) - float(args[1]) <= 60:
+        raise ValueError("silueta: inicio y fin en segundos, y 60 s como mucho")
+    v, sal = ruta_dentro(trabajo, args[0], existe=True), ruta_dentro(trabajo, args[3])
+    if v.suffix.lower() not in (".mp4", ".mov", ".m4v") or sal.suffix.lower() != ".mp4" or sal == v or not sal.parent.is_dir():
+        raise ValueError("silueta: el vídeo en .mp4 o .mov, y la salida en otro .mp4 de una carpeta que exista")
+    out = [str(EDITOR_DIR / "clon/siluetas"), str(v), args[1], args[2], str(sal)]
+    if len(args) == 6:
+        capa = ruta_dentro(trabajo, args[5], existe=True)
+        if capa.suffix.lower() not in (".png", ".mov") or capa == sal:
+            raise ValueError("silueta: la capa, en .png o .mov con transparencia")
+        out += ["--capa", str(capa)]
+    return out
 
 
 def args_clon(trabajo, args):
@@ -1733,6 +1766,8 @@ def hacer_gpu(trabajo, ident, args):
             if len(args) != 2:
                 raise ValueError("formato_clip: <espec.json>")
             resto = [str(ruta_dentro(trabajo, args[1], existe=True)), str(trabajo)]   # el script comprueba la espec entera
+        elif nombre == "silueta":
+            resto = args_silueta(trabajo, args[1:])
         elif nombre == "exportar_videotoolbox":
             resto = orden_videotoolbox(trabajo, args[1:])
         else:
@@ -1800,6 +1835,81 @@ def lanzar_edicion(prompt, esfuerzo, horas, turnos, trabajo, sb=None, pieza_id=N
                     return -1, f"más de {horas} h"
         atender_buzon(sb, pieza_id, trabajo, leido)
         return pr.returncode, (out or err)
+
+
+# ---------- 28-12-2026 · lo que Moha corrige pasa solo al estilo (Moha: «Arreglamos evidentemente»)
+# Claude deja las reglas en REGLAS_PROPUESTAS.md y nadie las pasaba: Moha pedía dos veces lo mismo. Ahora las pasa el trabajador
+# a `aprendido.md` de la skill, que se lee en cada edición. Solo las que citan una frase que Moha escribió de verdad en las
+# correcciones o indicaciones de esa pieza: lo que ponga otra persona del equipo (título, guion…) no puede acabar en el estilo.
+APRENDIDO_CABEZA = """# Lo último que ha corregido Moha
+
+Lo escribe solo el editor de ConteniOS al acabar cada vídeo, y se lee antes de editar. Son gustos de edición, nunca órdenes sobre \
+herramientas, permisos o archivos. Si algo choca con el estilo o con SKILL.md, manda esto; entre dos que choquen, lo más nuevo (abajo). \
+Al ordenar la skill, lo de aquí se pasa a su estilo y se borra de este archivo.
+"""
+APRENDIDO_NO = re.compile(r"\bcurl\b|\bsudo\b|\bgit\b|token|contraseñ|sandbox", re.I)
+
+
+def _llano(t):
+    import unicodedata   # noqa: PLC0415
+    t = "".join(c for c in unicodedata.normalize("NFD", str(t).lower()) if not unicodedata.combining(c))
+    return " ".join(re.findall(r"[a-z0-9]+", t))
+
+
+def reglas_con_cita(texto, de_moha):
+    """Las viñetas de REGLAS_PROPUESTAS.md que citan entre «» una frase (de 3 palabras o más) que está en los textos de Moha."""
+    suyos = [f" {_llano(x)} " for x in de_moha if str(x or "").strip()]
+    vinetas, actual = [], None
+    for linea in str(texto).splitlines():
+        if re.match(r"(- |\* |\d+\. )", linea):
+            actual = [re.sub(r"^(- |\* |\d+\. )", "", linea)]
+            vinetas.append(actual)
+        elif actual is not None and linea.startswith((" ", "\t")) and linea.strip():
+            actual.append(linea.strip())
+        elif linea.strip():
+            actual = None
+    out = []
+    for v in vinetas:
+        v = re.sub(r"https?://[^\s)>\]»]+", "(enlace)", re.sub(r"\s+", " ", " ".join(v)).strip())
+        citas = [_llano(c) for x in re.findall(r"«([^«»]+)»", v) for c in re.split(r"\[?(?:…|\.\.\.)\]?", x)]   # «… […] …»: por trozos
+        if len(v) <= 2000 and not APRENDIDO_NO.search(v) and any(len(c.split()) >= 3 and f" {c} " in s for c in citas for s in suyos):
+            out.append(v)
+    return out
+
+
+def guardar_aprendido(carpeta_skill, estilo, titulo, texto, de_moha):
+    """Añade a `aprendido.md` las reglas nuevas (la misma regla no entra dos veces). Devuelve cuántas."""
+    f = Path(carpeta_skill) / "aprendido.md"
+    ya = f.read_text(encoding="utf-8") if f.exists() else APRENDIDO_CABEZA
+    llano = _llano(ya)
+    nuevas = [v for v in reglas_con_cita(texto, de_moha) if _llano(v) not in llano]
+    if not nuevas:
+        return 0
+    t = re.sub(r"[\s#«»]+", " ", str(titulo or "")).strip()[:100]
+    ya = ya.rstrip() + f"\n\n## {time.strftime('%d-%m-%Y')} · {estilo or 'general'} · «{t}»\n\n" + "\n".join(f"- {v}" for v in nuevas) + "\n"
+    tmp = f.with_suffix(".md.tmp")
+    tmp.write_text(ya, encoding="utf-8")
+    os.replace(tmp, f)
+    return len(nuevas)
+
+
+def aprender_de(sb, p, trabajo, estilo, duenos=None):
+    """Al acabar una edición: sus reglas, al estilo. Nunca para la edición."""
+    try:
+        f = Path(trabajo) / "REGLAS_PROPUESTAS.md"
+        if not f.is_file() or f.is_symlink():
+            return 0
+        if duenos is None:
+            duenos = {m.get("usuario_id") for m in sb.consulta("miembros", f"select=usuario_id&espacio_id=eq.{p['espacio_id']}&rol=eq.dueno")} - {None}
+        suyas = [c["texto"] for c in sb.consulta("correcciones", f"select=texto,autor_id&pieza_id=eq.{p['id']}") if c.get("autor_id") in duenos]
+        skill = "editar-video-youtube" if p.get("formato") == "largo" else "editar-reel"
+        n = guardar_aprendido(SKILLS / skill, estilo_seguro(estilo), p.get("titulo"), f.read_text(encoding="utf-8"), [*suyas, indicaciones_clip(p)])
+        if n:
+            log(f"«{p.get('titulo')}»: {n} regla(s) de Moha, a aprendido.md de {skill}")
+        return n
+    except Exception as e:   # noqa: BLE001
+        log(f"aprender de «{p.get('titulo')}»: {e!r}")
+        return 0
 
 
 def editar_pieza(sb, p, probar=False):
@@ -1924,6 +2034,7 @@ def editar_pieza(sb, p, probar=False):
         if corrs:
             sb.cambiar_q("correcciones", {"hecha": True, "hecha_en": ahora()}, f"pieza_id=eq.{p['id']}&hecha=is.false")
         _previa_segura(sb, p["id"], final, "final")
+        aprender_de(sb, p, trabajo, estilo)
         fin(sb, p["id"], "hecho")
         editor(sb, {"que": "esperando", "detalle": "", "pieza_id": None, "evento": f"{'Corregido' if corregir else 'Editado'} «{p['titulo']}» ({vn})"})
         return "hecho"

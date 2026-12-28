@@ -85,6 +85,9 @@ cod = subprocess.run([str(R.FFMPEG.parent / "ffprobe"), "-v", "error", "-select_
                       str(t / "export/final.mp4")], capture_output=True, text=True).stdout.strip() if (t / "export/final.mp4").exists() else ""
 ok(c == 0 and cod == "h264", f"exportar_videotoolbox (la exportación final, si la pide) · {c} {cod}")
 
+c, s = por_el_buzon("silueta", "export/largo.mp4", "1", "2", "export/mascara.mp4")
+ok(c == 0 and (t / "export/mascara.mp4").exists() and "30 fotogramas" in s, f"silueta (Vision; la máscara de un tramo) · {c}")
+
 print("Lo que se rechaza (y no se ejecuta)")
 for orden, que in ((["bash", "-c", "id"], "un script que no es de la lista"),
                    (["transcribir_bruto", "/etc/hosts", "x.json"], "transcribir algo de fuera de la carpeta"),
