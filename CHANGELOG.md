@@ -1,5 +1,16 @@
 # Cambios
 
+## 28-12-2026 · El repaso: el editor interpreta las correcciones y mejora lo que tiene (solo el trabajador; la app sigue en la 0.24.0)
+
+Moha: «no solo tiene que leer reglas, tiene que aprender, que no es lo mismo que solo añadir reglas, es interpretar, y mejorar lo que tiene cada vez más».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+**Nuevo**
+- **`repaso` (`trabajador/aprender.py`):** con la cola vacía, y 3 correcciones nuevas o una de hace 20 h (como mucho cada 4 h), un Claude mira todas las correcciones junto a los planes y revisiones que dieron por bueno cada vídeo. Busca qué hay detrás, por qué se escapó (no se sabía, no se cumplió o la regla estaba mal) y si lo que cambió la otra vez funcionó. Reescribe «Cómo mira Moha un vídeo» (bóveda) y los estilos.
+- **Con freno:** otro Claude lo juzga y el programa comprueba que no haya frases de Moha inventadas, estilos vaciados o inflados ni archivos de más. Desde la segunda vuelta solo comprueba que lo señalado esté resuelto. Si no pasa en 4 vueltas, no cambia nada y se retoma donde estaba. Los apartados de Privacidad no se pueden tocar. Hay copia de cada repaso: `repaso deshacer`.
+- **Predicción:** quien revisa un montaje escribe antes qué le corregiría Moha (`PREDICCION.md`) y lo arregla; el repaso lo compara con lo que corrigió de verdad.
+
 ## 28-12-2026 · El editor aprende de las correcciones, con animaciones y silueta (solo el trabajador; la app sigue en la 0.24.0)
 
 Moha: «porque tengo que hacer tantas correcciones incluso en reels, cuando antes que editábamos desde aquí no había falta tanto» y «Arreglamos evidentemente».

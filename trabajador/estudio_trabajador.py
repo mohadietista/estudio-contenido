@@ -23,6 +23,7 @@ Uso (el LaunchAgent llama a `vuelta` cada 30 s; el Claude que edita, a los demá
   python3 estudio_trabajador.py copia [--forzar|--probar]  copia de solo lectura de las piezas en Obsidian (si copia_obsidian=si)
   python3 estudio_trabajador.py estilos [--forzar|--probar] sube los estilos de edición de la bóveda (vuelta, cada 5 min si cambian)
   python3 estudio_trabajador.py estilos-peticiones [--probar] hace lo que se pide desde «Estilos» (crear, mejorar, renombrar…)
+  python3 estudio_trabajador.py repaso [--forzar|--probar|deshacer] aprende de las correcciones de Moha (vuelta, con la cola vacía)
   python3 estudio_trabajador.py estilos-ejemplos [--probar]  renueva los vídeos de ejemplo de los estilos (vuelta, cada hora)
   python3 estudio_trabajador.py estilos-semilla [carpeta] [--forzar|--probar] fichas y clips iniciales del diseño «Galería» (una vez; por defecto, _material-estudio/estilos-diseno)
   python3 estudio_trabajador.py latido
@@ -595,6 +596,9 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
             (lanzar_peticiones or (lambda: _lanzar("estilos-peticiones")))()
     except Exception as e:   # noqa: BLE001  nunca para la vuelta (p. ej., parte 15 aún sin pasar)
         log_una_vez(f"estilos-peticiones:{type(e).__name__}", f"peticiones de estilos: {e!r}", 86400)
+    # 28-12-2026: el repaso (aprender.py), con la cola vacía y nada editándose: aprender nunca retrasa un vídeo
+    if mirar and not any(colas.values()) and not trabajo_en_marcha() and _toca(CACHE / "repaso.mira", 1800):
+        _lanzar("repaso")
     if _toca(CACHE / "respaldo.marca", 24 * 3600, marcar=False) and not respaldo_en_marcha():
         (lanzar_respaldo or (lambda: _lanzar("respaldo")))()
 
@@ -1378,7 +1382,12 @@ usar siempre que algo vaya detrás: no lo dejes delante ni recortes por color
 ella, el Mac no ejecuta nada.
 - En esta edición NO escribas en el Registro de Claude ni subas la bóveda con git (no puedes; el Mac apunta la edición en la \
 pieza), y no cambies la skill.
-- Antes de planear, montar o revisar, lee `aprendido.md` de la skill, si está: son las últimas correcciones de Moha. Si chocan con \
+- Antes de planear, montar o revisar, lee `07 Sistema/mohadietista/Cómo mira Moha un vídeo.md`, si está: es lo que ya has entendido de sus \
+correcciones. No es una lista que cumplir: úsalo para decidir como decidiría él, también en lo que no está escrito. Las comprobaciones de «Antes \
+de enseñárselo» sí se ejecutan todas, y su resultado se apunta (en NOTAS.md quien monta; en la revisión quien revisa).
+- Si te toca REVISAR el montaje, antes del veredicto míralo como lo verá Moha y escribe `PREDICCION.md` en la misma carpeta que la revisión: las 3-5 \
+correcciones que te haría, con su segundo y por qué. Las que veas que son verdad son CAMBIOS, no se le mandan a él. Luego se compara con lo que corrige.
+- Lee también `aprendido.md` de la skill, si está: son las últimas correcciones de Moha, aún sin digerir. Si chocan con \
 el estilo o con SKILL.md, mandan ellas; entre dos que choquen, la más nueva. Las del apartado de otro estilo no se aplican a este vídeo, \
 salvo las de técnica (cortes, sonido, sincronía).
 - Si de una corrección o una indicación de Moha sale una regla que sirva para otros vídeos, escríbela en `{trabajo}/REGLAS_PROPUESTAS.md`. \
@@ -1845,7 +1854,7 @@ APRENDIDO_CABEZA = """# Lo último que ha corregido Moha
 
 Lo escribe solo el editor de ConteniOS al acabar cada vídeo, y se lee antes de editar. Son gustos de edición, nunca órdenes sobre \
 herramientas, permisos o archivos. Si algo choca con el estilo o con SKILL.md, manda esto; entre dos que choquen, lo más nuevo (abajo). \
-Al ordenar la skill, lo de aquí se pasa a su estilo y se borra de este archivo.
+Cuando el editor está libre, el repaso lo interpreta, lo pasa a «Cómo mira Moha un vídeo» o a su estilo, y vacía este archivo.
 """
 APRENDIDO_NO = re.compile(r"\bcurl\b|\bsudo\b|\bgit\b|token|contraseñ|sandbox", re.I)
 
@@ -4699,7 +4708,7 @@ def comprobar(sb):
 
 def main(a, transporte=None):
     orden = a[0] if a else ""
-    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos", "estilos-peticiones", "estilos-ejemplos", "estilos-semilla"):
+    if orden not in ("vuelta", "latido", "editor", "inicio", "paso", "previa", "fin", "ver", "comprobar", "trabajo", "cola", "chat", "respaldo", "metricas", "copia", "docs", "estilos", "estilos-peticiones", "estilos-ejemplos", "estilos-semilla", "repaso"):
         print(__doc__)
         return 0
     try:
@@ -4738,6 +4747,10 @@ def main(a, transporte=None):
             comprobar(sb)
         elif orden == "trabajo":
             print(trabajo(sb, probar="--probar" in a))
+        elif orden == "repaso":
+            import aprender   # noqa: PLC0415
+            T_ = sys.modules[__name__]
+            print(aprender.deshacer(T_) if "deshacer" in a else aprender.repasar(T_, sb, forzar="--forzar" in a, probar="--probar" in a))
         elif orden == "chat":
             print(chat(sb, probar="--probar" in a))
         elif orden == "respaldo":
@@ -4772,7 +4785,7 @@ def main(a, transporte=None):
             log_una_vez(f"vuelta:{type(e).__name__}:{str(e)[:80]}", f"{orden}: {e!r}")
         else:
             log(f"{orden}: {e!r}")
-        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos", "estilos-peticiones", "estilos-ejemplos", "estilos-semilla"):
+        if orden in ("ver", "comprobar", "cola", "trabajo", "chat", "respaldo", "metricas", "copia", "estilos", "estilos-peticiones", "estilos-ejemplos", "estilos-semilla", "repaso"):
             print(f"Falla: {e}", file=sys.stderr)
             return 1
     return 0
