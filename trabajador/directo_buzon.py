@@ -29,6 +29,18 @@ from pathlib import Path
 ESPERA = 540   # segundos (la terminal de Claude corta a los 10 min)
 
 
+def carpeta(ficha):
+    """La carpeta de trabajo de la pieza, que es donde mira el trabajador. Si la ruta llega relativa (el 28-12-2026, tras un
+    `cd trabajo`, la petición cayó en `trabajo/.directo` y la edición esperó media hora a nadie), se sube desde la ruta y desde
+    donde se está hasta la carpeta que tiene la ficha o el bruto. Si no hay ninguna, la de la ruta, como siempre."""
+    p = Path(ficha).expanduser().absolute()
+    aqui = Path.cwd()
+    for c in (p, *p.parents, aqui, *aqui.parents):
+        if (c / "ficha.md").is_file() or (c / "bruto").is_dir():
+            return c
+    return p.parent
+
+
 def esperar(d, ident, hasta=ESPERA):
     fin = d / f"gpu-{ident}.fin"
     t0 = time.time()
@@ -52,7 +64,7 @@ def main(a):
     if a[0] in ("inicio", "fin"):
         return 0
     try:
-        d = Path(a[1]).expanduser().parent / ".directo"
+        d = carpeta(a[1]) / ".directo"
         d.mkdir(exist_ok=True)
         if a[0] == "esperar":
             return esperar(d, "".join(c for c in (a[2] if len(a) > 2 else "") if c.isalnum())[:16])

@@ -1,5 +1,12 @@
 # Cambios
 
+## 28-12-2026 · Los avisos del editor, siempre a la carpeta de la pieza (solo el trabajador; la app sigue en la 0.24.0)
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+**Arreglado**
+- **Una edición podía quedarse esperando para siempre.** Si el Claude que edita cambiaba de carpeta y daba la ficha con una ruta relativa, `directo_buzon.py` dejaba la petición en `trabajo/.directo`, donde el trabajador no mira. Pasó con el vídeo de la creatina (de 16:36 a 17:06). Ahora busca la carpeta que tiene la ficha o el bruto.
+
 ## 0.24.0 · 28-12-2026 · Leer el guion entero, y en PDF
 
 Moha: «me gustaría tener un sitio donde poder ver el guion completo para grabarlo, porque ahora se ven como casillas pequeñas, o poder exportarlo en pdf o alguna forma de poder leerlo entero».
