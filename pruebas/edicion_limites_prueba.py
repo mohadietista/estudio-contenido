@@ -66,10 +66,14 @@ ok(str(trabajo.resolve()) in sb_["filesystem"]["allowWrite"] and all(str(Path(d)
 ok(str(pkm.resolve()) in sb_["filesystem"]["denyRead"] and str(Path.home() / ".config") in sb_["filesystem"]["denyRead"] and str(Path.home() / ".ssh") in sb_["filesystem"]["denyRead"]
    and str(Path.home() / "Proyectos/Apps") in sb_["filesystem"]["denyRead"], "no lee la bóveda (salvo lo de la lista), ~/.config, ~/.ssh ni otros repositorios")
 ok(set(sb_["network"]["allowedDomains"]) <= {"registry.npmjs.org", "fonts.googleapis.com", "fonts.gstatic.com"}, "sin red, salvo npm y las fuentes de Google (Hyperframes)")
+mod = lambda c: c[c.index("--model") + 1]   # noqa: E731
+ok(mod(cmd) == T.MODELO_PIENSA and "opus" in mod(cmd) and "opus" in mod(T.comando_edicion("hola", "medium", 200, trabajo, tmp / "ajustes.json")),
+   "el modelo va siempre fijado y es Opus (con --restricted, si no, sale Sonnet)")
+ok(".directo/letras" in T.PREFACIO_EDICION and "tarjeta_perfil.png" in T.PREFACIO_EDICION and T.BIBLIOTECA_REELS.name == "_Biblioteca reels", "el prefacio dice dónde están Poppins y la tarjeta del perfil")
 perm = aj["permissions"]
 bash = [x for x in perm["allow"] if x.startswith("Bash")]
 ok("Bash" not in perm["allow"] and "Bash(*)" not in perm["allow"] and "Bash(bash *)" not in perm["allow"] and "Bash(sh *)" not in perm["allow"] and not any(re.match(r"Bash\((curl|wget|git|ssh|osascript|env|printenv|sh -c|bash -c)\b", x) for x in bash)
-   and all(re.match(r"Bash\((python3 |bash |sh |npx |ffmpeg |ffprobe |PATH=|/|\"|mkdir |cp |mv |ls |cd |echo |cat |head |tail |wc |du |stat |sort |grep |find |touch |open -a ChatCut\))", x) for x in bash),
+   and all(re.match(r"Bash\((python3 |bash |sh |npx |ffmpeg |ffprobe |PATH=|/|\"|mkdir |cp |mv |ls |cd |echo |cat |head |tail |wc |du |stat |sort |grep |find |touch |sed |awk |open -a ChatCut\))", x) for x in bash),
    f"terminal: solo la lista de la edición ({len(bash)} reglas)")
 ok({"WebFetch", "WebSearch", "Bash(curl *)", "Bash(git *)"} <= set(perm["deny"]) and any(x.startswith("Read(") and "05 Áreas" in x for x in perm["deny"]),
    "prohibidos la web, curl, git y leer clientes")

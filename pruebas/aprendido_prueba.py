@@ -58,6 +58,10 @@ ok(t.count("\n## ") == 1 and "· natural ·" in t, "en un apartado con la fecha 
 ok(T.aprender_de(SB(), p, trabajo, "natural") == 0 and f.read_text() == t, "la misma regla no entra dos veces")
 ok(T.aprender_de(SB(), {**p, "formato": "largo"}, trabajo, "") == 0, "si algo falla (no está la skill), no para la edición")
 
+mia = "«quita todas las cajitas de texto que has puesto»\nAñadido de Claude: quita también la tarjeta del perfil del final"
+ok(len(T.reglas_con_cita("- **Sin cajitas.** Moha: «todas las cajitas de texto»", [mia])) == 1
+   and not T.reglas_con_cita("- **Sin tarjeta.** Moha: «quita también la tarjeta del perfil»", [mia]), "lo que va detrás de «Añadido de Claude:» no cuenta como dicho por Moha")
+
 ruta = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, 'trabajador'); import estudio_trabajador, shutil; print(shutil.which('node') or '')"],
                       cwd=RAIZ, capture_output=True, text=True, env={"HOME": os.environ["HOME"], "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}).stdout.strip()
 ok(bool(ruta) or not any(Path(d, "node").exists() for d in ("/usr/local/bin", "/opt/homebrew/bin")), f"con la ruta mínima de macOS, encuentra Node ({ruta})")

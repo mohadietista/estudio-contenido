@@ -262,6 +262,7 @@ def _claude(T, prompt, td, esfuerzo, horas):
     td = Path(td).resolve()
     cmd = T.comando_chat(prompt, td, T.PKM, None, turnos=120)
     cmd[cmd.index("--effort") + 1] = esfuerzo
+    cmd += ["--model", T.MODELO_PIENSA]   # sin esto, el modo --restricted usa el modelo por defecto
     try:
         r = subprocess.run(cmd, stdin=subprocess.DEVNULL, cwd=str(td), capture_output=True, text=True, timeout=int(horas * 3600), env=T._env_claude())
         return r.returncode, r.stdout or r.stderr
@@ -298,7 +299,7 @@ def _repasar(T, sb, forzar, probar, claude):
     crit = (T.PKM / "07 Sistema/mohadietista/Criterio de edición de Moha.md")
     criterio = crit.read_text(encoding="utf-8") if crit.exists() else ""
     metodo = {s: (T.SKILLS / s / "SKILL.md").read_text(encoding="utf-8") for s in SKILLS_ED if (T.SKILLS / s / "SKILL.md").exists()}
-    fuentes = [criterio, *apuntes.values(), *metodo.values(), *[c["texto"] for c in cs], PROMPT, json.dumps(est, ensure_ascii=False)]
+    fuentes = [criterio, *apuntes.values(), *metodo.values(), *[T.solo_de_moha(c["texto"]) for c in cs], PROMPT, json.dumps(est, ensure_ascii=False)]
     with tempfile.TemporaryDirectory(prefix="estudio-repaso-") as td:
         td = Path(td).resolve()
         ent, sal = td / "entrada", td / "salida"

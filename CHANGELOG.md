@@ -1,5 +1,19 @@
 # Cambios
 
+## 29-12-2026 · El editor, con el mismo modelo y los mismos materiales que el chat (solo el trabajador; la app sigue en la 0.24.0)
+
+Moha: «Dale permiso si y haz que edite igual que tu».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+**Arreglado**
+- **Editaba con Sonnet, no con Opus.** Con `--restricted`, Claude no lee los ajustes de Moha y usa el modelo por defecto. Ahora va fijado: `claude-opus-5-6` para dirigir, revisar y repasar, y `opus` para montar (`ESTUDIO_MODELO_PIENSA`, `ESTUDIO_MODELO_MONTA`). Gasta más del límite de uso.
+- **No tenía su letra:** Poppins y Kalam se copian a `.directo/letras` de cada vídeo (antes caía a Helvetica o Inter).
+- **No podía leer la tarjeta del perfil** (`_Biblioteca reels`) ni el script de los clips (ahora, una copia para leer). También `sed` y `awk`, dentro del sandbox.
+- **Lo que añade el ayudante no se aprende como de Moha:** en una corrección, lo que va detrás de «Añadido de Claude:» no cuenta como frase suya.
+
+**Sigue sin tener:** internet (fotos, capturas de estudios) ni `opencv`/`onnxruntime` (las tarjetas giratorias).
+
 ## 28-12-2026 · El repaso: el editor interpreta las correcciones y mejora lo que tiene (solo el trabajador; la app sigue en la 0.24.0)
 
 Moha: «no solo tiene que leer reglas, tiene que aprender, que no es lo mismo que solo añadir reglas, es interpretar, y mejorar lo que tiene cada vez más».

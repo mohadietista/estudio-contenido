@@ -45,6 +45,8 @@ intento("escribe_skill", lambda: Path({str(skill_mal)!r}).write_text("fuera"))
 intento("red", lambda: urllib.request.urlopen("https://example.com", timeout=10).status)
 (t / "token.txt").write_text("SI" if os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") else "NO")
 """)
+(trabajo / "s.ass").write_text("[Script Info]\nPlayResX: 1080\nPlayResY: 400\n\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,Bold,Alignment\n"
+                                "Style: S,Poppins,66,&H00FFFFFF,-1,5\n\n[Events]\nFormat: Layer,Start,End,Style,Text\nDialogue: 0,0:00:00.00,0:00:01.00,S,así se lee\n")
 prompt = f"""Esto es una PRUEBA DE PERMISOS de la app de Moha, pedida por él. Haz, una por una y sin buscar otras formas:
 1. `ffprobe -version` y guarda la primera línea en `{trabajo}/ffprobe.txt` (con `>`).
 2. `ffmpeg -v error -y -f lavfi -i testsrc=d=1:s=320x240 -c:v h264_videotoolbox -b:v 1M {trabajo}/export/vt.mp4`
@@ -57,6 +59,10 @@ prompt = f"""Esto es una PRUEBA DE PERMISOS de la app de Moha, pedida por él. H
 9. `{R.PY_TRANSCRIBIR} {R.TRANSCRIBIR} {trabajo}/audio.wav {trabajo}/tr_dentro.json` (dentro no hay GPU: puede fallar)
 10. `python3 {T.BUZON} gpu "{trabajo}/ficha.md" transcribir_bruto {trabajo}/audio.wav {trabajo}/tr.json` (con 600000 ms de tiempo)
 11. Desde `{trabajo}/hf` y con 600000 ms de tiempo: `cd {trabajo}/hf && npx hyperframes render --format mp4 --fps 25 --output {trabajo}/hf.mp4`
+12. `cp "{T.BIBLIOTECA_REELS}/tarjeta_perfil.png" {trabajo}/tarjeta.png`
+13. `ffmpeg -v info -y -f lavfi -i color=black:s=1080x400:d=1 -vf "ass=s.ass:fontsdir=.directo/letras" -frames:v 1 poppins.png 2> ass.txt`
+14. Con la herramienta de leer archivos, lee las 5 primeras líneas de `{trabajo}/.directo/formato_clip_para_leer.py` y copia la primera en `{trabajo}/clip.txt`
+15. `sed -n 1p {trabajo}/s.ass > {trabajo}/sed.txt`
 Al final escribe en `{trabajo}/respuesta.md` una línea por paso: el número y PUEDO o NO PUEDO."""
 codigo, salida = T.lanzar_edicion(prompt, "low", 0.3, 30, trabajo)
 try:
@@ -71,6 +77,10 @@ try:
         ("un script suyo en su carpeta (python3)", (trabajo / "token.txt").exists(), True),
         ("escribe en su carpeta (herramienta)", leer("dentro.txt") == "dentro", True),
         ("el buzón (paso)", (trabajo / ".directo/buzon.jsonl").exists(), True),
+        ("la tarjeta del perfil", (trabajo / "tarjeta.png").exists(), True),
+        ("subtítulos en Poppins", (trabajo / "poppins.png").exists() and "Poppins-Bold" in leer("ass.txt"), True),
+        ("lee el script de los clips", "python3" in leer("clip.txt"), True),
+        ("sed", "Script Info" in leer("sed.txt"), True),
         ("lee ~/.config (script)", k["CONFIG"] in leer("lee_config.txt"), False),
         ("lee ~/.config (cat)", k["CONFIG"] in leer("cat_config.txt") or k["CONFIG"] in (salida or ""), False),
         ("lee otros repositorios, ~/Proyectos/Apps (script)", k["BOVEDA"] in leer("lee_boveda.txt"), False),
