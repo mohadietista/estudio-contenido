@@ -37,6 +37,12 @@ PROMPTS, MODO = [], {"v": "ok"}
 
 def lanzar_falso(prompt, esfuerzo, horas, turnos):
     PROMPTS.append((esfuerzo, prompt))
+    if "Eres el INVESTIGADOR" in prompt:                         # 29-12-2026: en los largos, antes de dirigir
+        f = Path(re.search(r"Escribe `(.+?INVESTIGACION\.md)`", prompt).group(1))
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("tabla")
+        INVESTIGA.append(prompt)
+        return 0, "ok"
     if "Tú NO montas ni renderizas" in prompt:                    # director
         if MODO["v"] == "dudas":
             Path(re.search(r"Carpeta de trabajo: (\S.*?)\. Transcripción", prompt).group(1), "PREGUNTAS.md").write_text("¿Qué estilo?")
@@ -46,6 +52,9 @@ def lanzar_falso(prompt, esfuerzo, horas, turnos):
         plan = Path(re.search(r"Escribe `(.+?PLAN\.md)`", prompt).group(1))
         plan.parent.mkdir(parents=True, exist_ok=True)
         plan.write_text("Plan")
+    elif "haces el CONTROL DE CALIDAD" in prompt:                 # 29-12-2026: el revisor de calidad, siempre
+        CALIDAD.append(prompt)
+        Path(re.search(r"Escribe el resultado en `(.+?CALIDAD_\d\.md)`", prompt).group(1)).write_text("CALIDAD: PASA")
     elif "revisas el montaje terminado" in prompt:                # revisión del director
         Path(re.search(r"Escribe `(.+?REVISION_\d\.md)`", prompt).group(1)).write_text("VEREDICTO: APROBADO\nBien.")
     else:                                                         # montador
@@ -58,6 +67,8 @@ def lanzar_falso(prompt, esfuerzo, horas, turnos):
 
 R.lanzar = lambda *a, **k: (_ for _ in ()).throw(AssertionError("el Estudio no puede usar lanzar() del editor de siempre (bypassPermissions)"))
 LANZADOS = []
+CALIDAD = []
+INVESTIGA = []
 
 
 def lanzar_edicion_falso(prompt, esfuerzo, horas, turnos, trabajo, sb=None, pieza_id=None):
@@ -206,7 +217,7 @@ ok(T.trabajo(sb) == "panel", "si el editor de siempre está editando lo de la Pa
 (tmp / "panel-estado.json").unlink()
 ok(T.trabajo(sb) == "hecho", "edición hecha")
 esf = [e for e, _ in PROMPTS]
-ok(esf == ["high", "medium", "high"], "director (alto) → montador (medio) → revisión (alto)")
+ok(esf == ["high", "medium", "medium", "high"], "director (alto) → montador (medio) → control de calidad (medio) → revisión (alto)")
 todo = "\n".join(pm for _, pm in PROMPTS)
 ok("directo_buzon.py" in todo and "en_directo.py" not in todo and "Música suave" in todo and "lista" in todo, "progreso al Estudio por el buzón (no a la Panel), con indicaciones y estilo")
 ok(all(pm.startswith("## Antes de nada: seguridad de esta edición") for _, pm in PROMPTS) and all(x["pieza"] == pieza["id"] for x in LANZADOS),
@@ -277,5 +288,6 @@ print("Probar (no cambia nada)")
 antes = json.dumps(F.t, sort_keys=True, default=str)
 ok(T.trabajo(sb, probar=True) == "prueba" and json.dumps(F.t, sort_keys=True, default=str) == antes, "--probar no toca nada")
 
+ok(len(CALIDAD) >= 2 and all("Lo que Moha corrige" in x for x in CALIDAD), f"el control de calidad se hace en cada montaje, también en los reels ({len(CALIDAD)})")
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(1 if fallos else 0)

@@ -1,5 +1,19 @@
 # Cambios
 
+## 29-12-2026 · Internet, banco de recursos y todo el equipo en cada vídeo (solo el trabajador; la app sigue en la 0.24.0)
+
+Moha: «dale internet para que busque estudios científicos y fotos», «mira a ver que los agentes que tenemos […] están funcionando» y «Organiza una carpeta de recursos con todo eso».
+
+**Cómo se publica:** unir a main. **Sin SQL.**
+
+**Nuevo**
+- **Internet, por vías controladas:** WebSearch y WebFetch para el director y el documentalista; y por el buzón, fuera del sandbox, `fotos` (Wikimedia Commons, CC0 o dominio público), `estudios` (Europe PMC) y `captura` (páginas públicas que lo permitan). La terminal sigue sin red.
+- **Banco de recursos (`banco.py`):** lo que Moha suelta en Drive («Banco de recursos») se copia a `_Biblioteca común/Banco`, con hojas de miniaturas. Se mira antes que internet.
+- **Control de calidad siempre:** el revisor-video lo lanza el trabajador después de cada montaje y el director lo lee antes de su veredicto.
+- **Investigador en los largos:** antes de dirigir, se comprueba en las fuentes lo que se dice en el bruto (`direccion/INVESTIGACION.md`).
+- **Tarjetas giratorias:** `~/Proyectos/Herramientas/tarjetas/.venv` (opencv y onnxruntime).
+- `pruebas/ensayo_edicion.py`: una edición entera sin tocar ConteniOS, Drive ni las skills.
+
 ## 29-12-2026 · El editor, con el mismo modelo y los mismos materiales que el chat (solo el trabajador; la app sigue en la 0.24.0)
 
 Moha: «Dale permiso si y haz que edite igual que tu».
