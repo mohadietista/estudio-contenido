@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.28.3 · 01-01-2027 · Lo que acaba de llegar de Drive dice que se está preparando
+
+Moha: «cada vez que sube algo a drive ConteniOS lo recoge así y sin vista previa». Entre que aparece la pieza y el editor le pone nombre y vista previa pasan unos minutos. «Te toca» lo dice, en vez de pedir ya que se mande a editar.
+
+## 01-01-2027 · Editor instalable 0.22.1: el montaje con ffmpeg 9 (con la app 0.28.3)
+
+La primera edición en el Windows de Amal: «El montaje con ffmpeg no ha salido: Unrecognized option 'filter_complex_script'». ffmpeg 9 retiró esa opción y también `-vsync`, que era el fallo siguiente (las siluetas rojas y verdes).
+
+- **Arreglado** con las opciones de ahora (`-/filter_complex` y `-fps_mode`); con un ffmpeg antiguo que no las conoce, se usan las de antes.
+- **El instalador monta de verdad un vídeo de prueba** antes de decir «Terminado», con todos los pasos de una edición (`estudio_editor probar`). Antes solo probaba la transcripción.
+
 ## 0.28.2 · 01-01-2027 · Los vídeos de ejemplo de los estilos: el botón no salta y se pueden pausar
 
 Moha, con fotos: «al poner el ratón encima se mueve […] y una vez reproducido no se puede pausar».

@@ -21,7 +21,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import VERSION, arranque, drive, ejemplos, estilos, llavero, transcribir
+from . import VERSION, arranque, drive, ejemplos, estilos, llavero, montaje, transcribir
 from .bucle import Editor, configuracion
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio
 from .sistema import carpeta_propia, carpeta_registros, escribir_json, nombre_ordenador, nombre_sistema
@@ -81,6 +81,7 @@ def main(argv=None, salida=print):
     sub.add_parser("drives")
     pr = sub.add_parser("probar")
     pr.add_argument("--ffmpeg")
+    pr.add_argument("--ffprobe")
     fi = sub.add_parser("ficha")
     fi.add_argument("titulo")
     sub.add_parser("instalado")
@@ -133,6 +134,12 @@ def main(argv=None, salida=print):
             salida(f"NO FUNCIONA la transcripción: {x}")
             return 1
         salida("La transcripción funciona.")
+        try:
+            montaje.probar(carpeta_propia() / "prueba", a.ffmpeg or c_.get("ffmpeg") or "ffmpeg", a.ffprobe or c_.get("ffprobe") or "ffprobe", c_.get("python_transcribir"))
+        except Exception as x:   # noqa: BLE001  (es la prueba: diga lo que diga, tiene que salir)
+            salida("NO FUNCIONA el montaje: " + " ".join(str(x).split()))
+            return 1
+        salida("La transcripción y el montaje funcionan.")
         return 0
     if a.orden == "ficha":
         try:

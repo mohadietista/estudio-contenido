@@ -74,6 +74,8 @@ const limpiarUrl = u => { u = String(u || '').trim(); if (!u) return null; if (!
 export const esperaGancho = p => !!(p && p.formato === 'clip' && p.clip_de && p.clip_de.graba && !p.bruto_ruta && !p.borrado && ['pedido', 'corregir'].includes(p.editar));
 export const tituloGancho = t => String(t || 'clip').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim();   // igual que nombre_gancho() del trabajador
 export const archivoGancho = p => `Gancho - ${tituloGancho(p && p.titulo)}.mov`;
+// 0.28.3 · recién recogida de Drive: el editor aún le está poniendo el nombre y la vista previa. Pasada media hora, se dice lo de siempre
+export const preparandose = (p, t = Date.now()) => /^(Reel|Vídeo largo) sin título · /.test(p.titulo || '') && t - Date.parse(p.actualizado || 0) < 30 * 60e3;
 export function teToca(piezas, rol, yo) {
   const out = [];
   for (const p of piezas) {
@@ -88,7 +90,7 @@ export function teToca(piezas, rol, yo) {
       else if (['grabado', 'editando'].includes(p.fase)) out.push({ pieza: p, tipo: 'editar', texto: p.bruto_url ? (p.editado_url ? 'Terminar: «Subir y mandar a revisar»' : 'Editar y subir el editado') : 'Editar (falta el bruto)' });
     }
     // Bruto recogido por el Mac (a menudo en una pieza nueva, sin fecha ni editor): que no se quede escondida (21-12-2026)
-    if (rol === 'dueno' && p.bruto_ruta && !p.editar && faseAntes(p.fase, 'para_revisar')) out.push({ pieza: p, tipo: 'mandar', texto: 'Tiene el bruto: mándala a editar' });
+    if (rol === 'dueno' && p.bruto_ruta && !p.editar && faseAntes(p.fase, 'para_revisar')) out.push({ pieza: p, tipo: 'mandar', texto: preparandose(p) ? 'Preparando la vista previa y el nombre (unos minutos)…' : 'Tiene el bruto: mándala a editar' });
     if (rol === 'dueno' && ['dudas', 'error'].includes(p.editar)) out.push({ pieza: p, tipo: 'dudas', texto: p.editar === 'dudas' ? 'El editor automático tiene dudas' : 'La edición automática no terminó' });
     if (rol === 'dueno' && p.fase === 'idea' && p.creado_por && p.creado_por !== yo) out.push({ pieza: p, tipo: 'idea', texto: 'Nueva idea' });
     if (rol === 'colaborador' && p.fase === 'por_grabar' && !p.bruto_url) out.push({ pieza: p, tipo: 'bruto', texto: 'Subir el bruto cuando esté grabado' });

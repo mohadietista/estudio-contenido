@@ -47,6 +47,18 @@ def correr(orden, **kw):
     return subprocess.run([str(x) for x in orden], **kw)
 
 
+# ffmpeg 9 retiró «-filter_complex_script» y «-vsync» (Windows de Amal, 01-01-2027); lo nuevo no lo conocen los ffmpeg antiguos
+_ANTES = {"-/filter_complex": ["-filter_complex_script"], "-fps_mode": ["-vsync"]}
+
+
+def correr_ff(orden, **kw):
+    """ffmpeg, con las opciones de ahora; si es uno antiguo y no las conoce, con las de antes."""
+    r = correr(orden, **kw)
+    if r.returncode and "Unrecognized option" in (r.stderr or "") and any(x in _ANTES for x in orden):
+        return correr([y for x in orden for y in (_ANTES.get(x, [x]) if isinstance(x, str) else [x])], **kw)
+    return r
+
+
 class Cerrojo:
     """Un cerrojo entre procesos (el bucle y una orden a mano no editan a la vez): fcntl en Mac y Linux, msvcrt en Windows.
     Uso: with Cerrojo(ruta) as c: if c.tengo: …"""

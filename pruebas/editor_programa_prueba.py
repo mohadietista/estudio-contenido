@@ -158,6 +158,20 @@ ok(all(rechaza(x) for x in malos_), "un gráfico con enlaces, peticiones, marcos
 gv_ = M.validar({"cortes": [{"desde": 2, "hasta": 6}, {"desde": 10, "hasta": 14}], "graficos": [{"nombre": "lista", "desde": 10, "hasta": 13, "encargo": "x", "momentos": [{"desde": 11, "texto": "a"}]}, {"nombre": "../Así_sí", "desde": 2, "hasta": 3, "encargo": "x"}, {"nombre": "asi-si", "desde": 2, "hasta": 3, "encargo": "x"}]}, 20.0)
 ok([x["nombre"] for x in gv_["graficos"]] == ["lista", "asi-si", "asi-si-3"] and M.al_montado(gv_)["graficos"][0]["momentos"][0]["desde"] == 5, "cada gráfico, en su momento del montaje; los nombres se limpian y no se repiten")
 
+print("Con ffmpeg 9 y con uno antiguo (0.22.1)")
+if shutil.which("ffmpeg") and os.name != "nt":
+    with tempfile.TemporaryDirectory() as t_:
+        for nombre_, quitadas_ in (("9", "-filter_complex_script|-filter_script|-vsync"), ("antiguo", "-/filter_complex|-fps_mode")):
+            falso_ = Path(t_) / f"ffmpeg-{nombre_}"
+            falso_.write_text(f"""#!/bin/bash
+for a in "$@"; do case "$a" in {quitadas_}) echo "Unrecognized option '${{a#-}}'." >&2; exit 8;; esac; done
+exec "{shutil.which("ffmpeg")}" "$@"
+""")
+            falso_.chmod(0o755)
+            (Path(t_) / nombre_).mkdir()
+            r_ = [M.correr_ff([falso_, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30:duration=1", "-/filter_complex", "f.txt", "-map", "[o]", Path(t_) / nombre_ / "v.mp4"], cwd=t_)
+                  for _ in [(Path(t_) / "f.txt").write_text("[0:v]null[o]")]][0]
+            ok(r_.returncode == 0 and M.fotogramas(Path(t_) / nombre_ / "v.mp4", 0, [0, 9], "scale=32:-2", "f_%d.jpg", Path(t_) / nombre_, str(falso_)), f"con un ffmpeg {nombre_}, monta y saca fotogramas")
 print("Rojo y verde sobre una silueta (0.19.0)")
 from estudio_editor import metodo as ME  # noqa: E402
 tv_ = M.validar({"cortes": [{"desde": 2, "hasta": 6}, {"desde": 10, "hasta": 14}], "tintes": [{"nombre": "pie", "desde": 11, "hasta": 11.5, "color": "rojo", "que": "el pie"}, {"nombre": "b", "desde": 5.8, "hasta": 6.4, "color": "verde", "que": "x"},

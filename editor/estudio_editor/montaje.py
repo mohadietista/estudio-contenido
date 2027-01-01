@@ -4,11 +4,12 @@ import json
 import re
 import shutil
 import struct
+import sys
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .sistema import carpeta_propia, correr
+from .sistema import carpeta_propia, correr, correr_ff
 
 TAMANOS = {"vertical": (1080, 1920), "largo": (1920, 1080)}
 EXT_IMAGEN, EXT_AUDIO = {".jpg", ".jpeg", ".png", ".webp"}, {".mp3", ".m4a", ".wav", ".aac"}
@@ -473,7 +474,7 @@ def _por_tramos(bruto, plan, palabras, destino, formato, carpeta, ffmpeg, recurs
         (td / "lista.txt").write_text("".join(f"file '{i:03d}.mp4'\n" for i in range(len(ts))), encoding="utf-8")
         mas, sonido = _sonido(m, recursos or carpeta, total, 2)
         (td / "sonido.txt").write_text("[1:a]anull[aj];" + sonido, encoding="utf-8")
-        r = correr([ffmpeg, "-v", "error", "-y", "-f", "concat", "-i", "lista.txt", "-i", Path(base).resolve(), *mas, "-filter_complex_script", "sonido.txt", "-map", "0:v", "-map", "[ao]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+        r = correr_ff([ffmpeg, "-v", "error", "-y", "-f", "concat", "-i", "lista.txt", "-i", Path(base).resolve(), *mas, "-/filter_complex", "sonido.txt", "-map", "0:v", "-map", "[ao]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                     "-t", f"{total:.3f}", "-movflags", "+faststart", destino.resolve()], cwd=str(td), timeout=3 * 3600)
         if r.returncode or not destino.exists():
             raise RuntimeError("No he podido juntar los tramos del vídeo: " + (r.stderr or "").strip()[-300:])
@@ -561,7 +562,7 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
     f.append(f"[b{n}]setpts=PTS+{v0:.4f}/TB,{sub_},setpts=PTS-{v0:.4f}/TB[vo]" if ventana else f"[b{n}]{sub_}[vo]")
     if ventana:
         (carpeta / "filtro.txt").write_text(";".join(f), encoding="utf-8")
-        r = correr([ffmpeg, "-v", "error", "-y", *entradas, "-filter_complex_script", "filtro.txt", "-map", "[vo]", "-an", "-frames:v", str(round((ventana[1] - v0) * 30)),
+        r = correr_ff([ffmpeg, "-v", "error", "-y", *entradas, "-/filter_complex", "filtro.txt", "-map", "[vo]", "-an", "-frames:v", str(round((ventana[1] - v0) * 30)),
                     "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-video_track_timescale", "30000", destino.resolve()], cwd=str(carpeta), timeout=3 * 3600)
         if r.returncode or not destino.exists():
             raise RuntimeError("El montaje con ffmpeg no ha salido: " + (r.stderr or "").strip()[-300:])
@@ -570,7 +571,7 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
     entradas += mas
     f.append(sonido)
     (carpeta / "filtro.txt").write_text(";".join(f), encoding="utf-8")
-    r = correr([ffmpeg, "-v", "error", "-y", *entradas, "-filter_complex_script", "filtro.txt", "-map", "[vo]", "-map", "[ao]",
+    r = correr_ff([ffmpeg, "-v", "error", "-y", *entradas, "-/filter_complex", "filtro.txt", "-map", "[vo]", "-map", "[ao]",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
                 destino.resolve()], cwd=str(carpeta), timeout=6 * 3600)
     if r.returncode or not destino.exists():
@@ -615,6 +616,52 @@ def ligera(video, destino, formato, ffmpeg="ffmpeg"):
         if r.returncode == 0 and Path(destino).stat().st_size <= MAX_PREVIA:
             return Path(destino)
     raise RuntimeError("La vista previa no baja de 50 MB (el límite del plan gratuito): no se sube.")
+
+
+def fotogramas(video, desde, cuales, filtro, patron, carpeta, ffmpeg="ffmpeg"):
+    """Saca justo esos fotogramas (contados desde `desde`), uno por archivo."""
+    sel = "+".join(f"eq(n,{i})" for i in cuales)
+    r = correr_ff([ffmpeg, "-v", "error", "-y", "-ss", f"{max(0, desde):.4f}", "-i", Path(video).resolve(), "-vf", f"select='{sel}',{filtro}",
+                   "-fps_mode", "passthrough", "-frames:v", str(len(cuales)), "-q:v", "2", patron], cwd=str(carpeta), timeout=300)
+    return r.returncode == 0 and (Path(carpeta) / (patron % len(cuales))).exists()
+
+
+def probar(carpeta, ffmpeg="ffmpeg", ffprobe="ffprobe", python=None):
+    """Monta de verdad un vídeo de cuatro segundos con cada paso de una edición: que ffmpeg arranque no demuestra que conozca las opciones."""
+    td = Path(carpeta) / "montaje"
+    shutil.rmtree(td, ignore_errors=True)
+    td.mkdir(parents=True)
+    try:
+        r = correr([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=360x640:rate=30:duration=4", "-f", "lavfi", "-i", "sine=frequency=300:duration=4", "-shortest",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", td / "bruto.mp4"], timeout=300)
+        if r.returncode:
+            raise RuntimeError("ffmpeg no ha podido hacer el vídeo de prueba: " + (r.stderr or "").strip()[-200:])
+        silencios(td / "bruto.mp4", ffmpeg)
+        palabras = [{"w": "hola", "t0": 0.3, "t1": 0.8}, {"w": "prueba", "t0": 2.3, "t1": 2.8}]
+        plan = al_montado(validar({"cortes": [{"desde": 0, "hasta": 1.5}, {"desde": 2, "hasta": 3.5}], "subtitulos": True, "textos": [{"desde": 0.2, "hasta": 1, "texto": "Prueba"}],
+                                   "tintes": [{"nombre": "t", "desde": 2.2, "hasta": 2.7, "color": "rojo", "que": "prueba"}]}, 4))
+        base = unir_cortes(td / "bruto.mp4", plan, td / "base.mov", "vertical", td, ffmpeg)
+        if not fotogramas(base, 0, [0, 10], "scale=180:-2", "f_%d.jpg", td, ffmpeg):
+            raise RuntimeError("ffmpeg no ha podido sacar los fotogramas de prueba.")
+        x, tinte = plan["tintes"][0], td / "tinte.mov"
+        (td / "t.json").write_text(json.dumps({"video": str(base.resolve()), "ffmpeg": str(ffmpeg), "ancho": 1080, "alto": 1920, "fps": 30, "inicio": x["desde"], "fotogramas": 15, "color": [220, 42, 40],
+                                               "claves": [{"n": k, "poligonos": [[[.3, .3], [.7, .3], [.7, .7], [.3, .7]]], "quitar": []} for k in (0, 14)],
+                                               "salida": str(tinte.resolve()), "hoja": str((td / "t.jpg").resolve())}), encoding="utf-8")
+        r = correr([python or sys.executable, "-B", Path(__file__).with_name("tinte.py"), (td / "t.json").resolve()], timeout=300)
+        if r.returncode or not tinte.exists():
+            raise RuntimeError("No se puede pintar de rojo y verde: " + (r.stderr or "").strip()[-200:])
+        for n, b, ti in (("directo", None, None), ("unido", base, {"t": tinte})):
+            (td / n).mkdir()
+            final = montar(td / "bruto.mp4", plan, palabras, td / f"{n}.mp4", "vertical", td / n, ffmpeg, base=b, tintes=ti)
+            if abs(duracion(final, ffprobe) - 3) > 0.2:
+                raise RuntimeError("El vídeo de prueba no dura lo que tiene que durar.")
+        (td / "largo").mkdir()
+        _por_tramos(td / "bruto.mp4", plan, palabras, td / "largo.mp4", "vertical", td / "largo", ffmpeg, td, None, base, {"t": tinte}, plan)
+        hojas(final, td, "hoja", ffmpeg, ffprobe, cada=1.0, maximo=1)
+        medir(final, ffmpeg, ffprobe)
+        ligera(final, td / "ligera.mp4", "vertical", ffmpeg)
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
 
 
 def leer_plan(ruta):

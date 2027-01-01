@@ -253,10 +253,7 @@ def tintar(h, td, plan, formato, base, cfg, paso):
             hechos[x["nombre"]] = d / f"{x['nombre']}-{x['clave']}.mov"
             sheets.append(f"{x['nombre']}-{x['clave']}.jpg")
             continue
-        sel = "+".join(f"eq(n,{i})" for i in x["en"])
-        r = correr([h.ffmpeg, "-v", "error", "-y", "-ss", f"{max(0, (x['f0'] - 0.5) / 30):.4f}", "-i", Path(base).resolve(), "-vf", f"select='{sel}',scale={w}:{al},drawgrid=w=80:h=80:t=1:c=white@0.45",
-                    "-vsync", "0", "-frames:v", str(len(x["en"])), "-q:v", "2", f"{x['nombre']}_%d.jpg"], cwd=str(d), timeout=300)
-        if r.returncode or not (d / f"{x['nombre']}_{len(x['en'])}.jpg").exists():
+        if not M.fotogramas(base, (x["f0"] - 0.5) / 30, x["en"], f"scale={w}:{al},drawgrid=w=80:h=80:t=1:c=white@0.45", f"{x['nombre']}_%d.jpg", d, h.ffmpeg):
             mal.append(x["nombre"])
             continue
         faltan.append(x)
