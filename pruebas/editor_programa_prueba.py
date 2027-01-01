@@ -158,6 +158,30 @@ ok(all(rechaza(x) for x in malos_), "un gráfico con enlaces, peticiones, marcos
 gv_ = M.validar({"cortes": [{"desde": 2, "hasta": 6}, {"desde": 10, "hasta": 14}], "graficos": [{"nombre": "lista", "desde": 10, "hasta": 13, "encargo": "x", "momentos": [{"desde": 11, "texto": "a"}]}, {"nombre": "../Así_sí", "desde": 2, "hasta": 3, "encargo": "x"}, {"nombre": "asi-si", "desde": 2, "hasta": 3, "encargo": "x"}]}, 20.0)
 ok([x["nombre"] for x in gv_["graficos"]] == ["lista", "asi-si", "asi-si-3"] and M.al_montado(gv_)["graficos"][0]["momentos"][0]["desde"] == 5, "cada gráfico, en su momento del montaje; los nombres se limpian y no se repiten")
 
+print("Rojo y verde sobre una silueta (0.19.0)")
+from estudio_editor import metodo as ME  # noqa: E402
+tv_ = M.validar({"cortes": [{"desde": 2, "hasta": 6}, {"desde": 10, "hasta": 14}], "tintes": [{"nombre": "pie", "desde": 11, "hasta": 11.5, "color": "rojo", "que": "el pie"}, {"nombre": "b", "desde": 5.8, "hasta": 6.4, "color": "verde", "que": "x"},
+                                                                                                {"nombre": "c", "desde": 3, "hasta": 9, "color": "#00FF00", "que": "x"}, {"nombre": "d", "desde": 3, "hasta": 3.5, "color": "azul; rm", "que": "x"}]}, 20.0)
+ok([(x["nombre"], x["color"], round(x["hasta"] - x["desde"], 2)) for x in tv_["tintes"]] == [("pie", "#DC2A28", 0.5), ("c", "#00FF00", 1.0)] and M.al_montado(tv_)["tintes"][0]["desde"] == 5, "cada silueta, entera dentro de un corte, de 1 s como mucho y con un color de verdad")
+cu_ = [[100, 100], [200, 100], [200, 200]]
+ok(ME._claves({"claves": [{"contornos": [cu_]}, {"contornos": [cu_]}]}, [0, 5], 720, 1280)[1]["n"] == 5 and ME._claves({"claves": []}, [0, 5], 720, 1280) is None and ME._claves({"claves": [{"contornos": [cu_]}, {"contornos": [[[1, 1]]]}]}, [0, 5], 720, 1280) is None
+   and ME._claves({"claves": [{"contornos": [[["a", 1]] * 3]}, {"contornos": [cu_]}]}, [0, 5], 720, 1280) is None, "un contorno a medias, vacío o que no son números no se usa")
+from estudio_editor import tinte as TI  # noqa: E402
+ok(TI.entre([{"n": 0, "poligonos": [[[0, 0], [1, 0], [1, 1]]]}, {"n": 10, "poligonos": [[[0.5, 0], [1, 0], [1, 1]]]}], 5)[0][0][0] == [0.25, 0] and len([TI.fuerza(i, 15) for i in range(15)]) == 15 and max(TI.fuerza(i, 24) for i in range(24)) == 0.85, "entre dos fotogramas dibujados, el contorno va a medio camino")
+py_np = next((x for x in (sys.executable, str(Path.home() / "Proyectos/Herramientas/transcribir/.venv/bin/python")) if Path(x).exists() and subprocess.run([x, "-c", "import numpy"], capture_output=True).returncode == 0), None)
+if py_np and shutil.which("ffmpeg"):
+    tt_ = tmp / "tinte"
+    tt_.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=0xcdb68a:s=540x960:r=30:d=0.5,noise=alls=30:allf=t", "-vf", "drawbox=x=170:y=380:w=200:h=200:color=0xb0481e:t=fill", "-pix_fmt", "yuv420p", "-crf", "12", str(tt_ / "v.mp4")], check=True)
+    mal_ = [[x / 540, y / 960] for x, y in ((178, 372), (380, 372), (380, 574), (178, 574))]   # dibujado 8 px fuera de su sitio
+    (tt_ / "e.json").write_text(json.dumps({"video": str(tt_ / "v.mp4"), "ffmpeg": "ffmpeg", "ancho": 540, "alto": 960, "fps": 30, "inicio": 0, "fotogramas": 12, "color": [220, 42, 40], "claves": [{"n": n_, "poligonos": [mal_]} for n_ in (0, 11)], "salida": str(tt_ / "s.mov"), "hoja": str(tt_ / "h.jpg")}))
+    r_ = subprocess.run([py_np, "-B", str(RAIZ / "editor/estudio_editor/tinte.py"), str(tt_ / "e.json")], capture_output=True, text=True)
+    al_ = subprocess.run(["ffmpeg", "-v", "error", "-i", str(tt_ / "s.mov"), "-vf", "select=eq(n\\,4),alphaextract", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+    en_ = lambda x, y: al_[y * 540 + x]   # noqa: E731
+    ok(r_.returncode == 0 and en_(270, 480) > 150 and en_(173, 480) > 90 and en_(376, 480) < 90 and en_(270, 375) < 90 and en_(20, 20) == 0, "… y el borde se ajusta por el color: coge lo que faltaba y suelta lo que sobraba")
+else:
+    print("  (sin numpy o sin ffmpeg: el ajuste del borde se salta)")
+
 print("Arranque (solo el texto: no se instala nada)")
 pl = plistlib.loads(arranque.plist("/ruta/python3").encode())
 ok(pl["ProgramArguments"] == ["/ruta/python3", "-m", "estudio_editor", "bucle"] and pl["RunAtLoad"] and pl["KeepAlive"], "Mac: LaunchAgent que arranca al iniciar sesión y se reinicia si se cae")

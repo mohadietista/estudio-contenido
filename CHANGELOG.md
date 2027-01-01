@@ -1,5 +1,14 @@
 # Cambios
 
+## 01-01-2027 · Editor instalable 0.19.0: rojo y verde sobre una silueta (la app sigue en la 0.27.0)
+
+Moha: «en el reel de fruta que salieran de verde sin instalar nada no?». Lo más suyo de los reels de Amal.
+
+- **Tintes**: el caballo, ella, un pie, una mano o la rienda, medio segundo en rojo o verde. Claude dibuja el contorno en 4 o 5 fotogramas; `tinte.py` calcula los demás, ajusta el borde por el color y pinta dejando ver la textura. Sin modelos ni instalar nada (numpy ya viene con el transcriptor).
+- La silueta se pinta antes que el zoom y siempre dentro de un mismo corte. La revisión la ve de cerca. Si no sale, el vídeo sigue sin ella.
+- Los cortes caen en un fotograma exacto: no se acumula desfase entre la imagen y los textos.
+- Probado en el Mac con un reel real de Amal. **Sin probar en Windows.**
+
 ## 0.27.0 · 01-01-2027 · Editor instalable 0.18.0: el mismo método que el editor de Moha, con los estilos de cada persona
 
 Moha, sobre Amal: «Quiero tener el mismo sistema, exactamente el mismo que tenemos aquí pero que lo tenga ella» y «ella tendrá sus propios estilos pero el funcionamiento es igual».

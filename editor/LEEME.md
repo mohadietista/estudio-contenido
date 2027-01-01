@@ -31,7 +31,8 @@ trae lo que hubiera allí. Se lee en cada vuelta: no hay que reiniciar. Cambia e
 
 Director → montador → animador → revisión, hasta dos rondas de cambios (`metodo.py`). Cada Claude solo lee y escribe en
 `trabajo/<pieza>/direccion/<versión>/`; este programa hace lo demás: `montaje.py` (fotogramas, montaje y medidas) y `graficos.py`
-(Hyperframes, con Node; sin Node, tarjetas sencillas). `estilos.py` crea los estilos que pide la persona y carga los escritos.
+(Hyperframes, con Node; sin Node, tarjetas sencillas). `tinte.py` pinta siluetas de rojo o verde.
+`estilos.py` crea los estilos que pide la persona y carga los escritos.
 Letras propias para los subtítulos: `.ttf` en la carpeta `letras` del editor.
 
 ## Órdenes

@@ -82,7 +82,7 @@ def validar(plan, dur):
     cortes = []
     for c in (plan.get("cortes") or [])[:600]:
         try:
-            a, b = max(0.0, float(c["desde"])), min(dur, float(c["hasta"]))
+            a, b = (round(x * 30) / 30 for x in (max(0.0, float(c["desde"])), min(dur, float(c["hasta"]))))   # en el fotograma: así no se acumula desfase
         except (KeyError, TypeError, ValueError):
             continue
         if b - a >= 0.3:
@@ -166,13 +166,27 @@ def validar(plan, dur):
                              "momentos": [{"desde": max(a, min(b, float(x["desde"]))), "texto": str(x["texto"])[:120]} for x in (g.get("momentos") or [])[:8]]})
         except (KeyError, TypeError, ValueError):
             continue
+    tintes, vistos = [], set()
+    for x in (plan.get("tintes") or [])[:6]:
+        try:
+            a = float(x["desde"])
+            b = a + num(float(x["hasta"]) - a, 0.27, 1.0, 0.5)
+            c = {"rojo": "#DC2A28", "verde": "#22C21E"}.get(str(x.get("color")).lower()) or (x["color"] if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(x.get("color"))) else None)
+            if not c or not str(x.get("que") or "").strip() or not any(p <= a and b <= q + 0.05 for p, q in juntos):
+                continue   # entero dentro de un mismo trozo: a caballo de un corte, la silueta saltaría
+            n = nombre_grafico(x.get("nombre"))
+            n = f"{n}-{len(vistos) + 1}" if n in vistos else n
+            vistos.add(n)
+            tintes.append({"nombre": n, "desde": a, "hasta": b, "color": c, "que": str(x["que"])[:300], "nota": str(x.get("nota") or "")[:500]})
+        except (KeyError, TypeError, ValueError):
+            continue
     ma = plan.get("marca") if isinstance(plan.get("marca"), dict) else {}
     color = lambda k, d: ma[k] if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(ma.get(k) or "")) else d   # noqa: E731
     marca = {"fondo": color("fondo", "#111111"), "texto": color("texto", "#FFFFFF"), "acento": color("acento", "#FFFFFF"),
              "letra": ma["letra"] if re.fullmatch(r"[A-Za-z0-9 ]{2,40}", str(ma.get("letra") or "")) else "Arial"}
     mu = plan.get("musica") if isinstance(plan.get("musica"), dict) else {}
     musica = {"archivo": str(mu["archivo"]), "volumen": num(mu.get("volumen"), -40, -12, -24)} if re.fullmatch(r"[^/\\:.][^/\\:]{0,119}", str(mu.get("archivo") or "")) else None
-    return {"graficos": graficos, "zooms": zooms, "planos": planos, "tarjetas": tarjetas, "marca": marca, "musica": musica, "encuadre": "llenar" if plan.get("encuadre") == "llenar" else "entero",
+    return {"tintes": tintes, "graficos": graficos, "zooms": zooms, "planos": planos, "tarjetas": tarjetas, "marca": marca, "musica": musica, "encuadre": "llenar" if plan.get("encuadre") == "llenar" else "entero",
             "cortes": juntos, "subtitulos": plan.get("subtitulos", True) is not False, "textos": textos,
             "sub": {"tamano": max(28, min(120, tam)), "posicion": es.get("posicion") if es.get("posicion") in ("pecho", "abajo") else "pecho", "mayusculas": bool(es.get("mayusculas"))},
             "titulo": str(plan.get("titulo") or "")[:70]}
@@ -205,11 +219,11 @@ def al_montado(plan):
     """El plan con todo lo que va encima (textos, zooms, planos, tarjetas) en el tiempo del vídeo montado. Claude lo escribe en
     segundos del bruto, que es lo que lee en la transcripción. Lo que cae entero en un trozo cortado, fuera."""
     c, out = plan["cortes"], dict(plan)
-    for k in ("textos", "zooms", "planos", "tarjetas", "graficos"):
+    for k in ("textos", "zooms", "planos", "tarjetas", "graficos", "tintes"):
         out[k] = []
         for x in plan[k]:
             a, b = en_montado(x["desde"], c), en_montado(x["hasta"], c)
-            if b - a >= 0.3:
+            if b - a >= (0.2 if k == "tintes" else 0.3):
                 n = {**x, "desde": a, "hasta": b}
                 if x.get("puntos"):
                     n["puntos"] = [{**p, "desde": en_montado(p["desde"], c)} for p in x["puntos"]]
@@ -330,10 +344,34 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return cab + "\n".join(lineas) + "\n"
 
 
-def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", recursos=None, graficos=None):
+def _cortes(plan, encuadre):
+    f, ins = [], []
+    for i, (a, b) in enumerate(plan["cortes"]):
+        f.append(f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}];[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[a{i}]")
+        ins.append(f"[v{i}][a{i}]")
+    f.append(f"{''.join(ins)}concat=n={len(plan['cortes'])}:v=1:a=1[vj][aj]")
+    f.append(f"[vj]{encuadre},fps=30,format=yuv420p[b0]")
+    return ";".join(f)
+
+
+def unir_cortes(bruto, plan, destino, formato, carpeta, ffmpeg="ffmpeg"):
+    """Los cortes unidos y encuadrados, sin nada encima: sobre estos fotogramas exactos se dibujan las siluetas de los tintes."""
+    ancho, alto = TAMANOS[formato]
+    enc = (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1" if plan["encuadre"] == "llenar" else
+           f"scale={ancho}:{alto}:force_original_aspect_ratio=decrease,pad={ancho}:{alto}:(ow-iw)/2:(oh-ih)/2,setsar=1")
+    (Path(carpeta) / "filtro_base.txt").write_text(_cortes(plan, enc), encoding="utf-8")
+    r = correr([ffmpeg, "-v", "error", "-y", "-i", Path(bruto).resolve(), "-filter_complex_script", "filtro_base.txt", "-map", "[b0]", "-map", "[aj]",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-g", "15", "-c:a", "pcm_s16le", Path(destino).resolve()], cwd=str(carpeta), timeout=3 * 3600)
+    if r.returncode or not Path(destino).exists():
+        raise RuntimeError("No he podido unir los cortes: " + (r.stderr or "").strip()[-300:])
+    return Path(destino)
+
+
+def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", recursos=None, graficos=None, base=None, tintes=None):
     """Corta, junta y encuadra; pone los zooms, los planos encima de la voz, los subtítulos, los textos y las tarjetas; y deja la voz a
     -14 LUFS con la música debajo. ffmpeg corre en `carpeta` (rutas cortas y sin «C:» en el filtro de subtítulos, que en Windows da
-    guerra). `recursos`: la carpeta con las imágenes y la música de esa pieza; lo que no esté ahí, no se pone. `graficos`: {nombre: .mov transparente} de Hyperframes."""
+    guerra). `recursos`: la carpeta con las imágenes y la música de esa pieza; lo que no esté ahí, no se pone. `graficos`: {nombre: .mov transparente} de Hyperframes.
+    `base`: los cortes ya unidos y encuadrados (ver `unir_cortes`), cuando hay `tintes` ({nombre: .mov transparente})."""
     carpeta, destino = Path(carpeta), Path(destino)
     carpeta.mkdir(parents=True, exist_ok=True)
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -343,13 +381,20 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
     total = sum(b - a for a, b in plan["cortes"])
     llenar = f"scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1"
     entero = f"scale={ancho}:{alto}:force_original_aspect_ratio=decrease,pad={ancho}:{alto}:(ow-iw)/2:(oh-ih)/2,setsar=1"
-    f, ins, entradas = [], [], ["-i", Path(bruto).resolve()]
-    for i, (a, b) in enumerate(plan["cortes"]):
-        f.append(f"[0:v]trim=start={a:.3f}:end={b:.3f},setpts=PTS-STARTPTS[v{i}];[0:a]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[a{i}]")
-        ins.append(f"[v{i}][a{i}]")
-    f.append(f"{''.join(ins)}concat=n={len(plan['cortes'])}:v=1:a=1[vj][aj]")
-    f.append(f"[vj]{llenar if plan['encuadre'] == 'llenar' else entero},fps=30,format=yuv420p[b0]")
+    entradas = ["-i", Path(bruto).resolve()]
     n, k = 0, 1
+    if base:
+        entradas += ["-i", Path(base).resolve()]
+        f, k = ["[1:v]null[b0];[1:a]anull[aj]"], 2
+    else:
+        f = [_cortes(plan, llenar if plan["encuadre"] == "llenar" else entero)]
+    for x in m["tintes"]:   # antes que el zoom: así la silueta y lo que tiñe se mueven juntos
+        mov = (tintes or {}).get(x["nombre"])
+        if mov:
+            t0 = round(x["desde"] * 30) / 30
+            entradas += ["-i", Path(mov).resolve()]
+            f.append(f"[{k}:v]setpts=PTS-STARTPTS+{t0:.4f}/TB[s{n}];[b{n}][s{n}]overlay=format=auto:eof_action=pass:enable='between(t,{t0 - 0.01:.4f},{x['hasta'] + 0.02:.4f})',format=yuv420p[b{n + 1}]")
+            n, k = n + 1, k + 1
     for z in m["zooms"]:
         e = z["escala"]
         f.append(f"[b{n}]split[p{n}][q{n}];[q{n}]crop=iw/{e:.3f}:ih/{e:.3f}:(iw-ow)*{z['x']:.3f}:(ih-oh)*{z['y']:.3f},scale={ancho}:{alto},setsar=1[z{n}];"
