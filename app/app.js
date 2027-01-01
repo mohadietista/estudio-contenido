@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.26.0';
-import { ico, redIco } from './iconos.js?v=0.26.0';
-import { crearBorradores, igual } from './borradores.js?v=0.26.0';
-import { crearMemoria } from './memoria.js?v=0.26.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.26.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.27.0';
+import { ico, redIco } from './iconos.js?v=0.27.0';
+import { crearBorradores, igual } from './borradores.js?v=0.27.0';
+import { crearMemoria } from './memoria.js?v=0.27.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.27.0';
 
-export const VERSION = '0.26.0';
+export const VERSION = '0.27.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -38,6 +38,7 @@ const esDueno = () => rol() === 'dueno';
 // 0.20.0 (parte 25) · qué puede funcionar aquí: «editor» (alguien tiene editor automático), «claude» (lo atiende el ordenador principal:
 // preguntar a Claude, clips, carruseles, estilos) y «metricas». Si no se sabe (la parte 25 sin pasar), se enseña todo, como antes
 const funciona = k => !S.funciona || S.funciona[k] !== false;
+const hazEstilos = () => funciona('claude') || !!(S.funciona && S.funciona.estilos);   // 0.27.0 (parte 30): el ordenador principal o el editor instalado del dueño
 const sinEstilo = () => funciona('editor') ? 'Lo decide el editor' : 'Sin elegir';   // sin editor automático, no hay quien lo decida
 const nombreDueno = () => ((S.miembros || []).find(m => m.rol === 'dueno' && m.usuario_id) || {}).nombre || 'el dueño del espacio';
 const puede = k => esDueno() || !!S.perm[k]; // permisos por miembro (Equipo)
@@ -53,12 +54,12 @@ const avClaude = (extra = '', titulo = 'Editor automático') => `<span class="av
 const deQuienAuto = p => p.editor_auto_de && S.yo && p.editor_auto_de !== S.yo.id ? ((persona(p.editor_auto_de) || {}).nombre || '') : '';
 const nombreAuto = p => { const d = deQuienAuto(p); return 'Editor automático' + (d ? ' de ' + d : ''); };
 // 0.16.0 · la carpeta de brutos del editor que va a editar la pieza: «1 · Brutos ESTUDIO» en el de siempre (el ordenador del
-// dueño, con su clave) y «Estudio/1 · Brutos» en uno instalado (la crea el instalador). Si no se sabe, una frase genérica.
+// dueño, con su clave) y «1 · Brutos» en uno instalado («Estudio» o su carpeta única). Si no se sabe, una frase genérica.
 function dondeBruto(p) {
   const de = p && p.asignado_claude ? p.editor_auto_de : null, e = de && (S.editoresAuto || []).find(x => x.usuario_id === de);
   if (!e || typeof e.instalado !== 'boolean') return 'la carpeta de brutos de su editor automático';
   const drive = de === (S.yo || {}).id ? 'tu Drive' : `el Drive de ${(persona(de) || {}).nombre || e.persona || 'quien lo tiene'}`;
-  return `${e.instalado ? '«Estudio/1 · Brutos»' : '«1 · Brutos ESTUDIO»'} ${('de ' + drive).replace(/^de el /, 'del ')}`;
+  return `${e.instalado ? '«1 · Brutos»' : '«1 · Brutos ESTUDIO»'} ${('de ' + drive).replace(/^de el /, 'del ')}`;
 }
 function quienEdita(p, corto) {
   if (p.asignado_claude) return `<span class="quien">${avClaude('', esc(nombreAuto(p)))}<span>${esc(nombreAuto(p))}</span></span>`;
@@ -437,12 +438,12 @@ setInterval(async () => { if (vistaActual() !== 'estilos' || !(S.peticiones || [
 
 // ------------------------------------------------------------------ marco: pestañas por rol
 // Lo que no puede funcionar en este espacio no sale en el menú (con su dirección, se explica qué falta: noDisponible)
-const hayPantalla = k => k === 'editor' ? funciona('editor') : k === 'claude' ? funciona('claude') : k === 'metricas' ? funciona('metricas') : k === 'estilos' ? funciona('claude') || (S.estilos || []).length > 0 : true;
+const hayPantalla = k => k === 'editor' ? funciona('editor') : k === 'claude' ? funciona('claude') : k === 'metricas' ? funciona('metricas') : k === 'estilos' ? hazEstilos() || (S.estilos || []).length > 0 : true;
 function noDisponible(k) {
   const T = { editor: ['Editor', 'Aquí no hay editor automático', 'Con él instalado en un ordenador, edita solo lo que le encargues y aquí verás qué está haciendo y su cola. Mientras tanto, asigna cada pieza a una persona en «Quién edita».'],
     claude: ['Claude', 'Claude no está conectado a este espacio', 'Contesta desde el ordenador principal, y este espacio no tiene uno. Puedes usar ConteniOS desde tu propia IA: conéctala desde ella con la dirección de ConteniOS.'],
     metricas: ['Métricas', 'Este espacio todavía no tiene métricas', 'Las calcula el ordenador principal con las cuentas del espacio, y este no tiene ninguna conectada.'],
-    estilos: ['Estilos de edición', 'Todavía no hay estilos', 'Los estilos los prepara el ordenador principal a partir de vídeos, y este espacio no tiene uno conectado.'] }[k];
+    estilos: ['Estilos de edición', 'Todavía no hay estilos', 'Los estilos los prepara el editor automático del dueño a partir de vídeos, y este espacio no tiene uno conectado.'] }[k];
   return cabecera(T[0], subE()) + `<main><section class="vacio-g"><span class="ah-ic">${ico({ editor: 'film', claude: 'spark', metricas: 'chart', estilos: 'paleta' }[k])}</span><h2>${T[1]}</h2><p class="muted">${T[2]}</p>
     <div class="botonera">${k === 'editor' && rol() !== 'colaborador' ? `<button class="btn primary" data-act="instalar-editor">${ico('download')}Instalar mi editor automático</button>` : ''}<a class="btn" href="#/">Ir al inicio</a></div></section></main>`;
 }
@@ -1828,7 +1829,7 @@ function bloqueResultados(p) {
 // En una pieza, `estilo` vacío = el del canal; «auto» = que lo decida el editor; si no, la clave del estilo (revisión de la 0.11.0).
 const puedeEstilos = () => esDueno() || (rol() === 'editor' && (puede('ver_todas_las_piezas') || puede('crear_estilos')));
 // 0.16.0 (parte 22): crear y mejorar, el dueño y el editor con el permiso (queda en borrador o propuesta); lo demás, el dueño
-const puedeCrearEstilos = () => funciona('claude') && puedePedirEstilos();
+const puedeCrearEstilos = () => hazEstilos() && puedePedirEstilos();
 const puedePedirEstilos = () => esDueno() || (rol() === 'editor' && puede('crear_estilos'));
 // Lo que espera el visto bueno del dueño: borradores y propuestas de mejora sin decidir
 function estilosPorRevisar() {
@@ -2296,7 +2297,7 @@ function vistaAjustes() {
   const nOrd = activos.length + (deSiempre ? 1 : 0);
   const resumenEd = nOrd ? `${nOrd} ${nOrd === 1 ? 'ordenador' : 'ordenadores'} · última señal ${hace(senal)}` : ordHay ? 'Sin instalar' : '…';
   const miEditor = rol() === 'colaborador' ? '' : plegada('mi-editor', 'film', 'Mi editor automático', resumenEd, `
-      <p class="help" style="margin-top:0">Instálalo en tu ordenador y editará con tu Claude lo que te encarguen «a tu editor automático»: recoge los brutos de «Estudio/1 · Brutos» de tu Drive (la crea el instalador), edita y deja la vista previa aquí.</p>
+      <p class="help" style="margin-top:0">Instálalo en tu ordenador y editará con tu Claude lo que te encarguen «a tu editor automático»: recoge los brutos de «1 · Brutos» de tu Drive (la crea el instalador), edita y deja la vista previa aquí.</p>
       ${deSiempre || ordenadores.length ? `<div class="lista ordenadores">${deSiempre ? `<div class="miembro ordenador de-siempre"><span class="tt-ico">${ico('pantalla')}</span><div class="grow"><b>Tu ordenador principal</b>
         <div class="small muted">${deSiempre.latido && Date.now() - Date.parse(deSiempre.latido) < 15 * 60e3 ? 'Funcionando' : 'Sin señal ahora'} · última señal ${esc(hace(deSiempre.latido))}</div></div></div>` : ''}${vivos.map(filaOrdenador).join('')}</div>
         ${viejos.length ? `<details class="plegable quitados"><summary>${ico('archive')}Quitados hace tiempo (${viejos.length})<span class="grow"></span>${ico('down')}</summary><div class="lista ordenadores">${viejos.map(filaOrdenador).join('')}</div></details>` : ''}`

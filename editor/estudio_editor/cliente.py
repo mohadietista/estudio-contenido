@@ -69,6 +69,9 @@ class Cliente:
     def recoger(self, pieza, ruta):
         return self._pedir({"accion": "recoger", "pieza": pieza, "ruta": str(ruta)})
 
+    def subido(self, clave, titulo, formato, pieza=None):
+        return self._pedir({"accion": "subido", "clave": clave, "titulo": str(titulo)[:200], "formato": formato, "pieza": pieza})
+
     def empezar(self, pieza, version):
         return self._pedir({"accion": "empezar", "pieza": pieza, "version": version})
 
@@ -77,6 +80,22 @@ class Cliente:
 
     def estilo(self, pieza):
         return self._pedir({"accion": "estilo", "pieza": pieza}) or {}
+
+    def aprender(self, pieza, reglas):
+        return self._pedir({"accion": "aprender", "pieza": pieza, "reglas": reglas})
+
+    def estilo_importar(self, estilo):
+        return self._pedir({"accion": "estilo_importar", "estilo": estilo})
+
+    def estilo_pedido(self):
+        """La siguiente petición de estilo de sus espacios, ya en marcha; o None."""
+        return self._pedir({"accion": "estilo_pedido"})
+
+    def estilo_paso(self, peticion, texto):
+        return self._pedir({"accion": "estilo_paso", "peticion": peticion, "texto": str(texto)[:300]})
+
+    def estilo_fin(self, peticion, estilo=None, error=""):
+        return self._pedir({"accion": "estilo_fin", "peticion": peticion, "estilo": estilo, "error": str(error)[:1000]})
 
     def fin(self, pieza, resultado, dudas="", url=None, nota=""):
         return self._pedir({"accion": "fin", "pieza": pieza, "resultado": resultado, "dudas": str(dudas or "")[:4000], "url": url, "nota": str(nota or "")[:300]})

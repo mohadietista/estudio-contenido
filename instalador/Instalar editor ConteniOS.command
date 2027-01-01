@@ -263,7 +263,7 @@ for intento in 1 2 3; do
   if ed instalar --codigo "$COD" --drive "$DRIVE" --python-transcribir "$PY" --ffmpeg "$FF" --ffprobe "$FP" --nombre "$(scutil --get ComputerName 2>/dev/null || hostname -s)"; then
     printf '\n  Terminado. Tu editor automático ya está en marcha y arrancará solo cada vez que enciendas el ordenador.\n'
     printf '  Si macOS pregunta si «Editor ConteniOS» puede acceder a Google Drive, pulsa «Permitir».\n'
-    printf '  Sube los brutos a la carpeta «Estudio/1 · Brutos» de tu Drive. Ya puedes cerrar esta ventana.\n\n'
+    printf '  Sube los brutos a la carpeta «1 · Brutos» de tu Drive. Ya puedes cerrar esta ventana.\n\n'
     read -r -p "  Pulsa Intro para cerrar. " _ <"$TTY"; exit 0
   fi
   dice "Ese código no ha valido. Pide otro en la app («Pedir otro») y vuelve a escribirlo."

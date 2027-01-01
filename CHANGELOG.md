@@ -1,5 +1,32 @@
 # Cambios
 
+## 0.27.0 · 01-01-2027 · Editor instalable 0.18.0: el mismo método que el editor de Moha, con los estilos de cada persona
+
+Moha, sobre Amal: «Quiero tener el mismo sistema, exactamente el mismo que tenemos aquí pero que lo tenga ella» y «ella tendrá sus propios estilos pero el funcionamiento es igual».
+
+- **Director → montador → revisión**, hasta dos rondas de cambios (`editor/estudio_editor/metodo.py`). Antes, un solo paso.
+- **Claude sigue sin ejecutar nada**: lee y escribe archivos en la carpeta de esa edición; el programa saca fotogramas, transcribe, monta y mide. Por eso no hace falta un sandbox en Windows.
+- **Montaje**: tarjetas (título, dato, lista) con los colores del estilo, zooms, planos e imágenes encima de la voz, música debajo y voz a -14 LUFS. Las fotos y la música van en la carpeta del reel.
+- **Sus estilos**: «Crear estilo» lo hace su propio editor, con enlaces o con «Estilos · referencias/<nombre>» de su Drive. Queda como borrador en su espacio.
+- **Aprende**: lo general de una corrección pasa al estilo con sus palabras exactas. Una cita que no está en la corrección no entra.
+- **SQL parte 30** y función `editor` nueva. Los espacios con estilos de la bóveda (el de Moha) no cambian.
+- **Hyperframes** (editor 0.18.0): un animador escribe los gráficos y el programa los comprueba y los renderiza. Sin Node, usa las tarjetas.
+- **Cargar estilos escritos** (`estudio_editor estilos <carpeta>`): entran como borrador en el espacio de esa persona.
+- **Todavía no**: mejorar un estilo con vídeos, clips, carruseles, el chat con Claude, el estilo clon y el recorte de la persona.
+- **Sin probar en Windows desde aquí.**
+
+## 0.26.1 · 01-01-2027 · Editor instalable 0.16.0: una sola carpeta, y lo que se sube sale en la app
+
+Moha, sobre Amal: «una carpeta para subir los brutos y ya organizarse mejor» y «cada vez que suba un vídeo a la carpeta le salga en su app conteniOS para darle instrucciones y empezar a editar».
+
+- **Carpeta única, solo para quien la tenga** (clave «carpeta» de `config.json`; la pone el sistema de edición de Amal). Los demás siguen con «Estudio», igual que antes. Lo que hubiera en «Estudio» pasa a la nueva sin pisar nada.
+- **Todo lo que sube sale en ConteniOS**, «Grabado» y sin editar: de pie, reel; tumbado, vídeo largo (el criterio del editor de Moha). Si ya había una pieza con ese nombre, va a esa. Con varias cuentas de Instagram, la cuenta la elige la persona.
+- **Nada empieza solo.** Un vídeo suelto de pie se recoge; las carpetas y lo tumbado esperan en Brutos hasta «Mandar a editar».
+- **Reels en carpeta**: junta los clips por el orden de sus nombres. No pone planos encima de la voz.
+- **La cuenta, delante** del editado: «2 · Editados para revisar/Cuenta · Título/». Solo queda la última versión.
+- **SQL parte 29** y función `editor` nueva (acción `subido`). Sin ellas, la carpeta única no puede crear las piezas.
+- **Sin probar en Windows desde aquí.**
+
 ## 01-01-2027 · El instalador de Windows para el editor antes de actualizarlo (solo el instalador)
 
 Lo encontró el Claude de Amal al actualizar a la 0.15.1: con el editor en marcha, no se cambiaba el programa y aun así decía «Hecho».

@@ -4,11 +4,14 @@ import logging
 import logging.handlers
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from . import brutos as B
 from . import drive as D
+from . import estilos as ES
 from . import llavero
+from . import montaje as M
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio, SinRed, TokenNoVale
 from .editar import Herramientas, editar
 from .sistema import Cerrojo, carpeta_propia, carpeta_registros, escribir_json, leer_json, nombre_sistema
@@ -41,12 +44,25 @@ class Editor:
         self.dir = carpeta_propia()
         self.trabajo = self.dir / "trabajo"
         self.estado_brutos = leer_json(self.dir / "brutos.json", {}) or {}
-        self.ultimo_latido = 0.0
+        self.estado_carpetas = leer_json(self.dir / "carpetas.json", {}) or {}
+        self.avisados = set()
+        self.ultimo_latido = self.ultimo_estilo = 0.0
         self.hilo = None
         self.sin_permiso = False
 
     def carpetas(self):
-        return D.preparar(self.cfg["drive"])
+        return D.preparar(self.cfg["drive"], self.unica())
+
+    def unica(self):
+        """El nombre de la carpeta única, si la tiene (0.16.0). Se lee en cada vuelta: la pone el sistema de edición de la persona
+        sin tener que reiniciar este programa."""
+        return configuracion().get("carpeta") or self.cfg.get("carpeta")
+
+    def avisar(self, t):
+        """Un aviso al registro, una sola vez (la vuelta es cada 15 s)."""
+        if t not in self.avisados:
+            self.avisados.add(t)
+            self.log(t)
 
     def latido(self, forzar=False):
         if forzar or time.time() - self.ultimo_latido >= LATIDO_CADA:
@@ -55,6 +71,8 @@ class Editor:
 
     def recoger(self, carpetas):
         """Los brutos que ya han terminado de subir, a su pieza. Lo que no sabe de quién es, se queda en Drive."""
+        if self.unica():
+            return self.recoger_unica(carpetas)
         listos = B.estables(carpetas["brutos"], self.estado_brutos)
         escribir_json(self.dir / "brutos.json", self.estado_brutos)
         if not listos:
@@ -64,13 +82,65 @@ class Editor:
         for f in listos:
             pid = B.elegir(f.name, candidatas, cola)
             if not pid:
-                self.log(f"No sé de qué pieza es «{f.name}»: pon el título de la pieza en el nombre del archivo.")
+                self.avisar(f"No sé de qué pieza es «{f.name}»: pon el título de la pieza en el nombre del archivo.")
                 continue
-            carpeta, _ = B.llevar(f, pid, self.trabajo, carpetas["usados"])
-            self.cliente.recoger(pid, carpeta)
-            self.log(f"Recogido «{f.name}»")
+            carpeta = self._llevar(f, pid, carpetas)
             hechos.append(pid)
             cola = [dict(p, bruto_ruta=str(carpeta)) if p["id"] == pid else p for p in cola]
+        return hechos
+
+    def _llevar(self, x, pid, carpetas):
+        carpeta = B.llevar_carpeta(x, pid, self.trabajo, carpetas["usados"]) if x.is_dir() else B.llevar(x, pid, self.trabajo, carpetas["usados"])[0]
+        self.cliente.recoger(pid, carpeta)
+        self.log(f"Recogido «{x.name}»")
+        return carpeta
+
+    def recoger_unica(self, carpetas):
+        """La carpeta única (0.16.0). Todo lo que sube sale en ConteniOS, en su pieza o en una nueva, para darle instrucciones.
+          · Un vídeo suelto de pie (un reel) se recoge ya, como siempre.
+          · Una carpeta con clips, o lo tumbado (un vídeo largo), se queda en Brutos hasta que lo manda a editar desde la app: así la
+            carpeta termina de subir, y el largo lo puede editar también hablando con Claude.
+        `registro.json` recuerda qué pieza es cada cosa que hay en Brutos, aunque luego le cambie el título."""
+        sueltos = B.estables(carpetas["brutos"], self.estado_brutos)
+        dirs = B.carpetas_estables(carpetas["brutos"], self.estado_carpetas, quieto=B.QUIETO_AVISO)
+        escribir_json(self.dir / "brutos.json", self.estado_brutos)
+        escribir_json(self.dir / "carpetas.json", self.estado_carpetas)
+        archivo = self.dir / "registro.json"
+        reg = {k: v for k, v in (leer_json(archivo, {}) or {}).items() if (carpetas["brutos"] / k).exists()}
+        if not sueltos and not dirs:
+            return []
+        cola, candidatas, hechos = self.cliente.cola(), None, []
+        for x in [*dirs, *sueltos]:
+            clips = B.clips_de(x) if x.is_dir() else [x]
+            r = reg.setdefault(x.name, {"clave": uuid.uuid4().hex, "pieza": None})
+            r.setdefault("largo", M.horizontal(clips[0], self.h.ffprobe) is True)   # como el editor de Moha: manda el primer clip
+            directo = not x.is_dir() and not r["largo"]
+            if not r["pieza"]:
+                if candidatas is None:
+                    candidatas = self.cliente.candidatas()
+                mias = {v["pieza"] for v in reg.values()}
+                del_tipo = [p for p in candidatas if (p.get("formato") == "largo") == r["largo"] and p["id"] not in mias]
+                nombre = x.name if x.is_dir() else x.stem
+                esperan = [p for p in cola if p.get("formato") != "largo" and p["id"] not in mias]
+                pid = B.elegir(x.name, del_tipo, esperan) if directo else B.elegir_igual(nombre, del_tipo)
+                formato = "largo" if r["largo"] else "reel"
+                escribir_json(archivo, reg)   # la clave, guardada ANTES de crearla: si se corta la red, no sale dos veces
+                try:
+                    r["pieza"] = self.cliente.subido(r["clave"], B.titulo_de(nombre, formato), formato, pid)
+                except (TokenNoVale, SinRed):
+                    raise
+                except ErrorEstudio as e:
+                    self.avisar(f"«{x.name}» no ha podido salir en ConteniOS: {e}")
+                    continue
+                self.log(f"«{x.name}» ya está en ConteniOS")
+                escribir_json(archivo, reg)
+            en_cola = any(p["id"] == r["pieza"] for p in cola)
+            quieta = not x.is_dir() or time.time() - self.estado_carpetas[x.name][1] >= B.QUIETO_CARPETA
+            if directo or (en_cola and quieta):
+                self._llevar(x, r["pieza"], carpetas)
+                hechos.append(r["pieza"])
+                reg.pop(x.name, None)
+        escribir_json(archivo, reg)
         return hechos
 
     def siguiente(self):
@@ -81,7 +151,7 @@ class Editor:
                 ruta.resolve().relative_to(self.trabajo.resolve())
             except ValueError:
                 continue
-            if B.video_de(ruta):
+            if B.hay_bruto(ruta):
                 return p
         return None
 
@@ -91,6 +161,20 @@ class Editor:
                 return
             res = editar(self.cliente, p, self.cfg, carpetas, self.trabajo, self.h, self.log)
             self.log(f"«{p.get('titulo')}»: {res}")
+
+    def _estilo(self, pet, carpetas):
+        with Cerrojo(self.dir / "editando.lock") as c:
+            if not c.tengo:
+                return
+            try:
+                self.cliente.estilo_fin(pet["id"], ES.crear(pet.get("datos") or {}, carpetas["brutos"].parent, self.dir / "estilos", self.h, self.cfg, lambda t: self.cliente.estilo_paso(pet["id"], t)))
+                self.log(f"Estilo «{(pet.get('datos') or {}).get('nombre')}» listo: queda como borrador")
+            except Exception as e:   # noqa: BLE001  la petición no se queda en marcha para siempre
+                self.log(f"estilo: {e!r}")
+                try:
+                    self.cliente.estilo_fin(pet["id"], None, str(e) if isinstance(e, RuntimeError) else "Algo ha fallado en tu ordenador al crearlo.")
+                except ErrorEstudio as e2:
+                    self.log(f"estilo: {e2}")
 
     def vuelta(self, esperar=False):
         """Una vuelta. Devuelve lo que ha hecho (para las pruebas y la orden «vuelta»)."""
@@ -106,8 +190,15 @@ class Editor:
                     hecho["editando"] = p["id"]
                     self.hilo = threading.Thread(target=self._editar, args=(p, carpetas), daemon=True)
                     self.hilo.start()
-                    if esperar:
-                        self.hilo.join()
+                elif time.time() - self.ultimo_estilo >= 60:   # sin vídeos que editar: los estilos que haya pedido
+                    self.ultimo_estilo = time.time()
+                    pet = self.cliente.estilo_pedido()
+                    if pet:
+                        hecho["estilo"] = pet["id"]
+                        self.hilo = threading.Thread(target=self._estilo, args=(pet, carpetas), daemon=True)
+                        self.hilo.start()
+                if esperar and self.hilo:
+                    self.hilo.join()
         except TokenNoVale as e:
             self.sin_permiso = True
             self.log(str(e))

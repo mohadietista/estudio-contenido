@@ -18,6 +18,22 @@ Cada 15 segundos (`bucle`):
 
 Nunca tiene la clave maestra: habla solo con la función `editor` con el token de este ordenador, que está en el llavero.
 
+## Carpeta única (0.16.0)
+
+Con `"carpeta": "<nombre>"` en `config.json`, usa `<nombre>/1 · Brutos`, `2 · …` y `3 · …` de su Drive en vez de `Estudio`, y se
+trae lo que hubiera allí. Se lee en cada vuelta: no hay que reiniciar. Cambia esto (`recoger_unica` en `bucle.py`):
+- Lo que sube crea su pieza en ConteniOS (acción `subido`, parte 29) o va a la que se llame igual. `registro.json` recuerda cuál es.
+- Un vídeo suelto de pie se recoge ya. Una carpeta o un vídeo tumbado espera en Brutos hasta que la pieza esté en la cola (y la
+  carpeta, cinco minutos sin cambios).
+- El editado va a `2 · Editados para revisar/<Cuenta · Título>/`.
+
+## El método (0.18.0)
+
+Director → montador → animador → revisión, hasta dos rondas de cambios (`metodo.py`). Cada Claude solo lee y escribe en
+`trabajo/<pieza>/direccion/<versión>/`; este programa hace lo demás: `montaje.py` (fotogramas, montaje y medidas) y `graficos.py`
+(Hyperframes, con Node; sin Node, tarjetas sencillas). `estilos.py` crea los estilos que pide la persona y carga los escritos.
+Letras propias para los subtítulos: `.ttf` en la carpeta `letras` del editor.
+
 ## Órdenes
 
 ```sh

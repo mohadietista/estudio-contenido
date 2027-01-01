@@ -104,8 +104,8 @@ ok("UV_VERSION=\"0.14.0\"" in cmd and "CLAUDE_VERSION=\"2.1.339\"" in cmd and "b
 
 ok("«Conseguir código de instalación»" in cmd and "«Conseguir código de instalación»" in pst and "Instalar en este ordenador" not in cmd + pst, "los instaladores nombran el botón de la app tal cual («Conseguir código de instalación»)")
 guia = (RAIZ / "docs/guia/instalar-editor.html").read_text(encoding="utf-8")
-ok("Estudio/1 · Brutos" in guia and "Estudio/1 · Brutos" in cmd and "EDITOR DE VIDEOS" not in guia + cmd + pst and "Tu editor automático</b>" not in guia,
-   "la guía y los instaladores, la misma carpeta (Estudio/1 · Brutos) y el mismo sitio de Ajustes")
+ok("Estudio/1 · Brutos" in guia and "«1 · Brutos» de tu Drive" in cmd and "«1 · Brutos» de tu Drive" in pst and "EDITOR DE VIDEOS" not in guia + cmd + pst and "Tu editor automático</b>" not in guia,
+   "la guía y los instaladores, la misma carpeta (1 · Brutos) y el mismo sitio de Ajustes")
 try:
     import fitz  # noqa: PLC0415
     d = fitz.open(RAIZ / "docs/Instalar-el-editor-automatico.pdf")

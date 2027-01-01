@@ -49,7 +49,7 @@ insert into resultado values ('sin editor: «Mandar a editar» y «asignar al ed
 insert into resultado values ('sin ordenador principal: preguntar a Claude y crear un estilo se rechazan, no se quedan esperando', pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto, a_claude, claude_estado) values (%L, %L, %L, true, %L)', (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000d1', 'hola', 'pendiente'))
   and pg_temp.falla(format('select pedir_estilo(%L, %L, null, %L)', (select v from ids where k='esp'), 'crear', '{"formato":"vertical","nombre":"Uno","videos":["https://youtu.be/abc"]}'))
   and not pg_temp.falla(format('insert into mensajes (espacio_id, autor_id, texto) values (%L, %L, %L)', (select v from ids where k='esp'), '00000000-0000-0000-0000-0000000000d1', 'una nota mía')));
-insert into resultado values ('qué funciona: aquí, todavía nada', que_funciona((select v from ids where k='esp')) = '{"editor":false,"claude":false,"metricas":false}'::jsonb);
+insert into resultado values ('qué funciona: aquí, todavía nada', que_funciona((select v from ids where k='esp')) = '{"editor":false,"claude":false,"estilos":false,"metricas":false}'::jsonb);
 create temp table relleno25 as select rellenar_semana((select v from ids where k='esp'), '2020-01-06') as pasado, rellenar_semana((select v from ids where k='esp'), '2035-02-05') as futuro, rellenar_semana((select v from ids where k='esp'), date_trunc('week', now() at time zone 'Europe/Madrid')::date) as esta;
 insert into resultado values ('rellenar: nunca en días pasados; en los que vienen, sin asignar', (select pasado = 0 and futuro = 7 from relleno25)
   and not exists (select 1 from piezas where espacio_id = (select v from ids where k='esp') and fecha < (now() at time zone 'Europe/Madrid')::date)
@@ -62,7 +62,7 @@ delete from piezas where espacio_id = (select v from ids where k='esp'); delete 
 insert into editores_auto (usuario_id, nombre, de_siempre) values ('00000000-0000-0000-0000-0000000000d1', 'Editor del dueño', true);
 insert into editor_estado (espacio_id) values ((select v from ids where k='esp'));
 select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
-insert into resultado values ('qué funciona: con el ordenador principal, el editor y Claude; y el dueño puede crear espacios', que_funciona((select v from ids where k='esp')) = '{"editor":true,"claude":true,"metricas":false}'::jsonb and puedo_crear_espacio());
+insert into resultado values ('qué funciona: con el ordenador principal, el editor y Claude; y el dueño puede crear espacios', que_funciona((select v from ids where k='esp')) = '{"editor":true,"claude":true,"estilos":true,"metricas":false}'::jsonb and puedo_crear_espacio());
 insert into ids select 'p_editor', (crear_pieza((select v from ids where k='esp'), '{"titulo":"Del editor","fase":"grabado","bruto_url":"https://drive.google.com/x","asignado_a":"00000000-0000-0000-0000-0000000000e1"}')).id;
 insert into ids select 'p_claude', (crear_pieza((select v from ids where k='esp'), '{"titulo":"De Claude","fase":"grabado","fecha":"2027-01-05","asignado_claude":true}')).id;
 
@@ -1106,6 +1106,14 @@ set role service_role;
 insert into resultado values ('editor: su cola trae lo encargado a su editor y nada más', (select count(*) = 1 from jsonb_array_elements(editor_cola((select v from toks where k='tok_e1'))) x where x ->> 'id' = (select v from ids where k='p17_e1')::text)
   and (select count(*) = 0 from jsonb_array_elements(editor_cola((select v from toks where k='tok_e1'))) x where x ->> 'id' <> (select v from ids where k='p17_e1')::text));
 insert into resultado values ('editor: la del dueño no sale en la cola de otro editor', (select count(*) = 0 from jsonb_array_elements(editor_cola((select v from toks where k='tok_d1'))) x where x ->> 'id' = (select v from ids where k='p17_e1')::text));
+-- parte 29: la cuenta en la cola y lo que sube, a la app (nunca en un espacio ajeno)
+insert into resultado values ('editor: la cola dice la cuenta de cada pieza', (select bool_and(x ? 'canal') from jsonb_array_elements(editor_cola((select v from toks where k='tok_e1'))) x));
+insert into resultado values ('editor: lo que sube quien no es dueño de ningún espacio no crea piezas en el de otro', pg_temp.falla(format('select editor_subido(%L, %L, %L, %L)', (select v from toks where k='tok_e1'), repeat('a', 32), 'Ajena', 'reel'))
+  and not exists (select 1 from piezas where titulo = 'Ajena'));
+insert into resultado values ('editor: lo que sube el dueño sale en su espacio, y repetir la llamada da la misma pieza', (select editor_subido((select v from toks where k='tok_d1'), repeat('b', 32), 'Subida', 'reel') = editor_subido((select v from toks where k='tok_d1'), repeat('b', 32), 'Subida', 'reel')));
+insert into resultado values ('editor: … una sola vez, «Grabado» y sin mandar a editar', (select count(*) = 1 from piezas where titulo = 'Subida' and fase = 'grabado' and editar is null and not asignado_claude));
+insert into resultado values ('editor: no cambia la fase de una pieza que no es suya', pg_temp.falla(format('select editor_subido(%L, %L, %L, %L, %L)', (select v from toks where k='tok_e1'), repeat('c', 32), 'x', 'reel', (select v from ids where k='p17_idea'))));
+delete from piezas where titulo = 'Subida';
 select editor_recoger((select v from toks where k='tok_e1'), (select v from ids where k='p17_e1'), '/trabajo/pieza-1');
 insert into resultado values ('editor: recoge el bruto de lo suyo', (select bruto_ruta = '/trabajo/pieza-1' from piezas where id = (select v from ids where k='p17_e1')));
 insert into resultado values ('editor: no recoge en piezas que no son suyas', pg_temp.falla(format('select editor_recoger(%L, %L, %L)', (select v from toks where k='tok_e1'), (select v from ids where k='p17_idea'), '/x'))

@@ -17,7 +17,7 @@ $UV = Join-Path $BASE 'uv\uv.exe'
 $TOTAL = 8
 # 0.18.0 (revisión de seguridad): versiones fijas de lo que se instala de fuera, y la clave PÚBLICA con la que se comprueba la
 # firma de la lista del programa (la pone instalador/preparar.py desde instalador/firma.pub; la privada nunca sale del ordenador de Moha)
-$UV_VERSION = '0.14.0'; $CLAUDE_VERSION = '2.1.339'; $PIP_TRANSCRIPTOR = @('faster-whisper==1.2.1', 'av==19.0.2', 'keyring==25.7.0'); $STATIC_FFMPEG = 'static-ffmpeg==3.0'
+$UV_VERSION = '0.14.0'; $CLAUDE_VERSION = '2.1.339'; $PIP_TRANSCRIPTOR = @('faster-whisper==1.2.1', 'av==19.0.2', 'keyring==25.7.0', 'yt-dlp==2026.8.19'); $STATIC_FFMPEG = 'static-ffmpeg==3.0'
 $FIRMA_PUB = '78dcf585b6e50d7a9a9c7e5707d5f6a765d1ea89ad07954075018f532954e17e'
 # El comprobador de la firma (Ed25519 en Python puro: PowerShell no la comprueba solo). Lo copia instalador/preparar.py de
 # instalador/verificar_firma.py; se ejecuta con el Python que instala el paso 2, antes de usar la lista.
@@ -188,7 +188,7 @@ function Instalar {
 
   # 3 · El transcriptor y el llavero de Windows
   Paso 'Transcriptor de voz (lo más largo: puede tardar varios minutos)'
-  & $PY -c 'import faster_whisper, keyring' 2>$null
+  & $PY -c 'import faster_whisper, keyring, yt_dlp' 2>$null
   if ($LASTEXITCODE -eq 0) { Bien 'ya estaba' } else {
     & $UV pip install --quiet --python $PY @PIP_TRANSCRIPTOR *> (Join-Path $BASE 'pip.log')
     & $PY -c 'import faster_whisper, keyring' 2>$null
@@ -338,7 +338,7 @@ function Instalar {
     if ($LASTEXITCODE -eq 0) {
       Write-Host ''
       Write-Host '  Terminado. Tu editor automático ya está en marcha y arrancará solo cada vez que enciendas el ordenador.' -ForegroundColor Green
-      Write-Host '  Sube los brutos a la carpeta «Estudio\1 · Brutos» de tu Drive. Ya puedes cerrar esta ventana.'
+      Write-Host '  Sube los brutos a la carpeta «1 · Brutos» de tu Drive. Ya puedes cerrar esta ventana.'
       return
     }
     Dice 'Ese código no ha valido. Pide otro en la app («Pedir otro») y vuelve a escribirlo.'

@@ -7,7 +7,7 @@
 // parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
 // La función no guarda ni enseña el token en ningún registro.
 
-export const VERSION_EDITOR_FUNCION = '0.14.0';
+export const VERSION_EDITOR_FUNCION = '0.18.0';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^ested_[0-9a-f]{64}$/;
 const SISTEMAS = ['mac', 'windows', 'linux'];
@@ -27,6 +27,10 @@ export const ACCIONES = {
   cola: () => ['editor_cola', {}],
   candidatas: () => ['editor_candidatas', {}],
   recoger: a => ['editor_recoger', { p_pieza: pieza(a.pieza), p_ruta: texto(a.ruta, 500, 'ruta') }],
+  subido: a => {   // parte 29: lo que llega a su carpeta de brutos, a ConteniOS
+    if (!['reel', 'largo'].includes(a.formato)) throw new Mal('«formato»: reel o largo.');
+    return ['editor_subido', { p_clave: texto(a.clave, 32, 'clave'), p_titulo: texto(a.titulo, 200, 'titulo'), p_formato: a.formato, p_pieza: a.pieza == null ? null : pieza(a.pieza) }];
+  },
   empezar: a => ['editor_empezar', { p_pieza: pieza(a.pieza), p_version: texto(a.version, 10, 'version', { opcional: true }) }],
   paso: a => ['editor_paso', { p_pieza: pieza(a.pieza), p_texto: texto(a.texto, 300, 'texto') }],
   fin: a => {
@@ -37,6 +41,21 @@ export const ACCIONES = {
   },
   previa: a => ['editor_previa', { p_pieza: pieza(a.pieza) }],
   estilo: a => ['editor_estilo', { p_pieza: pieza(a.pieza) }],   // parte 17b: con qué estilo se edita (de la fila del Estudio)
+  // parte 30: los estilos de su espacio y lo que aprende de las correcciones
+  aprender: a => {
+    if (!Array.isArray(a.reglas) || a.reglas.length > 2) throw new Mal('«reglas» no vale.');
+    return ['editor_aprender', { p_pieza: pieza(a.pieza), p_reglas: a.reglas.map(r => ({ texto: texto(r && r.texto, 300, 'texto'), cita: texto(r && r.cita, 300, 'cita') })) }];
+  },
+  estilo_importar: a => {
+    const e = a.estilo || {};
+    return ['editor_estilo_importar', { p_estilo: { nombre: texto(e.nombre, 60, 'nombre'), formato: texto(e.formato, 10, 'formato'), descripcion: texto(e.descripcion, 2000, 'descripcion'), cuando: texto(e.cuando, 2000, 'cuando', { opcional: true }) || '', montaje: texto(e.montaje, 30000, 'montaje') } }];
+  },
+  estilo_pedido: () => ['editor_estilo_pedido', {}],
+  estilo_paso: a => ['editor_estilo_paso', { p_peticion: pieza(a.peticion), p_texto: texto(a.texto, 300, 'texto') }],
+  estilo_fin: a => {
+    if (a.estilo != null && (typeof a.estilo !== 'object' || Array.isArray(a.estilo))) throw new Mal('«estilo» no vale.');
+    return ['editor_estilo_fin', { p_peticion: pieza(a.peticion), p_estilo: a.estilo ?? null, p_error: texto(a.error, 1000, 'error', { opcional: true }) || '' }];
+  },
   previa_lista: a => {
     if (!['corte', 'montaje', 'final'].includes(a.tipo || 'final')) throw new Mal('«tipo»: corte, montaje o final.');
     const seg = a.seg == null ? null : Number(a.seg);

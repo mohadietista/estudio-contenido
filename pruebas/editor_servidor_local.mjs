@@ -55,6 +55,30 @@ const servidor = createServer(async (req, res) => {
       res.writeHead(r.status, { 'content-type': 'application/json' }); res.end(await r.text()); return;
     }
     if (url.pathname.startsWith('/subida/') && req.method === 'PUT') { subidas[url.pathname.slice('/subida/'.length)] = (await leer(req)).length; return json(res, 200, { Key: url.pathname }); }
+    if (url.pathname === '/_prueba/espacio_propio') {   // 0.16.0: el editor tiene su propio espacio, con dos cuentas de Instagram y un canal de YouTube
+      await db.exec(`insert into altas_permitidas (email, puede_crear_espacio) values ('editor@prueba.test', true) on conflict (email) do update set puede_crear_espacio = true`);
+      await como(E1);
+      const e = (await uno("select (crear_espacio('Mi espacio')).id as id")).id, cs = {};
+      for (const [pl, nom] of [['instagram', 'Cuenta Uno'], ['instagram', 'App Dos'], ['youtube', 'Mi canal']]) cs[nom] = (await uno('select (crear_canal($1, $2)).id as id', [e, { plataforma: pl, nombre: nom }])).id;
+      await fuera(); return json(res, 200, { espacio: e, canales: cs });
+    }
+    if (url.pathname === '/_prueba/mandar') {   // desde la app: elige cuenta, título e instrucciones, y «Mandar a editar»
+      const d = JSON.parse((await leer(req)).toString()); await como(E1);
+      if (d.canal) await db.query('update piezas set canal_id = $2 where id = $1', [d.pieza, d.canal]);
+      if (d.titulo) await db.query('update piezas set titulo = $2 where id = $1', [d.pieza, d.titulo]);
+      await db.query('select mandar_a_editar($1, null, $2)', [d.pieza, d.indicaciones]); await fuera(); return json(res, 200, {});
+    }
+    if (['/_prueba/estilo', '/_prueba/estilo_activo', '/_prueba/corregir'].includes(url.pathname)) {   // 0.17.0: como lo hace ella en la app
+      const d = JSON.parse((await leer(req)).toString()); await como(E1);
+      try {
+        if (url.pathname === '/_prueba/estilo') await db.query("select pedir_estilo($1, 'crear', null, $2)", [d.espacio, { formato: 'vertical', nombre: d.nombre, carpeta: d.carpeta }]);
+        else if (url.pathname === '/_prueba/corregir') await db.query('select corregir($1, $2)', [d.pieza, JSON.stringify([{ minuto: null, texto: d.texto }])]);
+        else { await db.query("select pedir_estilo($1, 'aprobar', $2, '{}')", [d.espacio, d.clave]); await db.query("select estilo_por_defecto($1, 'vertical', $2)", [d.canal, d.clave]); }
+      } finally { await fuera(); }
+      return json(res, 200, {});
+    }
+    if (url.pathname.startsWith('/_prueba/estilos/')) { const e = url.pathname.split('/').pop(); return json(res, 200, { estilos: (await db.query('select * from estilos where espacio_id = $1', [e])).rows, peticiones: (await db.query('select * from estilos_peticiones where espacio_id = $1 order by creado desc', [e])).rows }); }
+    if (url.pathname.startsWith('/_prueba/piezas/')) return json(res, 200, (await db.query('select * from piezas where espacio_id = $1 order by creado', [url.pathname.split('/').pop()])).rows);
     if (url.pathname === '/_prueba/encargar') {
       const { pieza } = JSON.parse((await leer(req)).toString() || '{}');
       await como(D1); await db.query("select asignar_editor($1, 'auto', $2)", [pieza, E1]); await db.query('select mandar_a_editar($1)', [pieza]); await fuera();

@@ -1,5 +1,6 @@
 """Las carpetas de Drive de la persona (la app «Google Drive para ordenador», en Mac y en Windows), creadas solas."""
 import os
+import shutil
 import string
 from pathlib import Path
 
@@ -36,15 +37,43 @@ def buscar():
     return vistos
 
 
-def preparar(raiz):
-    """Crea «Estudio/1 · Brutos», «2 · Editados para revisar» y «3 · Brutos ya usados» y devuelve sus rutas."""
+def preparar(raiz, carpeta=None):
+    """Crea «Estudio/1 · Brutos», «2 · Editados para revisar» y «3 · Brutos ya usados» y devuelve sus rutas. Con `carpeta`
+    (0.16.0: la clave «carpeta» de la configuración), esas tres van en esa carpeta de su Drive, compartida con los vídeos que
+    edita hablando con Claude, y lo que hubiera en «Estudio» se pasa allí."""
     raiz = Path(raiz)
     if not raiz.is_dir():
         raise RuntimeError(f"No encuentro la carpeta de Drive «{raiz}».")
-    rutas = {k: raiz / CARPETA / n for k, n in (("brutos", BRUTOS), ("editados", EDITADOS), ("usados", USADOS))}
+    nombre = str(carpeta or CARPETA)
+    if nombre in (".", "..") or "/" in nombre or "\\" in nombre:
+        raise RuntimeError(f"La carpeta de Drive «{nombre}» no vale: tiene que ser un nombre, sin barras.")
+    rutas = {k: raiz / nombre / n for k, n in (("brutos", BRUTOS), ("editados", EDITADOS), ("usados", USADOS))}
     for p in rutas.values():
         p.mkdir(parents=True, exist_ok=True)
+    if nombre != CARPETA and (raiz / CARPETA).is_dir():
+        _traer(raiz / CARPETA, rutas)
     return rutas
+
+
+def _traer(vieja, rutas):
+    """Lo que quedara en «Estudio», a la carpeta única. Solo mueve, sin pisar nada; las carpetas vacías se quitan y, si algo no
+    se puede mover (abierto, a medio subir), se queda y se prueba en la vuelta siguiente."""
+    for k, n in (("brutos", BRUTOS), ("editados", EDITADOS), ("usados", USADOS)):
+        d = vieja / n
+        if not d.is_dir():
+            continue
+        try:
+            for x in list(d.iterdir()):
+                if x.name.lower() in ("desktop.ini", ".ds_store"):
+                    continue
+                shutil.move(str(x), str(libre(rutas[k], x.name)))
+            d.rmdir()
+        except OSError:
+            continue
+    try:
+        vieja.rmdir()
+    except OSError:
+        pass
 
 
 def libre(carpeta, nombre):

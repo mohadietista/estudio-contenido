@@ -1279,7 +1279,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!S.estilos.some(e => e.estado === 'borrador'), 'apagado: no ve ningún borrador');
   ok(/Ese estilo no está disponible|<h1>Estilos de edición/.test(await ver('#/estilos/' + suyo.clave)), '… y con el enlace, vuelve a la galería');
   // las carpetas: la del editor que la edita
-  ok(!/súbelo a «1 · Brutos ESTUDIO» en Drive/.test(fuente) && /'«Estudio\/1 · Brutos»' : '«1 · Brutos ESTUDIO»'/.test(fuente), 'la carpeta de brutos, la del editor que la edita (instalado o el de siempre)');
+  ok(!/súbelo a «1 · Brutos ESTUDIO» en Drive/.test(fuente) && /'«1 · Brutos»' : '«1 · Brutos ESTUDIO»'/.test(fuente), 'la carpeta de brutos, la del editor que la edita (instalado o el de siempre)');
   await entra('u-moha'); await datos.pedirEstilo(esp, 'descartar', 'lista', { peticion: (S.peticiones || []).find(x => x.accion === 'mejorar' && x.clave === 'lista' && x.estado === 'hecha' && !(x.resultado || {}).decision).id });
   datos.hacerPeticionesDemo(); await entra('u-moha');
 }

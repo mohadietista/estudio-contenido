@@ -6,6 +6,7 @@
   bucle    la vuelta cada 15 s (lo que lanza el arranque)
   vuelta   una sola vuelta (para probar)
   estado   qué tiene configurado este ordenador
+  estilos CARPETA  carga en tu espacio los estilos escritos en esa carpeta (.md), como borrador
   desinstalar  quita el arranque y el token (los vídeos se quedan); luego, quita el ordenador en la app
 
 Para el instalador (0.15.0):
@@ -16,8 +17,9 @@ Para el instalador (0.15.0):
 """
 import argparse
 import sys
+from pathlib import Path
 
-from . import VERSION, arranque, drive, llavero
+from . import VERSION, arranque, drive, estilos, llavero
 from .bucle import Editor, configuracion
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio
 from .sistema import carpeta_propia, carpeta_registros, escribir_json, nombre_ordenador, nombre_sistema
@@ -38,8 +40,11 @@ def instalar(a, salida=print):
         salida(f"No se ha podido: {e}")
         return 1
     llavero.guardar(datos["token"])
-    carpetas = drive.preparar(raices[0])
+    carpeta = configuracion().get("carpeta")   # la carpeta única, si la tenía: volver a vincular no la pierde
+    carpetas = drive.preparar(raices[0], carpeta)
     cfg = {"url": url, "drive": raices[0], "ordenador": datos.get("ordenador"), "nombre": a.nombre or nombre_ordenador(), "version": VERSION}
+    if carpeta:
+        cfg["carpeta"] = carpeta
     for k in ("python_transcribir", "ffmpeg", "ffprobe"):
         if getattr(a, k, None):
             cfg[k] = getattr(a, k)
@@ -68,6 +73,8 @@ def main(argv=None, salida=print):
     c.add_argument("--ffmpeg")
     c.add_argument("--ffprobe")
     c.add_argument("--python-transcribir", dest="python_transcribir")
+    es = sub.add_parser("estilos")
+    es.add_argument("carpeta")
     sub.add_parser("drives")
     sub.add_parser("instalado")
     sub.add_parser("arrancar")
@@ -93,6 +100,16 @@ def main(argv=None, salida=print):
         cfg = configuracion()
         salida(f"Editor automático {VERSION} · {nombre_sistema()}\n  configuración: {carpeta_propia() / 'config.json'}\n  registros: {carpeta_registros()}\n"
                f"  Drive: {cfg.get('drive') or '(sin instalar)'}\n  token en el llavero: {'sí' if llavero.leer() else 'no'}")
+        return 0
+    if a.orden == "estilos":
+        for f in sorted(Path(a.carpeta).glob("*.md")):
+            try:
+                e = estilos.leer(f)
+                clave = Cliente(configuracion().get("url") or URL_FUNCION, llavero.leer()).estilo_importar(e)
+            except (ErrorEstudio, RuntimeError) as x:
+                salida(f"No se ha podido cargar «{f.stem}»: {x}")
+                return 1
+            salida(f"«{e['nombre']}»: " + ("cargado como borrador; apruébalo en la app." if clave else "ya estaba, no lo he tocado."))
         return 0
     if a.orden == "drives":
         for r in drive.buscar():
