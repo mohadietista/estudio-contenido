@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 tmp = Path(tempfile.mkdtemp(prefix="estudio-consultas-"))
-os.environ.update(ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ESPACIOS="E1", ESTUDIO_ENTRADA=str(tmp / "entrada"), ESTUDIO_LOG=str(tmp / "log"))
+os.environ.update(ESTUDIO_CACHE=str(tmp / "cache"), ESTUDIO_ESPACIOS="E1", ESTUDIO_DRIVE=str(tmp / "sin-drive"), ESTUDIO_ENTRADA=str(tmp / "entrada"), ESTUDIO_LOG=str(tmp / "log"))
 (tmp / "cache").mkdir(); (tmp / "entrada").mkdir()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "trabajador"))
 import estudio_trabajador as T  # noqa: E402

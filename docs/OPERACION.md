@@ -65,6 +65,12 @@ Ver lo último: `tail -50 ~/Library/Logs/estudio-trabajador.log`.
   registro), la ficha ya tiene 4, o Drive aún la está subiendo.
 - Qué carpeta es de qué vídeo y qué miniaturas han entrado: `carpetas-videos.json` y `miniaturas-vistas.json`, en la caché del trabajador.
 
+### «5 · Subidos» (0.25.0)
+- El Mac mira cada 2 minutos. Qué ha movido y de dónde venía: `subidos-drive.json`, en la caché del trabajador. El registro lo cuenta con `subidos:`.
+- Una publicada no se mueve si le falta una red, si se está editando, si no se sabe cuál es su carpeta de la 4 (dos con el mismo título) o si
+  su sitio en la 5 ya está ocupado. La carpeta se reconoce por el enlace de la ficha, el título o el día, la hora y tres palabras.
+- La cuenta es el **nombre del canal**: el de YouTube y el de Instagram de la misma marca tienen que llamarse igual para ir a la misma carpeta.
+
 ### Drive no sincroniza
 - Los brutos no llegan a «1 · Brutos ESTUDIO» en el Mac, o se quedan «Subiéndose». El trabajador espera a que un archivo
   termine de subir antes de recogerlo; si Drive está parado, no recoge nada y no rompe nada.

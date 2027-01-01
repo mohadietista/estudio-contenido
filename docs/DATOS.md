@@ -120,6 +120,7 @@ La tabla central: cada pieza de contenido (reel, vídeo largo, carrusel o clip).
 | pieza_madre | id | Preparado, aún sin uso en la app: enlaza la versión para otro canal con la pieza original. | 5 |
 | origen | texto (único) | Ruta de la ficha de la app anterior de la que vino (traspaso); vacío = creada en ConteniOS. Sirve para repetir el traspaso sin duplicar. | 6 |
 | publicado_url | texto (https) | Enlace a la publicación. | 6 |
+| subido | lista de redes | Dónde está ya subida. Vacía en una «publicada»: en todas. Solo el dueño. | 27 |
 | editar | texto | Estado de la edición automática: `pedido`, `editando`, `corregir`, `hecho`, `dudas`, `error`, `espera`, `aprobado`; vacío = no está en el editor automático. | 8 |
 | estilo | texto (máx. 40, parte 10) | Estilo de edición elegido. | 8 |
 | editar_pedido | fecha y hora | Cuándo se mandó a editar (o a corregir). | 8 |

@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.24.0';
-import { ico, redIco } from './iconos.js?v=0.24.0';
-import { crearBorradores, igual } from './borradores.js?v=0.24.0';
-import { crearMemoria } from './memoria.js?v=0.24.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.24.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.25.0';
+import { ico, redIco } from './iconos.js?v=0.25.0';
+import { crearBorradores, igual } from './borradores.js?v=0.25.0';
+import { crearMemoria } from './memoria.js?v=0.25.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.25.0';
 
-export const VERSION = '0.24.0';
+export const VERSION = '0.25.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -740,9 +740,12 @@ const COLUMNAS = [
 ];
 const fechaCorta = p => p.fecha ? `${fecha(p.fecha, { weekday: 'short' }).replace('.', '')} ${new Date(p.fecha + 'T12:00').getDate()}${p.hora ? ' · ' + p.hora : ''}` : '';
 const avQuien = p => p.asignado_claude ? avClaude() : p.asignado_a ? avatar(p.asignado_a) : '<span class="av sin" title="Sin asignar">–</span>';
+// 0.25.0 · en qué redes falta una pieza que ya está en alguna
+const nombreRed = r => (REDES.find(x => x.id === r) || {}).nombre || r;
+const faltaTxt = p => { const f = ['listo', 'programado', 'publicado'].includes(p.fase) ? faltaEn(p) : []; return f.length > 1 ? `Faltan ${f.length} redes` : f.length ? `Falta ${nombreRed(f[0])}` : ''; };
 function tarjeta(p, unaFase) {
   const mini = (p.miniaturas || []).find(m => m.elegida), miniSrc = mini && (mini.ruta ? (S.miniUrls || {})[mini.ruta] : null);
-  return `<a class="nc${miniSrc ? ' con-mini' : ''}" href="#/pieza/${p.id}">${miniSrc ? `<img class="nc-mini" src="${esc(miniSrc)}" alt="" loading="lazy">` : ''}<div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}</div>
+  return `<a class="nc${miniSrc ? ' con-mini' : ''}" href="#/pieza/${p.id}">${miniSrc ? `<img class="nc-mini" src="${esc(miniSrc)}" alt="" loading="lazy">` : ''}<div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${faltaTxt(p) ? `<span class="pill rosa">${esc(faltaTxt(p))}</span>` : ''}</div>
     <div class="nt">${esc(p.titulo)}</div><div class="nm">${avQuien(p)}<span class="nf">${esc(fechaCorta(p))}</span></div></a>`;
 }
 function vistaTablero() {
@@ -1071,7 +1074,7 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   const bTab = (t, txt, prim = true, ir = '', solo = false) => `<button class="btn sm${prim ? ' primary' : ''}" data-act="tab" data-t="${esc(t)}"${ir ? ` data-ir="${esc(ir)}"` : ''}${solo ? ' data-solo="1"' : ''}>${esc(txt)}</button>`;
   // ¿la última versión es posterior a las correcciones? (con la ficha a medio cargar no se sabe: no se dice)
   const subidaTras = !prov && p.version_actual > Math.max(0, ...p.correcciones.map(c => c.version || 0));
-  let toca = null; // [icono, título, detalle, botones, tono]
+  let subidaHtml = ''; let toca = null; // [icono, título, detalle, botones, tono]
   if (revisa) toca = ['eye', `Te toca revisar la versión ${p.version_actual}`, carr ? 'Mira el diseño y apunta lo que cambiarías, o apruébalo.' : 'Pulsa «Corregir aquí» en cada minuto que quieras cambiar, o apruébala.', bTab('edicion', 'Revisar', true, '#btn-corr'), ''];
   else if (dueno && ['dudas', 'error'].includes(p.editar) && carr && p.carrusel) toca = ['info', p.editar === 'dudas' ? 'El carrusel no se ha podido montar' : 'El montaje del carrusel no terminó', p.editor_dudas || '',
     (p.carrusel.tipo === 'frase' ? `<button class="btn sm primary" data-act="carr-rehacer" data-negro="1">${ico('file')}Hacerlo en texto negro</button>` : '')
@@ -1095,6 +1098,8 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
     toca = ['check', `${faseNombre(p.fase)}${p.version_actual ? ` · aprobada en la versión ${p.version_actual}` : ''}`, cuando,
       (p.publicado_url ? `<a class="btn sm" href="${esc(p.publicado_url)}" target="_blank" rel="noopener noreferrer">${ico('link')}Ver la publicación</a>` : '')
       + (dueno && !pub ? `<button class="btn sm primary" data-act="publicada">${ico('check')}Marcar como publicada</button>` : ''), 'ok'];
+    // 0.25.0 (parte 27) · una casilla por red; sin la parte 27 no llega «subido» y no se enseñan
+    if (dueno && Array.isArray(p.subido) && (p.redes || []).length) subidaHtml = casillasSubida(p);
   }
   else if (p.asignado_a && !p.asignado_claude && faseAntes(p.fase, 'para_revisar')) {
     const quien = nombreEditor(p), conBruto = p.bruto_ruta || p.bruto_url;
@@ -1112,7 +1117,7 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
   else if (editaFicha && ['idea', 'guion'].includes(p.fase)) toca = ['file', p.fase === 'idea' ? 'Es una idea' : 'En guion', [p.idea, p.guion_gancho, p.guion_desarrollo].some(x => (x || '').trim()) ? 'Sigue con el guion cuando quieras.' : 'Todavía no tiene nada escrito: empieza por la idea y el gancho.', bTab('guion', 'Escribir el guion'), ''];
   else if (p.fase === 'por_grabar' && hayTextoGuion(p)) toca = ['file', 'Por grabar', 'El guion entero y en grande, para leerlo mientras grabas.', `<a class="btn primary" href="#/guion/${esc(id)}">Leer guion</a>`, ''];
   else if (r === 'colaborador' && !editaFicha) toca = ['eye', 'Solo lectura', carr ? 'Puedes escribir en el chat de la pieza.' : 'Puedes subir el bruto y escribir en el chat de la pieza.', '', ''];
-  const tocaHtml = toca ? `<div class="toca ${toca[4]}"><span class="toca-ic">${ico(toca[0])}</span><div class="grow"><b>${esc(toca[1])}</b>${toca[2] ? `<span>${esc(toca[2])}</span>` : ''}</div>${toca[3] ? `<div class="toca-bt">${toca[3]}</div>` : ''}</div>` : '';
+  const tocaHtml = toca ? `<div class="toca ${toca[4]}"><span class="toca-ic">${ico(toca[0])}</span><div class="grow"><b>${esc(toca[1])}</b>${toca[2] ? `<span>${esc(toca[2])}</span>` : ''}</div>${toca[3] ? `<div class="toca-bt">${toca[3]}</div>` : ''}${subidaHtml}</div>` : '';
 
   // Vídeo: el editado (o la previa del Mac) con «Corregir aquí»; en el ordenador va en su columna, en el móvil dentro de Edición
   const ancho = matchMedia('(min-width: 1000px)').matches;   // en el ordenador, el vídeo en su columna
@@ -2505,7 +2510,8 @@ function enlazarApp(app) {
     if (d.carrOn != null || d.carrHueco != null) guardarCarr(el);
     if (d.clipFormato != null) guardarClip(el);
     if (d.clipI != null) { guardarClip(el); const t = $('.clips-txt'); if (t) t.textContent = `Hacer estos clips (${$$('[data-clip-i]').filter(y => y.checked && !y.disabled).length})`; }
-    if (d.red) guardarCampo(ctx, 'redes', $$('[data-red]:checked', el.closest('.redes')).map(x => x.dataset.red));
+    if (d.subida) { const r = d.subida, hay = subidaEn(p).filter(x => x !== r); guardarSubida(p, el.checked ? [...hay, r] : hay); return; }
+    if (d.red) { const rs = $$('[data-red]:checked', el.closest('.redes')).map(x => x.dataset.red); if (esDueno() && (p.subido || []).length && ['listo', 'programado'].includes(p.fase)) guardarSubida(p, p.subido, rs); else guardarCampo(ctx, 'redes', rs); }
     else if (d.campo && CAMPOS_TEXTO.includes(d.campo)) { anota(ctx, d.campo, el.value); guardarTexto(ctx, d.campo); }
     else if (d.campo) guardarCampo(ctx, d.campo, el.value);
     else if (d.actChange === 'mini-subir') subirMini(el, ctx, p);
@@ -2622,6 +2628,16 @@ async function indicacionesAlDia(ctx) {
 function guardarCampo(ctx, campo, valor) {
   const v = ['fecha', 'hora', 'canal_id', 'estilo'].includes(campo) ? (valor || null) : valor;
   return alMomento(ctx.id, p => ({ ...p, [campo]: v }), campo === 'fecha' ? s => datos.moverPieza(ctx.id, v, undefined, s) : campo === 'hora' ? s => datos.moverPieza(ctx.id, undefined, v, s) : s => datos.actualizarPieza(ctx.id, { [campo]: valor }, s), { campos: [campo], reintenta: () => guardarCampo(ctx, campo, valor) }).then(si => { if (si) toast('Guardado'); return si; });
+}
+// 0.25.0 · dónde está ya subida. Con todas las redes, publicada; sin ninguna, vuelve a «Listo». Con alguna, la fase no cambia
+const subidaEn = p => (p.fase === 'publicado' && !(p.subido || []).length ? [...(p.redes || [])] : (p.subido || []));
+const casillasSubida = p => `<div class="ya-subida"><span class="ya-subida-t">Ya subida en</span><div class="redes">${p.redes.map(r => `<label>${redIco(r)}<input type="checkbox" data-subida="${esc(r)}" ${subidaEn(p).includes(r) ? 'checked' : ''}>${esc(nombreRed(r))}</label>`).join('')}</div></div>`;
+// Siempre desde lo guardado más lo que se acaba de tocar, nunca leyendo las casillas de la pantalla. `redes`: si lo que cambia son sus redes
+function guardarSubida(p, subido, redes) {
+  const rs = redes || p.redes || [], s = subido.filter(r => rs.includes(r)), todas = s.length > 0 && rs.every(r => s.includes(r));
+  const c = { subido: s, fase: todas ? 'publicado' : !s.length && p.fase === 'publicado' ? 'listo' : p.fase, ...(redes ? { redes } : {}) }, antes = Object.fromEntries(Object.keys(c).map(k => [k, p[k]]));
+  const poner = v => alMomento(p.id, x => ({ ...x, ...v }), () => datos.actualizarPieza(p.id, v), { campos: Object.keys(v) });
+  return poner(c).then(si => { if (si) { if (c.fase === 'publicado' && p.fase !== 'publicado') toast('Subida en todas: publicada', 0, { txt: 'Deshacer', fn: () => poner(antes) }); else toast('Guardado'); } return si; });
 }
 const verValor = v => Array.isArray(v) ? v.map(x => (x.elegido || x.elegida ? '• ' : '– ') + (x.texto || x.nota || x.url || 'sin texto')).join('\n') || 'Nada' : v || 'Vacío';
 function estadoHtml(campo, d, lento) {
@@ -2899,7 +2915,7 @@ async function onClick(b) {
     case 'rechazar-inv': if (await preguntar('¿Rechazar esta invitación?', 'Rechazar', true)) return accion(b, () => datos.rechazarInvitacion(b.dataset.id), 'Invitación rechazada'); return;
     case 'subir-bruto': { const v = $('#bruto').value, ctx = S.ctx; return accion(b, async () => { await datos.subirBruto(id, v); soltarSueltos(ctx, 'bruto'); }, 'Bruto guardado'); }
     case 'usar-muestra': $('#editado').value = 'demo/muestra.mp4'; $('#editado').dispatchEvent(new Event('input')); $('#nota-ed').focus(); return;
-    case 'publicada': { const antes = S.pieza.fase, f0 = S.pieza.fecha; const poner = f => alMomento(id, p => ({ ...p, fase: f }), () => datos.actualizarPieza(id, { fase: f }), { campos: ['fase'] }); if (!(await poner('publicado'))) return;
+    case 'publicada': { const P0 = S.pieza, antes = P0.fase, f0 = P0.fecha, redes0 = P0.subido, poner = f => { const c = { fase: f, ...(Array.isArray(redes0) ? { subido: f === 'publicado' ? [...(P0.redes || [])] : redes0 } : {}) }; return alMomento(id, p => ({ ...p, ...c }), () => datos.actualizarPieza(id, c), { campos: Object.keys(c) }); }; if (!(await poner('publicado'))) return;
       return toast(f0 && f0 > hoyIso() ? `Publicada hoy (estaba para el ${fecha(f0, { weekday: 'long', day: 'numeric' })})` : 'Marcada como publicada', 0, { txt: 'Deshacer', fn: () => poner(antes) }); }
     case 'subir-y-mandar': {
       const url = $('#editado').value.trim(), nota = $('#nota-ed').value, ctx = S.ctx; if (!url) { toast('Pega el enlace del editado', 1); return; }

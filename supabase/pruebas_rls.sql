@@ -1246,6 +1246,15 @@ insert into resultado values ('guardar un campo: … y no se ha tocado', (select
 insert into resultado values ('parte 25: sin sesión, ninguna de sus funciones', not has_function_privilege('anon', 'guardar_campo(uuid, text, jsonb, jsonb)', 'execute') and not has_function_privilege('anon', 'que_funciona(uuid)', 'execute')
   and not has_function_privilege('anon', 'cambiar_mi_nombre(text)', 'execute') and not has_function_privilege('anon', 'puedo_crear_espacio()', 'execute') and not has_function_privilege('authenticated', '_atendido(uuid)', 'execute'));
 
+-- Parte 27 · en qué redes está subida: solo lo marca el dueño
+reset role; select set_config('request.jwt.claims', '', true);
+update piezas set fase = 'idea', creado_por = '00000000-0000-0000-0000-0000000000c1' where id = (select v from ids where k='p25b');
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('parte 27: un colaborador no marca las redes ni en su idea', pg_temp.falla(format('update piezas set subido = array[''instagram''] where id = %L', (select v from ids where k='p25b'))));
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+update piezas set subido = array['instagram'] where id = (select v from ids where k='p25b');
+insert into resultado values ('parte 27: el dueño, sí', (select subido = array['instagram'] from piezas where id = (select v from ids where k='p25b')));
+insert into resultado values ('parte 27: una red inventada, no', pg_temp.falla(format('update piezas set subido = array[''otra''] where id = %L', (select v from ids where k='p25b'))));
 reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
 do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',

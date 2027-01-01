@@ -29,6 +29,8 @@ export const ESTILOS = [['', 'Que lo decida el editor'], ['natural', 'Natural'],
 export const ordenCola = ps => ps.filter(p => ['pedido', 'corregir'].includes(p.editar))
   .sort((a, b) => ((a.orden_edicion == null) - (b.orden_edicion == null)) || ((a.orden_edicion || 0) - (b.orden_edicion || 0))
     || String(a.fecha || '9999').localeCompare(String(b.fecha || '9999')) || String(a.editar_pedido || '').localeCompare(String(b.editar_pedido || '')));
+// 0.25.0 (parte 27) · en qué redes falta. Publicada sin ninguna apuntada es de antes de las casillas: no falta nada
+export const faltaEn = p => ((p.subido || []).length ? (p.redes || []).filter(r => !p.subido.includes(r)) : []);
 export const ROLES = { dueno: 'Dueño', editor: 'Editor', colaborador: 'Colaborador' };
 // Permisos por miembro (decisión de Moha, 20-12-2026): el rol pone los valores por defecto y el dueño enciende o apaga
 // cada interruptor en Equipo. Para añadir uno: ponerlo aquí, en PERMISOS_DEFECTO y en supabase/parte2_permisos.sql (tiene_permiso).
@@ -49,7 +51,7 @@ const ORDEN_FASE = Object.fromEntries(FASES.map((f, i) => [f.id, i]));
 export const faseAntes = (a, b) => ORDEN_FASE[a] < ORDEN_FASE[b];
 
 // Campos de una pieza que puede cambiar el dueño directamente (lo demás va por acciones: subir, corregir, aprobar…)
-const CAMPOS_DUENO = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url', 'estilo'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
+const CAMPOS_DUENO = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 'fase', 'fecha', 'hora', 'redes', 'subido', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta', 'indicaciones', 'bruto_url', 'publicado_url', 'estilo'];   // publicado_url: como en Supabase (el dueño puede; lo pone también el trabajador)
 // Lo que puede cambiar un colaborador en una idea suya mientras sigue en «Idea»
 const MINI_DEMO = {};   // 0.14.1: las miniaturas del modo de prueba, solo en memoria
 const CAMPOS_IDEA = ['titulos', 'miniaturas', 'titulo', 'formato', 'canal_id', 'redes', 'idea', 'guion_gancho', 'guion_desarrollo', 'guion_cta'];
@@ -205,7 +207,7 @@ function semillaDemo() {
       reparto: { 1: { tipo: 'persona', usuario_id: 'u-ayman' }, 3: { tipo: 'persona', usuario_id: 'u-ayman' }, 5: { tipo: 'persona', usuario_id: 'u-ayman' }, defecto: { tipo: 'claude' } } }),
   ];
   const p = (o) => ({
-    id: uid(), espacio_id: E, canal_id: C_IG, pieza_madre: null, titulo: '', formato: 'reel', fase: 'idea', fecha: null, hora: null, redes: ['instagram', 'shorts'],
+    id: uid(), espacio_id: E, canal_id: C_IG, pieza_madre: null, titulo: '', formato: 'reel', fase: 'idea', fecha: null, hora: null, redes: ['instagram', 'shorts'], subido: [],
     idea: '', guion_gancho: '', guion_desarrollo: '', guion_cta: '', indicaciones: '', asignado_a: null, asignado_claude: false,
     bruto_url: null, editado_url: null, version_actual: 0, creado_por: 'u-moha', creado: ahora(), actualizado: ahora(), ...o,
   });

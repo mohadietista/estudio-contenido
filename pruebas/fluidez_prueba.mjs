@@ -5,6 +5,7 @@ import { abrirChrome, servir, datosBanco, hayChrome, espera, versiones } from '.
 if (!hayChrome()) { console.log('Sin Chrome: esta prueba se salta (ESTUDIO_CHROME=<ruta>).'); process.exit(0); }
 const solo = process.env.SOLO, db0 = await datosBanco(120), F = db0.ficha; delete db0.ficha;
 db0.piezas.push({ ...db0.piezas.find(p => p.id === F), id: 'pz-G', titulo: 'Pieza para escribir', fase: 'guion', formato: 'reel', editado_url: null, version_actual: 0, idea: 'la idea', guion_gancho: 'el gancho' });
+db0.piezas.push({ ...db0.piezas.find(p => p.id === F), id: 'pz-S', titulo: 'Pieza para subir', fase: 'programado', formato: 'reel', redes: ['instagram', 'shorts'], subido: [] });
 const [VER, NUEVA] = versiones();
 const s = await servir(), chrome = await abrirChrome(), res = [];
 const otraVez = [];
@@ -57,6 +58,21 @@ const T = [
       const ahora = await x.p.js(`JSON.stringify([document.querySelector('.pmeta').textContent, document.querySelectorAll('#corrs .pend li').length, document.querySelector('[data-campo=fase]').value])`); x.ok(ahora === antes, `${q}: queda ${ahora}`); }
     x.ok(await x.p.js(`document.querySelector('[data-campo=fecha]').value`) !== '2030-01-01', 'la fecha del campo no vuelve'); await x.p.js(`document.querySelector('[data-t=chat]').click(); document.querySelector('#chtx').value = 'HOLA'; document.querySelector('.chin [data-act=enviar]:not([data-claude])').click()`); await espera(400); x.ok(await x.p.js(`document.querySelector('#chtx').value`) === 'HOLA' && await x.p.js(`!document.querySelector('.msg.enviando')`), 'el mensaje no vuelve a la caja');
     await x.falla('null'); await x.ir('#/tablero'); x.ok(await x.p.js(`__estudio.S.piezas.find(p => p.id === '${F}').fase`) === 'para_revisar', 'en las listas sigue cambiada'); }),
+  () => caso('3 · «Ya subida en»: las casillas dicen siempre lo guardado', async x => {
+    await x.abrir('#/pieza/pz-S', '[data-subida]');
+    const ve = () => x.p.js(`[...document.querySelectorAll('[data-subida]')].filter(e => e.checked).map(e => e.dataset.subida).join()`), hay = () => x.p.js(`(() => { const p = __red.db.piezas.find(p => p.id === 'pz-S'); return p.fase + ':' + p.subido.join(); })()`);
+    const pulsa = async q => { await x.p.js(`document.querySelector('${q}').click()`); await espera(500); }, mira = async (v, h, m) => { const a = await ve(), b = await hay(); x.ok(a === v && b === h, `${m}: se ve «${a}» y está «${b}»`); };
+    await mira('', 'programado:', 'al abrir');
+    await pulsa('[data-act=publicada]'); await mira('instagram,shorts', 'publicado:instagram,shorts', 'publicada');
+    await pulsa('.toast button'); await mira('', 'programado:', 'deshacer');
+    await pulsa('[data-subida=instagram]'); await mira('instagram', 'programado:instagram', 'una');
+    await pulsa('[data-act=publicada]'); await mira('instagram,shorts', 'publicado:instagram,shorts', 'una y publicada');
+    await pulsa('[data-subida=shorts]'); await mira('instagram', 'publicado:instagram', 'quitar una');
+    await pulsa('[data-subida=instagram]'); await mira('', 'listo:', 'quitar todas');
+    await pulsa('[data-act=publicada]'); await pulsa('[data-subida=instagram]'); await mira('shorts', 'publicado:shorts', 'publicada y quitar una');
+    await pulsa('[data-subida=shorts]'); await pulsa('[data-subida=instagram]'); await pulsa('[data-subida=shorts]'); await mira('instagram,shorts', 'publicado:instagram,shorts', 'todas, una a una');
+    await pulsa('.toast button'); await mira('instagram', 'listo:instagram', 'deshacer desde las casillas');
+    await x.p.js(`document.querySelectorAll('details').forEach(d => { d.open = true; })`); await pulsa('[data-red=shorts]'); await mira('instagram', 'publicado:instagram', 'si se quita la red que faltaba, publicada'); }),
   () => caso('3 · mover de día en el calendario se ve al momento y vuelve si falla', async x => {
     await x.abrir('#/calendario'); await x.lento(700); const m = `document.querySelector('[data-act=mover]')`, id = await x.p.js(`${m}.dataset.id`), era = await x.p.js(`${m}.closest('.dia').dataset.dia`), otro = await x.p.js(`[...document.querySelectorAll('.dia')].map(d => d.dataset.dia).find(d => d !== '${era}')`);
     const pasa = () => x.p.js(`new Promise(r => { document.querySelector('[data-act=mover][data-id="${id}"]').click(); document.querySelector('#m-fecha').value = '${otro}'; document.querySelector('#m-ok').click(); setTimeout(() => r(document.querySelector('[data-act=mover][data-id="${id}"]').closest('.dia').dataset.dia), 60); })`);

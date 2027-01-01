@@ -579,6 +579,11 @@ def vuelta(sb, lanzar_trabajo=None, lanzar_chat=None, lanzar_respaldo=None, lanz
             recoger_miniaturas(sb)
         except Exception as e:   # noqa: BLE001  nunca para la vuelta
             log_una_vez(f"miniaturas:{type(e).__name__}:{str(e)[:80]}", f"miniaturas: {e!r}")
+    if _toca(CACHE / "subidos.mira", 120):   # 0.25.0: lo publicado, a «5 · Subidos» por cuentas
+        try:
+            ordenar_subidos(sb)
+        except Exception as e:   # noqa: BLE001  nunca para la vuelta
+            log_una_vez(f"subidos:{type(e).__name__}:{str(e)[:80]}", f"subidos: {e!r}")
     if _toca(CACHE / "docs.mira", 3600):   # la documentación del Estudio, también en la bóveda (Moha, 21-12-2026)
         try:
             copiar_documentacion()
@@ -973,6 +978,30 @@ def _cambiar_miniaturas(sb, pid, f):
         if sb.cambiar_si("piezas", {"miniaturas": ms}, f"id=eq.{pid}&actualizado=eq.{urllib.parse.quote(str(fila.get('actualizado')))}"):
             return True
     raise RuntimeError("la ficha está cambiando: se prueba en la próxima vuelta")
+
+
+def ordenar_subidos(sb, forzar=False):
+    """0.25.0 · Lo publicado en todas sus redes pasa de la 2 y la 4 a «5 · Subidos/<cuenta>» (subidos.py). Solo se leen las piezas si
+    ha cambiado alguna o lo que hay en esas carpetas: una consulta de una línea cada 2 minutos."""
+    import subidos   # noqa: PLC0415
+    base = EDITADOS_DRIVE.parent
+    if not EDITADOS_DRIVE.is_dir():
+        return 0
+    marcas, n = _json_cache("subidos-marcas.json"), 0
+    hay = "|".join(sorted(x.name for d in (EDITADOS_DRIVE, subidos.carpeta_4(base)) if d for x in d.iterdir()))
+    for e in mis_espacios(sb):
+        ult = sb.consulta("piezas", f"select=actualizado&espacio_id=eq.{e}&order=actualizado.desc&limit=1")
+        firma = hashlib.sha1(f"{(ult or [{}])[0].get('actualizado')}|{hay}".encode()).hexdigest()
+        if not forzar and marcas.get(e) == firma:
+            continue
+        # sin la parte 27 no existe «subido»: con select=* se sigue igual y manda solo la fase
+        ps = sb.consulta("piezas", f"select=*&espacio_id=eq.{e}&borrado=is.null&fase=in.(listo,programado,publicado)&order=actualizado.desc&limit=150")
+        movidas, repetir = subidos.ordenar(ps, sb.leer("canales", "id,nombre", espacio_id=e), base, EDITADOS_DRIVE, _json_cache("subidos-drive.json"),
+                                           lambda pid, x: _json_apunta("subidos-drive.json", {pid: x}), _id_drive, log)
+        n += movidas
+        if not repetir and not movidas:   # si ha movido algo, las carpetas han cambiado: se mira otra vez y entonces se apunta
+            _json_apunta("subidos-marcas.json", {e: firma})
+    return n
 
 
 def recoger_miniaturas(sb):
@@ -2366,7 +2395,10 @@ def editado_local(sb, p):
         if vs:
             return vs[-1]
     solo = videos_en_carpeta(p, ed)   # 0.22.0: el único vídeo de su carpeta, aunque se llame de otra forma
-    return solo[0] if len(solo) == 1 else None
+    if len(solo) == 1:
+        return solo[0]
+    import subidos   # noqa: PLC0415
+    return subidos.video_subido(p, ed.parent, _json_cache("subidos-drive.json"), _id_drive)   # 0.25.0: ya publicado
 
 
 def _duracion(video):
@@ -3276,13 +3308,14 @@ def emparejar_publicadas(piezas, pubs):
     out, usados = {}, set()
 
     def real_video(v):
-        return dict(estado=v["estado"], fecha=v.get("fecha"), hora=v.get("hora"), url=v.get("url"), claves=[v["id"]])
+        return dict(estado=v["estado"], fecha=v.get("fecha"), hora=v.get("hora"), url=v.get("url"), claves=[v["id"]], redes=["youtube"])
 
     def real_clip(c):
         redes = c.get("redes") or {}
         ig, yt = redes.get("instagram") or {}, redes.get("youtube") or {}
         claves = [k for k in (ig_clave(ig.get("url")), yt_id(yt.get("url"))) if k]
-        return dict(estado=c["estado"], fecha=c.get("fecha"), hora=c.get("hora"), url=ig.get("url") or yt.get("url"), claves=claves)
+        return dict(estado=c["estado"], fecha=c.get("fecha"), hora=c.get("hora"), url=ig.get("url") or yt.get("url"), claves=claves,
+                    redes=[r for r, x in (("instagram", ig), ("shorts", yt)) if x.get("url")])
 
     vivas = [p for p in piezas if not p.get("borrado")]
     # 1. Las que vinieron de la bóveda: lo que la Panel ya emparejó a su ficha
@@ -3290,7 +3323,8 @@ def emparejar_publicadas(piezas, pubs):
         r = emp.get(p.get("origen") or "")
         if r and r.get("estado") in ("programado", "publicado"):
             claves = [k for k in (r.get("id"), ig_clave(r.get("url_instagram")), yt_id(r.get("url_youtube")), clave_de_url(r.get("url"))) if k]
-            out[p["id"]] = dict(estado=r["estado"], fecha=r.get("fecha"), hora=r.get("hora"), url=r.get("url"), claves=list(dict.fromkeys(claves)))
+            out[p["id"]] = dict(estado=r["estado"], fecha=r.get("fecha"), hora=r.get("hora"), url=r.get("url"), claves=list(dict.fromkeys(claves)),
+                                redes=["youtube"] if p.get("formato") == "largo" else [x for x, u in (("instagram", r.get("url_instagram")), ("shorts", r.get("url_youtube"))) if u])
             usados.update(claves)
     libres = [p for p in vivas if p["id"] not in out]
     # 2. Vídeos largos: por su enlace o su título; después, el único de su día
@@ -3332,6 +3366,11 @@ def cambios_de_publicadas(p, real):
     f, e = p.get("fase") or "idea", real.get("estado")
     if e in ORDEN_FASES and f in ORDEN_FASES and ORDEN_FASES.index(f) < ORDEN_FASES.index(e):
         c["fase"] = e
+    # 0.25.0 (parte 27): dónde se sabe que está. Nunca en una que ya estaba publicada sin apuntar redes: esa cuenta como subida en todas
+    if e == "publicado" and p.get("subido") is not None and (f != "publicado" or p["subido"]):
+        mas = [r for r in real.get("redes") or [] if r in (p.get("redes") or []) and r not in p["subido"]]
+        if mas:
+            c["subido"] = [*p["subido"], *mas]
     if e == "publicado" and not p.get("publicado_url") and real.get("url"):
         c["publicado_url"] = real["url"]
     if not p.get("fecha") and real.get("fecha"):
@@ -3434,7 +3473,12 @@ def sincronizar_metricas(sb, forzar=False, probar=False):
     esp = metricas_espacio(sb)
     if not esp:
         return "sin espacio para las métricas"
-    piezas = sb.consulta("piezas", f"select=id,titulo,formato,fase,fecha,hora,publicado_url,origen,borrado&espacio_id=eq.{esp}&borrado=is.null")
+    campos = "id,titulo,formato,fase,fecha,hora,publicado_url,origen,borrado"
+    try:
+        piezas = sb.consulta("piezas", f"select={campos},redes,subido&espacio_id=eq.{esp}&borrado=is.null")
+    except Exception as e:   # noqa: BLE001  sin la parte 27, como antes
+        log_una_vez("sin-subido", f"redes de cada pieza: {str(e)[:120]} (¿falta la parte 27?)", 86400)
+        piezas = sb.consulta("piezas", f"select={campos}&espacio_id=eq.{esp}&borrado=is.null")
     canales = sb.leer("canales", "id,plataforma,activo", espacio_id=esp)
     # 1. Lo publicado y programado, a su pieza (fase hacia delante; enlace, fecha y hora si estaban vacíos)
     emp = emparejar_publicadas(piezas, pubs) if pubs else {}

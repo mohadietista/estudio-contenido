@@ -1,5 +1,19 @@
 # Cambios
 
+## 0.25.0 · 01-01-2027 · Lo subido, a su carpeta por cuentas, y una casilla por red
+
+Moha: «tener una carpeta con los reels ya subidos, en vez de para revisar que se muevan a subidos, una vez que se marquen como subidos, y tenerlo clasificado por cuentas».
+
+**Cómo se publica:** 1) `parte27_subido_por_red.sql` en Supabase y `pruebas_rls.sql`; 2) unir a main y publicar. Al revés también funciona: sin la parte 27 no salen las casillas y el Mac se guía por «Publicado».
+
+**Nuevo**
+- **«Ya subida en»** en la ficha (Listo, Programado y Publicado, solo el dueño): una casilla por red. Con todas, pasa a «Publicado». «Marcar como publicada» las marca todas; quitarlas todas la devuelve a «Listo». Con «Deshacer».
+- **«Falta Shorts»** (o «Faltan 2 redes») en la tarjeta del tablero cuando está en una red y no en otra.
+- **El Mac la guarda solo (`trabajador/subidos.py`):** publicada y en todas sus redes, lo suyo de «4 · Para subir» y de «2 · Editados para revisar» pasa a «5 · Subidos/<cuenta>/<Reels y clips, Carruseles o Vídeos largos>/<fecha> · <título>». Tarda unos 2 minutos. Si se desmarca, vuelve a donde estaba.
+- **Cuidados:** solo mueve (los enlaces siguen valiendo), no pisa nada y, si duda entre dos carpetas, no elige. Solo quita copias idénticas, que van a la papelera de Drive.
+- **Arreglado:** al repintar, una casilla podía quedarse como estaba aunque lo guardado hubiera cambiado (`repintar.js`).
+- Se pueden seguir sacando clips de un vídeo largo ya guardado en la 5.
+
 ## 29-12-2026 · Internet, banco de recursos y todo el equipo en cada vídeo (solo el trabajador; la app sigue en la 0.24.0)
 
 Moha: «dale internet para que busque estudios científicos y fotos», «mira a ver que los agentes que tenemos […] están funcionando» y «Organiza una carpeta de recursos con todo eso».

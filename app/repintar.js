@@ -24,14 +24,14 @@ function atributos(el, de) {
   const esDet = el.nodeName === 'DETAILS', media = el.nodeName === 'VIDEO' || el.nodeName === 'IMG' || el.nodeName === 'IFRAME';
   for (const { name, value } of [...de.attributes]) {
     if (esDet && name === 'open') continue;
-    if (name === 'value' && el.nodeName === 'INPUT') continue;
+    if ((name === 'value' || name === 'checked') && el.nodeName === 'INPUT') continue;   // lo lleva campo(): si se cambia aquí, no ve que ha cambiado
     if (media && (name === 'src' || name === 'poster') && sinFirma(el.getAttribute(name)) === sinFirma(value) && !(el.error)) continue;   // el mismo archivo con otra firma: no se recarga
     if (name === 'class') { const v = [value, ...['sonando', 'tocado', 'soltar'].filter(c => el.classList.contains(c) && !value.split(' ').includes(c))].join(' ').trim(); if (el.getAttribute('class') !== v) el.setAttribute('class', v); continue; }   // estas las pone la app aparte
     if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
   for (const { name } of [...el.attributes]) {
     if (de.hasAttribute(name) || name === 'style' || (esDet && (name === 'open' || name === 'name'))) continue;   // `style` lo pone la app (cajas que crecen)
-    if (name === 'value' && el.nodeName === 'INPUT') continue;
+    if ((name === 'value' || name === 'checked') && el.nodeName === 'INPUT') continue;
     el.removeAttribute(name);
   }
   if (esDet) { const antes = abiertos.has(el) ? abiertos.get(el) : el.open, ahora = de.hasAttribute('open'); if (antes !== ahora) el.open = ahora; abiertos.set(el, ahora); }

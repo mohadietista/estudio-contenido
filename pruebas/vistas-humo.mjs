@@ -148,7 +148,17 @@ const entra = async u => { await datos.entrarComo(u); S.yo = await datos.sesion(
   const gl = p.find(x => x.fase === 'guion'); await datos.actualizarPieza(gl.id, { fase: 'listo' }); await entra('u-moha');
   const hl = await ver('#/pieza/' + gl.id);
   ok(/data-act="publicada"/.test(hl), 'Listo: «Marcar como publicada»');
-  await datos.actualizarPieza(gl.id, { fase: 'guion' }); await entra('u-moha');
+  // 0.25.0 · una casilla por red
+  const nRed = h => (h.match(/data-subida="/g) || []).length, marcadas = h => (h.match(/data-subida="[a-z]+" checked/g) || []).length;
+  ok(nRed(hl) === gl.redes.length && marcadas(hl) === 0, 'Listo: una casilla «Ya subida en» por red, sin marcar');
+  await datos.actualizarPieza(gl.id, { redes: ['instagram', 'shorts'], subido: ['instagram'] }); await entra('u-moha');
+  ok(marcadas(await ver('#/pieza/' + gl.id)) === 1 && /Falta Shorts/.test(await ver('#/tablero')), 'subida en Instagram: una marcada, y el tablero dice «Falta Shorts»');
+  await datos.actualizarPieza(gl.id, { redes: ['instagram', 'shorts', 'tiktok'] }); await entra('u-moha'); ok(/Faltan 2 redes/.test(await ver('#/tablero')), 'con dos o más, «Faltan 2 redes» (cabe en la tarjeta)');
+  await datos.actualizarPieza(gl.id, { redes: ['instagram', 'shorts'], fase: 'editando' }); await entra('u-moha'); ok(!/Falta Shorts/.test(await ver('#/tablero')), 'si vuelve a editarse, no dice «Falta»');
+  await datos.actualizarPieza(gl.id, { fase: 'publicado', subido: [] }); await entra('u-moha');
+  const hv = await ver('#/pieza/' + gl.id); ok(marcadas(hv) === 2 && !/data-act="publicada"/.test(hv), 'publicada de antes, sin redes apuntadas: todas marcadas');
+  await entra('u-ayman'); ok(nRed(await ver('#/pieza/' + gl.id)) === 0, 'las casillas, solo para el dueño');
+  await entra('u-moha'); await datos.actualizarPieza(gl.id, { redes: gl.redes, fase: 'guion', subido: [] }); await entra('u-moha');
   const pub = p.find(x => x.fase === 'publicado' && x.fecha);
   ok(!!pub, 'hay una publicada con fecha en la demo');
   if (pub) { const h = await ver('#/pieza/' + pub.id); ok(/Salió el/.test(h) && !/Sale el/.test(h), 'publicada: «Salió el…»'); }
