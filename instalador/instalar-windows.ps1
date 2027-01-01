@@ -132,6 +132,25 @@ function Bajar($url, $destino) {
   return $false
 }
 function Ed { $env:PYTHONPATH = $PROGRAMA; Push-Location $PROGRAMA; try { & $PY -m estudio_editor @args } finally { Pop-Location } }
+# 0.15.2: el editor en marcha tiene abierta su carpeta y no deja cambiarla. Se para la tarea y lo que quede de ella (solo lo que
+# lanza nuestro Python con «estudio_editor»). Devuelve si la tarea existía, para volver a arrancarla.
+$TAREA = 'ConteniOS - editor automatico'
+function Parar-Editor {
+  & schtasks.exe /Query /TN $TAREA *> $null
+  $habia = ($LASTEXITCODE -eq 0)
+  if ($habia) { & schtasks.exe /End /TN $TAREA *> $null }
+  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+    Where-Object { $_.ProcessId -ne $PID -and $_.Name -like 'python*' -and $_.CommandLine -match 'estudio_editor\s+bucle' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  return $habia
+}
+function Arrancar-Tarea($habia) { if ($habia) { & schtasks.exe /Run /TN $TAREA *> $null } }
+function Mover($de, $a) {   # con reintentos: Windows tarda un momento en soltar los archivos
+  for ($i = 1; $i -le 6; $i++) {
+    try { Move-Item -LiteralPath $de -Destination $a -ErrorAction Stop; return $true } catch { Start-Sleep -Seconds 2 }
+  }
+  return $false
+}
 function Hijo($ps) { & powershell -NoProfile -ExecutionPolicy Bypass -Command $ps *> $null }   # instaladores oficiales, en un PowerShell aparte (no cierran esta ventana)
 function Recargar-Ruta { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + (Join-Path $env:USERPROFILE '.local\bin') }
 
@@ -217,11 +236,30 @@ function Instalar {
     if ((Get-FileHash -Algorithm SHA256 -Path $dest).Hash.ToLower() -ne $suma.ToLower()) { Fallo "El archivo $ruta ha llegado mal." 'Vuelve a abrir este archivo en unos minutos (puede que la web se esté actualizando).' }
   }
   $viejo = Join-Path $BASE 'programa.viejo'
+  $version = [regex]::Match([IO.File]::ReadAllText((Join-Path $nuevo 'estudio_editor\__init__.py')), 'VERSION = "([0-9.]+)"').Groups[1].Value
+  if (-not $version) { Fallo 'El programa descargado no dice su versión: no lo instalo.' 'Avisa a quien te pasó el editor.' }
   Remove-Item -Recurse -Force $viejo -ErrorAction SilentlyContinue
-  if (Test-Path $PROGRAMA) { Move-Item $PROGRAMA $viejo }
-  Move-Item $nuevo $PROGRAMA
+  if (Test-Path $viejo) { Fallo 'No puedo borrar la copia de la versión anterior (programa.viejo).' 'Reinicia el ordenador y vuelve a abrir este archivo.' }
+  $enMarcha = $false
+  if (Test-Path $PROGRAMA) {
+    Dice 'Paro el editor un momento para cambiarlo…'
+    $enMarcha = Parar-Editor
+    if (-not (Mover $PROGRAMA $viejo)) {
+      Arrancar-Tarea $enMarcha
+      Fallo 'Algo está usando la carpeta del editor y no he podido cambiarlo. Se queda la versión que tenías.' 'Cierra las ventanas que tengan abierta esa carpeta (o reinicia) y vuelve a abrir este archivo.'
+    }
+  }
+  $puesto = (-not (Test-Path $PROGRAMA)) -and (Mover $nuevo $PROGRAMA)
+  $dice = if ($puesto) { [string](@(Ed estado)[0]) } else { '' }
+  if (-not $dice.StartsWith("Editor automático $version ")) {   # no es la nueva o no arranca: vuelve la de antes
+    if ($puesto) { Remove-Item -Recurse -Force $PROGRAMA -ErrorAction SilentlyContinue }
+    if ((Test-Path $viejo) -and -not (Test-Path $PROGRAMA)) { [void](Mover $viejo $PROGRAMA) }
+    Arrancar-Tarea $enMarcha
+    Fallo "No he podido poner la versión $version." 'Reinicia el ordenador y vuelve a abrir este archivo.'
+  }
   Remove-Item -Recurse -Force $viejo -ErrorAction SilentlyContinue
-  Bien (@(Ed estado)[0])
+  Arrancar-Tarea $enMarcha
+  Bien $dice
 
   # 6 · Git para Windows (Claude Code lo necesita en Windows)
   Paso 'Git para Windows (lo necesita Claude Code)'

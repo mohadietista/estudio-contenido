@@ -53,6 +53,10 @@ sin_txt = __import__("re").sub(r"'[^'\n]*'|\"[^\"\n]*\"", "", pst)   # sin lo qu
 ok(sin_txt.count("{") == sin_txt.count("}") and sin_txt.count("(") == sin_txt.count(")"), "el PowerShell, con llaves y paréntesis cerrados")
 pasos = [l for l in pst.splitlines() if l.strip().startswith("Paso '")]
 ok(len(pasos) == 8 and "$TOTAL = 8" in pst, "Windows: 8 pasos, y lo dice")
+ps5 = (INST / "instalar-windows.ps1").read_text(encoding="utf-8").split("Paso 'Programa del editor'")[1].split("# 6 ·")[0]
+ok(ps5.index("Parar-Editor") < ps5.index("Mover $PROGRAMA $viejo") < ps5.index("Mover $nuevo $PROGRAMA") < ps5.index('StartsWith("Editor automático $version ")') < ps5.index("Bien $dice") and "Move-Item" not in ps5,
+   "Windows: para el editor, lo cambia, comprueba la versión y solo entonces dice «Hecho»")
+ok(ps5.count("Arrancar-Tarea $enMarcha") == 3 and "Mover $viejo $PROGRAMA" in ps5, "Windows: si no puede, vuelve la versión anterior y la deja en marcha")
 for t in ("Get-FileHash", "/editor/MANIFIESTO.txt", "/editor/MANIFIESTO.txt.firma", "'faster-whisper==1.2.1', 'av==19.0.2', 'keyring==25.7.0'", "static-ffmpeg==3.0", "claude.ai/install.ps1", "astral.sh/uv/$UV_VERSION/install.ps1",
           "auth login", "Ed instalado", "Ed arrancar", "Ed configurar", "Git.Git", "Read-Host '  Pulsa Intro para cerrar'"):
     ok(t in pst, f"Windows: {t}")

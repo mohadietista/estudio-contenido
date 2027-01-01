@@ -1,5 +1,13 @@
 # Cambios
 
+## 01-01-2027 · El instalador de Windows para el editor antes de actualizarlo (solo el instalador)
+
+Lo encontró el Claude de Amal al actualizar a la 0.15.1: con el editor en marcha, no se cambiaba el programa y aun así decía «Hecho».
+
+- Para la tarea «ConteniOS - editor automatico» y su proceso, cambia el programa con reintentos y la vuelve a arrancar.
+- Solo dice «Hecho» si arranca la versión descargada. Si no, vuelve la anterior y lo dice.
+- **Sin probar en Windows desde aquí:** lo confirma el ordenador de Amal.
+
 ## 01-01-2027 · Editor instalable 0.15.1: los permisos de Claude en Windows (la app sigue en la 0.26.0)
 
 Lo encontró el Claude de Amal en la primera instalación real en Windows.
