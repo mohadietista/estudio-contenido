@@ -1,5 +1,11 @@
 # Cambios
 
+## 01-01-2027 · Editor instalable 0.23.1: los estilos nuevos cuentan con lo suyo (la app sigue en la 0.29.0)
+
+Moha: «también tiene que ser posible crear estilos nuevos de edición desde conteniOS».
+
+- **Crear y mejorar un estilo** leen ahora las reglas de la persona y la guía de su montador. Si el estilo necesita algo que solo hace el suyo (subtítulos de dos colores, sonidos…), lo pide con «Montador: nombre» en su texto, y «Mandar a editar» lo usa sin tocar `herramienta.json`.
+
 ## 0.29.0 · 01-01-2027 · Un solo editor para cada persona (editor instalable 0.23.0), cancelar y mejorar estilos
 
 Moha: «yo puedo hacer de todo desde conteniOS o desde mi claude pero amal no, se ha separado, conteniOS es la parte gráfica o la interfaz de su claude».

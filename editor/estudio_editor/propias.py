@@ -7,7 +7,8 @@ persona ha registrado, dentro de la carpeta de esa edición. En Windows, Claude 
 Una herramienta se registra con un `herramienta.json` a su lado, en cualquier sitio de `_Biblioteca`:
 {"nombre": "reels_formato", "archivo": "reel_formato.py", "con": "python", "guia": "FORMATO.md", "formato": "vertical",
  "para": "qué hace, en una frase", "estilos": ["Nunca y mejor"], "minutos": 20}
-Sin «estilos», vale para todos los de ese formato."""
+Sin «estilos», vale para todos los de ese formato. Y un estilo también puede pedirla él, con una línea «Montador: reels_formato» en su texto: así
+lo hacen los que se crean o se mejoran desde ConteniOS."""
 import json
 import os
 import re
@@ -81,7 +82,8 @@ def para(cfg, formato, estilo):
     """Las que tocan en este vídeo: las de su formato y, si dicen estilos, las del suyo."""
     llano = lambda t: " ".join(str(t or "").lower().split())   # noqa: E731
     suyo = {llano((estilo or {}).get("nombre")), llano((estilo or {}).get("clave"))} - {""}
-    return [x for x in herramientas(cfg)[0] if x["formato"] in (formato, "los dos") and (not x["estilos"] or suyo & {llano(e) for e in x["estilos"]})]
+    pide = {m.strip("`«»\"'. ").lower() for m in re.findall(r"(?im)^[\s*_-]*montador[*_]*\s*:[*_]*\s*(\S+)", str((estilo or {}).get("montaje") or ""))}
+    return [x for x in herramientas(cfg)[0] if x["formato"] in (formato, "los dos") and (not x["estilos"] or x["nombre"] in pide or suyo & {llano(e) for e in x["estilos"]})]
 
 
 def lecturas(cfg):
@@ -115,6 +117,15 @@ def contexto(cfg):
             + ("\n- Sus skills; abre solo las que hablen de editar este tipo de vídeo, y quédate con sus criterios de edición (las órdenes de terminal que traigan, aquí no se pueden usar):\n"
                + "\n".join(sk) if sk else "")
             + "\nSus reglas mandan sobre lo general. El orden es: sus indicaciones y correcciones de este vídeo, el estilo, sus reglas y, al final, lo demás.")
+
+
+def para_estilos(cfg, formato):
+    """Lo que tiene que saber quien crea o mejora un estilo: sus reglas y lo que sabe hacer su montador."""
+    hs = [x for x in herramientas(cfg)[0] if x["formato"] in (formato, "los dos")]
+    return contexto(cfg) + ("\n\nAdemás del montador general, la persona tiene el suyo. Lee su guía: lo que sabe hacer también se puede pedir en el estilo.\n"
+        + "\n".join(f"- «{x['nombre']}»: {x['para'] or 'su montador'} Guía: {x['guia'].as_posix()}" for x in hs)
+        + "\nSi el estilo necesita algo que solo hace el suyo, la primera línea de «montaje» es «Montador: nombre», tal cual, y lo demás se escribe con lo que permite su guía. Si no lo necesita, no pongas esa línea."
+        if hs else "")
 
 
 MONTADOR = """Eres el MONTADOR. Sigue el plan del director, {td}/PLAN.md, al pie de la letra. Si hay una revisión posterior que lo contradice, manda la revisión.

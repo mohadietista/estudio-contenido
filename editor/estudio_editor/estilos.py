@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from . import montaje as M
+from . import propias as P
 from . import transcribir as T
 from .brutos import EXT_VIDEO, _orden
 from .claude import ajeno
@@ -99,7 +100,8 @@ def crear(datos, base_drive, trabajo, h, cfg, paso):
         extra = {"actual": ajeno("el estilo de ahora", f"{actual.get('descripcion') or ''}\nCuándo: {actual.get('cuando') or ''}\n\nCómo se edita:\n{actual.get('montaje') or ''}\n\nReglas aprendidas:\n"
                                  + "\n".join(f"- {r.get('texto')}" for r in actual.get("reglas") or []), 34000)} if actual else {}
         codigo, salida = h.lanzar((MEJORAR if actual else PROMPT).format(**extra, td=td.resolve().as_posix(), tipo="largo (YouTube, 16:9)" if datos.get("formato") == "largo" else "vertical (reel, 9:16)", nombre=str(datos.get("nombre") or "")[:60],
-                                                n=len(videos), lista="\n".join(lista), nota=ajeno("nota sobre qué tomar de cada vídeo", datos["nota"], 2000) if datos.get("nota") else ""), td, esfuerzo="high")
+                                                n=len(videos), lista="\n".join(lista), nota=ajeno("nota sobre qué tomar de cada vídeo", datos["nota"], 2000) if datos.get("nota") else "")
+                                + P.para_estilos(cfg, "largo" if datos.get("formato") == "largo" else "vertical"), td, esfuerzo="high", **({"leer": P.lecturas(cfg)} if P.lecturas(cfg) else {}))
         e = M.leer_plan(td / "estilo.json")
         if not isinstance(e, dict) or len(str(e.get("montaje") or "")) < 80 or not str(e.get("descripcion") or "").strip():
             raise RuntimeError(f"El análisis no ha terminado bien ({codigo}). Vuelve a pedirlo en un rato.")

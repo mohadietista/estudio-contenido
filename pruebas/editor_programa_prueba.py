@@ -384,7 +384,7 @@ else:
                 (td_ / "ficha.json").write_text(json.dumps({"titulo": "«Cómo colocar el pie en el estribo».", "idea": "Para quien empieza a montar.", "gancho": "Cuidado con el pie", "desarrollo": "- La punta\n- El talón", "cta": "Síguenos"}))
             elif prompt.startswith("Eres analista de estilos") and "TAREA: MEJORAR" in prompt:
                 llamadas["mejorar"] = prompt
-                (td_ / "estilo.json").write_text(json.dumps({"descripcion": "Reels de campo", "cuando": "Paseos", "montaje": "- Cortes cada 2 s. " * 10, "resumen": "- Más rápido"}))
+                (td_ / "estilo.json").write_text(json.dumps({"descripcion": "Reels de campo", "cuando": "Paseos", "montaje": "Montador: reels_formato\n" + "- Cortes cada 2 s. " * 10, "resumen": "- Más rápido"}))
             elif prompt.startswith("Eres analista de estilos"):
                 fases.append("estilo")
                 llamadas["estilo"] = prompt
@@ -631,6 +631,10 @@ print("montado")
         post("/_prueba/aceptar", {"espacio": propio["espacio"], "clave": "campo-abierto", "peticion": pet_["id"]})
         tras_ = next(x for x in get(f"/_prueba/estilos/{propio['espacio']}")["estilos"] if x["clave"] == "campo-abierto")
         ok("cada 2 s" in tras_["secciones"]["montaje"] and "cada 2 s" in tras_["contenido_md"] and tras_["secciones"]["reglas"] == antes_["secciones"]["reglas"], "al aceptarla, cambia el estilo y se quedan sus reglas aprendidas")
+        ok("FORMATO.md" in llamadas["mejorar"] and "Mis reglas de edición.md" in llamadas["mejorar"], "quien crea o mejora un estilo lee sus reglas y la guía de su montador")
+        otro_ = {"nombre": "Uno nuevo", "clave": "uno-nuevo", "montaje": tras_["secciones"]["montaje"]}
+        ok([x["nombre"] for x in P_.para(ed.cfg, "vertical", otro_)] == ["reels_formato"] and P_.para(ed.cfg, "vertical", {**otro_, "montaje": "- Cortes"}) == [] and P_.para(ed.cfg, "largo", otro_) == [],
+           "un estilo nuevo que pide su montador lo usa, sin tocar herramienta.json; los demás, el general")
         # quitar el ordenador en la app
         post("/_prueba/quitar", {})
         ed.ultimo_latido = 0
