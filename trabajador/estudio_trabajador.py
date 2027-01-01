@@ -3514,7 +3514,8 @@ def sincronizar_metricas(sb, forzar=False, probar=False):
                   {"Prefer": "resolution=merge-duplicates,return=minimal"})
         n_filas = len(filas)
         nuevas = {f["clave"] for f in filas}
-        viejas = [f["clave"] for f in sb.consulta("metricas_piezas", f"select=clave&espacio_id=eq.{esp}")]
+        mias = {f.get("canal_id") for f in filas} | {None}   # 0.26.0: lo de otras cuentas lo sube su dueño (parte 28): no se toca
+        viejas = [f["clave"] for f in sb.consulta("metricas_piezas", f"select=clave,canal_id&espacio_id=eq.{esp}") if f.get("canal_id") in mias]
         fuera = [k for k in viejas if k not in nuevas]
         for i in range(0, len(fuera), LOTE):
             sb.borrar_filas("metricas_piezas", f"espacio_id=eq.{esp}&clave={_in(fuera[i:i + LOTE])}")
@@ -4673,7 +4674,7 @@ DRIVE_RESPALDOS = Path(os.environ.get("ESTUDIO_DRIVE_RESPALDOS", DRIVE.parent / 
 TABLAS_RESPALDO = {   # tabla → clave para ordenar al bajarla por páginas (y el orden en que se restaura)
     "espacios": "id", "perfiles": "id", "miembros": "id", "canales": "id", "piezas": "id", "versiones": "id", "correcciones": "id",
     "mensajes": "id", "editor_estado": "espacio_id", "ediciones": "pieza_id", "piezas_historial": "id", "altas_permitidas": "email",
-    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id", "estilo_ejemplos": "id", "instrucciones_persona": "usuario_id", "editor_tokens": "id", "clips_peticiones": "id",
+    "metricas_piezas": "espacio_id,clave", "metricas_cuenta": "espacio_id", "metricas_canal": "canal_id", "editores_auto": "usuario_id", "estilos": "id", "estilos_peticiones": "id", "estilo_ejemplos": "id", "instrucciones_persona": "usuario_id", "editor_tokens": "id", "clips_peticiones": "id",
     "carruseles_peticiones": "id", "propuestas_rechazos": "id"}   # 0.19.0 (parte 24)
 PAGINA = 1000
 GUARDAR = {"diarias": 14, "semanales": 8, "mensuales": 12, "drive": 30}

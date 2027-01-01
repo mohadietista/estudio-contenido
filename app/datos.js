@@ -647,8 +647,8 @@ function motorDemo() {
     // Métricas (fase 2d): el dueño y el editor con «ver todas»; a los demás, nada (como la RLS de la parte 11)
     async metricas(esp) {
       exigir(rolEn(esp), 'No eres de este espacio.');
-      if (!(rolEn(esp) === 'dueno' || (rolEn(esp) === 'editor' && permiso(esp, 'ver_todas_las_piezas')))) return { cuenta: null, piezas: [] };
-      return { cuenta: JSON.parse(JSON.stringify(db.metricas_cuenta.find(x => x.espacio_id === esp) || null)), piezas: JSON.parse(JSON.stringify(db.metricas_piezas.filter(x => x.espacio_id === esp))) };
+      if (!(rolEn(esp) === 'dueno' || (rolEn(esp) === 'editor' && permiso(esp, 'ver_todas_las_piezas')))) return { cuenta: null, piezas: [], cuentas: [] };
+      return { cuentas: JSON.parse(JSON.stringify((db.metricas_canal || []).filter(x => x.espacio_id === esp))), cuenta: JSON.parse(JSON.stringify(db.metricas_cuenta.find(x => x.espacio_id === esp) || null)), piezas: JSON.parse(JSON.stringify(db.metricas_piezas.filter(x => x.espacio_id === esp))) };
     },
     async edicion(piezaId) { const p = pieza(piezaId); exigir(rolEn(p.espacio_id), 'No eres de este espacio.'); const e = db.ediciones.find(x => x.pieza_id === piezaId); return e ? { ...e } : null; },
     async previaUrl(ruta) { return ruta && /^demo\//.test(ruta) ? ruta : null; },
@@ -1174,11 +1174,11 @@ function motorSupabase(cfg) {
       return { estado: estado ? { ...estado, latido: (lat && lat.latido) || estado.latido || null } : null, ediciones: ediciones || [] };
     },
     async metricas(esp) {
-      const [cuenta, piezas] = await Promise.all([
+      const [cuenta, piezas, cuentas] = await Promise.all([
         sb.from('metricas_cuenta').select('*').eq('espacio_id', esp).maybeSingle(),
         sb.from('metricas_piezas').select('*').eq('espacio_id', esp).order('fecha', { ascending: false }).limit(2000),
-      ].map(q => q.then(ok)));
-      return { cuenta: cuenta || null, piezas: piezas || [] };
+      ].map(q => q.then(ok)).concat(sb.from('metricas_canal').select('canal_id, red, dias, actualizado').eq('espacio_id', esp).then(r => r.data || [], () => [])));   // sin la parte 28, como antes
+      return { cuenta: cuenta || null, piezas: piezas || [], cuentas: cuentas || [] };
     },
     async edicion(piezaId) { return ok(await sb.from('ediciones').select('*').eq('pieza_id', piezaId).maybeSingle()); },
     // Vista previa del cubo privado «previas»: enlace firmado de 1 h (solo lo consigue quien es miembro del espacio)

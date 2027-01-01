@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.26.0 · 01-01-2027 · Métricas de varias cuentas, y cada dueño sube las suyas
+
+Moha: «prepara lo de varias cuentas también» y «quiero que tenga su propia app […] que no tenga que depender de mí».
+
+**Cómo se publica:** 1) `parte28_metricas_por_cuenta.sql` en Supabase (antes que el trabajador: entra en la copia de seguridad); 2) unir a main y publicar; 3) desplegar la función `mcp` (herramienta nueva).
+
+**Nuevo**
+- **Cada cuenta, por separado:** en Métricas, al elegir una cuenta salen sus vistas y sus seguidores; «Todas» las suma. Cada pieza se compara con las de su propia cuenta. Antes, dos cuentas de Instagram compartían cifras y mediana.
+- **«subir_metricas» en el conector:** el dueño de un espacio sube sus cifras desde su Claude, sin el ordenador de Moha. Solo el dueño, solo sus canales, solo números; repetir actualiza.
+- Lo de Moha no cambia: sus cifras siguen llegando de la tarea de los domingos. El trabajador ya no borra lo de las cuentas que no mide él.
+
 ## 0.25.0 · 01-01-2027 · Lo subido, a su carpeta por cuentas, y una casilla por red
 
 Moha: «tener una carpeta con los reels ya subidos, en vez de para revisar que se muevan a subidos, una vez que se marquen como subidos, y tenerlo clasificado por cuentas».

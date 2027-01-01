@@ -239,6 +239,9 @@ Un apunte por cada cambio o borrado de una pieza. No depende de la pieza: sobrev
 | antes | datos JSON | Valor anterior de los campos que cambiaron (en un borrado, la fila entera). |
 | despues | datos JSON | Valor nuevo de esos campos. |
 
+### metricas_canal (parte 28)
+Una fila por canal con sus cifras por día (`dias`). Se escribe solo con `subir_metricas` (el dueño). La ve quien ve las métricas.
+
 ### altas_permitidas (parte 10)
 
 Lista cerrada de correos que pueden crear cuenta sin invitación, y quién puede crear espacios nuevos. Nadie la lee ni la cambia desde la app: se mantiene desde el panel de Supabase.

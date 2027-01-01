@@ -315,6 +315,19 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   const cssM = _rf(new URL('../app/estilos.css', import.meta.url), 'utf8');
   { const b = h.split('class="tabbar')[1].split('</nav>')[0], enMovil = [...b.matchAll(/<a [^>]*class="tb( [^"]*)?"/g)].filter(m => !/tb-ancho/.test(m[1] || '')).length;
     ok(enMovil === 5 && /class="tb tb-mas[^"]*"[^>]*title="Más"/.test(b) && /tb-ancho" title="Métricas"/.test(b) && /tb-ancho" title="Ajustes"/.test(b), `barra del móvil: cinco, y lo demás en «Más» (${enMovil})`); }
+  // 0.26.0 · dos cuentas de Instagram: cada una con sus cifras y su mediana
+  { const lee0 = datos.metricas, hoyP = new Date().toISOString().slice(0, 10), menos = n => new Date(Date.parse(hoyP + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10), igA = S.canales.find(x => x.plataforma === 'instagram').id, igB = S.canales.find(x => x.plataforma !== 'instagram').id;
+    const pz = (canal_id, i, v) => ({ espacio_id: S.esp.id, clave: 'ig:' + canal_id.slice(0, 3) + i, red: 'instagram', clase: 'reel', canal_id, pieza_id: null, fecha: menos(i ? 30 + i : 2), hora: null, titulo: 'De ' + (canal_id === igA ? 'A' : 'B') + i, url: null, ahora: { vistas: v }, ventanas: { 7: { vistas: v } }, extra: {} });
+    const dias = v => Object.fromEntries([...Array(14)].map((_, i) => [menos(i + 1), { vistas: v, netos: 1 }]));
+    datos.metricas = async () => ({ cuenta: null, piezas: [pz(igA, 0, 1000), pz(igA, 1, 1000), pz(igA, 2, 1000), pz(igB, 0, 100), pz(igB, 1, 100), pz(igB, 2, 100)], cuentas: [{ canal_id: igA, red: 'instagram', dias: dias(1000), actualizado: hoyP }, { canal_id: igB, red: 'instagram', dias: dias(100), actualizado: hoyP }] });
+    const con = async cta => { localStorage.setItem('estudio-m-per', JSON.stringify('semana')); localStorage.setItem('estudio-m-cta:' + S.esp.id, JSON.stringify(cta)); await entra('u-moha'); return ver('#/metricas'); };
+    const vistas = x => (x.match(/<span class="kl">Vistas<\/span><b>([^<]*)/) || [])[1];
+    let x = await con(igA + '|instagram'); ok(vistas(x) === '7000' || vistas(x) === '7.000', 'dos cuentas: la primera, sus vistas (' + vistas(x) + ')'); ok(/De A0/.test(x) && !/De B0/.test(x), '… y solo sus piezas');
+    x = await con(igB + '|instagram'); ok(vistas(x) === '700', '… la segunda, las suyas (' + vistas(x) + ')'); ok(/×1,00 frente a tu mediana/.test(x), '… y cada pieza, frente a las de su cuenta');
+    x = await con('todo'); ok(/^7\.?700$/.test(vistas(x) || ''), '… y «Todas» las suma (' + vistas(x) + ')');
+    datos.metricas = async () => ({ cuenta: null, piezas: [], cuentas: [] }); x = await con('todo'); ok(/actualiza mis métricas/.test(x), 'sin datos: dice cómo subirlas');
+    datos.metricas = lee0; await con('todo'); }
+  h = await ver('#/metricas');
   // la ficha publicada: «Resultados»
   const pub = p.find(x => x.fase === 'publicado');
   h = await ver('#/pieza/' + pub.id);

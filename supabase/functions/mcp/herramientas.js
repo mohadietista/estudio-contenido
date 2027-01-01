@@ -4,7 +4,7 @@
 // funciones de siempre. Aquí no hay ninguna clave: ni la pública ni, sobre todo, la maestra.
 // 0.9.0: leer. 0.9.2: escribir (docs/CONECTOR.md §5.2), siempre con las RPC y la RLS de la app; nunca borra de verdad.
 
-export const VERSION_CONECTOR = '0.22.1';
+export const VERSION_CONECTOR = '0.26.0';
 
 const FASES = ['idea', 'guion', 'por_grabar', 'grabado', 'editando', 'para_revisar', 'listo', 'programado', 'publicado'];
 const FASE_TXT = { idea: 'Idea', guion: 'Guion', por_grabar: 'Por grabar', grabado: 'Grabado', editando: 'Editando', para_revisar: 'Para revisar',
@@ -208,16 +208,17 @@ export const HERRAMIENTAS = [
   {
     nombre: 'metricas', titulo: 'Métricas',
     descripcion: 'Resultados de lo publicado: con pieza_id, los de esa pieza; si no, lo publicado entre «desde» y «hasta» (por defecto, los últimos 28 días). Cada publicación, a 7 y 28 días, frente a la mediana de su formato. Solo para el dueño y el editor con «ver todas las piezas». Si falta un dato, lo dice; nunca inventa cifras.',
-    parametros: { espacio_id: { tipo: 'uuid' }, pieza_id: { tipo: 'uuid', opcional: true }, desde: { tipo: 'fecha', opcional: true }, hasta: { tipo: 'fecha', opcional: true } },
+    parametros: { espacio_id: { tipo: 'uuid' }, pieza_id: { tipo: 'uuid', opcional: true }, canal_id: { tipo: 'uuid', opcional: true }, desde: { tipo: 'fecha', opcional: true }, hasta: { tipo: 'fecha', opcional: true } },
     anotaciones: LEER,
     async ejecutar(sb, a) {
       const e = await espacioMio(sb, a.espacio_id);
       const puede = await q(sb.rpc('puede_ver_metricas', { e: e.id }));
       if (!puede) mal('Las métricas solo las ven el dueño y el editor con «ver todas las piezas».');
-      const todas = await q(sb.from('metricas_piezas').select('clave, red, clase, pieza_id, fecha, hora, titulo, url, ahora, ventanas').eq('espacio_id', e.id).order('fecha', { ascending: false }).limit(2000));
+      const todas = await q(sb.from('metricas_piezas').select('clave, red, clase, canal_id, pieza_id, fecha, hora, titulo, url, ahora, ventanas').eq('espacio_id', e.id).order('fecha', { ascending: false }).limit(2000));
       const med = {};
-      for (const cl of new Set((todas || []).map(x => x.clase))) {
-        med[cl] = mediana((todas || []).filter(x => x.clase === cl && (!['largo', 'short'].includes(cl) || x.fecha >= RELANZ)).map(x => ((x.ventanas || {})[7] || {}).vistas));
+      const grupo = x => x.clase + '|' + (x.canal_id || '');   // 0.26.0: cada pieza, frente a las de su cuenta
+      for (const g of new Set((todas || []).map(grupo))) { const cl = g.split('|')[0];
+        med[g] = mediana((todas || []).filter(x => grupo(x) === g && (!['largo', 'short'].includes(cl) || x.fecha >= RELANZ)).map(x => ((x.ventanas || {})[7] || {}).vistas));
       }
       let xs;
       if (a.pieza_id) xs = (todas || []).filter(x => x.pieza_id === uuid(a.pieza_id, 'pieza_id'));
@@ -226,7 +227,8 @@ export const HERRAMIENTAS = [
         if (desde > hasta) mal('«desde» es posterior a «hasta».');
         xs = (todas || []).filter(x => x.fecha >= desde && x.fecha <= hasta);
       }
-      const fila = x => { const v7 = ((x.ventanas || {})[7] || {}).vistas, v28 = ((x.ventanas || {})[28] || {}).vistas, m = med[x.clase];
+      if (a.canal_id) { const cn = uuid(a.canal_id, 'canal_id'); xs = xs.filter(x => x.canal_id === cn); }
+      const fila = x => { const v7 = ((x.ventanas || {})[7] || {}).vistas, v28 = ((x.ventanas || {})[28] || {}).vistas, m = med[grupo(x)];
         return { ...x, vistas_7: v7 ?? null, vistas_28: v28 ?? null, mediana_7: m, frente_a_mediana: v7 != null && m ? Math.round(100 * v7 / m) / 100 : null }; };
       const out = xs.map(fila);
       const txt = out.map(x => `${x.fecha} · ${x.red} ${x.clase} · ${x.titulo || ''}: ` + (x.vistas_7 == null ? 'a 7 días, todavía sin datos'
@@ -259,6 +261,21 @@ async function piezaVisible(sb, id, cols = 'id,espacio_id,titulo,fase,editar,cre
 const hecho = (txt, datos) => ({ texto: '✓ ' + txt, datos });
 
 const HERRAMIENTAS_ESCRIBIR = [
+  {   // 0.26.0 (parte 28): cada dueño sube las de sus cuentas, sin depender de nadie
+    nombre: 'subir_metricas', titulo: 'Subir las métricas de una cuenta',
+    descripcion: 'Guarda en ConteniOS las cifras de UNA cuenta de YouTube o de Instagram del espacio (canal_id, de «canales»): por día («dias») y de cada publicación («publicaciones», con su enlace y lo acumulado hoy). Solo el dueño. Se puede repetir: actualiza, no duplica. Solo cifras reales leídas de una fuente (Metricool, YouTube Studio…): lo que no se sepa, no se manda; nunca se estima.',
+    parametros: { canal_id: { tipo: 'uuid' },
+      dias: { tipo: 'filas', opcional: true, n: 400, campos: { fecha: { tipo: 'fecha' }, vistas: { tipo: 'numero' }, netos: { tipo: 'numero', opcional: true }, seguidores: { tipo: 'numero', opcional: true }, alcance: { tipo: 'numero', opcional: true }, horas: { tipo: 'numero', opcional: true } } },
+      publicaciones: { tipo: 'filas', opcional: true, n: 200, campos: { enlace: { tipo: 'texto', max: 500 }, fecha: { tipo: 'fecha' }, clase: { tipo: 'enum', valores: ['reel', 'carrusel', 'foto', 'largo', 'short'] }, titulo: { tipo: 'texto', max: 300, opcional: true },
+        vistas: { tipo: 'numero' }, alcance: { tipo: 'numero', opcional: true }, likes: { tipo: 'numero', opcional: true }, comentarios: { tipo: 'numero', opcional: true }, guardados: { tipo: 'numero', opcional: true }, compartidos: { tipo: 'numero', opcional: true }, subs: { tipo: 'numero', opcional: true }, horas: { tipo: 'numero', opcional: true } } } },
+    anotaciones: { ...ESCRIBE, idempotentHint: true },
+    async ejecutar(sb, a) {
+      const ds = a.dias || [], ps = a.publicaciones || [];
+      if (!ds.length && !ps.length) mal('No hay ninguna cifra que subir.');
+      const r = await q(sb.rpc('subir_metricas', { p_canal: uuid(a.canal_id, 'canal_id'), p_dias: ds, p_piezas: ps }));
+      return hecho(`Guardados ${r.dias} días y ${r.piezas} publicaciones` + (r.descartados ? `. ${r.descartados} no valían (sin vistas, con una fecha que no toca, con un enlace que no es de esa red o de otra cuenta)` : ''), r);
+    },
+  },
   {
     nombre: 'crear_pieza', titulo: 'Crear una pieza',
     descripcion: 'Crea una pieza nueva en un espacio, en idea, guion o por grabar. El canal es obligatorio si el espacio tiene canales (ver «canales»). Solo el dueño (el colaborador, solo ideas sin fecha). Devuelve su id.',
@@ -698,6 +715,7 @@ Herramientas
 - Editar: «mandar_a_editar» (a la cola del editor automático), «mover_en_cola» (adelantarla, atrasarla o que sea la siguiente) y «quitar_de_la_cola»; en los vídeos de YouTube, «titulos_y_miniaturas» (las opciones de título y las ideas de miniatura) y, de un vídeo largo ya editado, «sacar_clips» y «elegir_clips», y de uno ya aprobado, «sacar_carruseles» y «elegir_carruseles» (primero se aprueba el texto; después se montan); «subir_editado», «mandar_a_revisar», «corregir» y «marcar_correccion» para la revisión.
 - Estilos de edición: «estilos» (los del espacio, por tipo) y «estilo» (uno entero: cómo se edita y sus reglas). Para elegir el de una pieza, «poner_estilo»: por defecto, el de su canal; "auto", que lo decida el editor; o uno de su tipo (vertical para reel, clip y Short; largo para el vídeo largo), según lo que pida y lo que digan las instrucciones del espacio. Para un estilo nuevo a partir de vídeos que le gusten, «pedir_estilo_nuevo»; para mejorar uno con vídeos nuevos, «mejorar_estilo»: las dos solo lo piden (lo hace el editor automático) y el resultado se aprueba o se acepta en la app.
 - Hablar con el equipo: «escribir_en_el_chat» (el chat de una pieza; lo ven quienes pueden ver la pieza).
+- Métricas de sus cuentas: «subir_metricas» (solo el dueño, una cuenta cada vez, solo cifras reales).
 - Quitar: «a_la_papelera».
 
 Si no puedes hacer algo con estas herramientas, dilo claro y explica dónde se hace en la app de ConteniOS.`;

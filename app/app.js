@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.25.0';
-import { ico, redIco } from './iconos.js?v=0.25.0';
-import { crearBorradores, igual } from './borradores.js?v=0.25.0';
-import { crearMemoria } from './memoria.js?v=0.25.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.25.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.26.0';
+import { ico, redIco } from './iconos.js?v=0.26.0';
+import { crearBorradores, igual } from './borradores.js?v=0.26.0';
+import { crearMemoria } from './memoria.js?v=0.26.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.26.0';
 
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -1712,9 +1712,10 @@ function aN(p, n) {
   return null;
 }
 const etapa = p => !['largo', 'short'].includes(p.clase) || p.fecha >= RELANZ;
-function medClase(M, clase, n) {
-  const k = clase + n; if (k in M.med) return M.med[k];
-  const P = M.piezas.filter(p => p.clase === clase && etapa(p));
+// 0.26.0: cada pieza, frente a las de su cuenta (no se mezclan dos cuentas de Instagram)
+function medClase(M, pz, n) {
+  const clase = pz.clase, k = clase + n + '|' + pz.canal_id; if (k in M.med) return M.med[k];
+  const P = M.piezas.filter(p => p.clase === clase && p.canal_id === pz.canal_id && etapa(p));
   const ex = P.map(p => (p.ventanas || {})[n]).filter(Boolean);
   const vals = clase === 'largo' || clase === 'short' || ex.length >= 3 ? ex.map(v => v.vistas) : P.filter(p => p.ahora && diasDesde(p.fecha) >= n).map(p => p.ahora.vistas);
   return (M.med[k] = medianaDe(vals));
@@ -1723,14 +1724,14 @@ const por1000 = (p, m) => !m || !m.vistas ? null : p.red === 'instagram'
   ? (m.guardados != null || m.compartidos != null ? 1000 * ((m.guardados || 0) + (m.compartidos || 0)) / m.vistas : null)
   : (m.subs != null ? 1000 * m.subs / m.vistas : null);
 const por1000Txt = p => p.red === 'instagram' ? 'guardados y compartidos por cada 1.000 vistas' : 'suscriptores por cada 1.000 vistas';
-function medPor1000(M, clase) {
-  const k = 'k' + clase; if (k in M.med) return M.med[k];
-  return (M.med[k] = medianaDe(M.piezas.filter(p => p.clase === clase && etapa(p)).map(p => { const x = aN(p, 7); return x ? por1000(p, x.m) : null; })));
+function medPor1000(M, pz) {
+  const k = 'k' + pz.clase + '|' + pz.canal_id; if (k in M.med) return M.med[k];
+  return (M.med[k] = medianaDe(M.piezas.filter(p => p.clase === pz.clase && p.canal_id === pz.canal_id && etapa(p)).map(p => { const x = aN(p, 7); return x ? por1000(p, x.m) : null; })));
 }
 function medidaPieza(M, p) {
   const out = { p };
-  for (const n of [7, 28]) { const x = aN(p, n); const med = medClase(M, p.clase, n); out['m' + n] = x; out['r' + n] = x && x.m.vistas != null && med ? x.m.vistas / med : null; }
-  out.k = out.m7 ? por1000(p, out.m7.m) : null; out.medK = medPor1000(M, p.clase);
+  for (const n of [7, 28]) { const x = aN(p, n); const med = medClase(M, p, n); out['m' + n] = x; out['r' + n] = x && x.m.vistas != null && med ? x.m.vistas / med : null; }
+  out.k = out.m7 ? por1000(p, out.m7.m) : null; out.medK = medPor1000(M, p);
   return out;
 }
 const normTit = t => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1748,9 +1749,17 @@ function tarjetaMetrica(M, p, { enFicha = false } = {}) {
 }
 // La cuenta, por día (Estadisticas.json → diaria): suma de un tramo y el último día con datos de cada red
 const diariaDe = M => ((M.cuenta && M.cuenta.estadisticas) || {}).diaria || [];
-function ultimoDia(M, red) { const D = diariaDe(M); for (let i = D.length - 1; i >= 0; i--) { const v = D[i][red]; if (v && v.vistas != null) return D[i].fecha; } return null; }
-function sumaCuenta(M, red, a, b) {
-  const xs = diariaDe(M).filter(x => x.fecha >= a && x.fecha <= b && x[red] && x[red].vistas != null).map(x => x[red]);
+// 0.26.0 (parte 28): una serie por cuenta. Las que sube el dueño (M.cuentas) y la de siempre, la del ordenador principal (diaria)
+function series(M, red, canalId) {
+  const suyas = (M.cuentas || []).filter(x => x.red === (red === 'yt' ? 'youtube' : 'instagram') && (!canalId || x.canal_id === canalId));
+  const S_ = suyas.map(x => Object.entries(x.dias || {}).map(([fecha, v]) => ({ fecha, v: red === 'yt' ? { ...v, subs: v.netos } : v })));
+  if (!canalId || !suyas.length) S_.push(diariaDe(M).map(x => ({ fecha: x.fecha, v: x[red] })));
+  return S_.map(s => s.filter(x => x.v && x.v.vistas != null).sort((a, b) => a.fecha.localeCompare(b.fecha))).filter(s => s.length);
+}
+// El último día que tienen todas (una cuenta que lleva más de dos semanas sin datos no frena a las demás)
+function ultimoDia(M, red, canalId) { const u = series(M, red, canalId).map(s => s[s.length - 1].fecha).sort(), nuevo = u[u.length - 1]; return nuevo ? u.find(f => f >= sumarDias(nuevo, -14)) : null; }
+function sumaCuenta(M, red, a, b, canalId) {
+  const xs = series(M, red, canalId).flat().filter(x => x.fecha >= a && x.fecha <= b).map(x => x.v);
   if (!xs.length) return null;
   const s = k => xs.reduce((t, x) => t + (x[k] || 0), 0);
   return red === 'yt' ? { vistas: s('vistas'), netos: s('subs'), horas: Math.round(10 * s('horas')) / 10, dias: xs.length } : { vistas: s('vistas'), netos: s('netos'), dias: xs.length };
@@ -1762,20 +1771,20 @@ function tramos(per, hasta) {   // [a, b] y el anterior [pa, pb], acabando en el
 async function vistaMetricas() {
   const M = await cargarMetricas();
   const per = store.get('m-per', 'semana') === 'mes' ? 'mes' : 'semana';
-  const canalesM = [...new Set(M.piezas.map(p => p.canal_id + '|' + p.red))].map(k => { const [id, red] = k.split('|'); const c = canalDe(id); return { k, red, txt: `${red === 'youtube' ? 'YouTube' : 'Instagram'}${c ? ' · ' + c.nombre : ''}` }; })
+  const canalesM = [...new Set([...M.piezas, ...(M.cuentas || [])].map(p => p.canal_id + '|' + p.red))].map(k => { const [id, red] = k.split('|'); const c = canalDe(id); return { k, red, txt: `${red === 'youtube' ? 'YouTube' : 'Instagram'}${c ? ' · ' + c.nombre : ''}` }; })
     .sort((a, b) => a.red.localeCompare(b.red) * -1);
   let cta = store.get('m-cta:' + S.esp.id, 'todo'); if (cta !== 'todo' && !canalesM.some(c => c.k === cta)) cta = 'todo';
   const red = cta === 'todo' ? null : cta.split('|')[1], canalId = cta === 'todo' ? null : cta.split('|')[0];
-  const gen = M.cuenta && M.cuenta.generado;
+  const gen = [M.cuenta && M.cuenta.generado, ...(M.cuentas || []).map(x => x.actualizado)].filter(Boolean).sort().pop();
   const cab = cabecera('Métricas', subE(gen ? `Datos del ${esc(fecha(String(gen).slice(0, 10), { day: 'numeric', month: 'long' }))}` : 'Todavía sin datos'));
-  if (!M.cuenta && !M.piezas.length) return cab + `<main class="metr"><div class="aviso">${ico('info')}<div><b>Todavía sin datos</b>Las métricas llegan del ordenador cuando la tarea de los domingos las calcula. En cuanto estén, saldrán aquí: la cuenta, la semana y el mes, y cada pieza frente a tu mediana.</div></div></main>`;
+  if (!M.cuenta && !M.piezas.length && !(M.cuentas || []).length) return cab + `<main class="metr"><div class="aviso">${ico('info')}<div><b>Todavía sin datos</b>Las sube tu Claude, si lo tienes conectado a ConteniOS: dile «actualiza mis métricas». En cuanto estén, saldrán aquí: cada cuenta por separado, la semana y el mes, y cada pieza frente a tu mediana.</div></div></main>`;
   const sw = (k, opts, cur) => `<div class="vsw" data-mfiltro="${k}">${opts.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="m-filtro" data-k="${k}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
   const filtros = `<div class="mfil">${sw('per', [['semana', 'Últimos 7 días'], ['mes', 'Este mes']], per)}${canalesM.length ? `<select class="inp mcta" data-act-change="m-cta" aria-label="Cuenta">${[['todo', 'Todas'], ...canalesM.map(c => [c.k, c.txt])].map(([v, t]) => `<option value="${esc(v)}"${v === cta ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>`;
   // Cifras de la cuenta
   const redes = red ? [red === 'youtube' ? 'yt' : 'ig'] : ['yt', 'ig'];
   const hoyD = hoyIso(), T = {}, U = {};
-  for (const r of redes) { U[r] = ultimoDia(M, r); if (U[r]) T[r] = tramos(per, U[r]); }
-  const cur = r => T[r] ? sumaCuenta(M, r, T[r].a, T[r].b) : null, prev = r => T[r] ? sumaCuenta(M, r, T[r].pa, T[r].pb) : null;
+  for (const r of redes) { U[r] = ultimoDia(M, r, canalId); if (U[r]) T[r] = tramos(per, U[r]); }
+  const cur = r => T[r] ? sumaCuenta(M, r, T[r].a, T[r].b, canalId) : null, prev = r => T[r] ? sumaCuenta(M, r, T[r].pa, T[r].pb, canalId) : null;
   const sumar = (fn, k) => { const v = redes.map(r => (fn(r) || {})[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
   const kpi = (t, v, p, d, nota, signo) => { const dif = v != null && p != null && p !== 0 ? Math.round(100 * (v - p) / Math.abs(p)) : null;
     return `<div class="kpi"><span class="kl">${t}</span><b>${v == null ? '<span class="faint">Sin dato</span>' : (signo && v > 0 ? '+' : '') + nES(v, d || 0)}</b>
@@ -1810,7 +1819,7 @@ function bloqueResultados(p) {
   const M = medidas(mem.ver('metricas'));
   const suyas = M.piezas.filter(x => x.pieza_id === p.id).sort((a, b) => a.red.localeCompare(b.red) * -1);
   return `<section class="blk resultados"><div class="bhd"><h2>${ico('chart')}Resultados</h2><span class="grow"></span>${suyas.length ? `<a class="btn sm ghost" href="#/metricas">Ver en Métricas</a>` : ''}</div>
-    ${suyas.length ? `<div class="mps en-ficha">${suyas.map(x => tarjetaMetrica(M, x, { enFicha: true })).join('')}</div>` : `<p class="vacio-t">Todavía sin datos. ${p.fase === 'publicado' ? 'Las cifras llegan cuando la tarea de los domingos las mide (a los 7 y a los 28 días de publicarla).' : 'Cuando se publique, aquí saldrán sus cifras.'}</p>`}</section>`;
+    ${suyas.length ? `<div class="mps en-ficha">${suyas.map(x => tarjetaMetrica(M, x, { enFicha: true })).join('')}</div>` : `<p class="vacio-t">Todavía sin datos. ${p.fase === 'publicado' ? 'Las cifras llegan al actualizar las métricas (a los 7 y a los 28 días de publicarla).' : 'Cuando se publique, aquí saldrán sus cifras.'}</p>`}</section>`;
 }
 
 

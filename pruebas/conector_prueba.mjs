@@ -96,6 +96,8 @@ function supabaseDe(uid) {
     llamadas.push(['rpc', nombre]);
     if (nombre === 'mi_rol') return { data: rol(a.e), error: null };
     if (nombre === 'mis_permisos') return { data: rol(a.p_espacio) ? { ver_todas_las_piezas: permiso(a.p_espacio, 'ver_todas_las_piezas') } : null, error: null };
+    if (nombre === 'subir_metricas') { const c = BD.canales.find(x => x.id === a.p_canal); if (!c || rol(c.espacio_id) !== 'dueno') return { data: null, error: { code: '42501', message: 'Sin permiso: solo el dueño sube las métricas de sus canales' } };
+      return { data: { dias: a.p_dias.length, piezas: a.p_piezas.length, descartados: 0 }, error: null }; }
     if (nombre === 'puede_ver_metricas') return { data: RLS.metricas_piezas({ espacio_id: a.e }), error: null };
     if (nombre === 'conector_apuntar') return { data: null, error: null };
     const NO = { data: null, error: { message: 'Sin permiso: ' + nombre, code: '42501' } };
@@ -140,7 +142,7 @@ const como = async (quien, herr, args) => { const sb = supabaseDe(U[quien]); con
 console.log('Las herramientas');
 const nombres = HERRAMIENTAS.map(h => h.nombre);
 const LEER = ['mis_espacios', 'piezas', 'pieza', 'calendario', 'canales', 'cola_edicion', 'peticiones', 'metricas'];
-const ESCRIBIR = ['crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'sacar_clips', 'elegir_clips', 'sacar_carruseles', 'elegir_carruseles', 'titulos_y_miniaturas', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
+const ESCRIBIR = ['subir_metricas', 'crear_pieza', 'actualizar_pieza', 'cambiar_fase', 'mover_pieza', 'asignar', 'mandar_a_editar', 'quitar_de_la_cola', 'sacar_clips', 'elegir_clips', 'sacar_carruseles', 'elegir_carruseles', 'titulos_y_miniaturas', 'mover_en_cola', 'subir_editado', 'mandar_a_revisar', 'corregir', 'marcar_correccion', 'escribir_en_el_chat', 'a_la_papelera'];
 ok(JSON.stringify(nombres) === JSON.stringify([...LEER, ...ESCRIBIR, 'instrucciones_del_espacio', 'estilos', 'estilo', 'poner_estilo', 'pedir_estilo_nuevo', 'mejorar_estilo']), `las de leer (con «peticiones», 0.21.0) y las de escribir, en su orden (${nombres.length})`);
 ok(HERRAMIENTAS.filter(h => LEER.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === true && h.anotaciones.destructiveHint === false), 'las de leer, marcadas de solo leer (no piden permiso)');
 ok(HERRAMIENTAS.filter(h => ESCRIBIR.includes(h.nombre)).every(h => h.anotaciones.readOnlyHint === false) && HERRAMIENTAS.find(h => h.nombre === 'a_la_papelera').anotaciones.destructiveHint === true
@@ -211,6 +213,12 @@ ok(r.datos.length === 3 && /todavía sin datos/.test(r.texto), 'lo que no tiene 
 ok(r.error && /solo las ven/.test(r.texto), 'el editor sin «ver todas» no ve métricas');
 ({ r } = await como('sara', 'metricas', { espacio_id: E }));
 ok(r.error, 'la colaboradora tampoco');
+// 0.26.0 · subir las de una cuenta
+const CAN = '44444444-4444-4444-4444-444444444444', unDia = [{ fecha: '2026-12-20', vistas: 10 }];
+({ r } = await como('moha', 'subir_metricas', { canal_id: CAN, dias: unDia })); ok(!r.error && /Guardados 1 días y 0 publicaciones/.test(r.texto), 'subir_metricas: el dueño sube las de su cuenta');
+({ r } = await como('ayman', 'subir_metricas', { canal_id: CAN, dias: unDia })); ok(r.error && /Sin permiso/.test(r.texto), 'subir_metricas: el editor, no');
+({ r } = await como('moha', 'subir_metricas', { canal_id: CAN })); ok(r.error && /No hay ninguna cifra/.test(r.texto), 'subir_metricas: sin cifras, lo dice');
+({ r } = await como('moha', 'metricas', { espacio_id: E, canal_id: CAN, desde: '2026-12-01', hasta: '2026-12-31' })); ok(!r.error && /Todavía sin datos/.test(r.texto), 'metricas: se puede pedir una sola cuenta');
 
 console.log('Lo que nunca hace');
 const todas = [];

@@ -1255,6 +1255,23 @@ select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
 update piezas set subido = array['instagram'] where id = (select v from ids where k='p25b');
 insert into resultado values ('parte 27: el dueño, sí', (select subido = array['instagram'] from piezas where id = (select v from ids where k='p25b')));
 insert into resultado values ('parte 27: una red inventada, no', pg_temp.falla(format('update piezas set subido = array[''otra''] where id = %L', (select v from ids where k='p25b'))));
+-- Parte 28 · métricas por cuenta: las sube su dueño, y solo las suyas
+reset role; select set_config('request.jwt.claims', '', true);
+insert into canales (id, espacio_id, plataforma, nombre) values ('00000000-0000-0000-0000-00000000ca01', (select v from ids where k='esp'), 'instagram', 'Una'), ('00000000-0000-0000-0000-00000000ca02', (select v from ids where k='esp'), 'instagram', 'Otra'), ('00000000-0000-0000-0000-00000000ca03', (select v from ids where k='esp'), 'tiktok', 'Tik');
+select pg_temp.como('00000000-0000-0000-0000-0000000000d1');
+insert into resultado select 'parte 28: el dueño sube días y publicaciones, y se descarta lo que no vale', r = '{"dias": 2, "piezas": 1, "descartados": 4}'::jsonb from (select subir_metricas('00000000-0000-0000-0000-00000000ca01',
+  jsonb_build_array(jsonb_build_object('fecha', current_date - 2, 'vistas', 100, 'netos', -3, 'colado', 'x'), jsonb_build_object('fecha', current_date - 1, 'vistas', 50), jsonb_build_object('fecha', current_date + 9, 'vistas', 1), jsonb_build_object('fecha', current_date - 1, 'vistas', 'muchas')),
+  jsonb_build_array(jsonb_build_object('enlace', 'https://www.instagram.com/reel/PRUEBA28a/?x=1', 'fecha', current_date - 8, 'clase', 'reel', 'vistas', 700), jsonb_build_object('enlace', 'https://youtu.be/abcdefghijk', 'fecha', current_date - 8, 'clase', 'short', 'vistas', 1), jsonb_build_object('enlace', 'https://www.instagram.com/reel/PRUEBA28b/', 'fecha', current_date - 8, 'clase', 'largo', 'vistas', 1)))) t(r);
+insert into resultado values ('parte 28: guarda solo cifras, con su negativo', (select dias -> (current_date - 2)::text = '{"vistas": 100, "netos": -3}'::jsonb from metricas_canal where canal_id = '00000000-0000-0000-0000-00000000ca01'));
+insert into resultado values ('parte 28: lo leído entre el día 7 y el 20 cuenta como «a 7 días»', (select ventanas -> '7' = '{"vistas": 700, "dias_reales": 8}'::jsonb from metricas_piezas where clave = 'ig:PRUEBA28a'));
+insert into resultado select 'parte 28: repetir vale', (r ->> 'piezas')::int = 1
+  from (select subir_metricas('00000000-0000-0000-0000-00000000ca01', '[]', jsonb_build_array(jsonb_build_object('enlace', 'https://www.instagram.com/reel/PRUEBA28a/', 'fecha', current_date - 8, 'clase', 'reel', 'vistas', 900)))) t(r);
+insert into resultado values ('parte 28: … actualiza sin duplicar, y lo medido a 7 días no cambia', (select count(*) = 1 and max((ahora ->> 'vistas')::int) = 900 and max((ventanas -> '7' ->> 'vistas')::int) = 700 from metricas_piezas where clave = 'ig:PRUEBA28a'));
+insert into resultado select 'parte 28: otra cuenta no se queda con una publicación que no es suya', (r ->> 'descartados')::int = 1 from (select subir_metricas('00000000-0000-0000-0000-00000000ca02', '[]', jsonb_build_array(jsonb_build_object('enlace', 'https://www.instagram.com/reel/PRUEBA28a/', 'fecha', current_date - 8, 'clase', 'reel', 'vistas', 1)))) t(r);
+insert into resultado values ('parte 28: TikTok, todavía no; una fecha que no existe, tampoco', pg_temp.falla('select subir_metricas(''00000000-0000-0000-0000-00000000ca03'', ''[]'', ''[]'')') and pg_temp.falla('select subir_metricas(''00000000-0000-0000-0000-00000000ca01'', ''[{"fecha": "2026-02-31", "vistas": 1}]'', ''[]'')'));
+insert into resultado values ('parte 28: ni el dueño escribe la tabla a mano', pg_temp.falla('update metricas_canal set dias = ''{}'''));
+select pg_temp.como('00000000-0000-0000-0000-0000000000c1');
+insert into resultado values ('parte 28: un colaborador ni las sube ni las ve', pg_temp.falla('select subir_metricas(''00000000-0000-0000-0000-00000000ca01'', ''[]'', ''[]'')') and (select count(*) from metricas_canal) = 0);
 reset role; select set_config('request.jwt.claims', '', true);
 -- Último paso: enseña el resultado como un «error» a propósito. Así Supabase deshace TODO lo de la prueba y no queda nada guardado.
 do $$ begin raise exception E'Resultado de la prueba (no es un fallo: así se deshace todo)\n%',

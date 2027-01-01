@@ -36,6 +36,9 @@ function esquema(parametros: Record<string, any>) {
     else if (p.tipo === 'booleano') t = z.boolean();
     else if (p.tipo === 'enteros') t = z.array(z.number().int().min(p.min ?? 1).max(p.max ?? 20)).min(1).max(p.n ?? 10);
     else if (p.tipo === 'textos') t = z.array(z.string().min(1).max(p.max ?? 300)).max(p.n ?? 5);
+    else if (p.tipo === 'filas') t = z.array(z.object(Object.fromEntries(Object.entries(p.campos).map(([c, x]: [string, any]) => {   // 0.26.0
+      const u: any = x.tipo === 'fecha' ? z.string().regex(/^\d{4}-\d{2}-\d{2}$/) : x.tipo === 'numero' ? z.number() : x.tipo === 'enum' ? z.enum(x.valores) : z.string().max(x.max ?? 500);
+      return [c, x.opcional ? u.optional() : u]; })))).max(p.n ?? 200);
     else if (p.tipo === 'correcciones') t = z.array(z.object({ minuto: z.union([z.string().max(12), z.number().int().min(0)]).optional(), texto: z.string().min(1).max(4000) })).min(1).max(50);
     else t = z.string().max(p.max ?? 2000);
     forma[k] = p.opcional ? t.optional() : t;
