@@ -20,7 +20,7 @@ from . import montaje as M
 from .sistema import ES_WINDOWS, correr
 
 NOMBRE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,39}$")
-TURNOS = 8            # veces que Claude puede pedir órdenes en cada ronda
+TURNOS = 5            # veces que Claude puede pedir órdenes en cada ronda (cada una son unos minutos)
 ORDENES = 12          # órdenes en cada turno
 # Una ruta entera («C:\…», «/…», «\\servidor»), sola o dentro de otra cosa («subtitles=C:/…»), subir de carpeta, o salir a internet
 RUTA = re.compile(r"(?:^|[\s=:'\"\[(,;|@])(?:[A-Za-z]:[\\/]|[\\/]{1,2}[^\s\\/]|~[\\/])")
@@ -144,7 +144,14 @@ Además de las suyas, puedes pedir:
   "fotogramas": 15, "color": [220, 42, 40], "claves": [{{"n": 0, "poligonos": [[[0.1, 0.2], [0.3, 0.2], [0.2, 0.4]]], "quitar": []}}], "salida": "tinte.mov", "hoja": "tinte.jpg"}}; puntos de 0 a 1.
 Rutas: el bruto es {bruto}; lo demás, con su nombre, sin «..» ni rutas enteras, salvo las de su carpeta {base}.
 Comprueba lo que ha salido antes de darlo por bueno. Cuando el vídeo esté entero, escribe {td}/entrega.json: {{"video": "final.mp4", "como": "qué has hecho, en una frase"}}.
-En cada turno deja ordenes.json o entrega.json, nunca los dos.{paso}"""
+
+VE DERECHO: cada vez que te llama son unos minutos. Lo normal son 2 vueltas, 3 si hay siluetas:
+- Si necesitas ver algo de cerca (una silueta), pide TODOS los fotogramas de una vez. Si no, no pidas nada: las hojas y palabras.txt ya están.
+- En cuanto sepas qué montar, deja a la vez ordenes.json, con todo lo que falta hasta el vídeo entero, y entrega.json, con el nombre que va a tener: si
+  todo sale bien, se entrega sin volver a llamarte.
+- No lo repitas para pulirlo: después lo revisa el director con fotogramas y sonido, y pide los cambios. Repite solo lo que haya fallado.
+- Apunta en {td}/notas.md, en pocas líneas, lo que has decidido y medido (cortes, quién habla, puntos de la silueta, campos de la guía). Si ya existe, empieza
+  por ahí y no vuelvas a leerlo todo.{paso}"""
 
 
 def _vale_arg(a, base, td):
@@ -272,20 +279,28 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
         except OSError:
             shutil.copy2(bruto, b)
     lista = "\n".join(f"- «{x['nombre']}»: {x['para'] or 'su montador'} Guía: {x['guia'].as_posix()}" for x in hs)
-    sigue, ultimo = "", "no ha dejado nada"
+    sigue, ultimo, mejor = "", "no ha dejado nada", None
+
+    def entregar(v, como):
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(v, destino)
+        return destino, " ".join(str(como or "").split())[:200]
+
+    def mirar(e):
+        """Por qué no vale la entrega, o None."""
+        n = str(e.get("video") or "")
+        return _vale_arg(n, base, td) or (None if n and (td / n).is_file() else "ese vídeo no existe") or _entero(td / n, formato, h)
     for turno in range(1, TURNOS + 1):
         for n in ("ordenes.json", "entrega.json"):
             (td / n).unlink(missing_ok=True)
         pedir(MONTADOR.format(td=td.resolve().as_posix(), comun=comun, ronda=ronda, herramientas=lista, ordenes=ORDENES, turnos=TURNOS, w=tam[0], h=tam[1], bruto=b.name, base=base.as_posix(), paso=sigue),
               ("ordenes.json", "entrega.json"))
         e = M.leer_plan(td / "entrega.json") if (td / "entrega.json").exists() else None
-        if isinstance(e, dict):
-            v = td / str(e.get("video") or "")
-            no = _vale_arg(str(e.get("video") or ""), base, td) or (None if v.is_file() else "ese vídeo no existe") or _entero(v, formato, h)
+        e = e if isinstance(e, dict) else None
+        if e and not (td / "ordenes.json").exists():
+            no = mirar(e)
             if not no:
-                destino.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(v, destino)
-                return destino, " ".join(str(e.get("como") or "").split())[:200]
+                return entregar(td / str(e["video"]), e.get("como"))
             ultimo = f"la entrega no vale: {no}"
             sigue = f"\n\nTURNO {turno + 1} de {TURNOS}. {ultimo}. Arréglalo."
             continue
@@ -294,8 +309,10 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
             ultimo = "no ha dejado órdenes que se puedan leer"
             sigue = f"\n\nTURNO {turno + 1} de {TURNOS}. {ultimo}: ordenes.json tiene que ser una lista."
             continue
-        paso(f"Montando con «{hs[0]['nombre']}»" + (f" ({turno}.ª vez)" if turno > 1 else ""))
-        antes, dicho = _videos(td), []
+        que = {str(o.get("herramienta")) for o in os_ if isinstance(o, dict)}
+        paso(("Montando con tu montador" if que & {x["nombre"] for x in hs} else "Montaje: pintando la silueta" if "tinte" in que else "Montaje: mirando fotogramas de cerca" if que == {"fotogramas"} else "Montaje: preparando los trozos")
+             + (f" (vuelta {turno} de {TURNOS} como mucho)" if turno > 1 else ""))
+        antes, dicho, bien = _videos(td), [], True
         for i, o in enumerate(os_[:ORDENES], 1):
             o = o if isinstance(o, dict) else {}
             try:
@@ -304,11 +321,21 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
                 cod, txt = -1, f"{x.__class__.__name__}: {str(x)[:300]}"
             dicho.append(f"## {i}. {o.get('herramienta')} {json.dumps(o.get('args') or [], ensure_ascii=False)[:400]}\n{'bien' if cod == 0 else f'FALLA ({cod})'}\n{txt}")
             if cod:
+                bien = False
                 ultimo = f"{o.get('herramienta')}: {txt[-200:]}"
                 registro(f"montador propio, {o.get('herramienta')} ({cod}): {txt[-300:]}")
                 break
+        nuevos = sorted(_nuevos(td, antes), key=lambda v: v.stat().st_mtime_ns)
+        enteros = [v for v in nuevos if v.name != b.name and not _entero(v, formato, h)]
+        mejor = enteros[-1] if enteros else mejor
+        if e and bien:   # lo ha dejado todo pedido y ha salido: no hace falta volver a llamarle
+            no = mirar(e)
+            if not no:
+                return entregar(td / str(e["video"]), e.get("como"))
+            ultimo = f"la entrega no vale: {no}"
+            dicho.append(f"## entrega\nFALLA\n{no}")
         hojas = []
-        for k, v in enumerate(_nuevos(td, antes)[-3:], 1):
+        for k, v in enumerate(nuevos[-3:], 1):
             try:
                 hojas += [f"{v.relative_to(td).as_posix()}: " + "; ".join(f"{a} (desde {t:.1f} s, cada {c:.2f} s)" for a, t, c in M.hojas(v, td, f"turno{turno}_{k}", h.ffmpeg, h.ffprobe, cada=2.0 if formato == "largo" else 0.5, maximo=8))]
             except Exception:   # noqa: BLE001  un vídeo a medias o una máscara: sin hojas
@@ -316,6 +343,9 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
         (td / "salida_ordenes.txt").write_text("\n\n".join(dicho), encoding="utf-8")
         sigue = (f"\n\nTURNO {turno + 1} de {TURNOS}. Ya se han ejecutado tus órdenes: lee salida_ordenes.txt." + (" Vídeos nuevos: " + " · ".join(hojas) + "." if hojas else "")
                  + (" Es el último: si hay un vídeo entero, entrégalo." if turno + 1 == TURNOS else ""))
+    if mejor:   # no lo ha entregado, pero hay uno entero hecho con su montador: lo juzga el director
+        registro(f"montador propio: se queda con {mejor.name}, el último vídeo entero")
+        return entregar(mejor, "el último que salió entero")
     return None, ultimo
 
 

@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.29.1 · 01-01-2027 · La barra de pasos del editor instalado, y menos vueltas con su montador (editor instalable 0.23.2)
+
+Moha, con una foto: «un reel de amal lleva 31 min editando y va por la fase 2». Iba por la 6.ª vuelta con su montador.
+
+- **La barra** tiene los pasos de verdad del editor instalado: Bruto, Plan, Montaje, Revisión y Entrega. Con los del ordenador de Moha se quedaba en «Bruto».
+- **Menos vueltas:** su Claude puede dejar a la vez las órdenes y la entrega, apunta lo que ya ha decidido y no repite para pulir (eso lo pide el director). Cinco vueltas como mucho, y cada una dice qué hace.
+- **Si se acaban las vueltas,** se queda el último vídeo entero hecho con su montador, en vez de empezar con el general.
+
 ## 01-01-2027 · Editor instalable 0.23.1: los estilos nuevos cuentan con lo suyo (la app sigue en la 0.29.0)
 
 Moha: «también tiene que ser posible crear estilos nuevos de edición desde conteniOS».

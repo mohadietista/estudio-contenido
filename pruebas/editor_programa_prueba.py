@@ -348,7 +348,9 @@ else:
                 turno_ = llamadas["turno"] = llamadas.get("turno", 0) + 1
                 if llamadas.get("torpe"):
                     (td_ / "ordenes.json").write_text(json.dumps([{"herramienta": "reels_formato", "args": ["/etc/passwd"]}]))
-                elif turno_ == 1:
+                elif turno_ == 1 or llamadas.get("indeciso"):
+                    if llamadas.get("junto"):
+                        (td_ / "entrega.json").write_text(json.dumps({"video": "final.mp4", "como": "de una vez"}))
                     (td_ / "config.json").write_text(json.dumps({"entrada": "bruto" + next(td_.glob("bruto.*")).suffix, "salida": "final.mp4", "subtitulos": [{"texto": "Hola", "amarillo": True}]}))
                     (td_ / "ordenes.json").write_text(json.dumps([{"herramienta": "reels_formato", "args": ["config.json"]}, {"herramienta": "ffprobe", "args": ["-v", "error", "final.mp4"]}]))
                 else:
@@ -606,7 +608,20 @@ print("montado")
         fases.clear()
         ed.vuelta(esperar=True)
         est_ = get(f"/_prueba/pieza/{g_['id']}")
-        ok(fases.count("suyo") == 8 and "montador" in fases and est_["pieza"]["fase"] == "para_revisar" and "Tu montador no ha podido" in est_["pieza"]["editor_dudas"] and "fuera de la carpeta" in est_["pieza"]["editor_dudas"], "si su montador no puede, sale con el general y lo dice")
+        ok(fases.count("suyo") == 5 and "montador" in fases and est_["pieza"]["fase"] == "para_revisar" and "Tu montador no ha podido" in est_["pieza"]["editor_dudas"] and "fuera de la carpeta" in est_["pieza"]["editor_dudas"], "si su montador no puede, sale con el general y lo dice")
+        # con las órdenes y la entrega a la vez, una sola vuelta; y si no llega a entregar, el último vídeo entero
+        llamadas.update(torpe=False, turno=0, junto=True)
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "De una vez"})
+        fases.clear()
+        ed.vuelta(esperar=True)
+        ok(fases[:3] == ["director", "suyo", "revision"] and "montador" not in fases, f"con todo pedido de una vez, entrega sin más vueltas ({' → '.join(fases[:4])})")
+        llamadas.update(junto=False, turno=0, indeciso=True)
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "No te decides"})
+        fases.clear()
+        ed.vuelta(esperar=True)
+        est_ = get(f"/_prueba/pieza/{g_['id']}")
+        ok(fases.count("suyo") == 5 and "montador" not in fases and est_["pieza"]["fase"] == "para_revisar" and "Tu montador no ha podido" not in est_["pieza"]["editor_dudas"], "si se acaban las vueltas, entrega el último vídeo entero de su montador")
+        llamadas["indeciso"] = False
         # cancelar lo que ya ha empezado
         llamadas.update(torpe=False, turno=0, dormir=True)
         post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Una más"})

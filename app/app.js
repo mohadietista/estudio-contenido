@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.29.0';
-import { ico, redIco } from './iconos.js?v=0.29.0';
-import { crearBorradores, igual } from './borradores.js?v=0.29.0';
-import { crearMemoria } from './memoria.js?v=0.29.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.29.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.29.1';
+import { ico, redIco } from './iconos.js?v=0.29.1';
+import { crearBorradores, igual } from './borradores.js?v=0.29.1';
+import { crearMemoria } from './memoria.js?v=0.29.1';
+import { repintar, soltarHtml } from './repintar.js?v=0.29.1';
 
-export const VERSION = '0.29.0';
+export const VERSION = '0.29.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -1354,8 +1354,11 @@ function llevaTxt(iso) { const t = Date.parse(iso); if (isNaN(t)) return ''; con
 const macVivo = E => { const t = Date.parse(E && E.latido); return !isNaN(t) && Date.now() - t < MAC_MUDO; };
 const tituloPieza = id => ((S.piezas.find(p => p.id === id) || {}).titulo) || 'Pieza';
 const linkPieza = (id, txt) => S.piezas.some(p => p.id === id) ? `<a href="#/pieza/${esc(id)}">${esc(txt || tituloPieza(id))}</a>` : `<b>${esc(txt || tituloPieza(id))}</b>`;
-function etapaDe(e) { if (!e) return -1; if (e.terminado && e.resultado === 'hecho') return ETAPAS.length; let k = -1; for (const p of e.pasos || []) ETAPAS.forEach((x, i) => { if (x[1].test(p.paso) && i > k) k = i; }); return k; }
-const stepper = e => { const k = etapaDe(e), n = ETAPAS.length, q = Math.min(Math.max(k, 0), n - 1), quedan = n - 1 - q; return `<p class="stp-t"><b>Paso ${q + 1} de ${n}</b> · ${ETAPAS[q][0]}<span>${quedan ? `${quedan === 1 ? 'queda' : 'quedan'} ${quedan}` : 'el último'}</span></p><ol class="stp" aria-hidden="true">${ETAPAS.map((x, i) => `<li class="${i < k ? 'ya' : i === k ? 'cur' : ''}"><i></i><span>${x[0]}</span></li>`).join('')}</ol>`; };
+// 0.29.1 · el editor instalado (el propio de cada persona) cuenta otros pasos: con los de arriba, la barra se quedaba en «Bruto»
+const ETAPAS_INST = [['Bruto', /^juntando los clips|^escuchando el bruto/i], ['Plan', /^direcci[oó]n/i], ['Montaje', /^monta|^gr[aá]ficos:|^rojo y verde/i], ['Revisión', /^revisi[oó]n del director|cambios del director/i], ['Entrega', /^subiendo la vista previa/i]];
+const etapasDe = e => ((e && e.pasos) || []).some(x => /^(juntando los clips|escuchando el bruto|montaje con tu montador)/i.test(x.paso || '')) ? ETAPAS_INST : ETAPAS;
+function etapaDe(e) { if (!e) return -1; const ETAPAS = etapasDe(e); if (e.terminado && e.resultado === 'hecho') return ETAPAS.length; let k = -1; for (const p of e.pasos || []) ETAPAS.forEach((x, i) => { if (x[1].test(p.paso) && i > k) k = i; }); return k; }
+const stepper = e => { const ETAPAS = etapasDe(e), k = etapaDe(e), n = ETAPAS.length, q = Math.min(Math.max(k, 0), n - 1), quedan = n - 1 - q; return `<p class="stp-t"><b>Paso ${q + 1} de ${n}</b> · ${ETAPAS[q][0]}<span>${quedan ? `${quedan === 1 ? 'queda' : 'quedan'} ${quedan}` : 'el último'}</span></p><ol class="stp" aria-hidden="true">${ETAPAS.map((x, i) => `<li class="${i < k ? 'ya' : i === k ? 'cur' : ''}"><i></i><span>${x[0]}</span></li>`).join('')}</ol>`; };
 function pasosHtml(e, max = 8) {
   const ps = (e && e.pasos) || []; const xs = ps.slice(-max);
   return `<ol class="pasos">${ps.length > max ? `<li class="ya"><span class="h"></span><span class="muted">${ps.length - max} pasos antes</span></li>` : ''}${xs.map((p, i) => `<li class="${!e.terminado && i === xs.length - 1 ? 'cur' : 'ya'}"><span class="h">${esc(horaTxt(p.hora))}</span><span>${esc(p.paso)}</span></li>`).join('')}</ol>`;
