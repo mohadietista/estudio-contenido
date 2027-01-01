@@ -25,7 +25,7 @@ $UV = Join-Path $BASE 'uv\uv.exe'
 $TOTAL = 8
 # 0.18.0 (revisión de seguridad): versiones fijas de lo que se instala de fuera, y la clave PÚBLICA con la que se comprueba la
 # firma de la lista del programa (la pone instalador/preparar.py desde instalador/firma.pub; la privada nunca sale del ordenador de Moha)
-$UV_VERSION = '0.14.0'; $CLAUDE_VERSION = '2.1.339'; $PIP_TRANSCRIPTOR = @('faster-whisper==1.2.1', 'keyring==25.7.0'); $STATIC_FFMPEG = 'static-ffmpeg==3.0'
+$UV_VERSION = '0.14.0'; $CLAUDE_VERSION = '2.1.339'; $PIP_TRANSCRIPTOR = @('faster-whisper==1.2.1', 'av==19.0.2', 'keyring==25.7.0'); $STATIC_FFMPEG = 'static-ffmpeg==3.0'
 $FIRMA_PUB = '78dcf585b6e50d7a9a9c7e5707d5f6a765d1ea89ad07954075018f532954e17e'
 # El comprobador de la firma (Ed25519 en Python puro: PowerShell no la comprueba solo). Lo copia instalador/preparar.py de
 # instalador/verificar_firma.py; se ejecuta con el Python que instala el paso 2, antes de usar la lista.

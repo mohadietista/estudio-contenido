@@ -1,5 +1,9 @@
 # Cambios
 
+## 01-01-2027 · El transcriptor en Windows (solo el instalador; la app sigue en la 0.26.0)
+
+- **Fijada `av==19.0.2`:** el Control inteligente de aplicaciones de Windows bloqueó la 19.2.0, recién salida, en el ordenador de Amal. Con la 19.0.2 funciona sin quitar ninguna protección.
+
 ## 0.26.0 · 01-01-2027 · Métricas de varias cuentas, y cada dueño sube las suyas
 
 Moha: «prepara lo de varias cuentas también» y «quiero que tenga su propia app […] que no tenga que depender de mí».

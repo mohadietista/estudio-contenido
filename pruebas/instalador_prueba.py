@@ -53,7 +53,7 @@ sin_txt = __import__("re").sub(r"'[^'\n]*'|\"[^\"\n]*\"", "", pst)   # sin lo qu
 ok(sin_txt.count("{") == sin_txt.count("}") and sin_txt.count("(") == sin_txt.count(")"), "el PowerShell, con llaves y paréntesis cerrados")
 pasos = [l for l in pst.splitlines() if l.strip().startswith("Paso '")]
 ok(len(pasos) == 8 and "$TOTAL = 8" in pst, "Windows: 8 pasos, y lo dice")
-for t in ("Get-FileHash", "/editor/MANIFIESTO.txt", "/editor/MANIFIESTO.txt.firma", "'faster-whisper==1.2.1', 'keyring==25.7.0'", "static-ffmpeg==3.0", "claude.ai/install.ps1", "astral.sh/uv/$UV_VERSION/install.ps1",
+for t in ("Get-FileHash", "/editor/MANIFIESTO.txt", "/editor/MANIFIESTO.txt.firma", "'faster-whisper==1.2.1', 'av==19.0.2', 'keyring==25.7.0'", "static-ffmpeg==3.0", "claude.ai/install.ps1", "astral.sh/uv/$UV_VERSION/install.ps1",
           "auth login", "Ed instalado", "Ed arrancar", "Ed configurar", "Git.Git", "Read-Host '  Pulsa Intro para cerrar'"):
     ok(t in pst, f"Windows: {t}")
 cmd = (INST / "Instalar editor ConteniOS.command").read_text(encoding="utf-8")
