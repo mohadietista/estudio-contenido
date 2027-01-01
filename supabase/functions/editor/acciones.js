@@ -7,7 +7,7 @@
 // parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
 // La función no guarda ni enseña el token en ningún registro.
 
-export const VERSION_EDITOR_FUNCION = '0.18.0';
+export const VERSION_EDITOR_FUNCION = '0.21.0';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^ested_[0-9a-f]{64}$/;
 const SISTEMAS = ['mac', 'windows', 'linux'];
@@ -41,6 +41,13 @@ export const ACCIONES = {
   },
   previa: a => ['editor_previa', { p_pieza: pieza(a.pieza) }],
   estilo: a => ['editor_estilo', { p_pieza: pieza(a.pieza) }],   // parte 17b: con qué estilo se edita (de la fila del Estudio)
+  // parte 31: el título, la ficha y la vista previa del bruto de lo que se sube
+  ficha: a => {
+    const f = a.ficha || {}, op = (k, n) => texto(f[k], n, k, { opcional: true }) || '';
+    return ['editor_ficha', { p_pieza: pieza(a.pieza), p_antes: texto(a.antes, 200, 'antes'), p_ficha: { titulo: op('titulo', 120), idea: op('idea', 2000), gancho: op('gancho', 1000), desarrollo: op('desarrollo', 6000), cta: op('cta', 1000) } }];
+  },
+  previa_bruto: a => ['editor_previa_bruto', { p_pieza: pieza(a.pieza) }],
+  previa_bruto_lista: a => ['editor_previa_bruto_lista', { p_pieza: pieza(a.pieza), p_ruta: texto(a.ruta, 300, 'ruta'), p_seg: Number(a.seg) >= 0 && Number(a.seg) < 86400 ? Number(a.seg) : null }],
   // parte 30: los estilos de su espacio y lo que aprende de las correcciones
   aprender: a => {
     if (!Array.isArray(a.reglas) || a.reglas.length > 2) throw new Mal('«reglas» no vale.');
@@ -97,12 +104,12 @@ export async function manejar(req, sb) {
     const [rpc, args] = fn(a);
     const { data, error } = await sb.rpc(rpc, { p_token: token, ...args });
     if (error) throw deBase(error);
-    if (a.accion === 'previa') {   // la subida firmada a esa ruta del cubo de previas (solo esa ruta, durante 2 h)
+    if (a.accion === 'previa' || a.accion === 'previa_bruto') {   // la subida firmada a esa ruta del cubo de previas (solo esa ruta, durante 2 h)
       const { data: s, error: e2 } = await sb.storage.from(CUBO_PREVIAS).createSignedUploadUrl(data.ruta);
       if (e2 || !s) throw new Mal('No se ha podido preparar la subida de la vista previa.', 500);
       return respuesta(200, { ok: true, datos: { ruta: data.ruta, subida: s.signedUrl, token_subida: s.token } });
     }
-    if (a.accion === 'previa_lista' && data && data.anterior) {   // solo la última previa de cada pieza
+    if ((a.accion === 'previa_lista' || a.accion === 'previa_bruto_lista') && data && data.anterior) {   // solo la última previa de cada pieza
       await sb.storage.from(CUBO_PREVIAS).remove([data.anterior]).catch(() => {});
     }
     return respuesta(200, { ok: true, datos: data ?? null });

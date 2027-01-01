@@ -81,6 +81,14 @@ class Cliente:
     def estilo(self, pieza):
         return self._pedir({"accion": "estilo", "pieza": pieza}) or {}
 
+    def ficha(self, pieza, antes, ficha):
+        return self._pedir({"accion": "ficha", "pieza": pieza, "antes": str(antes)[:200], "ficha": ficha})
+
+    def previa_bruto(self, pieza, archivo, seg):
+        p = self._pedir({"accion": "previa_bruto", "pieza": pieza})
+        self.subir(p["subida"], archivo)
+        return self._pedir({"accion": "previa_bruto_lista", "pieza": pieza, "ruta": p["ruta"], "seg": seg})
+
     def aprender(self, pieza, reglas):
         return self._pedir({"accion": "aprender", "pieza": pieza, "reglas": reglas})
 

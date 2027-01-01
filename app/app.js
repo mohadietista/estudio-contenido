@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ESTILOS, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.27.0';
-import { ico, redIco } from './iconos.js?v=0.27.0';
-import { crearBorradores, igual } from './borradores.js?v=0.27.0';
-import { crearMemoria } from './memoria.js?v=0.27.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.27.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.0';
+import { ico, redIco } from './iconos.js?v=0.28.0';
+import { crearBorradores, igual } from './borradores.js?v=0.28.0';
+import { crearMemoria } from './memoria.js?v=0.28.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.28.0';
 
-export const VERSION = '0.27.0';
+export const VERSION = '0.28.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -1327,7 +1327,7 @@ function pasosHtml(e, max = 8) {
   return `<ol class="pasos">${ps.length > max ? `<li class="ya"><span class="h"></span><span class="muted">${ps.length - max} pasos antes</span></li>` : ''}${xs.map((p, i) => `<li class="${!e.terminado && i === xs.length - 1 ? 'cur' : 'ya'}"><span class="h">${esc(horaTxt(p.hora))}</span><span>${esc(p.paso)}</span></li>`).join('')}</ol>`;
 }
 const estadoEd = e => !e.terminado ? ['Editando', 'acc'] : e.resultado === 'hecho' ? ['Para revisar', 'acc'] : e.resultado === 'espera' ? ['En espera', ''] : e.resultado === 'dudas' ? ['Tiene dudas', 'warn'] : ['No terminó', 'warn'];
-const TIPO_PREVIA = { corte: 'El corte, sin acabar (sin subtítulos ni recursos)', montaje: 'El montaje, mientras lo revisa el director', anterior: 'La versión anterior (la que se está corrigiendo)', final: 'El editado, en calidad baja para verlo rápido' };
+const TIPO_PREVIA = { bruto: 'Lo que has grabado, sin editar (el principio)', corte: 'El corte, sin acabar (sin subtítulos ni recursos)', montaje: 'El montaje, mientras lo revisa el director', anterior: 'La versión anterior (la que se está corrigiendo)', final: 'El editado, en calidad baja para verlo rápido' };
 
 // En la ficha: pasos de su edición en el Mac y la vista previa (si no se usa ya arriba, en la revisión)
 function bloqueMac(p, e, pvUrl) {
@@ -1589,7 +1589,7 @@ async function vistaEditor() {
   const conTit = id => veo(id) || enCal.has(id);
   const Pt = pets.filter(x => veo(x.pieza_id)), buscando = Pt.find(x => x.estado === 'trabajando'), enEspera = Pt.find(x => x.estado === 'pedida');
   const tit = id => veo(id) ? tituloPieza(id) : enCal.get(id) || 'una pieza del espacio';
-  ediciones = ediciones.filter(x => conTit(x.pieza_id));
+  ediciones = ediciones.filter(x => conTit(x.pieza_id) && !(x.terminado && !x.resultado && x.previa_tipo === 'bruto'));   // la vista previa de un bruto no es una edición
   const pedidas = ordenCola(S.piezas).filter(x => !(E.que === 'editando' && x.id === E.pieza_id));
   const P = pedidas.filter(x => x.bruto_ruta).map(x => ({ pieza_id: x.id, titulo: x.titulo, tipo: x.editar === 'corregir' ? 'corrección' : 'edición' }));
   const sinBruto = pedidas.filter(x => !x.bruto_ruta); const C = E.en_cola || [], Dr = E.en_drive || [];
@@ -2255,7 +2255,7 @@ function selectorEstilo(formatoPieza, canalId, valor, { id = '', campo = '', eti
   const fmt = formatoEstilo(formatoPieza); if (!fmt) return '';
   const xs = estilosDe(fmt);
   if (!xs.length && fmt === 'largo') return '';
-  const opciones = xs.length ? xs.map(e => [e.clave, e.nombre]) : ESTILOS.filter(([k]) => k);
+  const opciones = xs.map(e => [e.clave, e.nombre]);   // 0.28.0: sin estilos propios, ninguno (antes salían los nombres de los del primer espacio)
   const eDef = xs.find(e => e.clave === estiloDefectoDe(canalId, fmt));
   const deja = funciona('editor') ? 'Que lo decida el editor' : 'Sin elegir';
   const base = eDef ? [['', `El del canal (${eDef.nombre})`], ['auto', deja]] : [['', deja]];

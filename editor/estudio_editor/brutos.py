@@ -126,7 +126,9 @@ def llevar(archivo, pieza_id, trabajo, usados):
     destino.mkdir(parents=True, exist_ok=True)
     copia = destino / (nombre_limpio(Path(archivo).stem) + Path(archivo).suffix.lower())
     shutil.copy2(archivo, copia)
-    shutil.move(str(archivo), str(libre(usados, Path(archivo).name)))
+    final = libre(usados, Path(archivo).name)
+    shutil.move(str(archivo), str(final))
+    (Path(trabajo) / pieza_id / "original.txt").write_text(str(final), encoding="utf-8")
     return Path(trabajo) / pieza_id, copia
 
 
@@ -145,7 +147,9 @@ def llevar_carpeta(origen, pieza_id, trabajo, usados):
         if f.is_file() and f.suffix.lower() in EXT_RECURSO and not f.name.startswith((".", "~$")) and f.stat().st_size < 60e6:
             rec.mkdir(exist_ok=True)
             shutil.copy2(f, libre(rec, nombre_limpio(f.stem) + f.suffix.lower()))
-    shutil.move(str(origen), str(libre(usados, Path(origen).name)))
+    final = libre(usados, Path(origen).name)
+    shutil.move(str(origen), str(final))
+    (pieza / "original.txt").write_text(str(final), encoding="utf-8")
     for viejo in ("clips", "bruto"):   # copias de un bruto anterior de esta pieza: los originales siguen en Drive, en la 3
         shutil.rmtree(pieza / viejo, ignore_errors=True)
     for x in ("transcripcion.json", "clips.json"):

@@ -528,7 +528,7 @@ const hoyIso = () => { const d = new Date(); return `${d.getFullYear()}-${String
   ok(!/<h1>Estilos de edición<\/h1>/.test(h) && !/title="Estilos"/.test(h), 'el colaborador no tiene la pestaña');
   await entra('u-moha');
   const fuenteApp = _rf(new URL('../app/app.js', import.meta.url), 'utf8');
-  ok(!/ESTILOS\.map\(/.test(fuenteApp), 'ya no se usa la lista fija de estilos (solo de reserva, si aún no hay ninguno)');
+  ok(!/\bESTILOS\b/.test(fuenteApp), 'ya no se usa la lista fija de estilos: un espacio sin estilos no enseña los de otro');
 }
 // ---------- 0.11.0 · revisión: con qué estilo se edita, dónde se elige y quién lo ve
 {

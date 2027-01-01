@@ -182,6 +182,21 @@ if py_np and shutil.which("ffmpeg"):
 else:
     print("  (sin numpy o sin ffmpeg: el ajuste del borde se salta)")
 
+print("Vídeos largos (0.20.0)")
+lg_ = M.validar({"orden": "libre", "cortes": [{"desde": 40, "hasta": 44}, {"desde": 2, "hasta": 10}, {"desde": 38, "hasta": 50}], "textos": [{"desde": 41, "hasta": 43, "texto": "Gancho", "en_gancho": True}, {"desde": 41, "hasta": 43, "texto": "Sitio"}]}, 60.0, True)
+ok(lg_["cortes"][0] == [40, 44] and lg_["subtitulos"] is False and [x["desde"] for x in M.al_montado(lg_)["textos"]] == [1, 15], "el gancho puede venir de más adelante y repetirse en su sitio; un largo no lleva subtítulos si no se piden")
+ok(M.validar({"cortes": [{"desde": 40, "hasta": 44}, {"desde": 2, "hasta": 10}]}, 60.0)["cortes"][0] == [2, 10], "si no se pide, el orden es el de siempre")
+if shutil.which("ffmpeg"):
+    l_ = tmp / "largo"
+    l_.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=640x360:r=25:d=20", "-f", "lavfi", "-i", "color=blue:s=640x360:r=25:d=20", "-f", "lavfi", "-i", "sine=duration=40", "-filter_complex", "[0][1]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2:a", "-pix_fmt", "yuv420p", str(l_ / "b.mp4")], check=True)
+    pl_ = M.validar({"orden": "libre", "cortes": [{"desde": 30, "hasta": 32}, {"desde": 1, "hasta": 5}, {"desde": 6.02, "hasta": 8.51}], "zooms": [{"desde": 2, "hasta": 3, "escala": 1.2}, {"desde": 7, "hasta": 8, "escala": 1.1}], "planos": [{"desde": 3.5, "hasta": 4.5, "bruto_desde": 35}]}, 40.0, True)
+    ba_ = M.unir_cortes(l_ / "b.mp4", pl_, l_ / "base.mov", "largo", l_)
+    fi_ = M.montar(l_ / "b.mp4", pl_, [], l_ / "f.mp4", "largo", l_, base=ba_)
+    px = lambda s: subprocess.run(["ffmpeg", "-v", "error", "-ss", str(s), "-i", str(fi_), "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout   # noqa: E731
+    col_ = ["azul" if px(x)[2] > 120 else "rojo" for x in (1, 3.5, 5, 7)]
+    ok(col_ == ["azul", "rojo", "azul", "rojo"] and abs(M.duracion(fi_) - 8.5) < 0.15, f"monta en orden libre, con un plano de otro minuto encima de la voz y sus zooms ({col_}, {M.duracion(fi_):.2f} s)")
+
 print("Arranque (solo el texto: no se instala nada)")
 pl = plistlib.loads(arranque.plist("/ruta/python3").encode())
 ok(pl["ProgramArguments"] == ["/ruta/python3", "-m", "estudio_editor", "bucle"] and pl["RunAtLoad"] and pl["KeepAlive"], "Mac: LaunchAgent que arranca al iniciar sesión y se reinicia si se cae")
@@ -286,6 +301,9 @@ else:
             elif prompt.startswith("La persona ha corregido"):
                 fases.append("aprender")
                 (td_ / "aprendido.json").write_text(json.dumps([{"texto": "El gancho, sin saludo delante", "cita": "quita el hola"}, {"texto": "Una regla inventada", "cita": "esto no lo ha dicho"}]))
+            elif prompt.startswith("Haces la ficha"):
+                llamadas["ficha"] = llamadas.get("ficha", 0) + 1
+                (td_ / "ficha.json").write_text(json.dumps({"titulo": "«Cómo colocar el pie en el estribo».", "idea": "Para quien empieza a montar.", "gancho": "Cuidado con el pie", "desarrollo": "- La punta\n- El talón", "cta": "Síguenos"}))
             elif prompt.startswith("Eres analista de estilos"):
                 fases.append("estilo")
                 llamadas["estilo"] = prompt
@@ -365,10 +383,26 @@ else:
         propio = post("/_prueba/espacio_propio", {})
         todas = lambda: get(f"/_prueba/piezas/{propio['espacio']}")   # noqa: E731
         ed.vuelta()
+        def acaba_fichas():   # van en su hilo, una por vuelta
+            for _ in range(8):
+                if ed.hilo_ficha:
+                    ed.hilo_ficha.join()
+                if not json.loads((ed.dir / "fichas.json").read_text() if (ed.dir / "fichas.json").exists() else "{}"):
+                    break
+                ed.vuelta()
+            ed.vuelta()
+        acaba_fichas()
         ps = {x["titulo"]: x for x in todas()}
         if len(ps) != 3:
             print("    lo que dice el editor:", *mensajes[-6:], sep="\n      ")
-        sin_ = next((x for k, x in ps.items() if k.startswith("Reel sin título")), {})
+        sin_ = ps.get("Cómo colocar el pie en el estribo", {})
+        usados_ = sorted(x.name for x in (uni / "3 · Brutos ya usados").iterdir())
+        ok(sin_.get("idea") == "Para quien empieza a montar." and sin_.get("guion_cta") == "Síguenos" and not any("sin título" in k for k in ps), "un «IMG_0042» sale con su título y su ficha hecha, no como «Reel sin título»")
+        ok("Cómo colocar el pie en el estribo.mp4" in usados_ and "IMG_0042.mp4" not in usados_, "y el archivo pasa a llamarse igual en Drive")
+        ok(ps.get("Galope en la playa", {}).get("guion_gancho") == "Cuidado con el pie" and reel_.exists(), "si ya tenía un nombre suyo, se respeta y solo se rellena lo vacío")
+        ep_ = {k: get(f"/_prueba/pieza/{x['id']}")["edicion"] for k, x in ps.items()}
+        ok(all(e_ and e_["previa_tipo"] == "bruto" and e_["terminado"] for e_ in ep_.values()), "cada vídeo tiene su vista previa antes de editarlo")
+        fichas_ = llamadas["ficha"]
         g_, f_ = ps.get("Galope en la playa", {}), ps.get("Visita a la finca", {})
         ok(len(ps) == 3 and all(x["fase"] == "grabado" and not x["editar"] and not x["asignado_claude"] for x in ps.values()), "los tres salen en su ConteniOS, «Grabado» y sin empezar a editarse")
         ok(g_.get("formato") == "reel" and sin_.get("formato") == "reel" and f_.get("formato") == "largo", "de pie, reel; tumbado, vídeo largo")
@@ -377,7 +411,7 @@ else:
         ed.vuelta()
         envejece(400)
         ed.vuelta()
-        ok(len(todas()) == 3 and reel_.exists(), "no se repiten ni se editan por su cuenta")
+        ok(len(todas()) == 3 and reel_.exists() and llamadas["ficha"] == fichas_, "no se repiten, ni se vuelve a hacer su ficha, ni se editan por su cuenta")
         Path(ed.dir / "registro.json").write_text(json.dumps({k: {**v, "pieza": None} for k, v in json.loads((ed.dir / "registro.json").read_text()).items()}))
         ed.vuelta()
         ok(len(todas()) == 3, "si se corta la conexión justo al crearla, tampoco sale dos veces")

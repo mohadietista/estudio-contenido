@@ -27,15 +27,30 @@ Material, en {td}:
 - transcripcion.txt: lo que se dice, con sus segundos del bruto (léelo entero).
 - {hojas}
 - {recursos}
-{datos}
+{datos}{largo}
 """
+LARGO = """
+
+ES UN VÍDEO LARGO DE YOUTUBE. Además de lo anterior (es como edita Moha los suyos):
+- Primero la estructura, después los gráficos: se entiende en ese orden, no va todo a la misma intensidad y lo más fuerte llega en el último tercio.
+- Gancho de 10 a 40 s. Si hay una frase más fuerte más adelante, se trae al principio (orden libre) y luego se repite en su sitio solo si hace falta.
+- Respuestas y explicaciones completas. Si sobra, fuera temas enteros, nunca trozos de frases. De las tomas repetidas, la última entera.
+- Entre frases, unos 0,15 s. Una pregunta se oye entera y respira 0,5 s. Un silencio en el que pasa algo (llega el caballo, abre la puerta) se queda.
+- Toses, golpes, charla de rodaje y falsos comienzos, fuera: mira cada palabra que dura más de 0,9 s y cada trozo de menos de 1 s.
+- Algo cambia cada 25-45 s: un plano, un gráfico, un título de bloque o un zoom. Nada de relleno: cada recurso enseña lo que se nombra en ese momento.
+- Zooms: de golpe, ×1,10 a ×1,18, de 2 a 5 s, y vuelta al plano normal. Uno cada 20 s como mucho, nunca a mitad de palabra ni dos cerrados seguidos.
+- Sin subtítulos completos, salvo que el estilo los pida. Títulos de bloque y una idea clave por bloque.
+- Música: solo donde haga falta (arranque, momentos emotivos, cierre), muy por debajo de la voz.
+- Último trozo: de 1 a 2 s de aire tras la última palabra.
+- Si de verdad hace falta una voz en off, o un dato que nadie dice, no lo inventes: pídelo en dudas.txt con el minuto y un borrador de la frase, una sola vez."""
 DIRECTOR = """Eres el DIRECTOR de contenido. Tú NO montas: decides cómo va a ser el vídeo y lo dejas escrito para el MONTADOR, que lo sigue al pie
 de la letra.
 {comun}
 Mira TODAS las hojas de fotogramas. Escribe {td}/PLAN.md con:
 1. La promesa del vídeo en una frase y para quién es.
 2. Estructura: GANCHO (frase exacta, segundos y por qué engancha en los 2 primeros segundos), DESARROLLO por bloques (inicio y fin en
-   segundos, primeras y últimas palabras, qué aporta), CIERRE. El orden es el del bruto: no se puede mover un trozo delante de otro.
+   segundos, primeras y últimas palabras, qué aporta), CIERRE. Lo normal es el orden del bruto; si el gancho está más adelante o se entiende mejor de otra forma, di
+   qué va antes («orden libre»).
 3. Qué se quita y por qué: repeticiones, falsos comienzos, silencios, lo que no aporta. Respuestas y frases completas, nunca a medias.
 4. Duración objetivo.
 5. Montaje: subtítulos, textos exactos y su momento, tarjetas, zooms, planos encima de la voz e imágenes (solo lo que existe), música.
@@ -44,7 +59,7 @@ Mira TODAS las hojas de fotogramas. Escribe {td}/PLAN.md con:
 Sigue el estilo de edición si lo hay. Si es una corrección, haz TODAS las correcciones y deja lo demás como estaba.
 No inventes datos, cifras ni frases. Decide tú; solo si falta algo que no se puede decidir (o el bruto no es de esta pieza), escribe la
 pregunta en {td}/dudas.txt, en una o dos frases, y no escribas PLAN.md."""
-MONTADOR = """Eres el MONTADOR. Sigue el plan del director, {td}/PLAN.md, al pie de la letra.
+MONTADOR = """Eres el MONTADOR. Sigue el plan del director, {td}/PLAN.md, al pie de la letra. Si hay una revisión posterior que lo contradice, manda la revisión.
 {comun}{ronda}
 Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS los segundos son del BRUTO, los de transcripcion.txt:
 {{"cortes": [{{"desde": 0.0, "hasta": 12.3}}],
@@ -59,7 +74,9 @@ Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS l
   "planos": [{{"desde": 8.0, "hasta": 10.5, "bruto_desde": 33.0}}, {{"desde": 15.0, "hasta": 17.0, "imagen": "foto.jpg"}}],
   "musica": {{"archivo": "musica.mp3", "volumen": -24}},
   "titulo": "Título para el archivo"}}
-- cortes: los trozos que SE QUEDAN, en orden y sin solaparse. Corta siempre en una pausa, nunca a mitad de palabra; deja 0,2 s de margen.
+- cortes: los trozos que SE QUEDAN, en orden y sin solaparse. Solo si el plan pide «orden libre», añade "orden": "libre" y ponlos en el orden en que
+  se ven; un mismo momento puede salir dos veces (en el gancho y en su sitio). Lo que vaya encima del gancho lleva "en_gancho": true.
+  Corta siempre en una pausa, nunca a mitad de palabra; deja 0,2 s de margen.
 - encuadre: «entero» (se ve todo) o «llenar» (recorta los lados hasta llenar la pantalla).
 - planos: una imagen o otro momento del bruto que se ve MIENTRAS sigue la voz (la de «desde» a «hasta»). De 1,5 a 4 s.
 - tarjetas: «titulo», «dato» o «lista». Las listas ya ponen el número de cada punto: no lo escribas tú. Van en la parte de arriba: no las pongas a la vez que un texto de arriba ni tapando la cara.
@@ -67,7 +84,7 @@ Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS l
 - musica, planos con imagen: solo archivos que estén en la lista de recursos. Lo que no uses, quítalo del JSON.
 {graficos}- Ortografía perfecta en español. No inventes datos ni cifras.
 Si el plan no se puede montar, escribe por qué en {td}/dudas.txt."""
-TINTES = """- tintes: pintar de rojo (error) o de verde (bien) una silueta un instante: el caballo, ella, un pie, una mano, la rienda. Solo si el estilo o el plan lo
+TINTES = """- tintes (nunca encima de un texto que ya venga en el bruto, ni de algo que ya esté pintado): pintar de rojo (error) o de verde (bien) una silueta un instante: el caballo, ella, un pie, una mano, la rienda. Solo si el estilo o el plan lo
   piden. Hasta 6, de 0,4 a 0,6 s, enteros dentro de un mismo corte y cuando eso se ve entero y se mueve poco:
   "tintes": [{{"nombre": "pie-mal", "desde": 2.6, "hasta": 3.1, "color": "rojo", "que": "el pie derecho con la bota, hasta el tobillo", "nota": ""}}]
   En una ronda de cambios, si la silueta no quedó bien, explica en «nota» qué corregir o quítala.
@@ -121,6 +138,7 @@ Comprueba, mirando TODAS las hojas:
 - Sigue el plan y cumple su lista de comprobación. Si es una corrección, están hechas TODAS.
 - Cortes: sin palabras partidas, frases a medias, repeticiones ni silencios largos.
 - Textos, tarjetas y subtítulos: sin erratas, se leen a tiempo, no tapan la cara ni se pisan. Planos en su sitio.
+- Si es un vídeo largo: el gancho cumple lo que promete, la mitad no se cae, algo cambia cada 25-45 s y nadie se queda a medias.
 - Sonido cerca de -14 LUFS, nada en negro sin querer, privacidad y duración.
 Escribe {td}/REVISION_{n}.md. Primera línea exacta: «VEREDICTO: APROBADO» o «VEREDICTO: CAMBIOS». Si hay cambios, la lista para el montador
 (segundo → qué falla → cómo arreglarlo), solo lo que de verdad importa y se pueda arreglar con el plan.json, 8 como mucho. Si está
@@ -298,7 +316,8 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
     shutil.rmtree(td, ignore_errors=True)
     td.mkdir(parents=True)
     (td / "transcripcion.txt").write_text(T.como_texto(palabras), encoding="utf-8")
-    hs = M.hojas(bruto, td, "bruto", h.ffmpeg, h.ffprobe)
+    largo = formato == "largo"
+    hs = M.hojas(bruto, td, "bruto", h.ffmpeg, h.ffprobe, cada=2.0 if largo else 0.5, maximo=14 if largo else 6)
     rec = recursos_de(carpeta)
     for x in rec:   # las imágenes, también a la vista de Claude
         if Path(x).suffix.lower() in M.EXT_IMAGEN and (carpeta / "recursos" / x).stat().st_size < 8e6:
@@ -308,7 +327,7 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
     if pieza.get("correcciones") and guardado.exists():
         shutil.copy2(guardado, td / "version_anterior.json")
         datos += f"\n\nEs una CORRECCIÓN. El montaje que vio está en {td.resolve().as_posix()}/version_anterior.json (segundos del bruto); los minutos de sus correcciones son del vídeo montado."
-    comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos,
+    comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos, largo=LARGO if largo else "",
                   hojas=_texto_hojas(hs, "del bruto"), recursos=("Recursos que puedes usar: " + C.ajeno("archivos", "\n".join(rec), 3000)) if rec else "Recursos: ninguno (ni imágenes ni música).")
     comun, r = COMUN.format(**comun_), comun_["td"]
     paso("Dirección: plan del vídeo")
@@ -323,9 +342,9 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
             if final:
                 break   # ya hay un montaje entero: se entrega ese
             raise Parar("error", "El montador no ha dejado un plan que se pueda montar. " + getattr(_pedir, "ultimo", ""))
-        plan = M.validar(plan, dur)
+        plan = M.validar(plan, dur, largo)
         movs, sin = animar(h, td, plan, M.TAMANOS[formato], C.datos_de({}, estilo), _texto_hojas(hs, "del bruto"), paso)
-        base = M.unir_cortes(bruto, plan, td / "base.mov", formato, td, h.ffmpeg) if plan["tintes"] else None
+        base = M.unir_cortes(bruto, plan, td / "base.mov", formato, td, h.ffmpeg) if plan["tintes"] or largo or plan["orden"] else None
         tin, hojas_tin, mal_tin = tintar(h, td, plan, formato, base, cfg, paso)
         sin += [f"silueta {x}: no ha salido" for x in mal_tin]
         paso("Montando")
@@ -337,7 +356,7 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
         escucha = td / f"escucha_{n}"
         escucha.mkdir()
         (td / f"montaje_{n}.txt").write_text(T.como_texto(h.transcribir(final, escucha, cfg, h.ffmpeg)), encoding="utf-8")
-        hm = M.hojas(final, td, f"montaje{n}", h.ffmpeg, h.ffprobe, cada=0.5 if formato == "vertical" else 2.0)
+        hm = M.hojas(final, td, f"montaje{n}", h.ffmpeg, h.ffprobe, cada=2.0 if largo else 0.5, maximo=16 if largo else 8)
         antes = f" Tu revisión anterior: {r}/{rev}." if rev else ""
         rev = f"REVISION_{n}.md"
         if not _pedir(h, REVISOR.format(td=r, n=n, previa=antes, hojas=_texto_hojas(hm, "del montaje") + (". Las siluetas pintadas, de cerca (mira que no se salgan ni dejen trozos sin pintar): " + ", ".join(hojas_tin) if hojas_tin else ""), medidas=json.dumps({**M.medir(final, h.ffmpeg, h.ffprobe), **({"no_ha_salido": sin} if sin else {})}, ensure_ascii=False), datos=datos), td, rev, "high"):

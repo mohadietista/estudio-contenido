@@ -10,6 +10,7 @@ from pathlib import Path
 from . import brutos as B
 from . import drive as D
 from . import estilos as ES
+from . import ficha as FI
 from . import llavero
 from . import montaje as M
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio, SinRed, TokenNoVale
@@ -48,6 +49,8 @@ class Editor:
         self.avisados = set()
         self.ultimo_latido = self.ultimo_estilo = 0.0
         self.hilo = None
+        self.hilo_ficha = None
+        self.nombres = []   # (pieza, título nuevo): los renombra la vuelta, que es quien lleva la cuenta de lo que hay en Brutos
         self.sin_permiso = False
 
     def carpetas(self):
@@ -101,6 +104,7 @@ class Editor:
           · Una carpeta con clips, o lo tumbado (un vídeo largo), se queda en Brutos hasta que lo manda a editar desde la app: así la
             carpeta termina de subir, y el largo lo puede editar también hablando con Claude.
         `registro.json` recuerda qué pieza es cada cosa que hay en Brutos, aunque luego le cambie el título."""
+        self._renombrar(carpetas)
         sueltos = B.estables(carpetas["brutos"], self.estado_brutos)
         dirs = B.carpetas_estables(carpetas["brutos"], self.estado_carpetas, quieto=B.QUIETO_AVISO)
         escribir_json(self.dir / "brutos.json", self.estado_brutos)
@@ -126,7 +130,9 @@ class Editor:
                 formato = "largo" if r["largo"] else "reel"
                 escribir_json(archivo, reg)   # la clave, guardada ANTES de crearla: si se corta la red, no sale dos veces
                 try:
-                    r["pieza"] = self.cliente.subido(r["clave"], B.titulo_de(nombre, formato), formato, pid)
+                    titulo = B.titulo_de(nombre, formato)
+                    r["pieza"] = self.cliente.subido(r["clave"], titulo, formato, pid)
+                    self._apuntar_ficha(r["pieza"], titulo if not pid else "", formato, x)
                 except (TokenNoVale, SinRed):
                     raise
                 except ErrorEstudio as e:
@@ -142,6 +148,93 @@ class Editor:
                 reg.pop(x.name, None)
         escribir_json(archivo, reg)
         return hechos
+
+    # ---- el título, la ficha y la vista previa de lo que sube (ficha.py)
+    def _apuntar_ficha(self, pid, titulo, formato, donde):
+        f = leer_json(self.dir / "fichas.json", {}) or {}
+        f[pid] = {"titulo": titulo, "formato": formato, "donde": str(donde), "veces": 0, "cuando": 0}
+        escribir_json(self.dir / "fichas.json", f)
+
+    def _sin_titulo_de_antes(self):
+        """Una vez: los «Reel sin título» que ya hubiera creado este ordenador antes de la 0.21.0."""
+        marca = self.dir / "fichas-antiguas.ok"
+        if marca.exists():
+            return
+        reg = {v.get("pieza"): k for k, v in (leer_json(self.dir / "registro.json", {}) or {}).items()}
+        for p in self.cliente.candidatas():
+            if FI.SIN_TITULO.match(p.get("titulo") or "") and (p["id"] in reg or B.hay_bruto(self.trabajo / p["id"])):
+                self._apuntar_ficha(p["id"], p["titulo"], p.get("formato") or "reel", self.carpetas()["brutos"] / reg[p["id"]] if p["id"] in reg else self.trabajo / p["id"])
+        marca.write_text("", encoding="utf-8")
+
+    def _clips_de_ficha(self, pid, f):
+        d = Path(f["donde"])
+        if d.is_dir() and d.parent != self.trabajo:
+            return B.clips_de(d)
+        if d.is_file():
+            return [d]
+        v = B.video_de(self.trabajo / pid)   # ya se ha recogido: está en su carpeta de trabajo
+        return [v] if v else B.clips_de(self.trabajo / pid / "clips")
+
+    def fichas(self, esperar=False):
+        """La siguiente ficha por hacer, en su propio hilo: no espera a que acabe una edición, que puede durar horas."""
+        if self.hilo_ficha and self.hilo_ficha.is_alive():
+            return None
+        pend = leer_json(self.dir / "fichas.json", {}) or {}
+        pid = next((k for k, v in pend.items() if time.time() - v["cuando"] >= 900 * v["veces"]), None)
+        if not pid:
+            return None
+        f = pend[pid]
+        f.update(veces=f["veces"] + 1, cuando=time.time())
+        if f["veces"] >= 3:
+            pend.pop(pid)   # al tercer intento se deja: la pieza sigue ahí, con su nombre de archivo
+        escribir_json(self.dir / "fichas.json", pend)
+        clips = self._clips_de_ficha(pid, f)
+        if not clips:
+            return None
+
+        def hilo():
+            try:
+                nuevo, aviso = FI.hacer(self.cliente, pid, f["titulo"] or "-", clips, f["formato"], self.dir / "fichas" / pid, self.h, self.cfg)
+                if nuevo:
+                    self.nombres.append((pid, nuevo))
+                self.log(f"Ficha de «{nuevo or f['titulo'] or pid}» hecha" + (f" ({aviso})" if aviso else ""))
+                hechas = leer_json(self.dir / "fichas.json", {}) or {}
+                hechas.pop(pid, None)
+                escribir_json(self.dir / "fichas.json", hechas)
+            except Exception as e:   # noqa: BLE001  se prueba otra vez más tarde; el vídeo se puede editar igual
+                self.log(f"ficha: {e!r}")
+        self.hilo_ficha = threading.Thread(target=hilo, daemon=True)
+        self.hilo_ficha.start()
+        if esperar:
+            self.hilo_ficha.join()
+        return pid
+
+    def _renombrar(self, carpetas):
+        """El archivo o la carpeta pasa a llamarse como su pieza: en Brutos si sigue ahí o, si ya se recogió, en la 3. Sin pisar nada."""
+        while self.nombres:
+            pid, titulo = self.nombres.pop(0)
+            archivo = self.dir / "registro.json"
+            reg = leer_json(archivo, {}) or {}
+            viejo = next((k for k, v in reg.items() if v.get("pieza") == pid), None)
+            try:
+                if viejo and (carpetas["brutos"] / viejo).exists():
+                    x = carpetas["brutos"] / viejo
+                    destino = D.libre(carpetas["brutos"], B.nombre_limpio(titulo) + ("" if x.is_dir() else x.suffix))
+                    x.rename(destino)
+                    reg[destino.name] = reg.pop(viejo)
+                    escribir_json(archivo, reg)
+                    for estado in (self.estado_brutos, self.estado_carpetas):
+                        if viejo in estado:
+                            estado[destino.name] = estado.pop(viejo)
+                    continue
+                o = self.trabajo / pid / "original.txt"
+                x = Path(o.read_text(encoding="utf-8")) if o.exists() else None
+                if x and x.exists() and x.parent == carpetas["usados"]:
+                    destino = D.libre(x.parent, B.nombre_limpio(titulo) + ("" if x.is_dir() else x.suffix))
+                    x.rename(destino)
+                    o.write_text(str(destino), encoding="utf-8")
+            except OSError as e:   # abierto o sincronizándose: se queda con su nombre, no pasa nada
+                self.log(f"No he podido renombrar el vídeo de «{titulo}»: {e}")
 
     def siguiente(self):
         """La primera de su cola con el bruto en ESTE ordenador."""
@@ -184,6 +277,11 @@ class Editor:
             hecho["latido"] = True
             carpetas = self.carpetas()
             hecho["recogidos"] = self.recoger(carpetas)
+            if self.unica():
+                self._sin_titulo_de_antes()
+                hecho["ficha"] = self.fichas(esperar)
+                if esperar:
+                    self._renombrar(carpetas)
             if not (self.hilo and self.hilo.is_alive()):
                 p = self.siguiente()
                 if p:

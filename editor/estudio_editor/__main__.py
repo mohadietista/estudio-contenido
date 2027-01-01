@@ -75,6 +75,7 @@ def main(argv=None, salida=print):
     c.add_argument("--python-transcribir", dest="python_transcribir")
     es = sub.add_parser("estilos")
     es.add_argument("carpeta")
+    es.add_argument("--formato", choices=("vertical", "largo"), default="vertical")
     sub.add_parser("drives")
     sub.add_parser("instalado")
     sub.add_parser("arrancar")
@@ -104,7 +105,7 @@ def main(argv=None, salida=print):
     if a.orden == "estilos":
         for f in sorted(Path(a.carpeta).glob("*.md")):
             try:
-                e = estilos.leer(f)
+                e = estilos.leer(f, a.formato)
                 clave = Cliente(configuracion().get("url") or URL_FUNCION, llavero.leer()).estilo_importar(e)
             except (ErrorEstudio, RuntimeError) as x:
                 salida(f"No se ha podido cargar «{f.stem}»: {x}")

@@ -5,6 +5,7 @@ import re
 import shutil
 import struct
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .sistema import carpeta_propia, correr
@@ -75,22 +76,24 @@ def nombre_grafico(t):
     return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().lower()).strip("-")[:36] or "grafico"
 
 
-def validar(plan, dur):
+def validar(plan, dur, largo=False):
     """El plan de Claude, limpio: trozos dentro del vídeo, en orden, sin solaparse y de 0,3 s o más; textos cortos."""
     if not isinstance(plan, dict):
         raise PlanNoVale("El plan no es un objeto.")
     cortes = []
-    for c in (plan.get("cortes") or [])[:600]:
+    for c in (plan.get("cortes") or [])[:1500]:
         try:
             a, b = (round(x * 30) / 30 for x in (max(0.0, float(c["desde"])), min(dur, float(c["hasta"]))))   # en el fotograma: así no se acumula desfase
         except (KeyError, TypeError, ValueError):
             continue
         if b - a >= 0.3:
             cortes.append([a, b])
-    cortes.sort()
+    libre = plan.get("orden") == "libre"   # el gancho, sacado de más adelante; o el vídeo contado en otro orden
+    if not libre:
+        cortes.sort()
     juntos = []
     for a, b in cortes:
-        if juntos and a < juntos[-1][1]:
+        if not libre and juntos and a < juntos[-1][1]:
             juntos[-1][1] = max(juntos[-1][1], b)
         else:
             juntos.append([a, b])
@@ -102,9 +105,9 @@ def validar(plan, dur):
     except (TypeError, ValueError):
         tam = 64
     textos = []
-    for t in (plan.get("textos") or [])[:40]:
+    for t in (plan.get("textos") or [])[:120 if largo else 40]:
         try:
-            textos.append({"desde": float(t["desde"]), "hasta": float(t["hasta"]), "texto": str(t["texto"])[:80], "posicion": t.get("posicion") if t.get("posicion") in ("arriba", "centro", "abajo") else "arriba"})
+            textos.append({"desde": float(t["desde"]), "hasta": float(t["hasta"]), "texto": str(t["texto"])[:80], "posicion": t.get("posicion") if t.get("posicion") in ("arriba", "centro", "abajo") else "arriba", "en_gancho": t.get("en_gancho") is True})
         except (KeyError, TypeError, ValueError):
             continue
     def num(v, a, b, d):
@@ -120,26 +123,26 @@ def validar(plan, dur):
             raise ValueError
         return a, b
     zooms, planos, tarjetas = [], [], []
-    for z in (plan.get("zooms") or [])[:12]:
+    for z in (plan.get("zooms") or [])[:80 if largo else 12]:
         try:
             a, b = tramo(z, 8)
-            zooms.append({"desde": a, "hasta": b, "escala": num(z.get("escala"), 1.03, 1.6, 1.12), "x": num(z.get("x"), 0, 1, .5), "y": num(z.get("y"), 0, 1, .4)})
+            zooms.append({"en_gancho": z.get("en_gancho") is True, "desde": a, "hasta": b, "escala": num(z.get("escala"), 1.03, 1.6, 1.12), "x": num(z.get("x"), 0, 1, .5), "y": num(z.get("y"), 0, 1, .4)})
         except (KeyError, TypeError, ValueError):
             continue
-    for p in (plan.get("planos") or [])[:20]:
+    for p in (plan.get("planos") or [])[:80 if largo else 20]:
         try:
             a, b = tramo(p, 10)
             if p.get("imagen"):
                 if not re.fullmatch(r"[^/\\:]{1,120}", str(p["imagen"])) or str(p["imagen"]).startswith("."):
                     continue
-                planos.append({"desde": a, "hasta": b, "imagen": str(p["imagen"])})
+                planos.append({"en_gancho": p.get("en_gancho") is True, "desde": a, "hasta": b, "imagen": str(p["imagen"])})
             else:
                 f = float(p["bruto_desde"])
                 if 0 <= f and f + (b - a) <= dur + 0.1:
-                    planos.append({"desde": a, "hasta": b, "bruto_desde": f})
+                    planos.append({"en_gancho": p.get("en_gancho") is True, "desde": a, "hasta": b, "bruto_desde": f})
         except (KeyError, TypeError, ValueError):
             continue
-    for t in (plan.get("tarjetas") or [])[:12]:
+    for t in (plan.get("tarjetas") or [])[:30 if largo else 12]:
         try:
             a, b = tramo(t, 20)
             tipo = t.get("tipo") if t.get("tipo") in ("titulo", "dato", "lista") else "titulo"
@@ -148,11 +151,11 @@ def validar(plan, dur):
                 puntos.append({"desde": max(a, min(b, float(x.get("desde", a)))), "texto": str(x["texto"])[:60]})
             if tipo == "lista" and not puntos:
                 continue
-            tarjetas.append({"desde": a, "hasta": b, "tipo": tipo, "texto": str(t.get("texto") or "")[:80], "detalle": str(t.get("detalle") or "")[:80], "puntos": puntos})
+            tarjetas.append({"en_gancho": t.get("en_gancho") is True, "desde": a, "hasta": b, "tipo": tipo, "texto": str(t.get("texto") or "")[:80], "detalle": str(t.get("detalle") or "")[:80], "puntos": puntos})
         except (KeyError, TypeError, ValueError):
             continue
     graficos, vistos = [], set()
-    for g in (plan.get("graficos") or [])[:8]:
+    for g in (plan.get("graficos") or [])[:24 if largo else 8]:
         try:
             a, b = tramo(g, 12)
             # el nombre va a un archivo: solo letras, números y guiones, lo escriba como lo escriba («error_puntera», «Así sí»)
@@ -162,7 +165,7 @@ def validar(plan, dur):
             if not str(g.get("encargo") or "").strip():
                 continue
             vistos.add(n)
-            graficos.append({"nombre": n, "desde": a, "hasta": b, "encargo": str(g["encargo"])[:1200],
+            graficos.append({"en_gancho": g.get("en_gancho") is True, "nombre": n, "desde": a, "hasta": b, "encargo": str(g["encargo"])[:1200],
                              "momentos": [{"desde": max(a, min(b, float(x["desde"]))), "texto": str(x["texto"])[:120]} for x in (g.get("momentos") or [])[:8]]})
         except (KeyError, TypeError, ValueError):
             continue
@@ -177,7 +180,7 @@ def validar(plan, dur):
             n = nombre_grafico(x.get("nombre"))
             n = f"{n}-{len(vistos) + 1}" if n in vistos else n
             vistos.add(n)
-            tintes.append({"nombre": n, "desde": a, "hasta": b, "color": c, "que": str(x["que"])[:300], "nota": str(x.get("nota") or "")[:500]})
+            tintes.append({"en_gancho": x.get("en_gancho") is True, "nombre": n, "desde": a, "hasta": b, "color": c, "que": str(x["que"])[:300], "nota": str(x.get("nota") or "")[:500]})
         except (KeyError, TypeError, ValueError):
             continue
     ma = plan.get("marca") if isinstance(plan.get("marca"), dict) else {}
@@ -187,7 +190,7 @@ def validar(plan, dur):
     mu = plan.get("musica") if isinstance(plan.get("musica"), dict) else {}
     musica = {"archivo": str(mu["archivo"]), "volumen": num(mu.get("volumen"), -40, -12, -24)} if re.fullmatch(r"[^/\\:.][^/\\:]{0,119}", str(mu.get("archivo") or "")) else None
     return {"tintes": tintes, "graficos": graficos, "zooms": zooms, "planos": planos, "tarjetas": tarjetas, "marca": marca, "musica": musica, "encuadre": "llenar" if plan.get("encuadre") == "llenar" else "entero",
-            "cortes": juntos, "subtitulos": plan.get("subtitulos", True) is not False, "textos": textos,
+            "cortes": juntos, "orden": "libre" if libre else "", "subtitulos": plan.get("subtitulos", not largo) is True, "textos": textos,
             "sub": {"tamano": max(28, min(120, tam)), "posicion": es.get("posicion") if es.get("posicion") in ("pecho", "abajo") else "pecho", "mayusculas": bool(es.get("mayusculas"))},
             "titulo": str(plan.get("titulo") or "")[:70]}
 
@@ -203,16 +206,19 @@ def remapear(palabras, cortes):
     return out
 
 
-def en_montado(t, cortes):
-    """El segundo del vídeo montado que corresponde a un segundo del bruto. Si ese momento se ha cortado, el del corte siguiente."""
-    base = 0.0
+def en_montado(t, cortes, primero=False):
+    """El segundo del vídeo montado que corresponde a un segundo del bruto. Si ese momento sale dos veces (en el gancho y en su sitio), el de su
+    sitio, salvo `primero`. Si se ha cortado, el del trozo siguiente."""
+    base, dentro, siguiente = 0.0, [], None
     for a, b in cortes:
-        if t < a:
-            return base
-        if t <= b:
-            return base + t - a
+        if a <= t <= b:
+            dentro.append(base + t - a)
+        elif t < a and (siguiente is None or a < siguiente[0]):
+            siguiente = (a, base)
         base += b - a
-    return base
+    if dentro:
+        return dentro[0] if primero else dentro[-1]
+    return siguiente[1] if siguiente else base
 
 
 def al_montado(plan):
@@ -222,13 +228,14 @@ def al_montado(plan):
     for k in ("textos", "zooms", "planos", "tarjetas", "graficos", "tintes"):
         out[k] = []
         for x in plan[k]:
-            a, b = en_montado(x["desde"], c), en_montado(x["hasta"], c)
+            g = x.get("en_gancho", False)
+            a, b = en_montado(x["desde"], c, g), en_montado(x["hasta"], c, g)
             if b - a >= (0.2 if k == "tintes" else 0.3):
                 n = {**x, "desde": a, "hasta": b}
                 if x.get("puntos"):
-                    n["puntos"] = [{**p, "desde": en_montado(p["desde"], c)} for p in x["puntos"]]
+                    n["puntos"] = [{**p, "desde": max(a, min(b, en_montado(p["desde"], c, g)))} for p in x["puntos"]]
                 if x.get("momentos"):
-                    n["momentos"] = [{**p, "desde": en_montado(p["desde"], c)} for p in x["momentos"]]
+                    n["momentos"] = [{**p, "desde": max(a, min(b, en_montado(p["desde"], c, g)))} for p in x["momentos"]]
                 out[k].append(n)
     return out
 
@@ -354,28 +361,101 @@ def _cortes(plan, encuadre):
     return ";".join(f)
 
 
-def unir_cortes(bruto, plan, destino, formato, carpeta, ffmpeg="ffmpeg"):
-    """Los cortes unidos y encuadrados, sin nada encima: sobre estos fotogramas exactos se dibujan las siluetas de los tintes."""
+def _encuadre(plan, formato):
     ancho, alto = TAMANOS[formato]
-    enc = (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1" if plan["encuadre"] == "llenar" else
-           f"scale={ancho}:{alto}:force_original_aspect_ratio=decrease,pad={ancho}:{alto}:(ow-iw)/2:(oh-ih)/2,setsar=1")
-    (Path(carpeta) / "filtro_base.txt").write_text(_cortes(plan, enc), encoding="utf-8")
-    r = correr([ffmpeg, "-v", "error", "-y", "-i", Path(bruto).resolve(), "-filter_complex_script", "filtro_base.txt", "-map", "[b0]", "-map", "[aj]",
-                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-g", "15", "-c:a", "pcm_s16le", Path(destino).resolve()], cwd=str(carpeta), timeout=3 * 3600)
+    return (f"scale={ancho}:{alto}:force_original_aspect_ratio=increase,crop={ancho}:{alto},setsar=1" if plan["encuadre"] == "llenar" else
+            f"scale={ancho}:{alto}:force_original_aspect_ratio=decrease,pad={ancho}:{alto}:(ow-iw)/2:(oh-ih)/2,setsar=1")
+
+
+def _trozo(bruto, a, d, filtro, destino, ffmpeg, sonido=True):
+    r = correr([ffmpeg, "-v", "error", "-y", "-ss", f"{a:.4f}", "-i", Path(bruto).resolve(), "-t", f"{d:.4f}", "-map", "0:v:0", *(["-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0,apad", "-ac", "2", "-c:a", "pcm_s16le"] if sonido else ["-an"]),
+                "-vf", f"{filtro},fps=30,tpad=stop_mode=clone:stop_duration=1,format=yuv420p", "-frames:v", str(max(1, round(d * 30))), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-g", "15", "-video_track_timescale", "30000", destino], timeout=3600)
     if r.returncode or not Path(destino).exists():
-        raise RuntimeError("No he podido unir los cortes: " + (r.stderr or "").strip()[-300:])
+        raise RuntimeError("No he podido cortar un trozo del vídeo: " + (r.stderr or "").strip()[-300:])
+
+
+def unir_cortes(bruto, plan, destino, formato, carpeta, ffmpeg="ffmpeg"):
+    """Los cortes unidos y encuadrados, sin nada encima, en el orden del plan. Trozo a trozo y no en un solo filtro: un vídeo de 30 minutos, o un
+    gancho sacado del final, no llenan la memoria. Sobre estos fotogramas exactos se dibujan las siluetas de los tintes."""
+    td = Path(carpeta) / "trozos"
+    shutil.rmtree(td, ignore_errors=True)
+    td.mkdir(parents=True)
+    try:
+        enc = _encuadre(plan, formato)
+        with ThreadPoolExecutor(3) as hilos:
+            list(hilos.map(lambda x: _trozo(bruto, x[1][0], x[1][1] - x[1][0], enc, td / f"{x[0]:04d}.mov", ffmpeg), enumerate(plan["cortes"])))
+        (td / "lista.txt").write_text("".join(f"file '{i:04d}.mov'\n" for i in range(len(plan["cortes"]))), encoding="utf-8")
+        r = correr([ffmpeg, "-v", "error", "-y", "-f", "concat", "-i", "lista.txt", "-c", "copy", Path(destino).resolve()], cwd=str(td), timeout=3600)
+        if r.returncode or not Path(destino).exists():
+            raise RuntimeError("No he podido unir los cortes: " + (r.stderr or "").strip()[-300:])
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
     return Path(destino)
 
 
-def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", recursos=None, graficos=None, base=None, tintes=None):
+def _sonido(m, recursos, total, k):
+    """La voz a -14 LUFS y, si hay, la música debajo. `k`: el número que le toca a la entrada de la música. Parte de [aj] y deja [ao]."""
+    voz = "[aj]aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
+    mus = Path(recursos) / m["musica"]["archivo"] if m["musica"] else None
+    if not (mus and mus.suffix.lower() in EXT_AUDIO and mus.is_file()):
+        return [], voz + "[ao]"
+    return ["-stream_loop", "-1", "-i", mus.resolve()], (
+        f"{voz}[voz];[{k}:a]aresample=48000,atrim=end={total:.3f},loudnorm=I={m['musica']['volumen'] - 14:.1f}:TP=-3,aresample=48000,"
+        f"afade=t=out:st={max(0, total - 1.5):.3f}:d=1.5[mus];[voz][mus]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9[ao]")
+
+
+def _tramos(m, total, ideal=60.0):
+    """Dónde partir el vídeo para montarlo: cada minuto más o menos, en un fotograma en el que no haya nada puesto encima."""
+    ocupado = [(x["desde"] - 0.1, x["hasta"] + 0.1) for k in ("zooms", "planos", "graficos", "tintes") for x in m[k]]
+    out, a = [], 0.0
+    while total - a > ideal * 1.5:
+        libre = next((c for d in range(0, int(ideal * 15)) for c in (a + ideal + d / 30, a + ideal - d / 30) if not any(p < c < q for p, q in ocupado)), a + ideal)
+        b = round(libre * 30) / 30
+        out.append((a, b))
+        a = b
+    return out + [(a, round(total * 30) / 30)]
+
+
+def _por_tramos(bruto, plan, palabras, destino, formato, carpeta, ffmpeg, recursos, graficos, base, tintes, m):
+    """Un vídeo largo, por tramos de un minuto: con todo en un solo filtro, ffmpeg guarda en memoria lo que va a poner más adelante y se come la
+    del ordenador. La imagen, tramo a tramo; el sonido, entero y de una vez; y se juntan sin volver a comprimir."""
+    td = carpeta / "tramos"
+    shutil.rmtree(td, ignore_errors=True)
+    td.mkdir()
+    total = sum(b - a for a, b in plan["cortes"])
+    try:
+        ts = _tramos(m, total)
+        for i, v in enumerate(ts):
+            montar(bruto, plan, palabras, td / f"{i:03d}.mp4", formato, td / f"t{i:03d}", ffmpeg, recursos, graficos, base, tintes, v)
+            shutil.rmtree(td / f"t{i:03d}", ignore_errors=True)
+        (td / "lista.txt").write_text("".join(f"file '{i:03d}.mp4'\n" for i in range(len(ts))), encoding="utf-8")
+        mas, sonido = _sonido(m, recursos or carpeta, total, 2)
+        (td / "sonido.txt").write_text("[1:a]anull[aj];" + sonido, encoding="utf-8")
+        r = correr([ffmpeg, "-v", "error", "-y", "-f", "concat", "-i", "lista.txt", "-i", Path(base).resolve(), *mas, "-filter_complex_script", "sonido.txt", "-map", "0:v", "-map", "[ao]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                    "-t", f"{total:.3f}", "-movflags", "+faststart", destino.resolve()], cwd=str(td), timeout=3 * 3600)
+        if r.returncode or not destino.exists():
+            raise RuntimeError("No he podido juntar los tramos del vídeo: " + (r.stderr or "").strip()[-300:])
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+    return destino
+
+
+def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", recursos=None, graficos=None, base=None, tintes=None, ventana=None):
     """Corta, junta y encuadra; pone los zooms, los planos encima de la voz, los subtítulos, los textos y las tarjetas; y deja la voz a
     -14 LUFS con la música debajo. ffmpeg corre en `carpeta` (rutas cortas y sin «C:» en el filtro de subtítulos, que en Windows da
     guerra). `recursos`: la carpeta con las imágenes y la música de esa pieza; lo que no esté ahí, no se pone. `graficos`: {nombre: .mov transparente} de Hyperframes.
-    `base`: los cortes ya unidos y encuadrados (ver `unir_cortes`), cuando hay `tintes` ({nombre: .mov transparente})."""
+    `base`: los cortes ya unidos y encuadrados (ver `unir_cortes`), cuando hay `tintes` ({nombre: .mov transparente}).
+    `ventana` (desde, hasta): solo ese tramo y sin sonido. Un vídeo de más de 100 s se monta así, por tramos (`_por_tramos`)."""
     carpeta, destino = Path(carpeta), Path(destino)
     carpeta.mkdir(parents=True, exist_ok=True)
     destino.parent.mkdir(parents=True, exist_ok=True)
     m = al_montado(plan)
+    if base and not ventana and sum(b - a for a, b in plan["cortes"]) > 100:
+        return _por_tramos(bruto, plan, palabras, destino, formato, carpeta, ffmpeg, recursos, graficos, base, tintes, m)
+    v0 = ventana[0] if ventana else 0.0
+    if ventana:
+        for k_ in ("zooms", "planos", "graficos", "tintes"):
+            m[k_] = [{**x, "desde": x["desde"] - v0, "hasta": x["hasta"] - v0} for x in m[k_] if x["desde"] < ventana[1] and x["hasta"] > v0]
     (carpeta / "subs.ass").write_text(ass(remapear(palabras, plan["cortes"]), m, formato), encoding="utf-8")
     ancho, alto = TAMANOS[formato]
     total = sum(b - a for a, b in plan["cortes"])
@@ -384,8 +464,8 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
     entradas = ["-i", Path(bruto).resolve()]
     n, k = 0, 1
     if base:
-        entradas += ["-i", Path(base).resolve()]
-        f, k = ["[1:v]null[b0];[1:a]anull[aj]"], 2
+        entradas += [*(["-ss", f"{v0:.4f}", "-t", f"{ventana[1] - v0:.4f}"] if ventana else []), "-i", Path(base).resolve()]
+        f, k = ["[1:v]null[b0]" + ("" if ventana else ";[1:a]anull[aj]")], 2
     else:
         f = [_cortes(plan, llenar if plan["encuadre"] == "llenar" else entero)]
     for x in m["tintes"]:   # antes que el zoom: así la silueta y lo que tiñe se mueven juntos
@@ -395,10 +475,15 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
             entradas += ["-i", Path(mov).resolve()]
             f.append(f"[{k}:v]setpts=PTS-STARTPTS+{t0:.4f}/TB[s{n}];[b{n}][s{n}]overlay=format=auto:eof_action=pass:enable='between(t,{t0 - 0.01:.4f},{x['hasta'] + 0.02:.4f})',format=yuv420p[b{n + 1}]")
             n, k = n + 1, k + 1
-    for z in m["zooms"]:
-        e = z["escala"]
-        f.append(f"[b{n}]split[p{n}][q{n}];[q{n}]crop=iw/{e:.3f}:ih/{e:.3f}:(iw-ow)*{z['x']:.3f}:(ih-oh)*{z['y']:.3f},scale={ancho}:{alto},setsar=1[z{n}];"
-                 f"[p{n}][z{n}]overlay=enable='between(t,{z['desde']:.3f},{z['hasta']:.3f})'[b{n + 1}]")
+    if m["zooms"]:   # todos en un filtro: uno por zoom repasaría el vídeo entero cada vez
+        def si(valor, normal):
+            x = str(normal)
+            for z in reversed(m["zooms"]):
+                x = f"if(between(t\\,{z['desde']:.3f}\\,{z['hasta'] - 0.001:.3f})\\,{valor(z)}\\,{x})"
+            return x
+        par = lambda v: int(round(v / 2) * 2)   # noqa: E731
+        f.append(f"[b{n}]scale=w='{si(lambda z: par(ancho * z['escala']), ancho)}':h='{si(lambda z: par(alto * z['escala']), alto)}':eval=frame,"
+                 f"crop={ancho}:{alto}:x='{si(lambda z: par((par(ancho * z['escala']) - ancho) * z['x']), 0)}':y='{si(lambda z: par((par(alto * z['escala']) - alto) * z['y']), 0)}',setsar=1[b{n + 1}]")
         n += 1
     for p in m["planos"]:
         d = p["hasta"] - p["desde"]
@@ -407,6 +492,11 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
             if img.suffix.lower() not in EXT_IMAGEN or not img.is_file():
                 continue
             entradas += ["-loop", "1", "-framerate", "30", "-t", f"{d:.3f}", "-i", img.resolve()]
+            origen, k = f"[{k}:v]", k + 1
+        elif base:
+            trozo = carpeta / f"plano_{n}.mov"
+            _trozo(bruto, p["bruto_desde"], d, llenar, trozo, ffmpeg, False)
+            entradas += ["-i", trozo.resolve()]
             origen, k = f"[{k}:v]", k + 1
         else:
             origen = f"[0:v]trim=start={p['bruto_desde']:.3f}:end={p['bruto_desde'] + d:.3f},"
@@ -425,15 +515,18 @@ def montar(bruto, plan, palabras, destino, formato, carpeta, ffmpeg="ffmpeg", re
         (carpeta / "letras").mkdir(exist_ok=True)
         for x in letras.glob("*.ttf"):
             shutil.copy2(x, carpeta / "letras" / x.name)
-    f.append(f"[b{n}]subtitles=subs.ass" + (":fontsdir=letras" if letras.is_dir() else "") + "[vo]")
-    mus = Path(recursos or carpeta) / m["musica"]["archivo"] if m["musica"] else None
-    voz = "[aj]aresample=48000,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
-    if mus and mus.suffix.lower() in EXT_AUDIO and mus.is_file():
-        entradas += ["-stream_loop", "-1", "-i", mus.resolve()]
-        f.append(f"{voz}[voz];[{k}:a]aresample=48000,atrim=end={total:.3f},loudnorm=I={m['musica']['volumen'] - 14:.1f}:TP=-3,aresample=48000,"
-                 f"afade=t=out:st={max(0, total - 1.5):.3f}:d=1.5[mus];[voz][mus]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.9[ao]")
-    else:
-        f.append(voz + "[ao]")
+    sub_ = "subtitles=subs.ass" + (":fontsdir=letras" if letras.is_dir() else "")
+    f.append(f"[b{n}]setpts=PTS+{v0:.4f}/TB,{sub_},setpts=PTS-{v0:.4f}/TB[vo]" if ventana else f"[b{n}]{sub_}[vo]")
+    if ventana:
+        (carpeta / "filtro.txt").write_text(";".join(f), encoding="utf-8")
+        r = correr([ffmpeg, "-v", "error", "-y", *entradas, "-filter_complex_script", "filtro.txt", "-map", "[vo]", "-an", "-frames:v", str(round((ventana[1] - v0) * 30)),
+                    "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-video_track_timescale", "30000", destino.resolve()], cwd=str(carpeta), timeout=3 * 3600)
+        if r.returncode or not destino.exists():
+            raise RuntimeError("El montaje con ffmpeg no ha salido: " + (r.stderr or "").strip()[-300:])
+        return destino
+    mas, sonido = _sonido(m, recursos or carpeta, total, k)
+    entradas += mas
+    f.append(sonido)
     (carpeta / "filtro.txt").write_text(";".join(f), encoding="utf-8")
     r = correr([ffmpeg, "-v", "error", "-y", *entradas, "-filter_complex_script", "filtro.txt", "-map", "[vo]", "-map", "[ao]",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
@@ -471,6 +564,13 @@ def ligera(video, destino, formato, ffmpeg="ffmpeg"):
         r = correr([ffmpeg, "-v", "error", "-y", "-i", video, "-vf", esc, "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", destino], timeout=3 * 3600)
         if r.returncode == 0 and Path(destino).exists() and Path(destino).stat().st_size <= MAX_PREVIA:
+            return Path(destino)
+    d = duracion(video)   # un largo no cabe ni así: 480 px y el caudal justo para que quepa
+    kb = int(44e6 * 8 / 1000 / max(1, d)) - 48
+    if kb >= 90:
+        r = correr([ffmpeg, "-v", "error", "-y", "-i", video, "-vf", "scale=-2:480,fps=24" if formato == "largo" else "scale=480:-2,fps=24", "-c:v", "libx264", "-preset", "fast", "-b:v", f"{kb}k", "-maxrate", f"{int(kb * 1.3)}k", "-bufsize", f"{kb * 3}k",
+                    "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "48k", "-ac", "1", "-movflags", "+faststart", destino], timeout=3 * 3600)
+        if r.returncode == 0 and Path(destino).stat().st_size <= MAX_PREVIA:
             return Path(destino)
     raise RuntimeError("La vista previa no baja de 50 MB (el límite del plan gratuito): no se sube.")
 

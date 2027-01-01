@@ -1,5 +1,16 @@
 # Cambios
 
+## 0.28.0 · 01-01-2027 · Editor instalable 0.21.0: vídeos largos como los de Moha, y cada vídeo con su título, su ficha y su vista previa
+
+Moha: «los videos largos que se editen como edito yo los largos también» y «que se renombren los reels o vídeos y se haga su ficha automáticamente que no salga lo de "reel sin título"».
+
+- **Largos**: el mismo método, con las reglas de los de Moha (estructura antes que gráficos, gancho sacado de más adelante, respuestas enteras, algo cambia cada 25-45 s, zooms cortos). «Orden libre»: el gancho puede venir de otro minuto y repetirse en su sitio.
+- **Montaje por tramos de un minuto**: un largo no llena la memoria del ordenador (de 4,2 a 1,5 GB en la prueba, y no crece con la duración). Los zooms van en un solo filtro. La vista previa de un largo baja de calidad hasta caber.
+- **Título y ficha solos**: escucha y mira el principio, y pone título, idea, gancho, puntos y cierre. El archivo se renombra en Drive. Nunca pisa lo que haya escrito la persona ni un nombre que puso ella. Arregla también los «Reel sin título» de antes.
+- **Vista previa del bruto** en la ficha, antes de editar (los 3 primeros minutos, ligera).
+- **Arreglado**: un espacio sin estilos enseñaba en la lista los nombres de los estilos de Moha.
+- **SQL parte 31** y función `editor` nueva. **Sin probar en Windows desde aquí.**
+
 ## 01-01-2027 · Editor instalable 0.19.0: rojo y verde sobre una silueta (la app sigue en la 0.27.0)
 
 Moha: «en el reel de fruta que salieran de verde sin instalar nada no?». Lo más suyo de los reels de Amal.
