@@ -324,6 +324,9 @@ else:
                 fases.append("director")
                 llamadas["prompt"], llamadas["hojas"] = prompt, sorted(x.name for x in td_.glob("bruto_*.jpg"))
                 (td_ / "PLAN.md").write_text("Plan")
+                if "estilo.txt" in prompt:
+                    fases.append("elige")
+                    (td_ / "estilo.txt").write_text("`campo-abierto`\n")
             elif prompt.startswith("Eres el MONTADOR"):
                 fases.append("montador")
                 llamadas["montador"] = prompt
@@ -513,14 +516,26 @@ else:
         ok([x["estilo_clave"] for x in get(f"/_prueba/ejemplos/{propio['espacio']}")] == ["asi-no-asi-si"], "con su vídeo de ejemplo, una sola vez")
         im_ = [x for x in get(f"/_prueba/estilos/{propio['espacio']}")["estilos"] if x["nombre"] == "Así no, así sí"]
         ok(len(im_) == 1 and im_[0]["estado"] == "borrador" and im_[0]["secciones"]["montaje"] == "- Corto.\n- Directo." and im_[0]["cuando"] == "Consejos.", "… con su texto entero")
-        post("/_prueba/estilo_activo", {"espacio": propio["espacio"], "clave": "campo-abierto", "canal": propio["canales"]["App Dos"]})
+        post("/_prueba/estilo_activo", {"espacio": propio["espacio"], "clave": "campo-abierto", "canal": None})
         post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Quita el hola del principio"})
         fases.clear()
         ed.vuelta(esperar=True)
         ej_ = get(f"/_prueba/ejemplos/{propio['espacio']}")
         ok([(x["estilo_clave"], x["pieza_id"]) for x in ej_ if x["pieza_id"]] == [("campo-abierto", g_["id"])] and all(x["bytes"] > 1000 for x in ej_), "cada vídeo editado deja un clip de ejemplo en su estilo")
         es_ = next(x for x in get(f"/_prueba/estilos/{propio['espacio']}")["estilos"] if x["clave"] == "campo-abierto")
-        ok([x for x in fases if x != "animador"] == ["director", "montador", "revision", "aprender"] and "Campo abierto" in llamadas["prompt"] and "version_anterior.json" in llamadas["prompt"], "una corrección pasa por el mismo método, con su estilo y con el montaje que vio")
+        ok([x for x in fases if x != "animador"] == ["director", "elige", "montador", "revision", "aprender"] and "Campo abierto" in llamadas["prompt"] and "Cortes cada 3 s" in llamadas["montador"] and "elige TÚ" not in llamadas["montador"] and "version_anterior.json" in llamadas["prompt"], "una corrección pasa por el mismo método, con su estilo y con el montaje que vio")
+        ok(next(x for x in get(f"/_prueba/piezas/{propio['espacio']}") if x["id"] == g_["id"])["estilo"] == "campo-abierto" and any("elegido por el editor" in x for x in mensajes), "sin estilo puesto, lo elige de los suyos (no los que están en borrador) y queda en la pieza")
+        # un vídeo recogido por una versión que no apuntaba cuál era el original
+        us_, pz_ = uni / "3 · Brutos ya usados", tmp / "app" / "trabajo" / "pz-antigua" / "bruto"
+        pz_.mkdir(parents=True)
+        (us_ / "Copia de IMG_6119.MOV").write_bytes(b"x" * 4321)
+        (pz_ / "Copia de IMG_6119.mov").write_bytes(b"x" * 4321)
+        ed.nombres.append(("pz-antigua", "Cepillar la cola"))
+        ed._renombrar(ed.carpetas())
+        ok((us_ / "Cepillar la cola.MOV").exists() and not (us_ / "Copia de IMG_6119.MOV").exists(), "lo que recogió una versión antigua también cambia de nombre en la 3")
+        ed.nombres.append(("no-existe", "Otra"))
+        ed._renombrar(ed.carpetas())
+        ok("sigue con su nombre en Drive" in mensajes[-1], "y si no sabe cuál es, lo dice en el registro")
         ok([x["texto"] for x in es_["secciones"]["reglas"]] == ["El gancho, sin saludo delante"] and "sin saludo" in es_["contenido_md"], "aprende lo que dijo de verdad; una regla con una cita inventada no entra")
         ok([x.name for x in (rev / "App Dos · Galopar sin miedo").glob("*.mp4")] == ["App Dos · Galopar sin miedo v2.mp4"], "y en la 2 queda solo la última versión")
         # quitar el ordenador en la app

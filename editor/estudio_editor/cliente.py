@@ -78,8 +78,9 @@ class Cliente:
     def paso(self, pieza, texto):
         return self._pedir({"accion": "paso", "pieza": pieza, "texto": str(texto)[:300]})
 
-    def estilo(self, pieza):
-        return self._pedir({"accion": "estilo", "pieza": pieza}) or {}
+    def estilo(self, pieza, elegido=None):
+        """El estilo de la pieza; o, si lo decide el editor, los que hay en `opciones`. Con `elegido`, deja apuntado ese."""
+        return self._pedir({"accion": "estilo", "pieza": pieza, **({"elegido": elegido} if elegido else {})}) or {}
 
     def ficha(self, pieza, antes, ficha):
         return self._pedir({"accion": "ficha", "pieza": pieza, "antes": str(antes)[:200], "ficha": ficha})

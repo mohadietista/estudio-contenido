@@ -73,7 +73,7 @@ const servidor = createServer(async (req, res) => {
       try {
         if (url.pathname === '/_prueba/estilo') await db.query("select pedir_estilo($1, 'crear', null, $2)", [d.espacio, { formato: 'vertical', nombre: d.nombre, carpeta: d.carpeta }]);
         else if (url.pathname === '/_prueba/corregir') await db.query('select corregir($1, $2)', [d.pieza, JSON.stringify([{ minuto: null, texto: d.texto }])]);
-        else { await db.query("select pedir_estilo($1, 'aprobar', $2, '{}')", [d.espacio, d.clave]); await db.query("select estilo_por_defecto($1, 'vertical', $2)", [d.canal, d.clave]); }
+        else { await db.query("select pedir_estilo($1, 'aprobar', $2, '{}')", [d.espacio, d.clave]); if (d.canal) await db.query("select estilo_por_defecto($1, 'vertical', $2)", [d.canal, d.clave]); }
       } finally { await fuera(); }
       return json(res, 200, {});
     }

@@ -83,8 +83,16 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
                 raise
             except Exception as e:   # noqa: BLE001
                 registro(f"vista previa: {e!r}")
+        def elegido(clave):
+            registro(f"Estilo de «{pieza.get('titulo') or pid}»: «{estilo.get('nombre')}», elegido por el editor")
+            try:
+                cliente.estilo(pid, clave)
+            except TokenNoVale:
+                raise
+            except Exception as e:   # noqa: BLE001  se edita igual con ese estilo
+                registro(f"apuntar el estilo: {e}")
         final, revision = metodo.editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato,
-                                        carpeta / "salida" / f"{B.nombre_limpio(pieza.get('titulo') or 'pieza')} {version}.mp4", h, cfg, paso, ensenar)
+                                        carpeta / "salida" / f"{B.nombre_limpio(pieza.get('titulo') or 'pieza')} {version}.mp4", h, cfg, paso, ensenar, elegido)
         paso("Subiendo la vista previa")
         ensenar(final, "final")
         en_drive = dejar_en_drive(final, pieza, version, carpetas, carpeta)

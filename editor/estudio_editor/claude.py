@@ -89,6 +89,10 @@ def datos_de(pieza, estilo, clips=()):
     if estilo and estilo.get("clave"):
         reglas = "\n".join(f"- {r.get('texto')}" for r in (estilo.get("reglas") or [])[-30:])
         trozos.append(ajeno(f"estilo de edición «{estilo.get('nombre')}»", f"{estilo.get('descripcion') or ''}\n\nCómo se edita:\n{estilo.get('montaje') or ''}\n\nReglas aprendidas:\n{reglas}", 12000))
+    elif estilo and estilo.get("opciones"):
+        trozos.append("No ha elegido estilo de edición: elige TÚ, de los suyos, el que mejor encaje con el bruto y con sus indicaciones (las indicaciones mandan).\n" + "\n".join(
+            ajeno(f"estilo «{e.get('nombre')}», clave {e.get('clave')}", f"{e.get('descripcion') or ''}\nCuándo: {e.get('cuando') or ''}\n\nCómo se edita:\n{e.get('montaje') or ''}\n\nReglas aprendidas:\n"
+                  + "\n".join(f"- {r.get('texto')}" for r in (e.get("reglas") or [])[-30:]), 12000) for e in estilo["opciones"][:8]))
     else:
         trozos.append("Sin estilo de edición elegido: decide tú, con edición limpia.")
     return "\n\n".join(trozos)

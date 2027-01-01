@@ -60,6 +60,8 @@ Mira TODAS las hojas de fotogramas. Escribe {td}/PLAN.md con:
 Sigue el estilo de edición si lo hay. Si es una corrección, haz TODAS las correcciones y deja lo demás como estaba.
 No inventes datos, cifras ni frases. Decide tú; solo si falta algo que no se puede decidir (o el bruto no es de esta pieza), escribe la
 pregunta en {td}/dudas.txt, en una o dos frases, y no escribas PLAN.md."""
+ELIGE = """
+Además, escribe en {td}/estilo.txt SOLO la clave del estilo que has elegido, tal cual (una de: {claves}). El plan tiene que seguir ese estilo."""
 MONTADOR = """Eres el MONTADOR. Sigue el plan del director, {td}/PLAN.md, al pie de la letra. Si hay una revisión posterior que lo contradice, manda la revisión.
 {comun}{ronda}
 Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS los segundos son del BRUTO, los de palabras.txt:
@@ -309,8 +311,9 @@ def recursos_de(carpeta):
     return sorted(x.name for x in r.iterdir() if x.suffix.lower() in M.EXT_IMAGEN | M.EXT_AUDIO) if r.is_dir() else []
 
 
-def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato, destino, h, cfg, paso, ensenar):
-    """Director, montador y revisión. Devuelve (vídeo final, nota de la revisión). `ensenar(video, tipo)`: la vista previa."""
+def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato, destino, h, cfg, paso, ensenar, elegido=None):
+    """Director, montador y revisión. Devuelve (vídeo final, nota de la revisión). `ensenar(video, tipo)`: la vista previa.
+    Si el estilo lo decide el editor, lo elige el director; `estilo` pasa a ser ese y se avisa con `elegido(clave)`."""
     carpeta = Path(carpeta)
     td = carpeta / "direccion" / version
     shutil.rmtree(td, ignore_errors=True)
@@ -324,17 +327,27 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
     for x in rec:   # las imágenes, también a la vista de Claude
         if Path(x).suffix.lower() in M.EXT_IMAGEN and (carpeta / "recursos" / x).stat().st_size < 8e6:
             shutil.copy2(carpeta / "recursos" / x, td / x)
-    datos = C.datos_de(pieza, estilo, clips)
+    datos, mas = C.datos_de(pieza, estilo, clips), ""
     guardado = carpeta / "direccion" / "ultimo_plan.json"
     if pieza.get("correcciones") and guardado.exists():
         shutil.copy2(guardado, td / "version_anterior.json")
-        datos += f"\n\nEs una CORRECCIÓN. El montaje que vio está en {td.resolve().as_posix()}/version_anterior.json (segundos del bruto); los minutos de sus correcciones son del vídeo montado."
-    comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos, largo=LARGO if largo else "",
+        mas = f"\n\nEs una CORRECCIÓN. El montaje que vio está en {td.resolve().as_posix()}/version_anterior.json (segundos del bruto); los minutos de sus correcciones son del vídeo montado."
+    comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos + mas, largo=LARGO if largo else "",
                   hojas=_texto_hojas(hs, "del bruto"), recursos=("Recursos que puedes usar: " + C.ajeno("archivos", "\n".join(rec), 3000)) if rec else "Recursos: ninguno (ni imágenes ni música).")
     comun, r = COMUN.format(**comun_), comun_["td"]
     paso("Dirección: plan del vídeo")
-    if not _pedir(h, DIRECTOR.format(td=r, comun=comun), td, "PLAN.md", "high"):
+    opciones = {e["clave"]: e for e in (estilo or {}).get("opciones") or [] if e.get("clave")}
+    if not _pedir(h, DIRECTOR.format(td=r, comun=comun) + (ELIGE.format(td=r, claves=", ".join(opciones)) if opciones else ""), td, "PLAN.md", "high"):
         raise Parar("error", "El director no ha dejado el plan. " + _pedir.ultimo)
+    if opciones:
+        x = td / "estilo.txt"
+        clave = x.read_text(encoding="utf-8", errors="replace").strip().strip("`«»\"'. ") if x.exists() else ""
+        if clave in opciones:   # desde aquí, como si lo hubiera elegido la persona
+            estilo.clear()
+            estilo.update(opciones[clave])
+            comun = COMUN.format(**{**comun_, "datos": C.datos_de(pieza, estilo, clips) + mas})
+            if elegido:
+                elegido(clave)
     final, rev, veredicto = None, None, None
     for n in range(1, RONDAS + 1):
         if rev:

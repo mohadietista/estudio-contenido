@@ -1,5 +1,13 @@
 # Cambios
 
+## 01-01-2027 · Editor instalable 0.22.2: elige entre sus estilos (la app sigue en la 0.28.4)
+
+Del repaso del Claude de Amal tras su primera edición: «la pieza tiene el campo estilo vacío» y «el archivo sigue como Copia de IMG_6119.MOV».
+
+- **«Que lo decida el editor» ahora es verdad:** recibe los estilos activos de ese formato, el director elige uno según el bruto y las indicaciones, y queda puesto en la pieza (así también aprende de sus correcciones). Antes editaba sin ninguno.
+- **El nombre en Drive** también cambia en lo que recogió una versión antigua, si se reconoce sin dudas; si no, lo dice el registro.
+- **SQL parte 33** y función `editor` nueva.
+
 ## 0.28.4 · 01-01-2027 · Cada cuenta, con sus canales dentro
 
 Moha: «falta por corregir el como salen las cuentas, para prepararlo por si hay muchas cuentas y cada cuenta con sus propios canales».

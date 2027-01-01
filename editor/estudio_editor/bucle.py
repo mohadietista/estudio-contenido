@@ -222,6 +222,15 @@ class Editor:
             self.hilo_ficha.join()
         return pid
 
+    def _usado_de(self, pid, usados):
+        """De lo que recogió una versión que no apuntaba el original: el único de la 3 que pesa justo lo mismo que la copia de trabajo."""
+        v = B.video_de(self.trabajo / pid)
+        if not v or (self.trabajo / pid / "clips").exists() or not usados.is_dir():
+            return None
+        n = v.stat().st_size
+        xs = [x for x in usados.iterdir() if x.is_file() and x.suffix.lower() == v.suffix.lower() and x.stat().st_size == n]
+        return xs[0] if len(xs) == 1 else None
+
     def _renombrar(self, carpetas):
         """El archivo o la carpeta pasa a llamarse como su pieza: en Brutos si sigue ahí o, si ya se recogió, en la 3. Sin pisar nada."""
         while self.nombres:
@@ -241,8 +250,10 @@ class Editor:
                             estado[destino.name] = estado.pop(viejo)
                     continue
                 o = self.trabajo / pid / "original.txt"
-                x = Path(o.read_text(encoding="utf-8")) if o.exists() else None
-                if x and x.exists() and x.parent == carpetas["usados"]:
+                x = Path(o.read_text(encoding="utf-8")) if o.exists() else self._usado_de(pid, carpetas["usados"])
+                if not x or not x.exists():
+                    self.log(f"El vídeo de «{titulo}» sigue con su nombre en Drive: no encuentro cuál es en «{carpetas['usados'].name}».")
+                elif x.parent == carpetas["usados"]:
                     destino = D.libre(x.parent, B.nombre_limpio(titulo) + ("" if x.is_dir() else x.suffix))
                     x.rename(destino)
                     o.write_text(str(destino), encoding="utf-8")
