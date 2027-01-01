@@ -75,6 +75,15 @@ class Cliente:
     def empezar(self, pieza, version):
         return self._pedir({"accion": "empezar", "pieza": pieza, "version": version})
 
+    def sigue(self, pieza):
+        """¿Se sigue editando, o la persona la ha cancelado? Con una función antigua, que no lo sabe, sigue."""
+        try:
+            return self._pedir({"accion": "sigue", "pieza": pieza}) is not False
+        except TokenNoVale:
+            raise
+        except ErrorEstudio:
+            return True
+
     def paso(self, pieza, texto):
         return self._pedir({"accion": "paso", "pieza": pieza, "texto": str(texto)[:300]})
 

@@ -27,15 +27,20 @@ def _absoluta(p):
 APPDATA = ("Roaming", "LocalLow", "Local/Google", "Local/Microsoft", "Local/Packages", "Local/BraveSoftware", "Local/Mozilla", "Local/Programs", "Local/EstudioEditor/config.json")
 
 
-def comando(prompt, td, claude="claude", turnos=60, esfuerzo="medium"):
+# Lo de Claude Code que no son skills: conversaciones, claves e historial
+PRIVADO_CLAUDE = ("*.json", "*.jsonl", ".credentials*", "history*", "projects/**", "sessions/**", "session-env/**", "file-history/**", "shell-snapshots/**", "todos/**", "tasks/**", "plugins/**", "backups/**", "debug/**", "paste-cache/**", "statsig/**")
+
+
+def comando(prompt, td, claude="claude", turnos=60, esfuerzo="medium", leer=()):
     td_ = _absoluta(td)
     # Leer, también SOLO en su carpeta: con «dontAsk», lo que no está permitido se niega. Las prohibidas son un segundo cerrojo.
     permitidas = [f"Read({td_}/**)", f"Edit({td_}/**)"]   # Claude Code 2.1: «Edit(ruta)» cubre todas las formas de escribir un archivo (Write no se mira)
     casa = _absoluta(Path.home())
-    prohibidas = ["Bash", "WebFetch", "WebSearch", "NotebookEdit", "Agent", "Task", f"Read({casa}/.config/**)", f"Read({casa}/.ssh/**)", f"Read({casa}/.claude/**)",
+    permitidas += [f"Read({_absoluta(d)}/**)" for d in leer]   # su carpeta y sus skills (propias.py): leer, nunca escribir
+    prohibidas = ["Bash", "PowerShell", "WebFetch", "WebSearch", "NotebookEdit", "Agent", "Task", f"Read({casa}/.config/**)", f"Read({casa}/.ssh/**)", *([f"Read({casa}/.claude/{x})" for x in PRIVADO_CLAUDE] if leer else [f"Read({casa}/.claude/**)"]),
                   "Read(**/.env)", "Read(**/.env.*)", *(f"Read({casa}/AppData/{x}{'' if '.' in x else '/**'})" for x in APPDATA)]
     return [claude, "-p", prompt, "--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk", "--permission-prompts", "none",
-            "--no-session-persistence", "--effort", esfuerzo, "--max-turns", str(turnos), "--add-dir", str(Path(td).resolve()),
+            "--no-session-persistence", "--effort", esfuerzo, "--max-turns", str(turnos), *(x for d in (td, *leer) for x in ("--add-dir", str(Path(d).resolve()))),
             "--allowedTools", *permitidas, "--disallowedTools", *prohibidas]
 
 
@@ -48,12 +53,12 @@ def _instalado():
     return None
 
 
-def lanzar(prompt, td, claude=None, horas=1.0, esfuerzo="medium"):
+def lanzar(prompt, td, claude=None, horas=1.0, esfuerzo="medium", leer=()):
     """Devuelve (código, salida). Con la sesión de Claude de quien usa el ordenador (nada de tokens de otros)."""
     claude = claude or shutil.which("claude") or _instalado() or "claude"
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")}
     try:
-        r = correr(comando(prompt, td, claude, esfuerzo=esfuerzo), cwd=str(td), timeout=int(horas * 3600), env=env)
+        r = correr(comando(prompt, td, claude, esfuerzo=esfuerzo, leer=leer), cwd=str(td), timeout=int(horas * 3600), env=env)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
     except FileNotFoundError:
         return 127, "No encuentro Claude Code («claude»): lo pone el instalador."

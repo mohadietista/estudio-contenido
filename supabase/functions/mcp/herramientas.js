@@ -373,7 +373,7 @@ const HERRAMIENTAS_ESCRIBIR = [
   },
   {
     nombre: 'quitar_de_la_cola', titulo: 'Quitar de la cola del editor',
-    descripcion: 'Quita la pieza de la cola del editor automático si aún no ha empezado (o se quedó con dudas, en espera o con error). Solo el dueño.',
+    descripcion: 'Quita la pieza de la cola del editor automático. Si ya se está editando, la cancela: se para en unos segundos y lo que llevaba hecho se pierde (confírmalo antes). Solo el dueño.',
     parametros: { pieza_id: { tipo: 'uuid' } }, anotaciones: ESCRIBE,
     async ejecutar(sb, a) {
       const p = await piezaVisible(sb, a.pieza_id, 'id,titulo');

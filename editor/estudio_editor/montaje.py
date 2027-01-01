@@ -6,10 +6,10 @@ import shutil
 import struct
 import sys
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .sistema import carpeta_propia, correr, correr_ff
+from .sistema import hilos as grupo
 
 TAMANOS = {"vertical": (1080, 1920), "largo": (1920, 1080)}
 EXT_IMAGEN, EXT_AUDIO = {".jpg", ".jpeg", ".png", ".webp"}, {".mp3", ".m4a", ".wav", ".aac"}
@@ -425,7 +425,7 @@ def unir_cortes(bruto, plan, destino, formato, carpeta, ffmpeg="ffmpeg"):
     td.mkdir(parents=True)
     try:
         enc = _encuadre(plan, formato)
-        with ThreadPoolExecutor(3) as hilos:
+        with grupo(3) as hilos:
             list(hilos.map(lambda x: _trozo(bruto, x[1][0], x[1][1] - x[1][0], enc, td / f"{x[0]:04d}.mov", ffmpeg), enumerate(plan["cortes"])))
         (td / "lista.txt").write_text("".join(f"file '{i:04d}.mov'\n" for i in range(len(plan["cortes"]))), encoding="utf-8")
         r = correr([ffmpeg, "-v", "error", "-y", "-f", "concat", "-i", "lista.txt", "-c", "copy", Path(destino).resolve()], cwd=str(td), timeout=3600)

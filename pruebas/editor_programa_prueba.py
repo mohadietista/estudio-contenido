@@ -158,6 +158,24 @@ ok(all(rechaza(x) for x in malos_), "un gráfico con enlaces, peticiones, marcos
 gv_ = M.validar({"cortes": [{"desde": 2, "hasta": 6}, {"desde": 10, "hasta": 14}], "graficos": [{"nombre": "lista", "desde": 10, "hasta": 13, "encargo": "x", "momentos": [{"desde": 11, "texto": "a"}]}, {"nombre": "../Así_sí", "desde": 2, "hasta": 3, "encargo": "x"}, {"nombre": "asi-si", "desde": 2, "hasta": 3, "encargo": "x"}]}, 20.0)
 ok([x["nombre"] for x in gv_["graficos"]] == ["lista", "asi-si", "asi-si-3"] and M.al_montado(gv_)["graficos"][0]["momentos"][0]["desde"] == 5, "cada gráfico, en su momento del montaje; los nombres se limpian y no se repiten")
 
+print("Las órdenes que puede dejar Claude (0.23.0)")
+with tempfile.TemporaryDirectory() as t_:
+    from estudio_editor import propias as P_
+    td_, mia_ = (Path(t_) / "td").resolve(), (Path(t_) / "mia").resolve()
+    td_.mkdir()
+    mia_.mkdir()
+    (td_ / "mal.json").write_text(json.dumps({"salida": "C:\\Users\\x\\foto.jpg"}))
+    (td_ / "sube.json").write_text(json.dumps({"a": [{"salida": "../../otro.mp4"}]}))
+    (td_ / "bien.json").write_text(json.dumps({"texto": "Así no / así sí", "sonido": str(mia_ / "a.wav")}))
+    h_ = type("H", (), {"ffmpeg": "no-existe-ffmpeg", "ffprobe": "no-existe"})()
+    hs_ = [{"nombre": "suyo", "archivo": mia_ / "x.py", "con": "python", "minutos": 1}]
+    va_ = lambda h2, *a: P_._ejecutar({"herramienta": h2, "args": list(a)}, hs_, mia_, td_, (1080, 1920), h_, {})[0]   # noqa: E731
+    no_ = [("ffmpeg", "-i", "/etc/hosts", "a.mp4"), ("ffmpeg", "-i", "C:/Users/x/a.mp4", "a.mp4"), ("ffmpeg", "-i", "a.mp4", "..\\b.mp4"), ("ffmpeg", "-i", "https://x.es/a.mp4", "a.mp4"), ("ffmpeg", "-vf", "movie=/etc/hosts", "a.mp4"),
+           ("ffmpeg", "-vf", "subtitles='D:\\x.ass'", "a.mp4"), ("ffmpeg", "-i", "concat:a|b", "a.mp4"), ("ffmpeg", "-safe", "0"), ("ffmpeg", "-/filter_complex", "f.txt"), ("ffmpeg", "-i", "\\\\srv\\x", "a.mp4"),
+           ("suyo", "mal.json"), ("suyo", "sube.json"), ("suyo", "/tmp/otra.json"), ("powershell", "dir"), ("bash", "-c", "ls"), ("suyo", {"a": 1})]
+    ok([x for x in no_ if va_(*x) != 2] == [], "fuera de la carpeta, a internet o con otro programa: no se ejecuta")
+    si_ = [["-i", "a.mp4", "-vf", "crop=iw/2:ih:(iw-ow)/2:0,scale=1080:-2", "-t", "1/30", "b.mp4"], ["-i", "a b.mp4", "-filter_complex", "[0:v]fps=30/1[v];[v]drawtext=text='Así no / así sí'[o]", "-map", "[o]", "b.mp4"]]
+    ok(all(not any(P_.PROTOCOLO.search(a_) or P_.RUTA.search(a_) or P_.CERRADAS.match(a_) or P_.FUERA.search(a_) for a_ in x) for x in si_) and P_._vale_config("bien.json", mia_, td_) is None, "lo normal de un montaje sí vale, y los sonidos de su carpeta también")
 print("Con ffmpeg 9 y con uno antiguo (0.22.1)")
 if shutil.which("ffmpeg") and os.name != "nt":
     with tempfile.TemporaryDirectory() as t_:
@@ -248,7 +266,7 @@ ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 ok(t_.find(".//t:Exec/t:Command", ns).text.endswith("pythonw.exe") and t_.find(".//t:Settings/t:Hidden", ns).text == "true"
    and t_.find(".//t:LogonTrigger", ns) is not None and t_.find(".//t:RestartOnFailure", ns) is not None, "Windows: tarea al iniciar sesión, con pythonw (sin ventana), oculta y que se reinicia")
 fuente = "".join(p.read_text() for p in (RAIZ / "editor" / "estudio_editor").glob("*.py"))
-ok("osascript" not in fuente.replace('"sin osascript"', "") and "powershell" not in fuente.lower(), "en todo el programa, ni osascript ni PowerShell")
+ok("osascript" not in fuente.replace('"sin osascript"', "") and "powershell" not in fuente.lower().replace('"bash", "powershell", "webfetch"', ""), "en todo el programa, ni osascript ni PowerShell")
 ok("service_role" not in fuente.lower() and "sb_secret" not in fuente, "el programa no conoce la clave maestra")
 
 print("Instalador (0.15.0): la app de Mac y las órdenes nuevas")
@@ -318,8 +336,24 @@ else:
                   "graficos": [{"nombre": "Dato_1", "desde": 0.5, "hasta": 2.5, "encargo": "El dato, arriba", "momentos": [{"desde": 1.0, "texto": "3 de 4"}]}]}
         fases, aprobar_a = [], {"n": 2}
 
-        def claude_falso(prompt, td_, claude=None, horas=1.0, esfuerzo="medium"):
+        def claude_falso(prompt, td_, claude=None, horas=1.0, esfuerzo="medium", leer=()):
             td_ = Path(td_)
+            if llamadas.get("dormir") and prompt.startswith("Eres el DIRECTOR de contenido. Tú NO montas"):
+                llamadas["dormir"] = False
+                from estudio_editor.sistema import correr as correr_
+                correr_(["sleep", "60"])
+            if "se monta con SU montador" in prompt:
+                fases.append("suyo")
+                llamadas["suyo"], llamadas["leer"] = prompt, [str(x) for x in leer]
+                turno_ = llamadas["turno"] = llamadas.get("turno", 0) + 1
+                if llamadas.get("torpe"):
+                    (td_ / "ordenes.json").write_text(json.dumps([{"herramienta": "reels_formato", "args": ["/etc/passwd"]}]))
+                elif turno_ == 1:
+                    (td_ / "config.json").write_text(json.dumps({"entrada": "bruto" + next(td_.glob("bruto.*")).suffix, "salida": "final.mp4", "subtitulos": [{"texto": "Hola", "amarillo": True}]}))
+                    (td_ / "ordenes.json").write_text(json.dumps([{"herramienta": "reels_formato", "args": ["config.json"]}, {"herramienta": "ffprobe", "args": ["-v", "error", "final.mp4"]}]))
+                else:
+                    (td_ / "entrega.json").write_text(json.dumps({"video": "final.mp4", "como": "dos colores"}))
+                return 0, "ok"
             if prompt.startswith("Eres el DIRECTOR de contenido. Tú NO montas"):
                 fases.append("director")
                 llamadas["prompt"], llamadas["hojas"] = prompt, sorted(x.name for x in td_.glob("bruto_*.jpg"))
@@ -348,6 +382,9 @@ else:
             elif prompt.startswith("Haces la ficha"):
                 llamadas["ficha"] = llamadas.get("ficha", 0) + 1
                 (td_ / "ficha.json").write_text(json.dumps({"titulo": "«Cómo colocar el pie en el estribo».", "idea": "Para quien empieza a montar.", "gancho": "Cuidado con el pie", "desarrollo": "- La punta\n- El talón", "cta": "Síguenos"}))
+            elif prompt.startswith("Eres analista de estilos") and "TAREA: MEJORAR" in prompt:
+                llamadas["mejorar"] = prompt
+                (td_ / "estilo.json").write_text(json.dumps({"descripcion": "Reels de campo", "cuando": "Paseos", "montaje": "- Cortes cada 2 s. " * 10, "resumen": "- Más rápido"}))
             elif prompt.startswith("Eres analista de estilos"):
                 fases.append("estilo")
                 llamadas["estilo"] = prompt
@@ -538,6 +575,62 @@ else:
         ok("sigue con su nombre en Drive" in mensajes[-1], "y si no sabe cuál es, lo dice en el registro")
         ok([x["texto"] for x in es_["secciones"]["reglas"]] == ["El gancho, sin saludo delante"] and "sin saludo" in es_["contenido_md"], "aprende lo que dijo de verdad; una regla con una cita inventada no entra")
         ok([x.name for x in (rev / "App Dos · Galopar sin miedo").glob("*.mp4")] == ["App Dos · Galopar sin miedo v2.mp4"], "y en la 2 queda solo la última versión")
+        # 0.23.0: su montador, el que usa su Claude; leer su carpeta, nunca escribirla; cancelar y mejorar
+        mia_ = tmp / "Entre Riendas"
+        rf_ = mia_ / "_Biblioteca" / "Plantillas" / "reels_formato"
+        rf_.mkdir(parents=True)
+        (mia_ / "Mis reglas de edición.md").write_text("- Nada de música alta")
+        (rf_ / "FORMATO.md").write_text("# Formato")
+        (rf_ / "reel_formato.py").write_text("""import json, subprocess, sys
+c = json.load(open(sys.argv[1])); assert c["subtitulos"][0]["amarillo"]
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", c["entrada"], "-t", "3", "-vf", "scale=1080:1920,setsar=1,drawbox=c=yellow:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", c["salida"]], check=True)
+print("montado")
+""")
+        man_ = {"nombre": "reels_formato", "archivo": "reel_formato.py", "guia": "FORMATO.md", "para": "Dos colores", "estilos": ["campo abierto"]}
+        (rf_ / "herramienta.json").write_text(json.dumps({**man_, "archivo": "../otro.py"}))
+        s_ = []
+        ok(cli.main(["configurar", "--mi-carpeta", str(mia_)], s_.append) == 0 and cli.main(["montadores"], s_.append) == 1 and "NO VALE" in s_[-1], "un montador mal registrado: dice cuál y por qué")
+        (rf_ / "herramienta.json").write_text(json.dumps(man_))
+        ok(cli.main(["montadores"], s_.append) == 0 and "«reels_formato»" in s_[-1] and "«campo abierto»" in s_[-1], "bien registrado, vale para su estilo")
+        ed.cfg["mi_carpeta"] = str(mia_)
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Ponme en blanco y a él en amarillo"})
+        fases.clear()
+        ed.vuelta(esperar=True)
+        v3_ = rev / "App Dos · Galopar sin miedo" / "App Dos · Galopar sin miedo v3.mp4"
+        ok(fases[:4] == ["director", "suyo", "suyo", "revision"] and "montador" not in fases and v3_.exists(), f"con su estilo, monta su montador y lo revisa el director ({' → '.join(fases)})")
+        px_ = subprocess.run(["ffmpeg", "-v", "error", "-ss", "1", "-i", str(v3_), "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+        ok(px_[0] > 200 and px_[1] > 200 and px_[2] < 90, "lo entregado es lo que ha hecho su montador")
+        ok(str(mia_.resolve()) in llamadas["leer"] and "Mis reglas de edición.md" in llamadas["prompt"] and "FORMATO.md" in llamadas["suyo"] and "salida_ordenes.txt" in llamadas["suyo"], "lee sus reglas y su guía, y ve lo que respondió su montador")
+        llamadas.update(torpe=True, turno=0)
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Otra vez"})
+        fases.clear()
+        ed.vuelta(esperar=True)
+        est_ = get(f"/_prueba/pieza/{g_['id']}")
+        ok(fases.count("suyo") == 8 and "montador" in fases and est_["pieza"]["fase"] == "para_revisar" and "Tu montador no ha podido" in est_["pieza"]["editor_dudas"] and "fuera de la carpeta" in est_["pieza"]["editor_dudas"], "si su montador no puede, sale con el general y lo dice")
+        # cancelar lo que ya ha empezado
+        llamadas.update(torpe=False, turno=0, dormir=True)
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Una más"})
+        ed.vuelta()
+        t_ = time.time()
+        while not ("dormir" in llamadas and llamadas["dormir"] is False) and time.time() - t_ < 30:
+            time.sleep(0.2)
+        post("/_prueba/cancelar", {"pieza": g_["id"]})
+        ed.vuelta()
+        ed.hilo.join(15)
+        est_ = get(f"/_prueba/pieza/{g_['id']}")
+        ok(not ed.hilo.is_alive() and time.time() - t_ < 40 and est_["pieza"]["editar"] is None and est_["pieza"]["fase"] == "para_revisar" and est_["edicion"]["resultado"] == "cancelada" and "cancelada" in mensajes[-1], "cancelar una edición en marcha la para en segundos y la pieza vuelve a su sitio")
+        ok(ed.vuelta(esperar=True)["editando"] is None, "y no vuelve a empezar sola")
+        # mejorar un estilo con vídeos: una propuesta, que se acepta
+        post("/_prueba/mejorar", {"espacio": propio["espacio"], "clave": "campo-abierto", "carpeta": "Me gusta"})
+        ed.ultimo_estilo = 0
+        ed.vuelta(esperar=True)
+        d_ = get(f"/_prueba/estilos/{propio['espacio']}")
+        pet_ = next(x for x in d_["peticiones"] if x["accion"] == "mejorar")
+        antes_ = next(x for x in d_["estilos"] if x["clave"] == "campo-abierto")
+        ok(pet_["estado"] == "hecha" and "cada 2 s" in pet_["resultado"]["propuesta"] and "cada 3 s" in pet_["resultado"]["antes"] and "cada 3 s" in antes_["secciones"]["montaje"] and "Cortes cada 3 s" in llamadas["mejorar"], "mejorar deja una propuesta con el antes y el después, sin tocar el estilo")
+        post("/_prueba/aceptar", {"espacio": propio["espacio"], "clave": "campo-abierto", "peticion": pet_["id"]})
+        tras_ = next(x for x in get(f"/_prueba/estilos/{propio['espacio']}")["estilos"] if x["clave"] == "campo-abierto")
+        ok("cada 2 s" in tras_["secciones"]["montaje"] and "cada 2 s" in tras_["contenido_md"] and tras_["secciones"]["reglas"] == antes_["secciones"]["reglas"], "al aceptarla, cambia el estilo y se quedan sus reglas aprendidas")
         # quitar el ordenador en la app
         post("/_prueba/quitar", {})
         ed.ultimo_latido = 0

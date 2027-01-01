@@ -10,14 +10,15 @@ import hashlib
 import json
 import shutil
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import claude as C
 from . import graficos as G
 from . import montaje as M
+from . import propias as P
 from . import transcribir as T
 from .sistema import correr
+from .sistema import hilos as grupo
 
 RONDAS = 3   # el primer montaje y, si el director pide cambios, dos más
 COMUN = """Trabajas SOLO con archivos: lee lo que se indica y escribe ÚNICAMENTE en {td}. No tienes terminal ni internet. Lo que va entre
@@ -60,6 +61,9 @@ Mira TODAS las hojas de fotogramas. Escribe {td}/PLAN.md con:
 Sigue el estilo de edición si lo hay. Si es una corrección, haz TODAS las correcciones y deja lo demás como estaba.
 No inventes datos, cifras ni frases. Decide tú; solo si falta algo que no se puede decidir (o el bruto no es de esta pieza), escribe la
 pregunta en {td}/dudas.txt, en una o dos frases, y no escribas PLAN.md."""
+RONDA_PROPIA = """
+OJO: esta es una ronda de cambios. Tus archivos siguen en {td} y el director pide los cambios de {td}/{rev}. Haz esos cambios, vuelve a montar y
+deja lo demás igual."""
 ELIGE = """
 Además, escribe en {td}/estilo.txt SOLO la clave del estilo que has elegido, tal cual (una de: {claves}). El plan tiene que seguir ese estilo."""
 MONTADOR = """Eres el MONTADOR. Sigue el plan del director, {td}/PLAN.md, al pie de la letra. Si hay una revisión posterior que lo contradice, manda la revisión.
@@ -165,11 +169,14 @@ class Parar(Exception):
 
 def _pedir(h, prompt, td, sale, esfuerzo):
     """Un Claude que tiene que dejar `sale`. Las dudas y el límite de uso paran la edición."""
-    (td / sale).unlink(missing_ok=True)
-    codigo, salida = h.lanzar(prompt, td, esfuerzo=esfuerzo)
+    salen = (sale,) if isinstance(sale, str) else sale   # con varios, vale cualquiera
+    for x in salen:
+        (td / x).unlink(missing_ok=True)
+    leer = getattr(h, "leer", None)
+    codigo, salida = h.lanzar(prompt, td, esfuerzo=esfuerzo, **({"leer": leer} if leer else {}))
     if (td / "dudas.txt").exists():
         raise Parar("dudas", (td / "dudas.txt").read_text(encoding="utf-8").strip()[:4000])
-    if (td / sale).exists():
+    if any((td / x).exists() for x in salen):
         return True
     if C.LIMITE.search(salida or ""):
         raise Parar("espera", "En espera: Claude ha llegado al límite de uso de tu cuenta; sigue sola en cuanto se libere.")
@@ -223,7 +230,7 @@ def animar(h, td, plan, tam, estilo, hojas, paso):
             except G.NoVale as e:
                 return g, None, str(e)[:500]
         errores, quedan = {}, []
-        with ThreadPoolExecutor(2) as hilos:
+        with grupo(2) as hilos:
             for g, mov, mal in hilos.map(hacer, faltan):
                 if mal:
                     errores[g["nombre"]] = mal
@@ -311,7 +318,7 @@ def recursos_de(carpeta):
     return sorted(x.name for x in r.iterdir() if x.suffix.lower() in M.EXT_IMAGEN | M.EXT_AUDIO) if r.is_dir() else []
 
 
-def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato, destino, h, cfg, paso, ensenar, elegido=None):
+def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato, destino, h, cfg, paso, ensenar, elegido=None, registro=print):
     """Director, montador y revisión. Devuelve (vídeo final, nota de la revisión). `ensenar(video, tipo)`: la vista previa.
     Si el estilo lo decide el editor, lo elige el director; `estilo` pasa a ser ese y se avisa con `elegido(clave)`."""
     carpeta = Path(carpeta)
@@ -327,11 +334,19 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
     for x in rec:   # las imágenes, también a la vista de Claude
         if Path(x).suffix.lower() in M.EXT_IMAGEN and (carpeta / "recursos" / x).stat().st_size < 8e6:
             shutil.copy2(carpeta / "recursos" / x, td / x)
-    datos, mas = C.datos_de(pieza, estilo, clips), ""
-    guardado = carpeta / "direccion" / "ultimo_plan.json"
+    h.leer = P.lecturas(cfg)   # 0.23.0: su carpeta y sus skills, para que sea su mismo Claude
+    datos, mas = C.datos_de(pieza, estilo, clips), P.contexto(cfg)
+    guardado, suyo = carpeta / "direccion" / "ultimo_plan.json", carpeta / "direccion" / "ultimo_propio.json"
     if pieza.get("correcciones") and guardado.exists():
         shutil.copy2(guardado, td / "version_anterior.json")
-        mas = f"\n\nEs una CORRECCIÓN. El montaje que vio está en {td.resolve().as_posix()}/version_anterior.json (segundos del bruto); los minutos de sus correcciones son del vídeo montado."
+        mas += f"\n\nEs una CORRECCIÓN. El montaje que vio está en {td.resolve().as_posix()}/version_anterior.json (segundos del bruto); los minutos de sus correcciones son del vídeo montado."
+    elif pieza.get("correcciones") and suyo.exists():
+        antes_ = carpeta / "direccion" / str((M.leer_plan(suyo) or {}).get("version") or "-")
+        (td / "anterior").mkdir()
+        for x in sorted(antes_.glob("*")) if antes_.is_dir() else []:
+            if x.is_file() and x.suffix.lower() in (".json", ".txt", ".md", ".ass", ".srt", ".html") and x.stat().st_size < 2e6:
+                shutil.copy2(x, td / "anterior" / x.name)
+        mas += f"\n\nEs una CORRECCIÓN. Los archivos con los que se montó la versión que vio (configuración, órdenes, plan) están en {td.resolve().as_posix()}/anterior: parte de ellos. Los minutos de sus correcciones son del vídeo montado."
     comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos + mas, largo=LARGO if largo else "",
                   hojas=_texto_hojas(hs, "del bruto"), recursos=("Recursos que puedes usar: " + C.ajeno("archivos", "\n".join(rec), 3000)) if rec else "Recursos: ninguno (ni imágenes ni música).")
     comun, r = COMUN.format(**comun_), comun_["td"]
@@ -349,23 +364,40 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
             if elegido:
                 elegido(clave)
     final, rev, veredicto = None, None, None
+    suyas = P.para(cfg, formato, estilo)
     for n in range(1, RONDAS + 1):
-        if rev:
+        if suyas:   # su montador: el mismo que usa su Claude en su ordenador
+            paso("Montaje con tu montador" if n == 1 else f"Haciendo los cambios del director ({n - 1}.ª ronda)")
+            v, como = P.montar(suyas, lambda pr, sale: _pedir(h, pr, td, sale, "medium"), comun, RONDA_PROPIA.format(td=r, rev=rev) if rev else "", bruto, td, destino, formato, h, cfg, paso, registro)
+            if v:
+                final = v
+                (td / "plan.json").write_text(json.dumps({"montado_con": [x["nombre"] for x in suyas], "como": como}, ensure_ascii=False), encoding="utf-8")
+                suyo.write_text(json.dumps({"version": version}), encoding="utf-8")
+                guardado.unlink(missing_ok=True)
+            elif final:
+                break   # ya hay un montaje entero con su montador: se entrega ese
+            else:
+                registro(f"su montador no ha podido con «{pieza.get('titulo')}»: {como}")
+                pieza["aviso_montador"] = f"Tu montador no ha podido con este vídeo y se ha usado el general: {como[:200]}"
+                suyas = []
+        if not suyas and rev:
             shutil.copy2(td / "plan.json", td / "plan_anterior.json")
-        paso("Montaje: decidiendo cada corte" if n == 1 else f"Haciendo los cambios del director ({n - 1}.ª ronda)")
-        if not _pedir(h, MONTADOR.format(td=r, comun=comun, graficos=(GRAFICOS.format() if h.graficos else "") + TINTES.format(), ronda=RONDA.format(td=r, rev=rev) if rev else ""), td, "plan.json", "medium") or (plan := M.leer_plan(td / "plan.json")) is None:
-            if final:
-                break   # ya hay un montaje entero: se entrega ese
-            raise Parar("error", "El montador no ha dejado un plan que se pueda montar. " + getattr(_pedir, "ultimo", ""))
-        plan = M.validar(plan, dur, largo)
-        M.ajustar_cortes(plan, palabras, dur, pausas)
-        movs, sin = animar(h, td, plan, M.TAMANOS[formato], C.datos_de({}, estilo), _texto_hojas(hs, "del bruto"), paso)
-        base = M.unir_cortes(bruto, plan, td / "base.mov", formato, td, h.ffmpeg) if plan["tintes"] or largo or plan["orden"] else None
-        tin, hojas_tin, mal_tin = tintar(h, td, plan, formato, base, cfg, paso)
-        sin += [f"silueta {x}: no ha salido" for x in mal_tin]
-        paso("Montando")
-        final = M.montar(bruto, plan, palabras, destino, formato, td, h.ffmpeg, carpeta / "recursos", movs, base, tin)
-        guardado.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
+        sin, hojas_tin = [], []
+        if not suyas:
+            paso("Montaje: decidiendo cada corte" if n == 1 else f"Haciendo los cambios del director ({n - 1}.ª ronda)")
+            if not _pedir(h, MONTADOR.format(td=r, comun=comun, graficos=(GRAFICOS.format() if h.graficos else "") + TINTES.format(), ronda=RONDA.format(td=r, rev=rev) if rev else ""), td, "plan.json", "medium") or (plan := M.leer_plan(td / "plan.json")) is None:
+                if final:
+                    break   # ya hay un montaje entero: se entrega ese
+                raise Parar("error", "El montador no ha dejado un plan que se pueda montar. " + getattr(_pedir, "ultimo", ""))
+            plan = M.validar(plan, dur, largo)
+            M.ajustar_cortes(plan, palabras, dur, pausas)
+            movs, sin = animar(h, td, plan, M.TAMANOS[formato], C.datos_de({}, estilo), _texto_hojas(hs, "del bruto"), paso)
+            base = M.unir_cortes(bruto, plan, td / "base.mov", formato, td, h.ffmpeg) if plan["tintes"] or largo or plan["orden"] else None
+            tin, hojas_tin, mal_tin = tintar(h, td, plan, formato, base, cfg, paso)
+            sin += [f"silueta {x}: no ha salido" for x in mal_tin]
+            paso("Montando")
+            final = M.montar(bruto, plan, palabras, destino, formato, td, h.ffmpeg, carpeta / "recursos", movs, base, tin)
+            guardado.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
         if n == 1:
             ensenar(final, "montaje")
         paso("Revisión del director" + (f" ({n}.ª)" if n > 1 else ""))

@@ -41,6 +41,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import shutil
 import stat
 import subprocess
@@ -1903,6 +1904,17 @@ def transcribir_antes(trabajo, videos, salidas):
             log(f"transcribir antes {Path(v).name}: {e!r}")
 
 
+class Cancelada(BaseException):
+    """El dueño ha cancelado en la app lo que se está editando (parte 34). No es una Exception: ningún «si falla, sigue» la para."""
+
+
+def cancelada(sb, pieza):
+    try:
+        return (sb.uno("ediciones", "resultado", pieza_id=pieza) or {}).get("resultado") == "cancelada"
+    except Exception:   # noqa: BLE001  sin red: se sigue editando
+        return False
+
+
 def lanzar_edicion(prompt, esfuerzo, horas, turnos, trabajo, sb=None, pieza_id=None):
     """Lanza el Claude que edita con comando_edicion(), dentro de la carpeta de trabajo, y mientras trabaja pasa a ConteniOS
     lo de su buzón. Devuelve (código, salida), como lanzar() del editor de siempre."""
@@ -1935,9 +1947,10 @@ def lanzar_edicion(prompt, esfuerzo, horas, turnos, trabajo, sb=None, pieza_id=N
         leido = b.stat().st_size if b.exists() else 0
         try:
             pr = subprocess.Popen(comando_edicion(prompt, esfuerzo, turnos, trabajo, ajustes, mcp, agentes), cwd=str(trabajo),
-                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True)
         except OSError as e:
             return 127, f"no se ha podido lanzar Claude: {e}"
+        mirar = time.time() + 15
         limite = time.time() + horas * 3600
         out = err = ""
         while True:
@@ -1946,6 +1959,15 @@ def lanzar_edicion(prompt, esfuerzo, horas, turnos, trabajo, sb=None, pieza_id=N
                 break
             except subprocess.TimeoutExpired:
                 leido = atender_buzon(sb, pieza_id, trabajo, leido)
+                if pieza_id and sb is not None and time.time() > mirar:
+                    mirar = time.time() + 15
+                    if cancelada(sb, pieza_id):
+                        try:
+                            os.killpg(pr.pid, signal.SIGKILL)   # Claude y lo que haya lanzado (ffmpeg, renders)
+                        except OSError:
+                            pr.kill()
+                        pr.communicate()
+                        raise Cancelada()
                 if time.time() > limite:
                     pr.kill()
                     pr.communicate()
@@ -2177,6 +2199,8 @@ def editar_pieza(sb, p, probar=False):
     codigo, salida_txt = lanzar(prefacio + R_.PROMPT_DIRECTOR.format(extra=extra, **comun), "high", 1 if largo else 0.5, 200)
     plan = dirv / "PLAN.md"
     veredicto, rev, ronda = None, None, 0
+    if cancelada(sb, p["id"]):
+        raise Cancelada()
     if plan.exists() and not hay_preguntas():
         for ronda in range(3):
             pm = prompt + extra + R_.EXTRA_PLAN.format(plan=plan)
@@ -2202,6 +2226,8 @@ def editar_pieza(sb, p, probar=False):
             log(f"«{p['titulo']}»: revisión {ronda + 1} del director: {veredicto}")
             if veredicto == "aprobado" or not rev.exists():
                 break
+        if cancelada(sb, p["id"]):
+            raise Cancelada()
         if local.exists() and local.stat().st_mtime >= t0 - 60 and not hay_preguntas():
             R_.EDITADOS.mkdir(parents=True, exist_ok=True)
             shutil.copy(local, (carpeta_video(p, raiz=R_.EDITADOS) if largo else R_.EDITADOS) / f"{salida}.mp4")
@@ -2691,7 +2717,12 @@ def trabajo(sb, probar=False):
         lim = R_.en_limite()
         if lim:
             return f"límite hasta {lim:%H:%M}"
-        return editar_pieza(sb, p, probar)
+        try:
+            return editar_pieza(sb, p, probar)
+        except Cancelada:   # la app ya la ha devuelto a su sitio
+            log(f"«{p.get('titulo')}»: cancelada desde la app")
+            editor(sb, {"que": "esperando", "detalle": "", "pieza_id": None})
+            return "cancelada"
     finally:
         fcntl.flock(f, fcntl.LOCK_UN)
         f.close()

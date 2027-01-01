@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.4';
-import { ico, redIco } from './iconos.js?v=0.28.4';
-import { crearBorradores, igual } from './borradores.js?v=0.28.4';
-import { crearMemoria } from './memoria.js?v=0.28.4';
-import { repintar, soltarHtml } from './repintar.js?v=0.28.4';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.29.0';
+import { ico, redIco } from './iconos.js?v=0.29.0';
+import { crearBorradores, igual } from './borradores.js?v=0.29.0';
+import { crearMemoria } from './memoria.js?v=0.29.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.29.0';
 
-export const VERSION = '0.28.4';
+export const VERSION = '0.29.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -1360,7 +1360,7 @@ function pasosHtml(e, max = 8) {
   const ps = (e && e.pasos) || []; const xs = ps.slice(-max);
   return `<ol class="pasos">${ps.length > max ? `<li class="ya"><span class="h"></span><span class="muted">${ps.length - max} pasos antes</span></li>` : ''}${xs.map((p, i) => `<li class="${!e.terminado && i === xs.length - 1 ? 'cur' : 'ya'}"><span class="h">${esc(horaTxt(p.hora))}</span><span>${esc(p.paso)}</span></li>`).join('')}</ol>`;
 }
-const estadoEd = e => !e.terminado ? ['Editando', 'acc'] : e.resultado === 'hecho' ? ['Para revisar', 'acc'] : e.resultado === 'espera' ? ['En espera', ''] : e.resultado === 'dudas' ? ['Tiene dudas', 'warn'] : ['No terminó', 'warn'];
+const estadoEd = e => !e.terminado ? ['Editando', 'acc'] : e.resultado === 'hecho' ? ['Para revisar', 'acc'] : e.resultado === 'espera' ? ['En espera', ''] : e.resultado === 'dudas' ? ['Tiene dudas', 'warn'] : e.resultado === 'cancelada' ? ['Cancelada', ''] : ['No terminó', 'warn'];
 const TIPO_PREVIA = { bruto: 'Lo que has grabado, sin editar (el principio)', corte: 'El corte, sin acabar (sin subtítulos ni recursos)', montaje: 'El montaje, mientras lo revisa el director', anterior: 'La versión anterior (la que se está corrigiendo)', final: 'El editado, en calidad baja para verlo rápido' };
 
 // En la ficha: pasos de su edición en el Mac y la vista previa (si no se usa ya arriba, en la revisión)
@@ -1372,12 +1372,14 @@ function bloqueMac(p, e, pvUrl) {
   return `<section class="blk mac"><div class="bhd"><h2>${ico('film')}Editor automático</h2><span class="grow"></span><span class="est ${c}">${t}</span></div>
     ${!e.terminado && (e.pasos || []).length > 1 ? stepper(e) : ''}${pasosHtml(e)}
     ${pvUrl ? `<div class="vprev"><div class="vtag">${esc(TIPO_PREVIA[e.previa_tipo] || 'Vista previa')} · ${esc(horaTxt(e.previa_hora))}</div><video id="vp" controls playsinline preload="metadata" src="${esc(pvUrl)}"></video></div>` : ''}
-    <p class="help">Lo cuenta el editor automático mientras edita; se actualiza solo.</p></section>`;
+    <p class="help">Lo cuenta el editor automático mientras edita; se actualiza solo.</p>${botonParar(p)}</section>`;
 }
 
 // En la ficha (fase 2b): «Mandar a editar» al editor del Mac, con el estilo; en qué punto está la edición automática
 const EDITAR_TXT = { pedido: ['En cola del editor automático', ''], editando: ['Editándose', 'acc'], corregir: ['Corrección en cola', ''], hecho: ['Editada', 'acc'],
   dudas: ['El editor tiene dudas', 'warn'], error: ['La edición no terminó', 'warn'], espera: ['En espera', ''], aprobado: ['Aprobada', 'ok'] };
+// 0.29.0 · la que ya ha empezado también se puede parar (Amal: «no hay forma de cancelar una edición que ya ha empezado»)
+const botonParar = p => esDueno() && p.editar === 'editando' ? `<div class="subida"><button class="btn ghost" data-act="parar-edicion">${ico('x')}Cancelar la edición</button></div>` : '';
 const puedeMandarA = (p, dueno) => dueno && (funciona('editor') || !!p.editor_auto_de) && p.fase !== 'publicado' && !['listo', 'programado'].includes(p.fase) && p.editar !== 'editando';   // 0.13.4: hasta que se aprueba (después, «Editar»)
 // 0.13.4 · las cajitas de «Corregir aquí»: una fila, sus escuchas y el botón de mandar (sin volver a pintar la ficha)
 const filaCorr = (c, i, sinMin) => `<div class="corr${sinMin ? ' sin-min' : ''}">${sinMin ? '' : `<span class="min-c"><input class="inp minuto" data-borr-min="${i}" value="${esc(c.minuto == null ? '' : mmss(c.minuto))}" placeholder="m:ss" maxlength="8" aria-label="Minuto" inputmode="numeric"><span class="min-ve" role="status"></span></span>`}<textarea class="inp crece" rows="1" data-borr="${i}" placeholder="${sinMin ? 'Qué cambiarías del diseño…' : 'Qué cambiarías en ese momento…'}">${esc(c.texto)}</textarea><button class="iconbtn" data-act="borr-quitar" data-i="${i}" aria-label="Quitar">${ico('x')}</button></div>`;
@@ -1581,7 +1583,7 @@ function bloqueAuto(p, dueno) {
       ${['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar) ? `<button class="btn ghost" data-act="cancelar-edicion">Quitar de la cola</button>` : ''}</div>
     <p class="help">${formatoEstilo(p.formato) ? 'Con el estilo que se ve arriba. ' : ''}La edita el editor automático (lo edita, lo revisa y lo corrige solo) con tus indicaciones; cuando acabe, la tendrás «Para revisar» con su vista previa.</p>` : '';
   if (p.asignado_a && !p.asignado_claude && !p.editar) return `<details class="blk plegable auto"><summary class="bhd"><h2>${ico('spark')}Pasarla al editor automático</h2><span class="grow"></span>${ico('down')}</summary>${info}${ctl}</details>`;
-  return `<section class="blk auto"><div class="bhd"><h2>${ico('spark')}Edición automática</h2><span class="grow"></span><span class="est ${c}">${esc(t)}</span></div>${info}${ctl}</section>`;
+  return `<section class="blk auto"><div class="bhd"><h2>${ico('spark')}Edición automática</h2><span class="grow"></span><span class="est ${c}">${esc(t)}</span></div>${info}${ctl}${botonParar(p)}</section>`;
 }
 
 // 0.21.0 · los reels y carruseles que se piden desde un vídeo largo (Moha: «¿No crees que deberian de psar por ella? asi vemos lo que se
@@ -2905,6 +2907,7 @@ async function onClick(b) {
     case 'mandar-editar': if (S.pieza && !faseAntes(S.pieza.fase, 'para_revisar') && !(await preguntar('Vuelve a edición. ¿Seguir?', 'Mandar a editar'))) return;
       { const ctx = S.ctx, estilo = ($('#estilo-ed') || {}).value || null, conInd = !!$('#ind-ed');   // se lee ya: mientras se espera a los guardados se puede abrir otra pieza
         return accion(b, async () => { const ind = conInd ? await indicacionesAlDia(ctx) : null; await datos.mandarAEditar(id, { estilo, indicaciones: ind }); if (ind != null) { ctx.srv.indicaciones = ind; B.guardado(ctx, 'indicaciones', ind); } }, 'Mandada a editar: entra en la cola', { hecho: hechoEn(id, p => ['pedido', 'espera', 'editando'].includes(p.editar)) }); }
+    case 'parar-edicion': if (await preguntar('¿Parar la edición? Se para en unos segundos y lo que llevaba hecho se pierde. El vídeo, tus indicaciones y las correcciones se quedan.', 'Sí, pararla', true)) return accion(b, () => datos.cancelarEdicion(id), 'Edición cancelada'); return;
     case 'cancelar-edicion': if (await preguntar('¿Quitar esta pieza de la cola del editor?', 'Quitar')) return accion(b, () => datos.cancelarEdicion(id), 'Quitada de la cola'); return;
     case 'lec-tam': store.set('lec-tam', Math.min(TAMANOS_LEC.length - 1, Math.max(0, store.get('lec-tam', 1) + Number(b.dataset.d)))); return render(true);
     case 'lec-chuleta': { const k = 'lec-chuleta:' + b.dataset.id; store.set(k, !store.get(k, false)); await render(true); scrollTo(0, 0); return; }

@@ -2,8 +2,12 @@
 import json
 import os
 import platform
+import signal
 import subprocess
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ES_WINDOWS = os.name == "nt"
@@ -38,12 +42,79 @@ def carpeta_registros():
     return carpeta_propia() / "registros"
 
 
+class Cancelada(BaseException):
+    """La persona ha cancelado la edición en la app. No es una Exception: los «si falla, sigue» no la paran."""
+
+
+_hilo = threading.local()
+
+
+def cortable(evento):
+    """Desde aquí, en este hilo, lo que lance correr() se para en cuanto se active `evento` (None: como siempre)."""
+    _hilo.corte = evento
+
+
+def hilos(n):
+    """Un grupo de hilos que también se para si se cancela la edición."""
+    return ThreadPoolExecutor(n, initializer=cortable, initargs=(getattr(_hilo, "corte", None),))
+
+
+def si_cancelada():
+    e = getattr(_hilo, "corte", None)
+    if e is not None and e.is_set():
+        raise Cancelada()
+
+
+def _matar(pr):
+    """Ese programa y los que haya lanzado él."""
+    try:
+        if ES_WINDOWS:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pr.pid)], capture_output=True, creationflags=SIN_VENTANA, timeout=30)
+        else:
+            os.killpg(pr.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        pr.kill()
+        pr.communicate(timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _correr_cortable(orden, kw):
+    limite, entrada = kw.pop("timeout", None), kw.pop("input", None)
+    if kw.pop("capture_output", False):
+        kw["stdout"] = kw["stderr"] = subprocess.PIPE
+    if entrada is not None:
+        kw["stdin"] = subprocess.PIPE
+    if not ES_WINDOWS:
+        kw["start_new_session"] = True
+    si_cancelada()
+    pr, t0 = subprocess.Popen(orden, **kw), time.time()
+    while True:
+        try:
+            out, err = pr.communicate(input=entrada, timeout=1)
+            return subprocess.CompletedProcess(orden, pr.returncode, out, err)
+        except subprocess.TimeoutExpired:
+            if _hilo.corte.is_set():
+                _matar(pr)
+                raise Cancelada() from None
+            if limite and time.time() - t0 > limite:
+                _matar(pr)
+                raise subprocess.TimeoutExpired(orden, limite) from None
+        except BaseException:
+            _matar(pr)
+            raise
+
+
 def correr(orden, **kw):
     """subprocess.run sin ventana en Windows y sin shell nunca."""
     kw.setdefault("capture_output", True)
     kw.setdefault("text", True)
     if ES_WINDOWS:
         kw["creationflags"] = kw.get("creationflags", 0) | SIN_VENTANA
+    if getattr(_hilo, "corte", None) is not None:
+        return _correr_cortable([str(x) for x in orden], kw)
     return subprocess.run([str(x) for x in orden], **kw)
 
 

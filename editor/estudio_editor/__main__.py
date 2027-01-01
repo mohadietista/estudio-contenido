@@ -14,14 +14,15 @@
 Para el instalador (0.15.0):
   drives      las carpetas de Google Drive de este ordenador, una por línea
   instalado   sale con 0 si este ordenador ya está vinculado (configuración y token), con 1 si no
-  configurar  [--ffmpeg RUTA] [--ffprobe RUTA] [--python-transcribir RUTA]  cambia eso sin volver a vincular
+  montadores  las herramientas de montaje que tienes registradas en tu carpeta, y si valen
+  configurar  [--mi-carpeta RUTA] [--ffmpeg RUTA] [--ffprobe RUTA] [--python-transcribir RUTA]  cambia eso sin volver a vincular
   arrancar    vuelve a dejar el arranque puesto y arranca el programa nuevo (tras actualizarlo)
 """
 import argparse
 import sys
 from pathlib import Path
 
-from . import VERSION, arranque, drive, ejemplos, estilos, llavero, montaje, transcribir
+from . import VERSION, arranque, drive, ejemplos, estilos, llavero, montaje, propias, transcribir
 from .bucle import Editor, configuracion
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio
 from .sistema import carpeta_propia, carpeta_registros, escribir_json, nombre_ordenador, nombre_sistema
@@ -47,6 +48,8 @@ def instalar(a, salida=print):
     cfg = {"url": url, "drive": raices[0], "ordenador": datos.get("ordenador"), "nombre": a.nombre or nombre_ordenador(), "version": VERSION}
     if carpeta:
         cfg["carpeta"] = carpeta
+    if configuracion().get("mi_carpeta"):
+        cfg["mi_carpeta"] = configuracion()["mi_carpeta"]
     for k in ("python_transcribir", "ffmpeg", "ffprobe"):
         if getattr(a, k, None):
             cfg[k] = getattr(a, k)
@@ -75,6 +78,8 @@ def main(argv=None, salida=print):
     c.add_argument("--ffmpeg")
     c.add_argument("--ffprobe")
     c.add_argument("--python-transcribir", dest="python_transcribir")
+    c.add_argument("--mi-carpeta", dest="mi_carpeta")
+    sub.add_parser("montadores")
     es = sub.add_parser("estilos")
     es.add_argument("carpeta")
     es.add_argument("--formato", choices=("vertical", "largo"), default="vertical")
@@ -149,6 +154,19 @@ def main(argv=None, salida=print):
             return 1
         salida(f"Apuntada: el editor rehace la ficha de «{a.titulo}» en un par de minutos.")
         return 0
+    if a.orden == "montadores":
+        c_ = configuracion()
+        if not propias.carpeta(c_):
+            salida("No sé cuál es tu carpeta de edición: configurar --mi-carpeta RUTA")
+            return 1
+        bien, mal = propias.herramientas(c_)
+        for x in bien:
+            salida(f"Vale: «{x['nombre']}» ({x['archivo'].name}), {x['formato']}, " + ("para " + ", ".join(f"«{e}»" for e in x["estilos"]) if x["estilos"] else "para todos los estilos"))
+        for f, no in mal:
+            salida(f"NO VALE: {f}: {no}")
+        if not bien and not mal:
+            salida("No hay ningún montador registrado: se usa el general.")
+        return 1 if mal else 0
     if a.orden == "drives":
         for r in drive.buscar():
             salida(str(r))
@@ -160,7 +178,7 @@ def main(argv=None, salida=print):
         if not cfg.get("drive"):
             salida("Este ordenador aún no está instalado.")
             return 2
-        for k in ("python_transcribir", "ffmpeg", "ffprobe"):
+        for k in ("python_transcribir", "ffmpeg", "ffprobe", "mi_carpeta"):
             if getattr(a, k, None):
                 cfg[k] = getattr(a, k)
         cfg["version"] = VERSION

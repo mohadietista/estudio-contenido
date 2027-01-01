@@ -989,7 +989,11 @@ function motorDemo() {
     },
     async cancelarEdicion(id) {
       const p = pieza(id); exigir(rolEn(p.espacio_id) === 'dueno', 'Solo el dueño quita de la cola.');
-      if (!['pedido', 'corregir', 'espera', 'dudas', 'error'].includes(p.editar)) throw new Error('No hay ninguna edición en cola.');
+      if (!['pedido', 'corregir', 'espera', 'dudas', 'error', 'editando'].includes(p.editar)) throw new Error('No hay ninguna edición en cola.');
+      if (p.editar === 'editando') {   // parte 34: también la que ya ha empezado
+        p.fase = p.version_actual > 0 ? 'para_revisar' : 'grabado'; p.editor_dudas = '';
+        const e = (db.ediciones || []).find(x => x.pieza_id === id); if (e) Object.assign(e, { terminado: true, resultado: 'cancelada', actualizado: ahora() });
+      }
       p.editar = null; tocar(p); guardar();
     },
     async moverEnCola(id, a) {   // como mover_en_cola (parte 19): entre las de su grupo (con bruto o esperándolo)

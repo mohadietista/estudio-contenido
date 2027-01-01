@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.29.0 · 01-01-2027 · Un solo editor para cada persona (editor instalable 0.23.0), cancelar y mejorar estilos
+
+Moha: «yo puedo hacer de todo desde conteniOS o desde mi claude pero amal no, se ha separado, conteniOS es la parte gráfica o la interfaz de su claude».
+
+- **«Mandar a editar» usa su Claude con lo suyo:** lee sus reglas, sus guías y sus skills (`configurar --mi-carpeta`), y monta con SU montador si lo tiene registrado (`herramienta.json`, ver `editor/estudio_editor/propias.py`). Claude sigue sin terminal: deja las órdenes escritas y el programa ejecuta solo las herramientas registradas, dentro de la carpeta de esa edición. Si su montador no puede, sale con el general y lo dice en la pieza. `estudio_editor montadores` dice cuáles valen.
+- **Cancelar una edición que ya ha empezado**, en la app y desde Claude, en los dos editores. Se para en unos segundos; el vídeo, las indicaciones y las correcciones se quedan.
+- **Mejorar un estilo con vídeos** también en el editor instalado: deja una propuesta con el antes y el después, que se acepta o se descarta. Las reglas aprendidas no se tocan.
+- **SQL parte 34** y funciones `editor` y `mcp` nuevas.
+
 ## 01-01-2027 · Editor instalable 0.22.2: elige entre sus estilos (la app sigue en la 0.28.4)
 
 Del repaso del Claude de Amal tras su primera edición: «la pieza tiene el campo estilo vacío» y «el archivo sigue como Copia de IMG_6119.MOV».

@@ -15,7 +15,7 @@ from . import llavero
 from . import montaje as M
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio, SinRed, TokenNoVale
 from .editar import Herramientas, editar
-from .sistema import Cerrojo, carpeta_propia, carpeta_registros, escribir_json, leer_json, nombre_sistema
+from .sistema import Cerrojo, carpeta_propia, carpeta_registros, cortable, escribir_json, leer_json, nombre_sistema
 
 CADA = 15
 LATIDO_CADA = 100
@@ -50,6 +50,7 @@ class Editor:
         self.ultimo_latido = self.ultimo_estilo = 0.0
         self.hilo = None
         self.hilo_ficha = None
+        self.editando, self.corte = None, threading.Event()   # la pieza que se está editando, y el aviso de que la han cancelado
         self.previas = set()   # las que ya han subido su vista previa: un segundo intento de la ficha no la sube otra vez
         self.nombres = []   # (pieza, título nuevo): los renombra la vuelta, que es quien lleva la cuenta de lo que hay en Brutos
         self.sin_permiso = False
@@ -276,7 +277,14 @@ class Editor:
         with Cerrojo(self.dir / "editando.lock") as c:
             if not c.tengo:
                 return
-            res = editar(self.cliente, p, self.cfg, carpetas, self.trabajo, self.h, self.log)
+            self.corte.clear()
+            self.editando = p["id"]
+            cortable(self.corte)
+            try:
+                res = editar(self.cliente, p, self.cfg, carpetas, self.trabajo, self.h, self.log)
+            finally:
+                cortable(None)
+                self.editando = None
             self.log(f"«{p.get('titulo')}»: {res}")
 
     def _estilo(self, pet, carpetas):
@@ -285,7 +293,7 @@ class Editor:
                 return
             try:
                 self.cliente.estilo_fin(pet["id"], ES.crear(pet.get("datos") or {}, carpetas["brutos"].parent, self.dir / "estilos", self.h, self.cfg, lambda t: self.cliente.estilo_paso(pet["id"], t)))
-                self.log(f"Estilo «{(pet.get('datos') or {}).get('nombre')}» listo: queda como borrador")
+                self.log(f"Estilo «{(pet.get('datos') or {}).get('nombre')}» listo: " + ("la propuesta está en la app" if (pet.get("datos") or {}).get("actual") else "queda como borrador"))
             except Exception as e:   # noqa: BLE001  la petición no se queda en marcha para siempre
                 self.log(f"estilo: {e!r}")
                 try:
@@ -306,6 +314,8 @@ class Editor:
                 hecho["ficha"] = self.fichas(esperar)
                 if esperar:
                     self._renombrar(carpetas)
+            if self.editando and not self.corte.is_set() and not self.cliente.sigue(self.editando):
+                self.corte.set()   # cancelada en la app: se para lo que esté haciendo
             if not (self.hilo and self.hilo.is_alive()):
                 p = self.siguiente()
                 if p:

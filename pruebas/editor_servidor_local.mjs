@@ -68,10 +68,13 @@ const servidor = createServer(async (req, res) => {
       if (d.titulo) await db.query('update piezas set titulo = $2 where id = $1', [d.pieza, d.titulo]);
       await db.query('select mandar_a_editar($1, null, $2)', [d.pieza, d.indicaciones]); await fuera(); return json(res, 200, {});
     }
-    if (['/_prueba/estilo', '/_prueba/estilo_activo', '/_prueba/corregir'].includes(url.pathname)) {   // 0.17.0: como lo hace ella en la app
+    if (['/_prueba/estilo', '/_prueba/estilo_activo', '/_prueba/corregir', '/_prueba/cancelar', '/_prueba/mejorar', '/_prueba/aceptar'].includes(url.pathname)) {   // 0.17.0: como lo hace ella en la app
       const d = JSON.parse((await leer(req)).toString()); await como(E1);
       try {
         if (url.pathname === '/_prueba/estilo') await db.query("select pedir_estilo($1, 'crear', null, $2)", [d.espacio, { formato: 'vertical', nombre: d.nombre, carpeta: d.carpeta }]);
+        else if (url.pathname === '/_prueba/cancelar') await db.query('select cancelar_edicion($1)', [d.pieza]);
+        else if (url.pathname === '/_prueba/mejorar') await db.query("select pedir_estilo($1, 'mejorar', $2, $3)", [d.espacio, d.clave, { carpeta: d.carpeta }]);
+        else if (url.pathname === '/_prueba/aceptar') await db.query("select pedir_estilo($1, 'aceptar', $2, $3)", [d.espacio, d.clave, { peticion: d.peticion }]);
         else if (url.pathname === '/_prueba/corregir') await db.query('select corregir($1, $2)', [d.pieza, JSON.stringify([{ minuto: null, texto: d.texto }])]);
         else { await db.query("select pedir_estilo($1, 'aprobar', $2, '{}')", [d.espacio, d.clave]); if (d.canal) await db.query("select estilo_por_defecto($1, 'vertical', $2)", [d.canal, d.clave]); }
       } finally { await fuera(); }

@@ -13,6 +13,7 @@ from . import montaje as M
 from . import transcribir as T
 from .cliente import TokenNoVale
 from .drive import CARPETA
+from .sistema import Cancelada, si_cancelada
 
 
 class Herramientas:
@@ -62,7 +63,7 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
     version = f"v{int(pieza.get('version_actual') or 0) + 1}"
     formato = "largo" if pieza.get("formato") == "largo" else "vertical"
     cliente.empezar(pid, version)
-    paso = lambda t: (cliente.paso(pid, t), registro(f"«{pieza.get('titulo')}»: {t}"))   # noqa: E731
+    paso = lambda t: (si_cancelada(), cliente.paso(pid, t), registro(f"«{pieza.get('titulo')}»: {t}"))   # noqa: E731
     try:
         if not B.video_de(carpeta):
             paso("Juntando los clips")
@@ -92,11 +93,12 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
             except Exception as e:   # noqa: BLE001  se edita igual con ese estilo
                 registro(f"apuntar el estilo: {e}")
         final, revision = metodo.editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato,
-                                        carpeta / "salida" / f"{B.nombre_limpio(pieza.get('titulo') or 'pieza')} {version}.mp4", h, cfg, paso, ensenar, elegido)
+                                        carpeta / "salida" / f"{B.nombre_limpio(pieza.get('titulo') or 'pieza')} {version}.mp4", h, cfg, paso, ensenar, elegido, registro)
         paso("Subiendo la vista previa")
         ensenar(final, "final")
+        si_cancelada()
         en_drive = dejar_en_drive(final, pieza, version, carpetas, carpeta)
-        cliente.fin(pid, "hecho", f"El editado está en tu Drive, en «{en_drive.relative_to(carpetas['editados'].parent.parent).as_posix()}».", None, f"Editor automático ({version}) · {revision}")
+        cliente.fin(pid, "hecho", f"El editado está en tu Drive, en «{en_drive.relative_to(carpetas['editados'].parent.parent).as_posix()}»." + (f" {pieza['aviso_montador']}" if pieza.get("aviso_montador") else ""), None, f"Editor automático ({version}) · {revision}")
         try:
             EJ.subir(cliente, final, carpeta / "ejemplo", h.ffmpeg, h.ffprobe, pieza=pid, titulo=pieza.get("titulo") or "", plan=M.leer_plan(carpeta / "direccion" / "ultimo_plan.json"))
         except Exception as e:   # noqa: BLE001  el vídeo ya está entregado
@@ -109,6 +111,9 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
             except Exception as e:   # noqa: BLE001  el vídeo ya está entregado
                 registro(f"aprender: {e!r}")
         return "hecho"
+    except Cancelada:   # la app ya la ha quitado: no hay nada que contarle
+        registro(f"«{pieza.get('titulo')}»: cancelada desde la app")
+        return "cancelada"
     except metodo.Parar as e:
         registro(f"«{pieza.get('titulo')}»: {e.resultado}: {e.texto[:200]}")
         cliente.fin(pid, e.resultado, e.texto)

@@ -3,13 +3,13 @@
    huella), no se instala y se reintenta más tarde. La nueva espera; la página avisa («Hay una versión nueva · Actualizar») y entonces se cambia todo de golpe.
    Cualquier cambio en app/ pide subir la versión y lanzar herramientas/version.mjs (lo mira pruebas/version_prueba.mjs): si no, no llegaría a nadie.
    Solo guarda lo de la propia app, nunca datos de Supabase. Caché distinta de la de la app Panel. */
-const V = '0.28.4', C = 'estudio-app-' + V;
+const V = '0.29.0', C = 'estudio-app-' + V;
 // La huella de cada archivo (la pone herramientas/version.mjs): solo se guarda si es exactamente el de esta versión
 const HUELLAS = {
-  'index.html': 'a641d10ae6d3645042179eb091571a0a',
+  'index.html': '6ede81bf95b5805dd6c87e06e4deaa16',
   'estilos.css': '36e9d87ecf8dc425e3ebe3c7dbf80921',
-  'app.js': '5f2f42326a2981e6ec4fb72dc1890218',
-  'datos.js': '246ce196f1e2497ee4eab271c3cdf475',
+  'app.js': '73fb5658f50c3caa1baf0cb3ffc19107',
+  'datos.js': '2fcce3692c3af45bbd872fb1f0651333',
   'borradores.js': '100721c33c2eadb523f513861347a137',
   'memoria.js': '2be49a20ae370b7a3dcf56c2de9edbdb',
   'repintar.js': '10ad231f9a4ce891150881211bbbc82b',
@@ -18,7 +18,7 @@ const HUELLAS = {
   'rescate.js': 'e3e886e9c9a3f9f26b0af4bc0728884b',
   'tema.js': '502f0fced504907b74d51bfb7498f5a8',
   'sw-registro.js': 'd0ced73af96540002c62a15fd9be4ebf',
-  'conectar.html': 'b31e0368448f2fe3f53ada723b30fb2e',
+  'conectar.html': '77af1b0a814b7695d4539ea250b1d9c1',
   'conectar.js': '157fdc6148f1e6942ca5413f0a498e49',
   'manifest.webmanifest': '656d01917a106ce52e02855e53f35e51',
   'vendor/supabase-2.45.4.min.js': '96277ec00e19df476d7396a8a2586b41',

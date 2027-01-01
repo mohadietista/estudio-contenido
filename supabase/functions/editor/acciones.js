@@ -7,7 +7,7 @@
 // parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
 // La función no guarda ni enseña el token en ningún registro.
 
-export const VERSION_EDITOR_FUNCION = '0.22.2';
+export const VERSION_EDITOR_FUNCION = '0.23.0';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^ested_[0-9a-f]{64}$/;
 const SISTEMAS = ['mac', 'windows', 'linux'];
@@ -39,6 +39,7 @@ export const ACCIONES = {
     if (url && !/^https:\/\//i.test(url)) throw new Mal('El enlace del editado tiene que empezar por https://');
     return ['editor_fin', { p_pieza: pieza(a.pieza), p_resultado: a.resultado, p_dudas: texto(a.dudas, 4000, 'dudas', { opcional: true }) || '', p_url: url, p_nota: texto(a.nota, 300, 'nota', { opcional: true }) || '' }];
   },
+  sigue: a => ['editor_sigue', { p_pieza: pieza(a.pieza) }],   // parte 34: ¿la han cancelado?
   previa: a => ['editor_previa', { p_pieza: pieza(a.pieza) }],
   estilo: a => ['editor_estilo', { p_pieza: pieza(a.pieza), ...(a.elegido == null ? {} : { p_elegido: texto(a.elegido, 80, 'elegido') }) }],   // parte 17b: con qué estilo se edita (de la fila del Estudio)
   // parte 31: el título, la ficha y la vista previa del bruto de lo que se sube
