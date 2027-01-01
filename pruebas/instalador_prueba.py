@@ -128,6 +128,9 @@ casa = tmp / "casa"
 base = tmp / "base"
 
 
+VERSION_EDITOR = (INST.parent / "editor/estudio_editor/__init__.py").read_text(encoding="utf-8").split("VERSION = \"")[1].split("\"")[0]
+
+
 def instalar(respuestas):
     ent = tmp / "entrada.txt"
     ent.write_text(respuestas)
@@ -139,7 +142,7 @@ def instalar(respuestas):
 
 r = instalar("hola\n12345\nnada de nada\n\n")
 s = r.stdout + r.stderr
-ok("[5/7] Programa del editor" in s and "Hecho: Editor automático 0.15.0" in s, "baja el programa de la web y lo comprueba (5/7)")
+ok("[5/7] Programa del editor" in s and "Hecho: Editor automático " + VERSION_EDITOR in s, "baja el programa de la web y lo comprueba (5/7)")
 ok(sorted(p.name for p in (base / "programa/estudio_editor").glob("*.py")) == py and all(
     (base / "programa/estudio_editor" / f).read_bytes() == (RAIZ / "editor/estudio_editor" / f).read_bytes() for f in py), "… entero y tal cual")
 ok("Drive: " + str(casa / "Library/CloudStorage/GoogleDrive-prueba@ejemplo.test/Mi unidad") in s, "encuentra la carpeta de Google Drive")
@@ -150,7 +153,7 @@ ok(not (casa / "Library/LaunchAgents").exists() and not (casa / "Applications").
 
 print("Repetir, y un archivo que llega mal")
 r2 = instalar("\n\n\n")
-ok("Hecho: Editor automático 0.15.0" in r2.stdout and r2.returncode == 1, "se puede repetir: vuelve a bajar el programa y a pedir el código")
+ok("Hecho: Editor automático " + VERSION_EDITOR in r2.stdout and r2.returncode == 1, "se puede repetir: vuelve a bajar el programa y a pedir el código")
 mal = web / "editor/estudio_editor/bucle.py"
 mal.write_text(mal.read_text() + "\n# cambiado\n")
 r3 = instalar("\n")
