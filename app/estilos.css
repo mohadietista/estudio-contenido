@@ -1542,3 +1542,10 @@ main.lectura{max-width:860px}
 .cuenta-sel select option,.cuenta-sel select optgroup{background:var(--card);color:var(--text)}
 .cuenta-sel:focus-within{outline:2px solid var(--ring);outline-offset:2px}.cuenta-sel select:focus{outline:none}
 @media (max-width:699px){.cuenta-sel{min-height:44px;flex:1}.cuenta-sel select{flex:1;font-size:16px}}
+/* 0.28.4 · la cuenta y, al lado, sus canales */
+.filtro-ctas{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 16px}
+.filtro-ctas .canales{margin:0;padding-bottom:0;min-width:0;max-width:100%}
+.filtro-ctas .cfil .ics{display:inline-flex;gap:2px}.filtro-ctas .cfil:first-child{padding-left:12px}.filtro-ctas .cfil:first-child.on{--cc:var(--text)}
+@media (min-width:700px){.filtro-ctas>*+.redes-cta{padding-left:16px;border-left:1px solid var(--line)}.inicio .cch{max-width:260px}}
+@media (max-width:699px){.filtro-ctas>.cuenta-sel{flex:1 1 100%;max-width:100%}.filtro-ctas .canales{flex:1 1 100%}}
+@media (max-width:699px){.filtro-ctas .redes-cta{flex-wrap:wrap;overflow:visible}}

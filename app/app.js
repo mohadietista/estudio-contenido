@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.3';
-import { ico, redIco } from './iconos.js?v=0.28.3';
-import { crearBorradores, igual } from './borradores.js?v=0.28.3';
-import { crearMemoria } from './memoria.js?v=0.28.3';
-import { repintar, soltarHtml } from './repintar.js?v=0.28.3';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.4';
+import { ico, redIco } from './iconos.js?v=0.28.4';
+import { crearBorradores, igual } from './borradores.js?v=0.28.4';
+import { crearMemoria } from './memoria.js?v=0.28.4';
+import { repintar, soltarHtml } from './repintar.js?v=0.28.4';
 
-export const VERSION = '0.28.3';
+export const VERSION = '0.28.4';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -96,19 +96,37 @@ const platNombre = pl => (PLATAFORMAS.find(x => x.id === pl) || {}).nombre || pl
 const canalConRed = c => `${c.nombre} · ${platNombre(c.plataforma)}`;
 const nombreCanal = c => c ? `${c.nombre}${activos().filter(x => x.nombre === c.nombre).length > 1 ? ' · ' + platNombre(c.plataforma) : ''}` : '';
 const chipCanal = (id, largo) => { const c = canalDe(id); if (!c) return ''; return `<span class="cch${c.activo ? '' : ' arch'}" style="--cc:${esc(c.color)}" title="${esc(c.nombre + ' · ' + platNombre(c.plataforma) + (c.activo ? '' : ' (archivado)'))}">${platIco(c.plataforma)}<span>${esc(largo ? nombreCanal(c) : c.nombre)}</span></span>`; };
-const enFiltro = p => !S.filtro || p.canal_id === S.filtro;
+// 0.28.4 · cada cuenta (el nombre) con sus canales (YouTube, Instagram, TikTok). El filtro puede ser '', una cuenta entera («c:nombre») o un canal
+const claveCuenta = c => 'c:' + String(c.nombre || '').trim().toLowerCase();
+const ordenRed = c => { const i = PLATAFORMAS.findIndex(x => x.id === c.plataforma); return i < 0 ? 99 : i; };
+function cuentas(cs = activos()) {
+  const m = new Map();
+  for (const c of cs) { const k = claveCuenta(c); if (!m.has(k)) m.set(k, { k, nombre: String(c.nombre || '').trim(), color: c.color, canales: [] }); m.get(k).canales.push(c); }
+  for (const g of m.values()) g.canales.sort((a, b) => ordenRed(a) - ordenRed(b));
+  return [...m.values()];
+}
+const canalEnFiltro = c => !S.filtro || (!!c && (c.id === S.filtro || claveCuenta(c) === S.filtro));
+const filtroVale = f => !f || activos().some(c => c.id === f || claveCuenta(c) === f);
+// Los canales para un <select>: un grupo por cuenta, y dentro sus canales
+const opcionesCanal = sel => cuentas().map(g => `<optgroup label="${esc(g.nombre)}">${g.canales.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(g.nombre)} · ${esc(platNombre(c.plataforma))}</option>`).join('')}</optgroup>`).join('');
+const enFiltro = p => !S.filtro || canalEnFiltro(canalDe(p.canal_id));
 const conFiltro = ps => ps.filter(enFiltro);
 // Reparto que manda para una pieza nueva o un día: el del canal (si el espacio tiene canales) o el del espacio (0.1.0)
 const repartoDe = canalId => { const c = canalDe(canalId); return c ? (c.reparto || {}) : activos().length ? {} : (S.esp.reparto || {}); };
 function barraCanales() {
-  const cs = activos(); if (!cs.length) return '';
-  // 0.28.1 · con muchas cuentas, un desplegable por red: la tira no cabía y las del final no se veían (Moha)
-  if (cs.length > 4) {
-    const el = canalDe(S.filtro), redes = PLATAFORMAS.filter(r => cs.some(c => c.plataforma === r.id)), cuantas = id => S.piezas.filter(p => p.canal_id === id && p.fase !== 'publicado').length;
-    return `<div class="canales-sel"${el ? ` style="--cc:${esc(el.color)}"` : ''}><label class="cuenta-sel${el ? ' on' : ''}">${el ? platIco(el.plataforma) : ico('target')}<select data-act-change="filtro" aria-label="Filtrar por cuenta"><option value="">Todas las cuentas (${cs.length})</option>${redes.map(r => `<optgroup label="${esc(r.nombre)}">${cs.filter(c => c.plataforma === r.id).map(c => `<option value="${c.id}"${c.id === S.filtro ? ' selected' : ''}>${esc(c.nombre)}${cuantas(c.id) ? ` (${cuantas(c.id)})` : ''}</option>`).join('')}</optgroup>`).join('')}</select>${ico('down')}</label>${el ? `<button class="btn sm ghost" data-act="filtro" data-id="">Ver todas</button>` : ''}</div>`;
-  }
-  return `<div class="canales" role="tablist" aria-label="Filtrar por canal"><button class="cfil${S.filtro ? '' : ' on'}" data-act="filtro" data-id="" role="tab" aria-selected="${!S.filtro}">Todos</button>
-    ${cs.map(c => `<button class="cfil${S.filtro === c.id ? ' on' : ''}" style="--cc:${esc(c.color)}" data-act="filtro" data-id="${c.id}" role="tab" aria-selected="${S.filtro === c.id}">${platIco(c.plataforma)}<span>${esc(nombreCanal(c))}</span></button>`).join('')}</div>`;
+  const gs = cuentas(); if (!gs.length) return '';
+  const sel = gs.length === 1 ? gs[0] : gs.find(g => S.filtro && g.canales.some(canalEnFiltro)) || null;
+  const val = g => g.canales.length > 1 ? g.k : g.canales[0].id;   // con un solo canal, la cuenta es ese canal
+  const cuantas = g => S.piezas.filter(p => p.fase !== 'publicado' && g.canales.some(c => c.id === p.canal_id)).length;
+  const bot = (id, on, dentro, color, tt) => `<button class="cfil${on ? ' on' : ''}"${color ? ` style="--cc:${esc(color)}"` : ''} data-act="filtro" data-id="${esc(id)}" role="tab" aria-selected="${!!on}"${tt ? ` title="${esc(tt)}"` : ''}>${dentro}</button>`;
+  // Primero, la cuenta: botones si son pocas; un desplegable si son más de 3
+  const arriba = gs.length === 1 ? '' : gs.length > 3
+    ? `<label class="cuenta-sel${sel ? ' on' : ''}"${sel ? ` style="--cc:${esc(sel.color)}"` : ''}>${sel && sel.canales.length === 1 ? platIco(sel.canales[0].plataforma) : ico('target')}<select data-act-change="filtro" aria-label="Filtrar por cuenta"><option value="">Todas las cuentas (${gs.length})</option>${gs.map(g => `<option value="${esc(val(g))}"${g === sel ? ' selected' : ''}>${esc(g.nombre)}${cuantas(g) ? ` (${cuantas(g)})` : ''}</option>`).join('')}</select>${ico('down')}</label>`
+    : `<div class="canales" role="tablist" aria-label="Filtrar por cuenta">${bot('', !S.filtro, 'Todas')}${gs.map(g => bot(val(g), g === sel, `<span class="ics">${g.canales.map(c => platIco(c.plataforma)).join('')}</span><span>${esc(g.nombre)}</span>`, g.color, g.nombre + ' · ' + g.canales.map(c => platNombre(c.plataforma)).join(', '))).join('')}</div>`;
+  // Después, los canales de esa cuenta, con el nombre corto de la red
+  const todo = sel && gs.length > 1 ? sel.k : '';
+  const abajo = !sel || sel.canales.length < 2 ? '' : `<div class="canales redes-cta" role="tablist" aria-label="Canales de ${esc(sel.nombre)}">${bot(todo, S.filtro === todo || S.filtro === sel.k, 'Todos sus canales', gs.length > 1 ? sel.color : '')}${sel.canales.map(c => bot(c.id, S.filtro === c.id, `${platIco(c.plataforma)}<span>${esc(platNombre(c.plataforma))}${sel.canales.filter(x => x.plataforma === c.plataforma).length > 1 && c.cuenta ? ' · ' + esc(c.cuenta) : ''}</span>`, c.color, canalConRed(c))).join('')}</div>`;
+  return arriba || abajo ? `<div class="filtro-ctas">${arriba}${abajo}</div>` : '';
 }
 // 0.19.1 · con el cursor en un campo de texto (un desplegable no cuenta: al elegir en él sí hay que ver el resultado)
 const deTexto = el => !!(el && el.matches && (el.isContentEditable || el.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color])')));
@@ -305,7 +323,7 @@ function ponerEspacio(esp, { piezas, desde, ...todo }) {
   if (!S.esp || S.esp.id !== esp.id) { capas.length = 0; olvidarListas(); S.miniUrls = {}; S.acc = {}; }
   S.esp = esp; Object.assign(S, todo); mem.poner(`${S.yo.id}|${esp.id}`); ponerPiezas(piezas, desde);
   S.filtro = store.get('filtro:' + esp.id, '');
-  if (S.filtro && !activos().some(x => x.id === S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
+  if (!filtroVale(S.filtro)) S.filtro = ''; // canal archivado o de otro espacio
 }
 async function recargar() {
   const esp = S.esp, n = sesionN; if (!esp) return;
@@ -779,7 +797,7 @@ const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', '
 function colorPieza(p) { return p.asignado_claude ? '#C66A4A' : p.asignado_a ? colorDe(p.asignado_a) : '#9AA0AC'; }
 // Quién edita la pieza principal del día según el reparto: del canal filtrado, o de cada canal activo (sin canales, el del espacio)
 function reglaDia(i) {
-  const fuentes = activos().length ? activos().filter(c => !S.filtro || c.id === S.filtro).map(c => c.reparto || {}) : [S.esp.reparto || {}];
+  const fuentes = activos().length ? activos().filter(canalEnFiltro).map(c => c.reparto || {}) : [S.esp.reparto || {}];
   const vistos = new Set();
   return fuentes.map(rep => rep[i + 1] || rep.defecto).filter(Boolean).map(r => {
     const k = r.tipo === 'persona' ? r.usuario_id : r.tipo; if (vistos.has(k)) return ''; vistos.add(k);
@@ -1672,7 +1690,7 @@ function filaCanal(c, dueno) {
 }
 function vistaEquipo() {
   if (!esDueno()) return cabecera('Equipo', subE(), '', true) + `<main><div class="lista">${S.miembros.map(m => `<div class="miembro">${m.usuario_id ? avatar(m.usuario_id, 'lg') : '<span class="av lg">?</span>'}<div class="grow"><b>${esc(m.nombre)}</b><div class="small muted">${esc(ROLES[m.rol])}</div></div></div>`).join('')}</div>
-    ${activos().length ? `<section class="sec"><h2>${ico('target')}Canales</h2><div class="lista">${activos().map(c => filaCanal(c, false)).join('')}</div></section>` : ''}</main>`;
+    ${activos().length ? `<section class="sec"><h2>${ico('target')}Canales</h2><div class="lista">${cuentas().flatMap(g => g.canales).map(c => filaCanal(c, false)).join('')}</div></section>` : ''}</main>`;
   const opRol = (m) => `<select class="inp" data-act-change="rol" data-id="${m.id}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${m.rol === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
   const rep = S.esp.reparto || {};
   const opReparto = i => { const r = rep[i] || { tipo: 'defecto' }; const v = r.tipo === 'persona' ? r.usuario_id : r.tipo;
@@ -1690,7 +1708,7 @@ function vistaEquipo() {
       <label class="f">Rol<select class="inp" id="inv-rol"><option value="editor">Editor</option><option value="colaborador">Colaborador</option><option value="dueno">Dueño</option></select></label>
       <div class="botonera"><button class="btn primary" data-act="invitar">${ico('plus')}Invitar</button></div>
       <p class="help">${datos.modo === 'demo' ? 'Modo de prueba: no se manda ningún correo; la persona aparece como «Invitación pendiente».' : 'Dile que entre en la app con ese correo: al entrar, verá el espacio con su rol.'}</p></div></section>
-    </div><div class="eq-2"><section class="sec"><h2>${ico('target')}Canales y cuentas</h2><div class="lista">${S.canales.map(c => filaCanal(c, true)).join('') || '<p class="vacio">Sin canales todavía. Añade tus canales de YouTube y cuentas de Instagram o TikTok: cada pieza irá a uno y podrás filtrar por canal.</p>'}</div>
+    </div><div class="eq-2"><section class="sec"><h2>${ico('target')}Canales y cuentas</h2><div class="lista">${[...cuentas(activos()).flatMap(g => g.canales), ...S.canales.filter(c => !c.activo)].map(c => filaCanal(c, true)).join('') || '<p class="vacio">Sin canales todavía. Añade tus canales de YouTube y cuentas de Instagram o TikTok: cada pieza irá a uno y podrás filtrar por canal.</p>'}</div>
       <div class="botonera"><button class="btn primary" data-act="canal-nuevo">${ico('plus')}Añadir canal</button></div>
       <p class="help">Cada canal tiene su color, su estilo de edición y su reparto de la semana (quién edita la pieza principal de cada día). Archivar un canal no borra sus piezas.</p></section>
     ${S.canales.some(c => c.activo) ? '' : `<section class="sec"><h2>${ico('cal')}Reparto de la semana</h2><div class="blk" style="margin-top:0">
@@ -1791,12 +1809,13 @@ async function vistaMetricas() {
   const canalesM = [...new Set([...M.piezas, ...(M.cuentas || [])].map(p => p.canal_id + '|' + p.red))].map(k => { const [id, red] = k.split('|'); const c = canalDe(id); return { k, red, txt: `${red === 'youtube' ? 'YouTube' : 'Instagram'}${c ? ' · ' + c.nombre : ''}` }; })
     .sort((a, b) => a.red.localeCompare(b.red) * -1);
   let cta = store.get('m-cta:' + S.esp.id, 'todo'); if (cta !== 'todo' && !canalesM.some(c => c.k === cta)) cta = 'todo';
+  const gruposM = [...new Set(canalesM.map(c => (canalDe(c.k.split('|')[0]) || {}).nombre || 'Otras'))];
   const red = cta === 'todo' ? null : cta.split('|')[1], canalId = cta === 'todo' ? null : cta.split('|')[0];
   const gen = [M.cuenta && M.cuenta.generado, ...(M.cuentas || []).map(x => x.actualizado)].filter(Boolean).sort().pop();
   const cab = cabecera('Métricas', subE(gen ? `Datos del ${esc(fecha(String(gen).slice(0, 10), { day: 'numeric', month: 'long' }))}` : 'Todavía sin datos'));
   if (!M.cuenta && !M.piezas.length && !(M.cuentas || []).length) return cab + `<main class="metr"><div class="aviso">${ico('info')}<div><b>Todavía sin datos</b>Las sube tu Claude, si lo tienes conectado a ConteniOS: dile «actualiza mis métricas». En cuanto estén, saldrán aquí: cada cuenta por separado, la semana y el mes, y cada pieza frente a tu mediana.</div></div></main>`;
   const sw = (k, opts, cur) => `<div class="vsw" data-mfiltro="${k}">${opts.map(([v, t]) => `<button class="${cur === v ? 'on' : ''}" data-act="m-filtro" data-k="${k}" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
-  const filtros = `<div class="mfil">${sw('per', [['semana', 'Últimos 7 días'], ['mes', 'Este mes']], per)}${canalesM.length ? `<select class="inp mcta" data-act-change="m-cta" aria-label="Cuenta">${[['todo', 'Todas'], ...canalesM.map(c => [c.k, c.txt])].map(([v, t]) => `<option value="${esc(v)}"${v === cta ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>` : ''}</div>`;
+  const filtros = `<div class="mfil">${sw('per', [['semana', 'Últimos 7 días'], ['mes', 'Este mes']], per)}${canalesM.length ? `<select class="inp mcta" data-act-change="m-cta" aria-label="Cuenta"><option value="todo"${cta === 'todo' ? ' selected' : ''}>Todas</option>${gruposM.map(g => `<optgroup label="${esc(g)}">${canalesM.filter(c => ((canalDe(c.k.split('|')[0]) || {}).nombre || 'Otras') === g).map(c => `<option value="${esc(c.k)}"${c.k === cta ? ' selected' : ''}>${esc(c.txt)}</option>`).join('')}</optgroup>`).join('')}</select>` : ''}</div>`;
   // Cifras de la cuenta
   const redes = red ? [red === 'youtube' ? 'yt' : 'ig'] : ['yt', 'ig'];
   const hoyD = hoyIso(), T = {}, U = {};
@@ -2419,7 +2438,7 @@ function abrirNueva() {
   const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');
   // 0.5.2: a la vista, lo justo (canal, título, formato, fecha y hora); lo demás, en «Más opciones». Empieza como Idea.
   const h = hojaFija(dueno ? 'Nueva pieza' : 'Nueva idea', dueno ? 'Al poner la fecha, se asigna sola según el reparto (puedes cambiarlo en «Más opciones»).' : `Queda como «Idea» para que ${(S.miembros.find(m => m.rol === 'dueno' && m.usuario_id) || {}).nombre || 'el dueño'} la vea.`, `
-    ${activos().length ? `<label class="f">Canal<select class="inp" id="n-canal">${activos().length > 1 && !S.filtro ? '<option value="">Elige el canal…</option>' : ''}${activos().map(c => `<option value="${c.id}" ${c.id === S.filtro ? 'selected' : ''}>${esc(c.nombre)} · ${esc(platNombre(c.plataforma))}</option>`).join('')}</select></label>` : ''}
+    ${activos().length ? `<label class="f">Canal<select class="inp" id="n-canal">${activos().length > 1 && !canalDe(S.filtro) ? '<option value="">Elige el canal…</option>' : ''}${opcionesCanal(S.filtro)}</select></label>` : ''}
     <label class="f">Título<input class="inp" id="n-titulo" maxlength="200" placeholder="De qué va" autofocus><span class="cuenta-l" data-cuenta-de="n-titulo" hidden></span></label>
     ${dueno ? '' : `<label class="f">Idea<textarea class="inp" id="n-idea" placeholder="De qué va y por qué ahora"></textarea></label>`}
     <label class="f">Formato<select class="inp" id="n-formato">${FORMATOS.map(f => `<option value="${f.id}">${f.nombre}</option>`).join('')}</select></label>
@@ -2935,10 +2954,10 @@ async function onClick(b) {
     case 'mover': return abrirMover(b.dataset);
     case 'permiso': { const si = b.checked; b.disabled = true; return accion(null, () => datos.cambiarPermisos(S.esp.id, b.dataset.id, { [b.dataset.k]: si }), 'Permiso cambiado', () => { b.checked = !si; }).finally(() => { b.disabled = false; }); }
     case 'rellenar': {
-      const canal = S.filtro ? canalDe(S.filtro) : null, reps = canal ? [canal.reparto || {}] : activos().length ? activos().map(c => c.reparto || {}) : [S.esp.reparto || {}];
+      const canal = S.filtro ? canalDe(S.filtro) : null, suyos = activos().filter(canalEnFiltro), reps = suyos.length ? suyos.map(c => c.reparto || {}) : [S.esp.reparto || {}];
       if (!reps.some(x => Object.keys(x).length)) return toast(canal ? 'Este canal no tiene reparto' : activos().length ? 'Ningún canal tiene reparto' : 'El espacio no tiene reparto', 0, { txt: 'Ponerlo', fn: () => { if (canal) abrirCanal(canal); else go('#/equipo'); } });
       if (sumarDias(b.dataset.lunes, 6) < hoyIso()) return toast('Esa semana ya ha pasado');
-      return accion(b, async () => { const antes = new Set(S.piezas.map(x => x.id)); const n = await datos.rellenarSemana(S.esp.id, b.dataset.lunes, S.filtro || null);
+      return accion(b, async () => { const antes = new Set(S.piezas.map(x => x.id)); let n = 0; for (const c of S.filtro ? suyos : [null]) n += await datos.rellenarSemana(S.esp.id, b.dataset.lunes, c && c.id);
       if (n) { await recargar(); const nuevas = S.piezas.filter(x => !antes.has(x.id)).map(x => x.id);
         setTimeout(() => toast(`${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto`, 0, { txt: 'Deshacer', fn: () => accion(null, async () => { for (const pid of nuevas) await datos.borrarPieza(pid); }, 'Deshecho') }), 50); return; } toast(n ? `${n} ${n === 1 ? 'pieza creada' : 'piezas creadas'} con el reparto` : 'Nada que rellenar: los días del reparto que quedan ya tienen pieza'); }); }
     // ficha

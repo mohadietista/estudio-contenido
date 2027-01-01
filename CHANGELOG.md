@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.28.4 · 01-01-2027 · Cada cuenta, con sus canales dentro
+
+Moha: «falta por corregir el como salen las cuentas, para prepararlo por si hay muchas cuentas y cada cuenta con sus propios canales».
+
+- **Primero la cuenta y luego sus canales** (YouTube, Instagram, TikTok), en «Te toca», el tablero y el calendario. Se puede ver una cuenta entera o un solo canal.
+- Los canales con el mismo nombre son la misma cuenta: no hay que configurar nada.
+- **Hasta 3 cuentas, botones; con más, un desplegable.** Con una sola cuenta, solo sus canales.
+- La pieza nueva, las métricas y los ajustes también van ordenados por cuenta.
+
 ## 0.28.3 · 01-01-2027 · Lo que acaba de llegar de Drive dice que se está preparando
 
 Moha: «cada vez que sube algo a drive ConteniOS lo recoge así y sin vista previa». Entre que aparece la pieza y el editor le pone nombre y vista previa pasan unos minutos. «Te toca» lo dice, en vez de pedir ya que se mande a editar.
