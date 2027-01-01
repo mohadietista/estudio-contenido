@@ -1,5 +1,13 @@
 # Cambios
 
+## 0.28.1 · 01-01-2027 · El tablero: mover tarjetas, y muchas cuentas
+
+Moha, con una foto de la app de Amal: «sobre sale el morado», «no se puede seleccionar y mover la tarjeta de los vídeos» y «si salen muchas cuentas como que no caben ahí todos».
+
+- **Arrastrar una tarjeta a otra columna** (el dueño, en el ordenador), con «Deshacer». Soltarla en «Editando» abre su ficha para escribir las indicaciones y mandarla. Lo que se está editando no se mueve.
+- **La cuenta no se sale de la tarjeta** aunque tenga un nombre largo.
+- **Más de 4 cuentas**: un desplegable por red, con cuántas piezas hay en cada una. Con 4 o menos, los botones de siempre, que ahora pasan a otra línea si no caben.
+
 ## 01-01-2027 · Editor instalable 0.22.0: la transcripción en Windows, y un vídeo de ejemplo en cada estilo (la app sigue en la 0.28.0)
 
 Lo encontró el Claude de Amal en su Windows: `TypeError: open() got an unexpected keyword argument 'metadata_errors'`. faster-whisper 1.2.1 abre el audio con una opción que `av` 19.0.2 no conoce, y esa es la versión de `av` que deja pasar Windows. Reproducido aquí con las mismas versiones.

@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.0';
-import { ico, redIco } from './iconos.js?v=0.28.0';
-import { crearBorradores, igual } from './borradores.js?v=0.28.0';
-import { crearMemoria } from './memoria.js?v=0.28.0';
-import { repintar, soltarHtml } from './repintar.js?v=0.28.0';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.1';
+import { ico, redIco } from './iconos.js?v=0.28.1';
+import { crearBorradores, igual } from './borradores.js?v=0.28.1';
+import { crearMemoria } from './memoria.js?v=0.28.1';
+import { repintar, soltarHtml } from './repintar.js?v=0.28.1';
 
-export const VERSION = '0.28.0';
+export const VERSION = '0.28.1';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -102,6 +102,11 @@ const conFiltro = ps => ps.filter(enFiltro);
 const repartoDe = canalId => { const c = canalDe(canalId); return c ? (c.reparto || {}) : activos().length ? {} : (S.esp.reparto || {}); };
 function barraCanales() {
   const cs = activos(); if (!cs.length) return '';
+  // 0.28.1 · con muchas cuentas, un desplegable por red: la tira no cabía y las del final no se veían (Moha)
+  if (cs.length > 4) {
+    const el = canalDe(S.filtro), redes = PLATAFORMAS.filter(r => cs.some(c => c.plataforma === r.id)), cuantas = id => S.piezas.filter(p => p.canal_id === id && p.fase !== 'publicado').length;
+    return `<div class="canales-sel"${el ? ` style="--cc:${esc(el.color)}"` : ''}><label class="cuenta-sel${el ? ' on' : ''}">${el ? platIco(el.plataforma) : ico('target')}<select data-act-change="filtro" aria-label="Filtrar por cuenta"><option value="">Todas las cuentas (${cs.length})</option>${redes.map(r => `<optgroup label="${esc(r.nombre)}">${cs.filter(c => c.plataforma === r.id).map(c => `<option value="${c.id}"${c.id === S.filtro ? ' selected' : ''}>${esc(c.nombre)}${cuantas(c.id) ? ` (${cuantas(c.id)})` : ''}</option>`).join('')}</optgroup>`).join('')}</select>${ico('down')}</label>${el ? `<button class="btn sm ghost" data-act="filtro" data-id="">Ver todas</button>` : ''}</div>`;
+  }
   return `<div class="canales" role="tablist" aria-label="Filtrar por canal"><button class="cfil${S.filtro ? '' : ' on'}" data-act="filtro" data-id="" role="tab" aria-selected="${!S.filtro}">Todos</button>
     ${cs.map(c => `<button class="cfil${S.filtro === c.id ? ' on' : ''}" style="--cc:${esc(c.color)}" data-act="filtro" data-id="${c.id}" role="tab" aria-selected="${S.filtro === c.id}">${platIco(c.plataforma)}<span>${esc(nombreCanal(c))}</span></button>`).join('')}</div>`;
 }
@@ -746,15 +751,26 @@ const nombreRed = r => (REDES.find(x => x.id === r) || {}).nombre || r;
 const faltaTxt = p => { const f = ['listo', 'programado', 'publicado'].includes(p.fase) ? faltaEn(p) : []; return f.length > 1 ? `Faltan ${f.length} redes` : f.length ? `Falta ${nombreRed(f[0])}` : ''; };
 function tarjeta(p, unaFase) {
   const mini = (p.miniaturas || []).find(m => m.elegida), miniSrc = mini && (mini.ruta ? (S.miniUrls || {})[mini.ruta] : null);
-  return `<a class="nc${miniSrc ? ' con-mini' : ''}" href="#/pieza/${p.id}">${miniSrc ? `<img class="nc-mini" src="${esc(miniSrc)}" alt="" loading="lazy">` : ''}<div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${faltaTxt(p) ? `<span class="pill rosa">${esc(faltaTxt(p))}</span>` : ''}</div>
+  return `<a class="nc${miniSrc ? ' con-mini' : ''}" href="#/pieza/${p.id}"${esDueno() ? ` draggable="true" data-arrastra="${p.id}"` : ''}>${miniSrc ? `<img class="nc-mini" src="${esc(miniSrc)}" alt="" loading="lazy">` : ''}<div class="flags">${unaFase && !(p.editar === 'editando' && p.fase !== 'editando') ? '' : pillPieza(p)}${chipCanal(p.canal_id)}${p.fase === 'para_revisar' && esDueno() ? '<span class="tetoca">Te toca</span>' : ''}${p.correcciones_abiertas && faseAntes(p.fase, 'listo') ? `<span class="pill rosa">${p.correcciones_abiertas} por corregir</span>` : ''}${faltaTxt(p) ? `<span class="pill rosa">${esc(faltaTxt(p))}</span>` : ''}</div>
     <div class="nt">${esc(p.titulo)}</div><div class="nm">${avQuien(p)}<span class="nf">${esc(fechaCorta(p))}</span></div></a>`;
+}
+// 0.28.1 · arrastrar una tarjeta a otra columna (Moha: «no se puede seleccionar y mover la tarjeta de los vídeos»). Solo el dueño, como en la ficha
+function moverColumna(id, t) {
+  const p = S.piezas.find(x => x.id === id), c = COLUMNAS.find(x => x.t === t);
+  if (!p || !c || c.f.includes(p.fase)) return;
+  if (p.editar === 'editando') return toast('Se está editando ahora: se mueve sola al acabar.', 1);
+  // «Editando» no es solo una columna: con el editor automático, hay que mandarla con sus indicaciones
+  if (t === 'Editando' && !p.asignado_a && puedeMandarA(p, true)) { store.set('tab:' + id, 'edicion'); go('#/pieza/' + id); return toast('Escribe las indicaciones y pulsa «Mandar a editar».'); }
+  const poner = (fase, subido) => { const k = { fase, ...(Array.isArray(p.subido) ? { subido } : {}) }; return alMomento(id, q => ({ ...q, ...k }), () => datos.actualizarPieza(id, k), { campos: Object.keys(k), reintenta: () => moverColumna(id, t) }); };
+  const antes = [p.fase, p.subido];
+  return poner(c.f[0], c.f[0] === 'publicado' ? [...(p.redes || [])] : p.fase === 'publicado' ? [] : p.subido).then(ok => { if (ok) toast(`Movida a «${t}»`, 0, { txt: 'Deshacer', fn: () => poner(...antes) }); });
 }
 function vistaTablero() {
   // 0.14.1 · la miniatura elegida, de portada (enlaces firmados de una vez; al llegar, se vuelve a pintar)
   const faltan = S.piezas.map(p => ((p.miniaturas || []).find(m => m.elegida) || {}).ruta).filter(r => r && !(S.miniUrls || {})[r]);
   if (faltan.length && !S.pidiendoMinis) { const esp = S.esp.id; S.pidiendoMinis = true; firmar(faltan, x => datos.urlsMiniaturas(x)).then(o => { S.pidiendoMinis = false; if (S.esp && S.esp.id === esp && Object.keys(o).length) { Object.assign(S.miniUrls = S.miniUrls || {}, o); if (vistaActual() === 'tablero') render(true, true); } }).catch(() => { S.pidiendoMinis = false; }); }
   const cols = COLUMNAS.map(c => { const ps = conFiltro(S.piezas).filter(p => c.f.includes(p.fase)).sort(c.t === 'Publicado' ? (a, b) => porFecha(b, a) : porFecha), tope = ((S.mas || {})[c.t] || 20); const col = (FASES.find(f => f.id === c.f[0]) || {}).id;
-    return `<details class="col" ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span><span class="ctit">${esc(c.t)}</span><span class="count">${ps.length}</span><span class="col-fl">${ico('down')}</span></summary><div class="cards">${ps.slice(0, tope).map(x => tarjeta(x, c.f.length === 1)).join('') || '<p class="vacio small">Vacío</p>'}${ps.length > tope ? `<button class="btn sm ghost" data-act="tablero-mas" data-id="${esc(c.t)}">Ver ${Math.min(ps.length - tope, 60)} más de ${ps.length - tope}</button>` : ''}</div></details>`; }).join('');
+    return `<details class="col"${esDueno() ? ` data-col="${esc(c.t)}"` : ''} ${ps.length && c.t !== 'Publicado' ? 'open' : ''}><summary><span class="fase f-${col}"></span><span class="ctit">${esc(c.t)}</span><span class="count">${ps.length}</span><span class="col-fl">${ico('down')}</span></summary><div class="cards">${ps.slice(0, tope).map(x => tarjeta(x, c.f.length === 1)).join('') || '<p class="vacio small">Vacío</p>'}${ps.length > tope ? `<button class="btn sm ghost" data-act="tablero-mas" data-id="${esc(c.t)}">Ver ${Math.min(ps.length - tope, 60)} más de ${ps.length - tope}</button>` : ''}</div></details>`; }).join('');
   return cabecera('Tablero', subE(esDueno() ? '' : 'Solo lectura'), botonNueva()) + `<main class="ancho">${barraCanales()}${S.piezas.length ? `<div class="board">${cols}</div>` : `<section class="vacio-g"><span class="ah-ic">${ico('board')}</span><h2>Aquí se ve por dónde va cada pieza</h2><p class="muted">${rol() === 'editor' ? 'Todavía no hay ninguna.' : 'Empieza por una idea: irá pasando de columna hasta publicarse.'}</p>${rol() === 'editor' ? '' : `<button class="btn primary" data-act="nueva">${ico('plus')}${esDueno() ? 'Crear la primera pieza' : 'Apuntar una idea'}</button>`}</section>`}</main>`;
 }
 
@@ -2524,6 +2540,7 @@ function enlazarApp(app) {
     if (d.red) { const rs = $$('[data-red]:checked', el.closest('.redes')).map(x => x.dataset.red); if (esDueno() && (p.subido || []).length && ['listo', 'programado'].includes(p.fase)) guardarSubida(p, p.subido, rs); else guardarCampo(ctx, 'redes', rs); }
     else if (d.campo && CAMPOS_TEXTO.includes(d.campo)) { anota(ctx, d.campo, el.value); guardarTexto(ctx, d.campo); }
     else if (d.campo) guardarCampo(ctx, d.campo, el.value);
+    else if (d.actChange === 'filtro') { S.filtro = el.value; store.set('filtro:' + S.esp.id, S.filtro); render(true); }
     else if (d.actChange === 'mini-subir') subirMini(el, ctx, p);
     else if (d.actChange && /^(tit|mini)-/.test(d.actChange)) guardarPaquete(d.actChange, el, ctx, p);
     else if (d.actChange) onChange(el);
@@ -2549,11 +2566,11 @@ function enlazarApp(app) {
     el.insertAdjacentHTML('afterend', `<div class="v-mal" role="alert"><b>El vídeo no se ha podido cargar</b><span>Puede que el enlace haya caducado o que no haya conexión.</span><button type="button" class="btn sm" data-act="video-otra-vez">${ico('refresh')}Cargarlo otra vez</button></div>`); el.nextElementSibling._ajeno = true; }, true);
   on('loadeddata', el => { const m = el.nextElementSibling; if (m && m.classList.contains('v-mal')) m.remove(); }, true);
   // Arrastrar una pieza a otro día
-  let id = null; const dia = e => e.target.closest && e.target.closest('[data-dia]');
+  let id = null; const dia = e => e.target.closest && e.target.closest('[data-dia],[data-col]');
   app.addEventListener('dragstart', e => { const el = e.target.closest && e.target.closest('[data-arrastra]'); if (!el) return; id = el.dataset.arrastra; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); });
   app.addEventListener('dragend', () => { id = null; $$('.soltar', app).forEach(x => x.classList.remove('soltar')); });
   app.addEventListener('dragover', e => { const c = dia(e); if (!id || !c) return; e.preventDefault(); if (!c.classList.contains('soltar')) { $$('.soltar', app).forEach(x => x.classList.remove('soltar')); c.classList.add('soltar'); } });
-  app.addEventListener('drop', e => { const c = dia(e); if (!c) return; e.preventDefault(); c.classList.remove('soltar'); const pid = id || e.dataTransfer.getData('text/plain'); id = null; if (pid) mover(pid, c.dataset.dia, undefined, 'Pieza movida al ' + fecha(c.dataset.dia)); });
+  app.addEventListener('drop', e => { const c = dia(e); if (!c) return; e.preventDefault(); c.classList.remove('soltar'); const pid = id || e.dataTransfer.getData('text/plain'); id = null; if (pid && c.dataset.col) moverColumna(pid, c.dataset.col); else if (pid) mover(pid, c.dataset.dia, undefined, 'Pieza movida al ' + fecha(c.dataset.dia)); });
   // Al poner el dedo en una pieza se empieza a pedir su ficha: cuando se suelta, ya está de camino
   app.addEventListener('pointerdown', e => { const a = e.target.closest && e.target.closest('a[href^="#/pieza/"],[data-act="abrir-ev"][data-abre="1"]'); if (a && S.esp) datosPieza(a.dataset.id || a.getAttribute('href').split('/')[2]).catch(() => {}); }, { passive: true });
   document.addEventListener('touchstart', () => {}, { passive: true });   // sin esto, el iPhone no enseña los estados :active
