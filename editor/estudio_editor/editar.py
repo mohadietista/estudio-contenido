@@ -6,6 +6,7 @@ from pathlib import Path
 
 from . import brutos as B
 from . import claude as C
+from . import ejemplos as EJ
 from . import graficos as G
 from . import metodo
 from . import montaje as M
@@ -88,6 +89,10 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
         ensenar(final, "final")
         en_drive = dejar_en_drive(final, pieza, version, carpetas, carpeta)
         cliente.fin(pid, "hecho", f"El editado está en tu Drive, en «{en_drive.relative_to(carpetas['editados'].parent.parent).as_posix()}».", None, f"Editor automático ({version}) · {revision}")
+        try:
+            EJ.subir(cliente, final, carpeta / "ejemplo", h.ffmpeg, h.ffprobe, pieza=pid, titulo=pieza.get("titulo") or "", plan=M.leer_plan(carpeta / "direccion" / "ultimo_plan.json"))
+        except Exception as e:   # noqa: BLE001  el vídeo ya está entregado
+            registro(f"vídeo de ejemplo del estilo: {e}")
         if pieza.get("correcciones"):
             try:
                 reglas = metodo.aprender(pieza, estilo, carpeta, h)

@@ -92,6 +92,12 @@ class Cliente:
     def aprender(self, pieza, reglas):
         return self._pedir({"accion": "aprender", "pieza": pieza, "reglas": reglas})
 
+    def ejemplo(self, clave=None, pieza=None):
+        return self._pedir({"accion": "ejemplo", "clave": clave, "pieza": pieza})
+
+    def ejemplo_listo(self, clave, video, poster, titulo="", pieza=None, bytes_=0):
+        return self._pedir({"accion": "ejemplo_listo", "clave": clave, "video": video, "poster": poster, "titulo": str(titulo)[:200], "pieza": pieza, "bytes": bytes_})
+
     def estilo_importar(self, estilo):
         return self._pedir({"accion": "estilo_importar", "estilo": estilo})
 
@@ -114,9 +120,9 @@ class Cliente:
     def previa_lista(self, pieza, ruta, tipo="final", seg=None):
         return self._pedir({"accion": "previa_lista", "pieza": pieza, "ruta": ruta, "tipo": tipo, "seg": seg})
 
-    def subir(self, url_subida, archivo):
+    def subir(self, url_subida, archivo, tipo="video/mp4"):
         """La vista previa, a la subida firmada que da la función (solo vale para esa ruta y durante 2 h)."""
         datos = open(archivo, "rb").read()
-        estado, crudo = self._t("PUT", url_subida, datos, {"content-type": "video/mp4", "x-upsert": "true"})
+        estado, crudo = self._t("PUT", url_subida, datos, {"content-type": tipo, "x-upsert": "true"})
         if estado >= 400:
             raise ErrorEstudio(f"No se ha podido subir la vista previa ({estado}).", estado)

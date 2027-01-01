@@ -50,6 +50,7 @@ class Editor:
         self.ultimo_latido = self.ultimo_estilo = 0.0
         self.hilo = None
         self.hilo_ficha = None
+        self.previas = set()   # las que ya han subido su vista previa: un segundo intento de la ficha no la sube otra vez
         self.nombres = []   # (pieza, título nuevo): los renombra la vuelta, que es quien lleva la cuenta de lo que hay en Brutos
         self.sin_permiso = False
 
@@ -150,10 +151,21 @@ class Editor:
         return hechos
 
     # ---- el título, la ficha y la vista previa de lo que sube (ficha.py)
-    def _apuntar_ficha(self, pid, titulo, formato, donde):
+    def _apuntar_ficha(self, pid, titulo, formato, donde, rehacer=False):
         f = leer_json(self.dir / "fichas.json", {}) or {}
-        f[pid] = {"titulo": titulo, "formato": formato, "donde": str(donde), "veces": 0, "cuando": 0}
+        f[pid] = {"titulo": titulo, "formato": formato, "donde": str(donde), "veces": 0, "cuando": 0, "rehacer": rehacer}
         escribir_json(self.dir / "fichas.json", f)
+
+    def rehacer_ficha(self, titulo):
+        """A petición de la persona («estudio_editor ficha "título"»): otra vez desde el vídeo, cambiando también lo que ya ponga."""
+        xs = [p for p in self.cliente.candidatas() if B._palabras(p.get("titulo")) == B._palabras(titulo) and B._palabras(titulo)]
+        if len(xs) != 1:
+            raise RuntimeError(f"No encuentro «{titulo}» entre lo grabado y sin editar." if not xs else f"Hay {len(xs)} piezas que se llaman «{titulo}».")
+        p, reg = xs[0], {v.get("pieza"): k for k, v in (leer_json(self.dir / "registro.json", {}) or {}).items()}
+        donde = self.carpetas()["brutos"] / reg[p["id"]] if p["id"] in reg else self.trabajo / p["id"]
+        if p["id"] not in reg and not B.hay_bruto(self.trabajo / p["id"]):
+            raise RuntimeError(f"El vídeo de «{titulo}» no está en este ordenador.")
+        self._apuntar_ficha(p["id"], p["titulo"], p.get("formato") or "reel", donde, True)
 
     def _sin_titulo_de_antes(self):
         """Una vez: los «Reel sin título» que ya hubiera creado este ordenador antes de la 0.21.0."""
@@ -194,7 +206,7 @@ class Editor:
 
         def hilo():
             try:
-                nuevo, aviso = FI.hacer(self.cliente, pid, f["titulo"] or "-", clips, f["formato"], self.dir / "fichas" / pid, self.h, self.cfg)
+                nuevo, aviso = FI.hacer(self.cliente, pid, f["titulo"] or "-", clips, f["formato"], self.dir / "fichas" / pid, self.h, self.cfg, pid not in self.previas, f.get("rehacer", False))
                 if nuevo:
                     self.nombres.append((pid, nuevo))
                 self.log(f"Ficha de «{nuevo or f['titulo'] or pid}» hecha" + (f" ({aviso})" if aviso else ""))
@@ -202,7 +214,8 @@ class Editor:
                 hechas.pop(pid, None)
                 escribir_json(self.dir / "fichas.json", hechas)
             except Exception as e:   # noqa: BLE001  se prueba otra vez más tarde; el vídeo se puede editar igual
-                self.log(f"ficha: {e!r}")
+                self.previas.add(pid)
+                self.log(f"La ficha de «{f['titulo'] or pid}» no ha salido ({f['veces']} de 3 intentos): {e}")
         self.hilo_ficha = threading.Thread(target=hilo, daemon=True)
         self.hilo_ficha.start()
         if esperar:

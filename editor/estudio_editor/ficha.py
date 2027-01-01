@@ -22,7 +22,7 @@ Escribe {td}/ficha.json (JSON válido):
 - Si no habla, el título dice lo que se ve («Paseo por el campo al atardecer») y lo demás va vacío."""
 
 
-def hacer(cliente, pid, titulo, clips, formato, td, h, cfg):
+def hacer(cliente, pid, titulo, clips, formato, td, h, cfg, con_previa=True, rehacer=False):
     """Devuelve (el título nuevo o None si se queda el que había, un aviso). Primero sube la vista previa: es lo que más ayuda y no gasta Claude."""
     td = Path(td)
     shutil.rmtree(td, ignore_errors=True)
@@ -50,25 +50,24 @@ def hacer(cliente, pid, titulo, clips, formato, td, h, cfg):
                 previa = td / "junto.mp4"
         fallo = None
         try:
-            cliente.previa_bruto(pid, previa, round(M.duracion(previa, h.ffprobe), 1))
+            if con_previa:
+                cliente.previa_bruto(pid, previa, round(M.duracion(previa, h.ffprobe), 1))
         except RuntimeError as e:
             fallo = e   # sin vista previa también se puede hacer la ficha
         voz = td / "voz"
         voz.mkdir()
-        try:
-            dicho = T.como_texto(h.transcribir(previa, voz, cfg, h.ffmpeg))
-        except RuntimeError:
-            dicho = ""
+        # si falla el transcriptor, falla la ficha y se dice: una ficha «sin voz» de alguien que habla es peor que ninguna
+        dicho = T.como_texto(h.transcribir(previa, voz, cfg, h.ffmpeg))
         hs = M.hojas(previa, td, "hoja", h.ffmpeg, h.ffprobe, cada=2.0, maximo=2)
         h.lanzar(PROMPT.format(td=td.resolve().as_posix(), tipo="vídeo largo de YouTube" if largo else "reel vertical", hojas=", ".join(x[0] for x in hs), dicho=ajeno("lo que se dice", dicho or "(no habla)", 12000)), td, esfuerzo="low")
         f = M.leer_plan(td / "ficha.json")
         if not isinstance(f, dict):
             raise RuntimeError("Claude no ha dejado la ficha.")
         f = {k: " ".join(str(f.get(k) or "").split()) if k != "desarrollo" else str(f.get(k) or "").strip() for k in ("titulo", "idea", "gancho", "desarrollo", "cta")}
-        f["titulo"] = f["titulo"].strip("«»\"'. ")[:120] if SIN_TITULO.match(titulo) else ""   # un nombre que puso la persona no se toca
+        f["titulo"] = f["titulo"].strip("«»\"'. ")[:120] if rehacer or SIN_TITULO.match(titulo) else ""   # un nombre que puso la persona no se toca
         for k, n in (("idea", 2000), ("gancho", 1000), ("desarrollo", 6000), ("cta", 1000)):
             f[k] = f[k][:n]
-        cambia = cliente.ficha(pid, titulo, f)
+        cambia = cliente.ficha(pid, titulo, {**f, "rehacer": True} if rehacer else f)
         return (f["titulo"] if cambia else None), (f"sin vista previa: {fallo}" if fallo else "")
     finally:
         shutil.rmtree(td, ignore_errors=True)

@@ -25,7 +25,7 @@ ok((await llamar(nada, { accion: 'borrar_todo' }, TOK)).estado === 400, 'una acc
 ok((await llamar(nada, { accion: 'empezar', pieza: 'no-es-un-id' }, TOK)).estado === 400, 'una pieza que no es un id, no (sin llamar a la base)');
 ok((await llamar(nada, { accion: 'fin', pieza: '00000000-0000-0000-0000-000000000001', resultado: 'hecho', url: 'http://inseguro' }, TOK)).estado === 400, 'el enlace del editado, solo https');
 ok((await llamar(nada, 'x'.repeat(70000), TOK)).estado === 413, 'nada demasiado grande');
-ok(Object.keys(ACCIONES).sort().join() === 'aprender,candidatas,cola,empezar,estilo,estilo_fin,estilo_importar,estilo_paso,estilo_pedido,ficha,fin,latido,paso,previa,previa_bruto,previa_bruto_lista,previa_lista,recoger,subido', 'solo las acciones del editor (nada de borrar, del chat ni del equipo)');
+ok(Object.keys(ACCIONES).sort().join() === 'aprender,candidatas,cola,ejemplo,ejemplo_listo,empezar,estilo,estilo_fin,estilo_importar,estilo_paso,estilo_pedido,ficha,fin,latido,paso,previa,previa_bruto,previa_bruto_lista,previa_lista,recoger,subido', 'solo las acciones del editor (nada de borrar, del chat ni del equipo)');
 const fuente = readFileSync(new URL('../supabase/functions/editor/acciones.js', import.meta.url), 'utf8');
 const idx = readFileSync(new URL('../supabase/functions/editor/index.ts', import.meta.url), 'utf8');
 ok(!/console\.(log|error|warn)/.test(fuente) && !/SERVICE_ROLE/.test(fuente), 'la lógica no escribe registros (ni el token) ni toca la clave de servicio');

@@ -7,11 +7,11 @@
 // parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
 // La función no guarda ni enseña el token en ningún registro.
 
-export const VERSION_EDITOR_FUNCION = '0.21.0';
+export const VERSION_EDITOR_FUNCION = '0.22.0';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^ested_[0-9a-f]{64}$/;
 const SISTEMAS = ['mac', 'windows', 'linux'];
-const CUBO_PREVIAS = 'previas';
+const CUBO_PREVIAS = 'previas', CUBO_EJEMPLOS = 'estilos-ejemplos';
 
 class Mal extends Error { constructor(m, estado = 400) { super(m); this.estado = estado; } }
 const texto = (v, max, nombre, { opcional = false } = {}) => {
@@ -44,10 +44,14 @@ export const ACCIONES = {
   // parte 31: el título, la ficha y la vista previa del bruto de lo que se sube
   ficha: a => {
     const f = a.ficha || {}, op = (k, n) => texto(f[k], n, k, { opcional: true }) || '';
-    return ['editor_ficha', { p_pieza: pieza(a.pieza), p_antes: texto(a.antes, 200, 'antes'), p_ficha: { titulo: op('titulo', 120), idea: op('idea', 2000), gancho: op('gancho', 1000), desarrollo: op('desarrollo', 6000), cta: op('cta', 1000) } }];
+    return ['editor_ficha', { p_pieza: pieza(a.pieza), p_antes: texto(a.antes, 200, 'antes'), p_ficha: { titulo: op('titulo', 120), idea: op('idea', 2000), gancho: op('gancho', 1000), desarrollo: op('desarrollo', 6000), cta: op('cta', 1000), rehacer: f.rehacer === true } }];
   },
   previa_bruto: a => ['editor_previa_bruto', { p_pieza: pieza(a.pieza) }],
   previa_bruto_lista: a => ['editor_previa_bruto_lista', { p_pieza: pieza(a.pieza), p_ruta: texto(a.ruta, 300, 'ruta'), p_seg: Number(a.seg) >= 0 && Number(a.seg) < 86400 ? Number(a.seg) : null }],
+  // parte 32: los vídeos de ejemplo de sus estilos
+  ejemplo: a => ['editor_ejemplo', { p_clave: texto(a.clave, 80, 'clave', { opcional: true }), p_pieza: a.pieza == null ? null : pieza(a.pieza) }],
+  ejemplo_listo: a => ['editor_ejemplo_listo', { p_clave: texto(a.clave, 40, 'clave'), p_video: texto(a.video, 300, 'video'), p_poster: texto(a.poster, 300, 'poster'), p_titulo: texto(a.titulo, 200, 'titulo', { opcional: true }) || '',
+    p_pieza: a.pieza == null ? null : pieza(a.pieza), p_bytes: Number.isInteger(a.bytes) && a.bytes >= 0 && a.bytes < 6e6 ? a.bytes : 0 }],
   // parte 30: los estilos de su espacio y lo que aprende de las correcciones
   aprender: a => {
     if (!Array.isArray(a.reglas) || a.reglas.length > 2) throw new Mal('«reglas» no vale.');
@@ -109,6 +113,12 @@ export async function manejar(req, sb) {
       if (e2 || !s) throw new Mal('No se ha podido preparar la subida de la vista previa.', 500);
       return respuesta(200, { ok: true, datos: { ruta: data.ruta, subida: s.signedUrl, token_subida: s.token } });
     }
+    if (a.accion === 'ejemplo' && data) {   // dos subidas firmadas, solo a esas dos rutas del cubo de ejemplos
+      const c = sb.storage.from(CUBO_EJEMPLOS), v = await c.createSignedUploadUrl(data.video), j = await c.createSignedUploadUrl(data.poster);
+      if (v.error || j.error) throw new Mal('No se ha podido preparar la subida del ejemplo.', 500);
+      return respuesta(200, { ok: true, datos: { ...data, subida_video: v.data.signedUrl, subida_poster: j.data.signedUrl } });
+    }
+    if (a.accion === 'ejemplo_listo' && data && (data.quitar || []).length) await sb.storage.from(CUBO_EJEMPLOS).remove(data.quitar).catch(() => {});
     if ((a.accion === 'previa_lista' || a.accion === 'previa_bruto_lista') && data && data.anterior) {   // solo la última previa de cada pieza
       await sb.storage.from(CUBO_PREVIAS).remove([data.anterior]).catch(() => {});
     }

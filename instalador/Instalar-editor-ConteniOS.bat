@@ -269,6 +269,12 @@ function Instalar {
   Arrancar-Tarea $enMarcha
   Bien $dice
 
+  Dice 'Compruebo que transcribe (la primera vez descarga el modelo, unos 500 MB)…'
+  if (Test-Path (Join-Path $BASE 'config.json')) { Ed configurar --ffmpeg $FF --ffprobe $FP --python-transcribir $PY *> $null }
+  $prueba = [string](@(Ed probar --ffmpeg $FF 2>$null)[-1])
+  if ($prueba -notlike 'La transcripción funciona*') { Fallo 'El transcriptor está instalado, pero no funciona en este ordenador.' "Manda este error a quien te pasó el editor: $prueba" }
+  Bien 'transcribe'
+
   # 6 · Git para Windows (Claude Code lo necesita en Windows)
   Paso 'Git para Windows (lo necesita Claude Code)'
   Recargar-Ruta

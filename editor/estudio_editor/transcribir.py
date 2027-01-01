@@ -19,8 +19,16 @@ try:
             palabras.append({"t0": w["start"], "t1": w["end"], "w": w["word"].strip()})
 except ImportError:
     from faster_whisper import WhisperModel
+    import wave
+    import numpy as np
+    # El audio, ya leído: faster-whisper 1.2.1 lo abre con «metadata_errors», que la versión de `av` que deja pasar Windows (19.0.2) no
+    # conoce, y fallaba siempre (lo encontró el Claude de Amal, 01-01-2027). El archivo lo hace ffmpeg a 16 kHz, mono y 16 bits.
+    with wave.open(audio, "rb") as f:
+        if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (16000, 1, 2):
+            sys.exit("El audio no está a 16 kHz, mono y 16 bits.")
+        onda = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32) / 32768
     m = WhisperModel(modelo or "small", device="auto", compute_type="auto")
-    segs, _ = m.transcribe(audio, word_timestamps=True, language="es")
+    segs, _ = m.transcribe(onda, word_timestamps=True, language="es")
     for s in segs:
         for w in (s.words or []):
             palabras.append({"t0": w.start, "t1": w.end, "w": w.word.strip()})
@@ -39,7 +47,7 @@ def transcribir(video, carpeta, cfg, ffmpeg="ffmpeg"):
         return json.loads(salida.read_text(encoding="utf-8"))
     py = cfg.get("python_transcribir") or sys.executable
     audio = carpeta / "audio.wav"
-    r = correr([ffmpeg, "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000", audio], timeout=1800)
+    r = correr([ffmpeg, "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", audio], timeout=1800)
     if r.returncode:
         raise RuntimeError("No he podido sacar el audio del bruto.")
     guion = carpeta / "_transcribir.py"
@@ -47,9 +55,22 @@ def transcribir(video, carpeta, cfg, ffmpeg="ffmpeg"):
     r = correr([py, guion, audio, salida, cfg.get("modelo_whisper") or ""], timeout=4 * 3600)
     guion.unlink(missing_ok=True)
     if r.returncode or not salida.exists():
-        raise SinTranscriptor("No he podido transcribir el bruto: falta el transcriptor (mlx-whisper o faster-whisper). Lo pone el instalador.")
+        porque = next((x.strip() for x in reversed((r.stderr or "").splitlines()) if x.strip()), "no ha dicho por qué")
+        raise SinTranscriptor(f"No he podido transcribir el vídeo ({porque[:240]}). Si se repite, pasa otra vez el instalador.")
     audio.unlink(missing_ok=True)
     return json.loads(salida.read_text(encoding="utf-8"))
+
+
+def probar(carpeta, cfg, ffmpeg="ffmpeg"):
+    """Transcribe de verdad dos segundos de prueba. Que el programa se pueda importar no demuestra que funcione."""
+    carpeta = Path(carpeta)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    (carpeta / "transcripcion.json").unlink(missing_ok=True)
+    v = carpeta / "prueba.wav"
+    r = correr([ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=300:duration=2", v], timeout=120)
+    if r.returncode:
+        raise RuntimeError("ffmpeg no ha podido hacer el audio de prueba: " + (r.stderr or "").strip()[-200:])
+    return transcribir(v, carpeta, cfg, ffmpeg)
 
 
 def como_texto(palabras, cada=6.0):

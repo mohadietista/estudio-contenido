@@ -77,6 +77,7 @@ const servidor = createServer(async (req, res) => {
       } finally { await fuera(); }
       return json(res, 200, {});
     }
+    if (url.pathname.startsWith('/_prueba/ejemplos/')) return json(res, 200, (await db.query('select * from estilo_ejemplos where espacio_id = $1 order by creado', [url.pathname.split('/').pop()])).rows);
     if (url.pathname.startsWith('/_prueba/estilos/')) { const e = url.pathname.split('/').pop(); return json(res, 200, { estilos: (await db.query('select * from estilos where espacio_id = $1', [e])).rows, peticiones: (await db.query('select * from estilos_peticiones where espacio_id = $1 order by creado desc', [e])).rows }); }
     if (url.pathname.startsWith('/_prueba/piezas/')) return json(res, 200, (await db.query('select * from piezas where espacio_id = $1 order by creado', [url.pathname.split('/').pop()])).rows);
     if (url.pathname === '/_prueba/encargar') {

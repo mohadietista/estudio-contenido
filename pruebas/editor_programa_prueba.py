@@ -211,6 +211,19 @@ ok(M.ajustar_cortes(p3_, pl_w, 10.0, [(1.65, 2.85)]) == 0 and p4_["cortes"][0][1
 from estudio_editor import transcribir as TR  # noqa: E402
 ok("pero 2.30-2.60 · [SILENCIO 2.70-3.90] · Luego" in TR.por_palabras(pw_, [(2.7, 3.9)]), "el montador ve cada palabra con su tiempo y las pausas en su sitio")
 
+tt2_ = tmp / "trfalla"
+tt2_.mkdir()
+malo_ = tt2_ / "py"
+malo_.write_text("#!/bin/sh\necho \"TypeError: open() got an unexpected keyword argument 'metadata_errors'\" >&2\nexit 1\n")
+malo_.chmod(0o755)
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=1", str(tt2_ / "v.wav")])
+try:
+    TR.transcribir(tt2_ / "v.wav", tt2_ / "x" if (tt2_ / "x").mkdir() is None else None, {"python_transcribir": str(malo_)})
+    ok(False, "si el transcriptor falla, se dice por qué")
+except TR.SinTranscriptor as e_:
+    ok("metadata_errors" in str(e_), "si el transcriptor falla, se dice por qué (0.22.0)")
+ok("wave.open" in TR.GUION and "transcribe(onda" in TR.GUION, "faster-whisper recibe el audio ya leído: no depende de la versión de «av»")
+
 print("Arranque (solo el texto: no se instala nada)")
 pl = plistlib.loads(arranque.plist("/ruta/python3").encode())
 ok(pl["ProgramArguments"] == ["/ruta/python3", "-m", "estudio_editor", "bucle"] and pl["RunAtLoad"] and pl["KeepAlive"], "Mac: LaunchAgent que arranca al iniciar sesión y se reinicia si se cae")
@@ -417,6 +430,21 @@ else:
         ep_ = {k: get(f"/_prueba/pieza/{x['id']}")["edicion"] for k, x in ps.items()}
         ok(all(e_ and e_["previa_tipo"] == "bruto" and e_["terminado"] for e_ in ep_.values()), "cada vídeo tiene su vista previa antes de editarlo")
         fichas_ = llamadas["ficha"]
+        # si el transcriptor falla, la ficha no se inventa un «no habla»: se dice y se reintenta
+        bueno_, ed.h.transcribir = ed.h.transcribir, lambda *a: (_ for _ in ()).throw(TR.SinTranscriptor("No he podido transcribir el vídeo (x)."))
+        ok(cli.main(["ficha", "Galope en la playa"], salida.append) == 0 and "Apuntada" in salida[-1] and cli.main(["ficha", "No existe"], salida.append) == 1, "se puede pedir que rehaga la ficha de un vídeo")
+        ed.vuelta()
+        ed.hilo_ficha.join()
+        ok(llamadas["ficha"] == fichas_ and any("no ha salido (1 de 3 intentos)" in m for m in mensajes), "si falla la transcripción, no hay ficha a medias y sale en el registro")
+        ed.h.transcribir = bueno_
+        fj_ = json.loads((ed.dir / "fichas.json").read_text())
+        (ed.dir / "fichas.json").write_text(json.dumps({k: {**v, "cuando": 0} for k, v in fj_.items()}))
+        acaba_fichas()
+        g2_ = next(x for x in todas() if x["id"] == g_["id"]) if (g_ := next(x for x in todas() if x["titulo"] in ("Galope en la playa", "Cómo colocar el pie en el estribo") and x["id"] == ps["Galope en la playa"]["id"])) else None
+        ok(llamadas["ficha"] == fichas_ + 1 and g2_["titulo"] == "Cómo colocar el pie en el estribo", "y al rehacerla cambia también el título, porque lo ha pedido ella")
+        reel_ = next(x for x in bru.iterdir() if x.is_dir() and "estribo" in x.name)
+        fichas_ = llamadas["ficha"]
+        ps["Galope en la playa"] = g2_
         g_, f_ = ps.get("Galope en la playa", {}), ps.get("Visita a la finca", {})
         ok(len(ps) == 3 and all(x["fase"] == "grabado" and not x["editar"] and not x["asignado_claude"] for x in ps.values()), "los tres salen en su ConteniOS, «Grabado» y sin empezar a editarse")
         ok(g_.get("formato") == "reel" and sin_.get("formato") == "reel" and f_.get("formato") == "largo", "de pie, reel; tumbado, vídeo largo")
@@ -435,7 +463,7 @@ else:
         est3 = get(f"/_prueba/pieza/{g_['id']}")
         if est3["pieza"]["fase"] != "para_revisar":
             print("    lo que dice el editor:", *mensajes[-6:], sep="\n      ")
-        ok(h5["recogidos"] == [g_["id"]] and not reel_.exists() and (uni / "3 · Brutos ya usados" / "Galope en la playa" / "2 plano.mp4").exists(), "al mandarlo, recoge la carpeta (aunque haya cambiado el título) y la pasa entera a la 3")
+        ok(h5["recogidos"] == [g_["id"]] and not reel_.exists() and (uni / "3 · Brutos ya usados" / reel_.name / "2 plano.mp4").exists(), "al mandarlo, recoge la carpeta (aunque haya cambiado el título) y la pasa entera a la 3")
         ok("Quita el principio" in llamadas["prompt"] and "varios clips" in llamadas["prompt"] and "2 plano.mp4" in llamadas["prompt"], "Claude recibe sus instrucciones y dónde empieza cada clip")
         tr_ = json.loads((tmp / "app" / "trabajo" / g_["id"] / "clips.json").read_text())
         j_ = tmp / "app" / "trabajo" / g_["id"] / "bruto" / "clips juntos.mov"
@@ -464,15 +492,19 @@ else:
         ok([(x["clave"], x["estado"], x["origen"]) for x in es_["estilos"]] == [("campo-abierto", "borrador", "estudio")] and "ref1_01.jpg" in llamadas["estilo"] and not list((ed.dir / "estilos").iterdir()), "su estilo sale de sus vídeos y queda como borrador en su espacio, sin dejar copias")
         mios_ = tmp / "mis-estilos"
         mios_.mkdir()
+        shutil.copy2(ref_ / "a.mp4", mios_ / "uno.mp4")
         (mios_ / "uno.md").write_text("# Estilo de edición: Así no, así sí\n\n**Qué es:** Error y acierto.\n\n**Cuándo elegirlo:** Consejos.\n\n## Montaje\n- Corto.\n- Directo.\n\n## Reglas de gusto aprendidas (de este estilo)\n", encoding="utf-8")
         s_ = []
         ok(cli.main(["estilos", str(mios_)], s_.append) == 0 and cli.main(["estilos", str(mios_)], s_.append) == 0 and "borrador" in s_[0] and "ya estaba" in s_[1], "un estilo escrito se carga como borrador en su espacio, y repetirlo no lo duplica ni lo pisa")
+        ok([x["estilo_clave"] for x in get(f"/_prueba/ejemplos/{propio['espacio']}")] == ["asi-no-asi-si"], "con su vídeo de ejemplo, una sola vez")
         im_ = [x for x in get(f"/_prueba/estilos/{propio['espacio']}")["estilos"] if x["nombre"] == "Así no, así sí"]
         ok(len(im_) == 1 and im_[0]["estado"] == "borrador" and im_[0]["secciones"]["montaje"] == "- Corto.\n- Directo." and im_[0]["cuando"] == "Consejos.", "… con su texto entero")
         post("/_prueba/estilo_activo", {"espacio": propio["espacio"], "clave": "campo-abierto", "canal": propio["canales"]["App Dos"]})
         post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Quita el hola del principio"})
         fases.clear()
         ed.vuelta(esperar=True)
+        ej_ = get(f"/_prueba/ejemplos/{propio['espacio']}")
+        ok([(x["estilo_clave"], x["pieza_id"]) for x in ej_ if x["pieza_id"]] == [("campo-abierto", g_["id"])] and all(x["bytes"] > 1000 for x in ej_), "cada vídeo editado deja un clip de ejemplo en su estilo")
         es_ = next(x for x in get(f"/_prueba/estilos/{propio['espacio']}")["estilos"] if x["clave"] == "campo-abierto")
         ok([x for x in fases if x != "animador"] == ["director", "montador", "revision", "aprender"] and "Campo abierto" in llamadas["prompt"] and "version_anterior.json" in llamadas["prompt"], "una corrección pasa por el mismo método, con su estilo y con el montaje que vio")
         ok([x["texto"] for x in es_["secciones"]["reglas"]] == ["El gancho, sin saludo delante"] and "sin saludo" in es_["contenido_md"], "aprende lo que dijo de verdad; una regla con una cita inventada no entra")

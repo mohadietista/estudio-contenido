@@ -7,6 +7,8 @@
   vuelta   una sola vuelta (para probar)
   estado   qué tiene configurado este ordenador
   estilos CARPETA  carga en tu espacio los estilos escritos en esa carpeta (.md), como borrador
+  ficha "TÍTULO"  rehace la ficha de un vídeo grabado y sin editar
+  probar      transcribe de verdad dos segundos: dice si funciona
   desinstalar  quita el arranque y el token (los vídeos se quedan); luego, quita el ordenador en la app
 
 Para el instalador (0.15.0):
@@ -19,7 +21,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import VERSION, arranque, drive, estilos, llavero
+from . import VERSION, arranque, drive, ejemplos, estilos, llavero, transcribir
 from .bucle import Editor, configuracion
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio
 from .sistema import carpeta_propia, carpeta_registros, escribir_json, nombre_ordenador, nombre_sistema
@@ -77,6 +79,10 @@ def main(argv=None, salida=print):
     es.add_argument("carpeta")
     es.add_argument("--formato", choices=("vertical", "largo"), default="vertical")
     sub.add_parser("drives")
+    pr = sub.add_parser("probar")
+    pr.add_argument("--ffmpeg")
+    fi = sub.add_parser("ficha")
+    fi.add_argument("titulo")
     sub.add_parser("instalado")
     sub.add_parser("arrancar")
     sub.add_parser("bucle")
@@ -110,7 +116,31 @@ def main(argv=None, salida=print):
             except (ErrorEstudio, RuntimeError) as x:
                 salida(f"No se ha podido cargar «{f.stem}»: {x}")
                 return 1
+            ej = f.with_suffix(".mp4")
+            if ej.exists():
+                try:
+                    c_ = configuracion()
+                    ejemplos.subir(Cliente(c_.get("url") or URL_FUNCION, llavero.leer()), ej, carpeta_propia() / "ejemplo", c_.get("ffmpeg") or "ffmpeg", c_.get("ffprobe") or "ffprobe", clave=clave or "nombre:" + e["nombre"], titulo="De tus vídeos", desde=0)
+                except (ErrorEstudio, RuntimeError) as x:
+                    salida(f"  El vídeo de ejemplo de «{e['nombre']}» no se ha podido subir: {x}")
             salida(f"«{e['nombre']}»: " + ("cargado como borrador; apruébalo en la app." if clave else "ya estaba, no lo he tocado."))
+        return 0
+    if a.orden == "probar":
+        c_ = configuracion()
+        try:
+            transcribir.probar(carpeta_propia() / "prueba", c_, a.ffmpeg or c_.get("ffmpeg") or "ffmpeg")
+        except RuntimeError as x:
+            salida(f"NO FUNCIONA la transcripción: {x}")
+            return 1
+        salida("La transcripción funciona.")
+        return 0
+    if a.orden == "ficha":
+        try:
+            Editor(configuracion()).rehacer_ficha(a.titulo)
+        except (ErrorEstudio, RuntimeError) as x:
+            salida(str(x))
+            return 1
+        salida(f"Apuntada: el editor rehace la ficha de «{a.titulo}» en un par de minutos.")
         return 0
     if a.orden == "drives":
         for r in drive.buscar():

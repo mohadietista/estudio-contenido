@@ -1,5 +1,16 @@
 # Cambios
 
+## 01-01-2027 · Editor instalable 0.22.0: la transcripción en Windows, y un vídeo de ejemplo en cada estilo (la app sigue en la 0.28.0)
+
+Lo encontró el Claude de Amal en su Windows: `TypeError: open() got an unexpected keyword argument 'metadata_errors'`. faster-whisper 1.2.1 abre el audio con una opción que `av` 19.0.2 no conoce, y esa es la versión de `av` que deja pasar Windows. Reproducido aquí con las mismas versiones.
+
+- **Arreglado:** el audio llega ya leído a faster-whisper, sin pasar por `av`.
+- **Los fallos se ven:** si no se puede transcribir, la ficha no dice «no habla»: se apunta el motivo en el registro y se reintenta. Mandar a editar también dice por qué.
+- **El instalador de Windows transcribe de verdad** antes de decir «Terminado» (`estudio_editor probar`). Solo importar el programa no demostraba nada.
+- **Rehacer una ficha**: `estudio_editor ficha "título"`, para un vídeo grabado y sin editar.
+- **Vídeos de ejemplo** (Amal: «un vídeo de ejemplo en cada estilo»): cada vídeo editado deja un clip de 5 s, sin sonido, en su estilo; tres como mucho. Los estilos escritos pueden traer el suyo.
+- **SQL parte 32** y función `editor` nueva.
+
 ## 01-01-2027 · Editor instalable 0.21.1: cortes exactos (la app sigue en la 0.28.0)
 
 En la prueba de un largo, las dos rondas de cambios fueron por cortes puestos a ojo: el montador solo tenía los tiempos por frases de unos 6 s.
