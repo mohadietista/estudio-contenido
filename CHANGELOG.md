@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.28.2 · 01-01-2027 · Los vídeos de ejemplo de los estilos: el botón no salta y se pueden pausar
+
+Moha, con fotos: «al poner el ratón encima se mueve […] y una vez reproducido no se puede pausar».
+
+- El botón se queda en el centro, también al pasar el ratón y mientras suena.
+- Mientras suena, se para pulsando en cualquier parte del vídeo. En la ficha del estilo, también se pone en marcha así.
+
 ## 0.28.1 · 01-01-2027 · El tablero: mover tarjetas, y muchas cuentas
 
 Moha, con una foto de la app de Amal: «sobre sale el morado», «no se puede seleccionar y mover la tarjeta de los vídeos» y «si salen muchas cuentas como que no caben ahí todos».

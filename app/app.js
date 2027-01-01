@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.1';
-import { ico, redIco } from './iconos.js?v=0.28.1';
-import { crearBorradores, igual } from './borradores.js?v=0.28.1';
-import { crearMemoria } from './memoria.js?v=0.28.1';
-import { repintar, soltarHtml } from './repintar.js?v=0.28.1';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.28.2';
+import { ico, redIco } from './iconos.js?v=0.28.2';
+import { crearBorradores, igual } from './borradores.js?v=0.28.2';
+import { crearMemoria } from './memoria.js?v=0.28.2';
+import { repintar, soltarHtml } from './repintar.js?v=0.28.2';
 
-export const VERSION = '0.28.1';
+export const VERSION = '0.28.2';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -2564,6 +2564,9 @@ function enlazarApp(app) {
   // Un vídeo que no carga dice por qué y qué hacer (casi siempre, el enlace ha caducado)
   on('error', el => { if (el.nodeName !== 'VIDEO' || !el.getAttribute('src') || (el.nextElementSibling && el.nextElementSibling.classList.contains('v-mal'))) return;
     el.insertAdjacentHTML('afterend', `<div class="v-mal" role="alert"><b>El vídeo no se ha podido cargar</b><span>Puede que el enlace haya caducado o que no haya conexión.</span><button type="button" class="btn sm" data-act="video-otra-vez">${ico('refresh')}Cargarlo otra vez</button></div>`); el.nextElementSibling._ajeno = true; }, true);
+  // El botón dice siempre lo que pasa de verdad con el vídeo, también si lo para el navegador
+  const sonando = el => { const m = el.nodeName === 'VIDEO' && el.closest('.estilos .media'), bt = m && m.querySelector('.play-ej'); if (!bt) return; m.classList.toggle('sonando', !el.paused); bt.setAttribute('aria-label', el.paused ? 'Reproducir el ejemplo' : 'Parar el ejemplo'); };
+  on('play', sonando, true); on('pause', sonando, true);
   on('loadeddata', el => { const m = el.nextElementSibling; if (m && m.classList.contains('v-mal')) m.remove(); }, true);
   // Arrastrar una pieza a otro día
   let id = null; const dia = e => e.target.closest && e.target.closest('[data-dia],[data-col]');
@@ -2577,11 +2580,14 @@ function enlazarApp(app) {
   app.addEventListener('click', e => { const sm = e.target.closest('summary'); if (sm && sm.parentNode.nodeName === 'DETAILS') { const d = sm.parentNode; d.classList.add('tocado'); setTimeout(() => d.classList.remove('tocado'), 300);
       if (d.classList.contains('tt')) { plegarTt(d.open); deslizarDebajo(d.parentNode); setTimeout(() => render(true, true), 0); } }
     const b = e.target.closest('[data-act]');
-    if (b && b.dataset.act === 'estilo-play') {   // dentro de la tarjeta (un enlace): no abrir la ficha
-      e.preventDefault(); e.stopPropagation(); const v = b.parentNode.querySelector('video'); if (!v) return;
-      if (v.paused) { for (const o of app.querySelectorAll('.media video')) if (o !== v && !o.paused) { o.pause(); o.parentNode.classList.remove('sonando'); }
-        const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); b.parentNode.classList.add('sonando'); b.setAttribute('aria-label', 'Parar el ejemplo'); }
-      else { v.pause(); b.parentNode.classList.remove('sonando'); b.setAttribute('aria-label', 'Reproducir el ejemplo'); }
+    // Vídeo de ejemplo de un estilo. En la galería está dentro de la tarjeta (un enlace): el botón no abre la ficha. 0.28.2: mientras suena, se
+    // para pulsando en cualquier parte del vídeo; y en la ficha del estilo, también se pone en marcha así (Moha: «una vez reproducido no se puede pausar»)
+    const md = e.target.closest('.estilos .media'), ve = md && md.querySelector('video');
+    if (ve && ((b && b.dataset.act === 'estilo-play') || !ve.paused || md.closest('.det'))) {
+      e.preventDefault(); e.stopPropagation();
+      if (!ve.paused) { ve.pause(); return; }
+      for (const o of app.querySelectorAll('.media video')) if (o !== ve && !o.paused) o.pause();
+      const pr = ve.play(); if (pr && pr.catch) pr.catch(() => {});
       return; }
     if (b && app.contains(b) && b.tagName !== 'INPUT') return onClick(b, e);
     const t = e.target.closest('a.tb.on'); if (t && t.getAttribute('href') === location.hash) { e.preventDefault(); scrollTo({ top: 0, behavior: suave() }); } });
