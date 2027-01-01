@@ -25,6 +25,7 @@ COMUN = """Trabajas SOLO con archivos: lee lo que se indica y escribe ÚNICAMENT
 Pieza: «{titulo}» · {formato_txt} · {version}. Duración del bruto: {duracion:.1f} s.
 Material, en {td}:
 - transcripcion.txt: lo que se dice, con sus segundos del bruto (léelo entero).
+- palabras.txt: cada palabra con su principio y su final exactos, y las pausas como [SILENCIO desde-hasta]. Para decidir cada corte, mira aquí.
 - {hojas}
 - {recursos}
 {datos}{largo}
@@ -61,7 +62,7 @@ No inventes datos, cifras ni frases. Decide tú; solo si falta algo que no se pu
 pregunta en {td}/dudas.txt, en una o dos frases, y no escribas PLAN.md."""
 MONTADOR = """Eres el MONTADOR. Sigue el plan del director, {td}/PLAN.md, al pie de la letra. Si hay una revisión posterior que lo contradice, manda la revisión.
 {comun}{ronda}
-Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS los segundos son del BRUTO, los de transcripcion.txt:
+Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS los segundos son del BRUTO, los de palabras.txt:
 {{"cortes": [{{"desde": 0.0, "hasta": 12.3}}],
   "encuadre": "entero",
   "subtitulos": true,
@@ -75,8 +76,10 @@ Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS l
   "musica": {{"archivo": "musica.mp3", "volumen": -24}},
   "titulo": "Título para el archivo"}}
 - cortes: los trozos que SE QUEDAN, en orden y sin solaparse. Solo si el plan pide «orden libre», añade "orden": "libre" y ponlos en el orden en que
-  se ven; un mismo momento puede salir dos veces (en el gancho y en su sitio). Lo que vaya encima del gancho lleva "en_gancho": true.
-  Corta siempre en una pausa, nunca a mitad de palabra; deja 0,2 s de margen.
+  se ven; un mismo momento puede salir dos veces (en el gancho y en su sitio). Los textos, zooms, planos y gráficos que vayan
+  encima del gancho llevan "en_gancho": true (los cortes, no).
+  Los bordes, de palabras.txt, nunca calculados a ojo: empieza unos 0,08 s antes de la
+  primera palabra y acaba unos 0,12 s después del final de la última, sin llegar a la siguiente. Si dos palabras van pegadas, no cortes entre ellas.
 - encuadre: «entero» (se ve todo) o «llenar» (recorta los lados hasta llenar la pantalla).
 - planos: una imagen o otro momento del bruto que se ve MIENTRAS sigue la voz (la de «desde» a «hasta»). De 1,5 a 4 s.
 - tarjetas: «titulo», «dato» o «lista». Las listas ya ponen el número de cada punto: no lo escribas tú. Van en la parte de arriba: no las pongas a la vez que un texto de arriba ni tapando la cara.
@@ -317,6 +320,8 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
     td.mkdir(parents=True)
     (td / "transcripcion.txt").write_text(T.como_texto(palabras), encoding="utf-8")
     largo = formato == "largo"
+    pausas = M.silencios(bruto, h.ffmpeg)
+    (td / "palabras.txt").write_text(T.por_palabras(palabras, pausas), encoding="utf-8")
     hs = M.hojas(bruto, td, "bruto", h.ffmpeg, h.ffprobe, cada=2.0 if largo else 0.5, maximo=14 if largo else 6)
     rec = recursos_de(carpeta)
     for x in rec:   # las imágenes, también a la vista de Claude
@@ -343,6 +348,7 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
                 break   # ya hay un montaje entero: se entrega ese
             raise Parar("error", "El montador no ha dejado un plan que se pueda montar. " + getattr(_pedir, "ultimo", ""))
         plan = M.validar(plan, dur, largo)
+        M.ajustar_cortes(plan, palabras, dur, pausas)
         movs, sin = animar(h, td, plan, M.TAMANOS[formato], C.datos_de({}, estilo), _texto_hojas(hs, "del bruto"), paso)
         base = M.unir_cortes(bruto, plan, td / "base.mov", formato, td, h.ffmpeg) if plan["tintes"] or largo or plan["orden"] else None
         tin, hojas_tin, mal_tin = tintar(h, td, plan, formato, base, cfg, paso)

@@ -197,6 +197,20 @@ if shutil.which("ffmpeg"):
     col_ = ["azul" if px(x)[2] > 120 else "rojo" for x in (1, 3.5, 5, 7)]
     ok(col_ == ["azul", "rojo", "azul", "rojo"] and abs(M.duracion(fi_) - 8.5) < 0.15, f"monta en orden libre, con un plano de otro minuto encima de la voz y sus zooms ({col_}, {M.duracion(fi_):.2f} s)")
 
+pw_ = [{"t0": 1.0, "t1": 1.5, "w": "Solo"}, {"t0": 1.55, "t1": 2.2, "w": "paseos"}, {"t0": 2.3, "t1": 2.6, "w": "pero"}, {"t0": 4.0, "t1": 4.5, "w": "Luego"}]
+pj_ = M.validar({"cortes": [{"desde": 1.1, "hasta": 2.1}, {"desde": 4.2, "hasta": 6}]}, 10.0)
+mv_ = M.ajustar_cortes(pj_, pw_, 10.0)
+ok(mv_ == 3 and pj_["cortes"][0][0] <= 1.0 and 2.2 <= pj_["cortes"][0][1] < 2.3 and pj_["cortes"][1][0] <= 4.0, f"un corte a mitad de palabra va a su borde, sin comerse la «s» ni pisar la siguiente ({pj_['cortes']})")
+pj2_ = M.validar({"cortes": [{"desde": 0.9, "hasta": 2.25}]}, 10.0)
+ok(M.ajustar_cortes(pj2_, pw_, 10.0) == 0, "un corte que ya está en la pausa no se toca")
+pl_w = [{"t0": 1.0, "t1": 1.4, "w": "voy"}, {"t0": 1.4, "t1": 3.0, "w": "a"}, {"t0": 3.0, "t1": 3.5, "w": "montar"}]
+p3_ = M.validar({"orden": "libre", "cortes": [{"desde": 0.9, "hasta": 1.7}, {"desde": 2.8, "hasta": 4}]}, 10.0)
+p4_ = M.validar({"orden": "libre", "cortes": [{"desde": 0.9, "hasta": 2.1}, {"desde": 2.3, "hasta": 4}]}, 10.0)
+M.ajustar_cortes(p4_, pl_w, 10.0)
+ok(M.ajustar_cortes(p3_, pl_w, 10.0, [(1.65, 2.85)]) == 0 and p4_["cortes"][0][1] <= p4_["cortes"][1][0], "un corte en un silencio de verdad se respeta, y ninguna palabra puede salir dos veces")
+from estudio_editor import transcribir as TR  # noqa: E402
+ok("pero 2.30-2.60 · [SILENCIO 2.70-3.90] · Luego" in TR.por_palabras(pw_, [(2.7, 3.9)]), "el montador ve cada palabra con su tiempo y las pausas en su sitio")
+
 print("Arranque (solo el texto: no se instala nada)")
 pl = plistlib.loads(arranque.plist("/ruta/python3").encode())
 ok(pl["ProgramArguments"] == ["/ruta/python3", "-m", "estudio_editor", "bucle"] and pl["RunAtLoad"] and pl["KeepAlive"], "Mac: LaunchAgent que arranca al iniciar sesión y se reinicia si se cae")

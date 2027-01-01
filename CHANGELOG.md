@@ -1,5 +1,13 @@
 # Cambios
 
+## 01-01-2027 · Editor instalable 0.21.1: cortes exactos (la app sigue en la 0.28.0)
+
+En la prueba de un largo, las dos rondas de cambios fueron por cortes puestos a ojo: el montador solo tenía los tiempos por frases de unos 6 s.
+
+- El montador recibe el principio y el final de **cada palabra** y los silencios del bruto, medidos contra su propio volumen.
+- El programa lleva a su borde cualquier corte que caiga dentro de una palabra, antes de montar.
+- Menos rondas: menos gasto del plan de Claude de cada persona.
+
 ## 0.28.0 · 01-01-2027 · Editor instalable 0.21.0: vídeos largos como los de Moha, y cada vídeo con su título, su ficha y su vista previa
 
 Moha: «los videos largos que se editen como edito yo los largos también» y «que se renombren los reels o vídeos y se haga su ficha automáticamente que no salga lo de "reel sin título"».

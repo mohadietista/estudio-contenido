@@ -206,6 +206,48 @@ def remapear(palabras, cortes):
     return out
 
 
+def silencios(video, ffmpeg="ffmpeg"):
+    """Las pausas de verdad del bruto (0,3 s o más), medidas contra su propio volumen: el ruido de una cuadra no baja de -40 dB."""
+    r = correr([ffmpeg, "-hide_banner", "-nostats", "-i", video, "-vn", "-af", "volumedetect", "-f", "null", "-"], timeout=3600)
+    m = re.search(r"mean_volume: (-?[\d.]+) dB", r.stderr or "")
+    umbral = max(-50.0, min(-24.0, float(m.group(1)) - 12)) if m else -38.0
+    r = correr([ffmpeg, "-hide_banner", "-nostats", "-i", video, "-vn", "-af", f"silencedetect=n={umbral:.1f}dB:d=0.3", "-f", "null", "-"], timeout=3600)
+    return [(max(0.0, float(a)), float(b)) for a, b in re.findall(r"silence_start: (-?[\d.]+)[\s\S]*?silence_end: ([\d.]+)", r.stderr or "")]
+
+
+def ajustar_cortes(plan, palabras, dur, pausas=()):
+    """Ningún corte a mitad de palabra, lo diga quien lo diga: si cae dentro de una, se lleva a su borde más cercano, con un poco de aire y sin
+    llegar a pisar la palabra vecina. Un corte que cae en una pausa de verdad no se toca: la transcripción a veces alarga una palabra por encima
+    del silencio. Devuelve cuántos ha movido."""
+    ws = sorted((w for w in palabras if w["t1"] > w["t0"]), key=lambda w: w["t0"])
+    movidos = 0
+
+    def borde(t, es_final):
+        if any(p - 0.05 <= t <= q + 0.05 for p, q in pausas):
+            return t
+        for i, w in enumerate(ws):
+            if w["t0"] + 0.03 < t < w["t1"] - 0.03:
+                antes = ws[i - 1]["t1"] if i else 0.0
+                despues = ws[i + 1]["t0"] if i + 1 < len(ws) else dur
+                tras = min(w["t1"] + 0.12, max(w["t1"], despues - 0.02))
+                previo = max(w["t0"] - 0.08, min(w["t0"], antes + 0.02))
+                dentro = (t - w["t0"]) / (w["t1"] - w["t0"])
+                return (tras if dentro > 0.35 else previo) if es_final else (previo if dentro < 0.65 else tras)
+        return t
+    antes_ = [list(c) for c in plan["cortes"]]
+    for c in plan["cortes"]:
+        a, b = (round(x * 30) / 30 for x in (borde(c[0], False), min(dur, borde(c[1], True))))
+        if b - a >= 0.3:
+            movidos += (abs(a - c[0]) > 0.001) + (abs(b - c[1]) > 0.001)
+            c[0], c[1] = a, b
+    for i in range(len(antes_) - 1):   # dos trozos que iban seguidos no pueden acabar pisándose: la palabra se oiría dos veces
+        x, y = plan["cortes"][i], plan["cortes"][i + 1]
+        if antes_[i][1] <= antes_[i + 1][0] and y[0] < x[1] <= y[1]:
+            y[0] = x[1]
+    plan["cortes"] = [c for c in plan["cortes"] if c[1] - c[0] >= 0.1]
+    return movidos
+
+
 def en_montado(t, cortes, primero=False):
     """El segundo del vídeo montado que corresponde a un segundo del bruto. Si ese momento sale dos veces (en el gancho y en su sitio), el de su
     sitio, salvo `primero`. Si se ha cortado, el del trozo siguiente."""

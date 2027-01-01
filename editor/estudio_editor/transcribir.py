@@ -65,3 +65,10 @@ def como_texto(palabras, cada=6.0):
     if actual:
         lineas.append(f"[{t0:.1f}–{palabras[-1]['t1']:.1f}] {' '.join(actual)}")
     return "\n".join(lineas)
+
+
+def por_palabras(palabras, silencios=(), por_linea=12):
+    """Cada palabra con su principio y su final, y los silencios en su sitio: con esto el montador corta en la pausa exacta y no a ojo."""
+    cosas = [(w["t0"], f"{w['w']} {w['t0']:.2f}-{w['t1']:.2f}") for w in palabras] + [(a, f"[SILENCIO {a:.2f}-{b:.2f}]") for a, b in silencios]
+    cosas.sort(key=lambda x: x[0])
+    return "\n".join(" · ".join(x[1] for x in cosas[i:i + por_linea]) for i in range(0, len(cosas), por_linea))
