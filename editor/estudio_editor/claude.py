@@ -11,17 +11,29 @@ from .sistema import correr
 LIMITE = re.compile(r"(usage limit|limit reached|rate limit|límite de uso)", re.I)
 
 
+def _forma(ruta):
+    """Una ruta absoluta en la forma de las reglas de permisos de Claude Code: «//ruta». En Windows, la unidad va como «//c/…»:
+    con «//C:/…» la regla no se aplica, ni para permitir ni para prohibir (visto en el ordenador de Amal, 01-01-2027)."""
+    m = re.match(r"^([A-Za-z]):/*(.*)$", ruta)
+    return f"//{m.group(1).lower()}/{m.group(2)}" if m else "//" + ruta.lstrip("/")
+
+
 def _absoluta(p):
-    """Una ruta absoluta en la forma de las reglas de permisos de Claude Code («//ruta/**»), también en Windows (C:/…)."""
-    return "//" + Path(p).resolve().as_posix().lstrip("/")
+    return _forma(Path(p).resolve().as_posix())
+
+
+# En Windows, lo que guardan el navegador, las claves y las demás apps. No AppData entera: la carpeta de trabajo del editor está
+# dentro, y una prohibición gana siempre al permiso.
+APPDATA = ("Roaming", "LocalLow", "Local/Google", "Local/Microsoft", "Local/Packages", "Local/BraveSoftware", "Local/Mozilla", "Local/Programs", "Local/EstudioEditor/config.json")
 
 
 def comando(prompt, td, claude="claude", turnos=40):
     td_ = _absoluta(td)
-    permitidas = ["Read", "Grep", "Glob", f"Edit({td_}/**)"]   # Claude Code 2.1: «Edit(ruta)» cubre todas las formas de escribir un archivo (Write no se mira)
-    casa = Path.home().resolve().as_posix().lstrip("/")
-    prohibidas = ["Bash", "WebFetch", "WebSearch", "NotebookEdit", "Agent", "Task", f"Read(//{casa}/.config/**)", f"Read(//{casa}/.ssh/**)",
-                  "Read(**/.env)", "Read(**/.env.*)", f"Read(//{casa}/AppData/**)"]
+    # Leer, también SOLO en su carpeta: con «dontAsk», lo que no está permitido se niega. Las prohibidas son un segundo cerrojo.
+    permitidas = [f"Read({td_}/**)", f"Edit({td_}/**)"]   # Claude Code 2.1: «Edit(ruta)» cubre todas las formas de escribir un archivo (Write no se mira)
+    casa = _absoluta(Path.home())
+    prohibidas = ["Bash", "WebFetch", "WebSearch", "NotebookEdit", "Agent", "Task", f"Read({casa}/.config/**)", f"Read({casa}/.ssh/**)", f"Read({casa}/.claude/**)",
+                  "Read(**/.env)", "Read(**/.env.*)", *(f"Read({casa}/AppData/{x}{'' if '.' in x else '/**'})" for x in APPDATA)]
     return [claude, "-p", prompt, "--restricted", "--strict-mcp-config", "--permission-mode", "dontAsk", "--permission-prompts", "none",
             "--no-session-persistence", "--effort", "medium", "--max-turns", str(turnos), "--add-dir", str(Path(td).resolve()),
             "--allowedTools", *permitidas, "--disallowedTools", *prohibidas]

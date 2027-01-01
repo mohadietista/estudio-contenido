@@ -1,5 +1,16 @@
 # Cambios
 
+## 01-01-2027 · Editor instalable 0.15.1: los permisos de Claude en Windows (la app sigue en la 0.26.0)
+
+Lo encontró el Claude de Amal en la primera instalación real en Windows.
+
+**Arreglado**
+- **No podía escribir el plan:** las reglas salían como `//C:/Users/…` y Claude Code las espera como `//c/Users/…`. Por lo mismo, las prohibiciones de leer (`.ssh`, `.config`, `AppData`) no se aplicaban en Windows.
+- **Lectura, solo en su carpeta de trabajo.** Antes podía leer en todo el ordenador menos lo prohibido. Vale también para Mac.
+- **AppData:** se prohíbe lo sensible (navegadores, claves, otras apps), no entera, porque ahí está la carpeta de trabajo.
+
+**Cómo se actualiza:** volver a pasar el instalador; no pide código si ya está vinculado. Con el Control inteligente de aplicaciones encendido, Windows bloquea el `.bat` al abrirlo.
+
 ## 01-01-2027 · El transcriptor en Windows (solo el instalador; la app sigue en la 0.26.0)
 
 - **Fijada `av==19.0.2`:** el Control inteligente de aplicaciones de Windows bloqueó la 19.2.0, recién salida, en el ordenador de Amal. Con la 19.0.2 funciona sin quitar ninguna protección.

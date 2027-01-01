@@ -71,6 +71,7 @@ Con un Windows 10 u 11 **limpio** (sin Python, ffmpeg, Git ni Claude Code), y la
 - [ ] Doble clic: sale «Windows protegió su PC» → «Más información» → «Ejecutar de todas formas» (como dice la guía).
 - [ ] La ventana se ve con tildes y «·» bien (UTF-8) y no se cierra sola en ningún caso.
 - [ ] Paso 1-2: `uv` y Python 3.12 en `%LOCALAPPDATA%\EstudioEditor` (y nada en el PATH del sistema).
+- Visto el 01-01-2027: con el Control inteligente de aplicaciones, Windows bloquea también el `.bat` con doble clic. No se desactiva: lo pasa Claude Code desde el panel Terminal, como en la primera instalación.
 - Visto el 01-01-2027: el Control inteligente de aplicaciones bloquea las versiones muy recientes de `av`. Por eso va fijada (19.0.2).
 - [ ] Paso 3: `faster-whisper` y `keyring` (cuánto tarda: ____).
 - [ ] Paso 4: `static-ffmpeg` baja ffmpeg y ffprobe y arrancan.
