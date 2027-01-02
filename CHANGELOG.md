@@ -1,5 +1,9 @@
 # Cambios
 
+## 02-01-2027 · La orden `estudio` ya no baja todos los guiones (la app sigue en la 0.29.1)
+
+Moha: «Sí, búscalo», por el tráfico de Supabase. Para mirar una pieza, la orden bajaba las 312 con sus guiones (~250 KB). Una conversación que esperaba a que acabara una edición la lanzó unas 800 veces el 01-01: 205 MB, casi todo lo de la base ese día. Ahora busca con lo mínimo y baja entera solo la que toca.
+
 ## 02-01-2027 · Editor instalable 0.23.3: varias versiones de un vídeo (la app sigue en la 0.29.1)
 
 Del resumen del Claude de Amal, tras el primer reel montado con su montador desde ConteniOS (40 minutos, 7 vueltas).

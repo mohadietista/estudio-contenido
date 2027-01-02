@@ -39,6 +39,10 @@ CAMPOS = {"titulo": "titulo", "formato": "formato", "idea": "idea", "gancho": "g
 FASES_ANTES = ("idea", "guion", "por_grabar", "grabado")   # lo que se puede cambiar a mano: lo de antes de editar
 SELECT = "id,titulo,formato,fase,fecha,hora,canal_id,asignado_a,asignado_claude,editar,publicado_url,idea,guion_gancho,guion_desarrollo,guion_cta,indicaciones,borrado,creado,actualizado"
 
+# 02-01-2027 · lo justo para buscar y para listar. Con SELECT, cada orden bajaba los guiones de TODAS las piezas (~250 KB): otra
+# conversación esperando a que acabara una edición la lanzó 800 veces en un día, y eso fue casi todo el tráfico de la base.
+LIGERO = "id,titulo,formato,fase,fecha,hora,canal_id,asignado_a,asignado_claude"
+
 
 class Fallo(Exception):
     pass
@@ -73,7 +77,13 @@ def canal_de(sb, esp, texto):
 def buscar(sb, esp, clave):
     """Una pieza por su id (o el principio del id) o por una parte de su título. Si hay varias, falla y las enseña."""
     clave = str(clave).strip()
-    vivas = sb.consulta("piezas", f"select={SELECT}&espacio_id=eq.{esp}&borrado=is.null&limit=5000")
+    una = lambda i: sb.consulta("piezas", f"select={SELECT}&espacio_id=eq.{esp}&borrado=is.null&id=eq.{i}")   # noqa: E731
+    if re.fullmatch(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", clave.lower()):   # con el id entero, solo esa
+        ps = una(clave.lower())
+        if ps:
+            return ps[0]
+        raise Fallo(f"no hay ninguna pieza «{clave}»")
+    vivas = sb.consulta("piezas", f"select=id,titulo,fecha&espacio_id=eq.{esp}&borrado=is.null&limit=5000")
     hits = [p for p in vivas if p["id"] == clave] or [p for p in vivas if len(clave) >= 6 and p["id"].startswith(clave)]
     if not hits:
         n = T._norm(clave)
@@ -82,7 +92,10 @@ def buscar(sb, esp, clave):
         if not hits:
             raise Fallo(f"no hay ninguna pieza «{clave}»")
         raise Fallo("hay varias piezas así; usa el id:\n" + "\n".join(f"  {p['id'][:8]}  {p.get('fecha') or 'sin fecha'}  {p['titulo']}" for p in hits[:15]))
-    return hits[0]
+    ps = una(hits[0]["id"])
+    if not ps:
+        raise Fallo(f"no hay ninguna pieza «{clave}»")
+    return ps[0]
 
 
 def linea(p, cmap):
@@ -100,7 +113,7 @@ def aplicar(sb, esp, autor, acciones):
 # ------------------------------------------------------------------ órdenes
 def o_piezas(sb, a):
     esp, _ = contexto(sb)
-    q = f"select={SELECT}&espacio_id=eq.{esp}&borrado=is.null&order=fecha.asc.nullslast,hora.asc.nullslast&limit=5000"
+    q = f"select={SELECT if a.json else LIGERO}&espacio_id=eq.{esp}&borrado=is.null&order=fecha.asc.nullslast,hora.asc.nullslast&limit=5000"
     if a.desde:
         q += f"&fecha=gte.{T._fecha_ok(a.desde)}"
     if a.hasta:
