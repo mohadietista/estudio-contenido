@@ -304,6 +304,10 @@ class Editor:
     def vuelta(self, esperar=False):
         """Una vuelta. Devuelve lo que ha hecho (para las pruebas y la orden «vuelta»)."""
         hecho = {"latido": False, "recogidos": [], "editando": None}
+        nueva = configuracion()   # 0.23.3: lo que cambie «configurar» vale desde la vuelta siguiente, sin reiniciar
+        for k in ("mi_carpeta", "python_transcribir"):
+            if nueva.get(k):
+                self.cfg[k] = nueva[k]
         try:
             self.latido()
             hecho["latido"] = True

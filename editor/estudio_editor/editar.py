@@ -10,6 +10,7 @@ from . import ejemplos as EJ
 from . import graficos as G
 from . import metodo
 from . import montaje as M
+from . import propias as P
 from . import transcribir as T
 from .cliente import TokenNoVale
 from .drive import CARPETA
@@ -41,9 +42,14 @@ def dejar_en_drive(final, pieza, version, carpetas, carpeta):
     d.mkdir(exist_ok=True)
     destino = B.libre(d, f"{nombre} {version}.mp4")
     shutil.copy2(final, destino)
+    nuevos, otras = {destino}, P.otras_versiones(final)   # 0.23.3: la de Shorts, la de TikTok…, al lado
+    for o in otras:
+        x = B.libre(d, f"{destino.stem}{P.SEPARA}{o.stem.split(P.SEPARA)[-1]}{o.suffix}")
+        shutil.copy2(o, x)
+        nuevos.add(x)
     copias = list((carpeta / "salida").glob("*.mp4"))
     for v in d.glob("*.mp4"):
-        if v != destino and any(c != final and filecmp.cmp(c, v, shallow=False) for c in copias):
+        if v not in nuevos and any(c != final and c not in otras and filecmp.cmp(c, v, shallow=False) for c in copias):
             v.unlink()
     return destino
 
@@ -98,7 +104,7 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
         ensenar(final, "final")
         si_cancelada()
         en_drive = dejar_en_drive(final, pieza, version, carpetas, carpeta)
-        cliente.fin(pid, "hecho", f"El editado está en tu Drive, en «{en_drive.relative_to(carpetas['editados'].parent.parent).as_posix()}»." + (f" {pieza['aviso_montador']}" if pieza.get("aviso_montador") else ""), None, f"Editor automático ({version}) · {revision}")
+        cliente.fin(pid, "hecho", f"El editado está en tu Drive, en «{en_drive.relative_to(carpetas['editados'].parent.parent).as_posix()}»." + (" Al lado está también: " + ", ".join(f"«{x.stem.split(P.SEPARA)[-1]}»" for x in P.otras_versiones(final)) + "." if P.otras_versiones(final) else "") + (f" {pieza['aviso_montador']}" if pieza.get("aviso_montador") else ""), None, f"Editor automático ({version}) · {revision}")
         try:
             EJ.subir(cliente, final, carpeta / "ejemplo", h.ffmpeg, h.ffprobe, pieza=pid, titulo=pieza.get("titulo") or "", plan=M.leer_plan(carpeta / "direccion" / "ultimo_plan.json"))
         except Exception as e:   # noqa: BLE001  el vídeo ya está entregado

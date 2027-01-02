@@ -334,6 +334,7 @@ else:
                   "textos": [{"desde": 0.3, "hasta": 1.5, "texto": "Creatina", "posicion": "arriba"}], "zooms": [{"desde": 0.5, "hasta": 1.5, "escala": 1.2}], "planos": [{"desde": 2.0, "hasta": 2.6, "bruto_desde": 3.0}],
                   "tarjetas": [{"tipo": "dato", "desde": 4.0, "hasta": 5.5, "texto": "3 de 4", "detalle": "lo notan"}],
                   "graficos": [{"nombre": "Dato_1", "desde": 0.5, "hasta": 2.5, "encargo": "El dato, arriba", "momentos": [{"desde": 1.0, "texto": "3 de 4"}]}]}
+        PLAN_DOS = {**PLAN_F, "otros": [{"para": "Shorts", "cortes": [{"desde": 0.3, "hasta": 2.8}]}]}
         fases, aprobar_a = [], {"n": 2}
 
         def claude_falso(prompt, td_, claude=None, horas=1.0, esfuerzo="medium", leer=()):
@@ -350,7 +351,7 @@ else:
                     (td_ / "ordenes.json").write_text(json.dumps([{"herramienta": "reels_formato", "args": ["/etc/passwd"]}]))
                 elif turno_ == 1 or llamadas.get("indeciso"):
                     if llamadas.get("junto"):
-                        (td_ / "entrega.json").write_text(json.dumps({"video": "final.mp4", "como": "de una vez"}))
+                        (td_ / "entrega.json").write_text(json.dumps({"video": "final.mp4", "como": "de una vez", **({"otros": [{"video": "final.mp4", "para": "Shorts"}]} if llamadas.get("dos") else {})}))
                     (td_ / "config.json").write_text(json.dumps({"entrada": "bruto" + next(td_.glob("bruto.*")).suffix, "salida": "final.mp4", "subtitulos": [{"texto": "Hola", "amarillo": True}]}))
                     (td_ / "ordenes.json").write_text(json.dumps([{"herramienta": "reels_formato", "args": ["config.json"]}, {"herramienta": "ffprobe", "args": ["-v", "error", "final.mp4"]}]))
                 else:
@@ -366,7 +367,7 @@ else:
             elif prompt.startswith("Eres el MONTADOR"):
                 fases.append("montador")
                 llamadas["montador"] = prompt
-                (td_ / "plan.json").write_text(json.dumps(PLAN_F))
+                (td_ / "plan.json").write_text(json.dumps(PLAN_DOS if llamadas.get("dos_general") else PLAN_F))
             elif prompt.startswith("Eres el DIRECTOR de contenido y revisas"):
                 fases.append("revision")
                 llamadas["revisor"], llamadas["vio"] = prompt, sorted(x.name for x in td_.glob("montaje*_*.jpg"))
@@ -615,13 +616,32 @@ print("montado")
         fases.clear()
         ed.vuelta(esperar=True)
         ok(fases[:3] == ["director", "suyo", "revision"] and "montador" not in fases, f"con todo pedido de una vez, entrega sin más vueltas ({' → '.join(fases[:4])})")
+        # dos versiones: Instagram y Shorts
+        llamadas.update(turno=0, dos=True)
+        ed.cfg.pop("mi_carpeta")   # como si el programa llevara encendido desde antes de configurarla
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Dos despedidas"})
+        fases.clear()
+        ed.vuelta(esperar=True)
+        est_ = get(f"/_prueba/pieza/{g_['id']}")
+        hay_ = sorted(x.name for x in (rev / "App Dos · Galopar sin miedo").glob("*.mp4"))
+        ok(hay_ == [f"App Dos · Galopar sin miedo v{est_['pieza']['version_actual']} · Shorts.mp4", f"App Dos · Galopar sin miedo v{est_['pieza']['version_actual']}.mp4"] and "«Shorts»" in est_["pieza"]["editor_dudas"], f"dos versiones de un vídeo, juntas y con su nombre; las de antes se quitan ({hay_})")
+        ok("suyo" in fases and "otra versión, «Shorts»" in llamadas["revisor"] and "FORMATO.md" in llamadas["revisor"] and "-14 LUFS" in llamadas["revisor"], "la carpeta configurada vale sin reiniciar; el director revisa las dos y con los valores de su guía")
+        llamadas["dos"] = False
         llamadas.update(junto=False, turno=0, indeciso=True)
         post("/_prueba/corregir", {"pieza": g_["id"], "texto": "No te decides"})
         fases.clear()
         ed.vuelta(esperar=True)
         est_ = get(f"/_prueba/pieza/{g_['id']}")
+        ok([x.name for x in (rev / "App Dos · Galopar sin miedo").glob("* · Shorts.mp4")] == [], "y si la siguiente solo lleva una, la otra no se queda suelta")
         ok(fases.count("suyo") == 5 and "montador" not in fases and est_["pieza"]["fase"] == "para_revisar" and "Tu montador no ha podido" not in est_["pieza"]["editor_dudas"], "si se acaban las vueltas, entrega el último vídeo entero de su montador")
         llamadas["indeciso"] = False
+        # con el montador general también: dos despedidas, dos vídeos
+        llamadas.update(torpe=True, turno=0, dos_general=True)
+        post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Dos finales"})
+        ed.vuelta(esperar=True)
+        vs_ = sorted((rev / "App Dos · Galopar sin miedo").glob("*.mp4"))
+        ok(len(vs_) == 2 and vs_[0].name.endswith(" · Shorts.mp4") and abs(M.duracion(vs_[0]) - 2.5) < 0.4 and M.duracion(vs_[1]) > 3.5 and "DOS DESPEDIDAS" in llamadas["prompt"], f"y con el general, cada uno con su final ({[(x.name[-14:], round(M.duracion(x), 1)) for x in vs_]})")
+        llamadas.update(torpe=False, dos_general=False)
         # cancelar lo que ya ha empezado
         llamadas.update(torpe=False, turno=0, dormir=True)
         post("/_prueba/corregir", {"pieza": g_["id"], "texto": "Una más"})

@@ -1,5 +1,14 @@
 # Cambios
 
+## 02-01-2027 · Editor instalable 0.23.3: varias versiones de un vídeo (la app sigue en la 0.29.1)
+
+Del resumen del Claude de Amal, tras el primer reel montado con su montador desde ConteniOS (40 minutos, 7 vueltas).
+
+- **Varias versiones en una misma pieza** (Instagram con «siguiéndonos», Shorts con «suscribiéndote»): `entrega.json` admite «otros», hasta 3. Van juntas en su carpeta de la 2, con su nombre al final; el director las revisa todas y la pieza lo dice. La vista previa es la de la primera.
+- **Dos despedidas, dos vídeos, siempre** (Moha: «igual que deberia de hacer yo ella graba un video con dos cta diferentes, asi que saldrian dos videos»): también con el montador general, y en el ordenador de Moha, donde la de YouTube se hacía pero no llegaba a Drive (`… (YT).mp4`).
+- **`mi_carpeta` vale sin reiniciar:** se lee en cada vuelta. Antes, hasta reiniciar, se editaba con el montador general sin avisar.
+- **El director respeta su guía:** volumen, colores, letra y sonidos son los de su montador; ya no pide -14 LUFS si su guía dice otra cosa.
+
 ## 0.29.1 · 01-01-2027 · La barra de pasos del editor instalado, y menos vueltas con su montador (editor instalable 0.23.2)
 
 Moha, con una foto: «un reel de amal lleva 31 min editando y va por la fase 2». Iba por la 6.ª vuelta con su montador.

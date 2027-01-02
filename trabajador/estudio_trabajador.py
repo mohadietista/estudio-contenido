@@ -2112,6 +2112,30 @@ def _dentro(f, trabajo):
     return g if g.exists() else f
 
 
+# Moha, 19-12-2026: «grabar 2 tipos de CTA. Uno para Instagram y uno para YouTube […] para hacer como 2 versiones de vídeo diferente»; 02-01-2027: «asi que
+# saldrian dos videos».
+DOS_DESPEDIDAS = """
+## Dos despedidas, dos vídeos
+
+Si en el bruto Moha hace dos CTA para redes distintas (Instagram: que le sigan o que comenten; YouTube: que se suscriban), salen DOS vídeos con el mismo cuerpo y
+distinto final. El de Instagram, en `{local}`. El de YouTube, en `{otro}`, sin tarjeta ni mención de Instagram. Estos son los nombres que valen (en la skill, «(IG)» y
+«(YT)»): con otro nombre no llegan a Drive. El plan dice el final de cada uno, y el control de calidad y la revisión miran los dos. Nunca las dos CTA en el mismo vídeo.
+Si solo hay una, un vídeo, y se dice en NOTAS.md cuál falta: no se inventa.
+
+"""
+
+
+def quitar_viejas_yt(R_, base, final):
+    """Las «(YT)» de versiones anteriores de ESA pieza, como las demás (regla de Moha del 19-12-2026). Las de export/ se quedan."""
+    for x in R_.EDITADOS.glob("*(YT).mp4"):
+        v = R_.version_de(x.name.replace(" (YT).mp4", ".mp4"), base)
+        if v and x.name != final.name and v <= (R_.version_de(final.name.replace(" (YT).mp4", ".mp4"), base) or 1):
+            try:
+                x.unlink()
+            except OSError as e:
+                log(f"no pude quitar {x.name}: {e!r}")
+
+
 def editar_pieza(sb, p, probar=False):
     """Edita una pieza del Estudio igual que recoger_brutos.editar() edita una ficha de la Panel: mismos PROMPT, mismo
     director (esfuerzo alto) → montador (medio) → revisión del director (alto, hasta 2 rondas de cambios), mismas skills y
@@ -2153,6 +2177,9 @@ def editar_pieza(sb, p, probar=False):
     bruto = video if len(tomas) < 2 else (f"{len(tomas)} tomas del MISMO reel (Moha las subió juntas en una carpeta: hay que "
                                           f"juntarlas en un único reel): " + "; ".join(str(t) for t in tomas))
     prefacio = prefacio_edicion(trabajo, nota)   # 0.18.0: qué son órdenes y qué datos, y los límites de esta edición
+    otro = local.with_name(f"{salida} (YT).mp4")
+    if not largo:   # 02-01-2027: la regla era de la skill, pero a Drive solo llegaba una
+        prefacio += DOS_DESPEDIDAS.format(local=local, otro=otro)
     prompt = prefacio + (R_.PROMPT_LARGO if largo else R_.PROMPT).format(bruto=bruto, trabajo=trabajo, estilo=estilo, editados=R_.EDITADOS, salida=salida,
                                                                          nota=nota, directo=BUZON, local=local)
     extra = ""
@@ -2198,7 +2225,7 @@ def editar_pieza(sb, p, probar=False):
         extra = LEER_INVESTIGACION.format(inv=inv) + extra
     codigo, salida_txt = lanzar(prefacio + R_.PROMPT_DIRECTOR.format(extra=extra, **comun), "high", 1 if largo else 0.5, 200)
     plan = dirv / "PLAN.md"
-    veredicto, rev, ronda = None, None, 0
+    veredicto, rev, ronda, hay_otro = None, None, 0, False
     if cancelada(sb, p["id"]):
         raise Cancelada()
     if plan.exists() and not hay_preguntas():
@@ -2231,12 +2258,17 @@ def editar_pieza(sb, p, probar=False):
         if local.exists() and local.stat().st_mtime >= t0 - 60 and not hay_preguntas():
             R_.EDITADOS.mkdir(parents=True, exist_ok=True)
             shutil.copy(local, (carpeta_video(p, raiz=R_.EDITADOS) if largo else R_.EDITADOS) / f"{salida}.mp4")
+            if not largo and otro.exists() and otro.stat().st_mtime >= t0 - 60:
+                shutil.copy(otro, R_.EDITADOS / otro.name)
+                hay_otro = True
     elif not plan.exists() and not hay_preguntas():
         salida_txt = "el director no dejó el plan. " + (salida_txt or "")
     final = ((carpeta_video(p, crear=False, raiz=R_.EDITADOS) if largo else None) or R_.EDITADOS) / f"{salida}.mp4"
     if final.exists() and final.stat().st_mtime >= t0 - 60:
         url = R_.enlace_drive(final) or ""
         R_.borrar_viejas(base, final)
+        if hay_otro:   # si esta vez no la ha hecho, la de antes no se quita: es la única que hay
+            quitar_viejas_yt(R_, base, otro)
         for x in en_carpeta:   # la misma regla («eliminar el antiguo para no liarnos»), dentro de su carpeta
             if x != final and (R_.version_de(x.name, base) or 1) < (R_.version_de(final.name, base) or 1):
                 try:
@@ -2247,7 +2279,7 @@ def editar_pieza(sb, p, probar=False):
         rv = (" · el director lo aprobó" + (f" tras {ronda} ronda(s) de cambios" if ronda else "")) if veredicto == "aprobado" else \
              " · el director aún pedía cambios tras 2 rondas" if veredicto == "cambios" else ""
         if url.startswith("https://"):
-            sb.insertar("versiones", {"pieza_id": p["id"], "n": n, "url": url, "nota": f"Editor del Mac ({vn}){rv}"})
+            sb.insertar("versiones", {"pieza_id": p["id"], "n": n, "url": url, "nota": f"Editor del Mac ({vn}){rv}" + (f" · también la de YouTube: «{otro.name}»" if hay_otro else "")})
         sb.cambiar("piezas", {"editar": "hecho", "fase": "para_revisar", "version_actual": n, **({"editado_url": url} if url.startswith("https://") else {}),
                               "editor_dudas": "" if url.startswith("https://") else f"El editado está en «2 · Editados para revisar/{final.relative_to(R_.EDITADOS)}», pero Drive aún no me ha dado su enlace."}, id=p["id"])
         if corrs:

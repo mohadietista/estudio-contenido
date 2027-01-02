@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from . import montaje as M
+from .brutos import nombre_limpio
 from .sistema import ES_WINDOWS, correr
 
 NOMBRE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,39}$")
@@ -144,6 +145,8 @@ Además de las suyas, puedes pedir:
   "fotogramas": 15, "color": [220, 42, 40], "claves": [{{"n": 0, "poligonos": [[[0.1, 0.2], [0.3, 0.2], [0.2, 0.4]]], "quitar": []}}], "salida": "tinte.mov", "hoja": "tinte.jpg"}}; puntos de 0 a 1.
 Rutas: el bruto es {bruto}; lo demás, con su nombre, sin «..» ni rutas enteras, salvo las de su carpeta {base}.
 Comprueba lo que ha salido antes de darlo por bueno. Cuando el vídeo esté entero, escribe {td}/entrega.json: {{"video": "final.mp4", "como": "qué has hecho, en una frase"}}.
+Si ella quiere más de una versión del mismo vídeo (por ejemplo, otra despedida para Shorts), la primera va en "video" y las demás, hasta 3, en "otros":
+{{"video": "instagram.mp4", "como": "…", "otros": [{{"video": "shorts.mp4", "para": "Shorts"}}]}}. «para» es lo que sale en el nombre del archivo: corto y claro.
 
 VE DERECHO: cada vez que te llama son unos minutos. Lo normal son 2 vueltas, 3 si hay siluetas:
 - Si necesitas ver algo de cerca (una silueta), pide TODOS los fotogramas de una vez. Si no, no pidas nada: las hojas y palabras.txt ya están.
@@ -281,15 +284,27 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
     lista = "\n".join(f"- «{x['nombre']}»: {x['para'] or 'su montador'} Guía: {x['guia'].as_posix()}" for x in hs)
     sigue, ultimo, mejor = "", "no ha dejado nada", None
 
-    def entregar(v, como):
+    def entregar(v, como, otros=()):
         destino.parent.mkdir(parents=True, exist_ok=True)
+        for viejo in otras_versiones(destino):   # de una ronda anterior
+            viejo.unlink()
         shutil.copy2(v, destino)
+        for o in otros or ():
+            shutil.copy2(td / str(o["video"]), destino.with_name(f"{destino.stem}{SEPARA}{nombre_limpio(o['para'], 30)}{destino.suffix}"))
         return destino, " ".join(str(como or "").split())[:200]
 
     def mirar(e):
         """Por qué no vale la entrega, o None."""
-        n = str(e.get("video") or "")
-        return _vale_arg(n, base, td) or (None if n and (td / n).is_file() else "ese vídeo no existe") or _entero(td / n, formato, h)
+        uno = lambda n: _vale_arg(n, base, td) or (None if n and (td / n).is_file() else "ese vídeo no existe") or _entero(td / n, formato, h)   # noqa: E731
+        otros = e.get("otros") or []
+        if not isinstance(otros, list) or len(otros) > 3 or not all(isinstance(o, dict) and nombre_limpio(str(o.get("para") or ""), 30).strip() for o in otros):
+            return "«otros» tiene que ser una lista de hasta 3, cada uno con «video» y «para»"
+        if len({nombre_limpio(o["para"], 30).lower() for o in otros}) != len(otros):
+            return "en «otros» hay dos con el mismo «para»"
+        no = uno(str(e.get("video") or ""))
+        for o in otros:
+            no = no or ((lambda m: f"{o.get('para')}: {m}" if m else None)(uno(str(o.get("video") or ""))))
+        return no
     for turno in range(1, TURNOS + 1):
         for n in ("ordenes.json", "entrega.json"):
             (td / n).unlink(missing_ok=True)
@@ -300,7 +315,7 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
         if e and not (td / "ordenes.json").exists():
             no = mirar(e)
             if not no:
-                return entregar(td / str(e["video"]), e.get("como"))
+                return entregar(td / str(e["video"]), e.get("como"), e.get("otros"))
             ultimo = f"la entrega no vale: {no}"
             sigue = f"\n\nTURNO {turno + 1} de {TURNOS}. {ultimo}. Arréglalo."
             continue
@@ -331,7 +346,7 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
         if e and bien:   # lo ha dejado todo pedido y ha salido: no hace falta volver a llamarle
             no = mirar(e)
             if not no:
-                return entregar(td / str(e["video"]), e.get("como"))
+                return entregar(td / str(e["video"]), e.get("como"), e.get("otros"))
             ultimo = f"la entrega no vale: {no}"
             dicho.append(f"## entrega\nFALLA\n{no}")
         hojas = []
@@ -347,6 +362,14 @@ def montar(hs, pedir, comun, ronda, bruto, td, destino, formato, h, cfg, paso, r
         registro(f"montador propio: se queda con {mejor.name}, el último vídeo entero")
         return entregar(mejor, "el último que salió entero")
     return None, ultimo
+
+
+SEPARA = " · "
+
+
+def otras_versiones(final):
+    """Las demás versiones de ese vídeo («… v2 · Shorts.mp4»), por nombre."""
+    return sorted(x for x in final.parent.iterdir() if x.suffix == final.suffix and x.name.startswith(final.stem + SEPARA)) if final.parent.is_dir() else []
 
 
 def _entero(v, formato, h):

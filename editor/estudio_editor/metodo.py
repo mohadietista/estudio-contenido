@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import claude as C
 from . import graficos as G
+from . import brutos as B
 from . import montaje as M
 from . import propias as P
 from . import transcribir as T
@@ -29,8 +30,13 @@ Material, en {td}:
 - palabras.txt: cada palabra con su principio y su final exactos, y las pausas como [SILENCIO desde-hasta]. Para decidir cada corte, mira aquí.
 - {hojas}
 - {recursos}
-{datos}{largo}
+{datos}{largo}{dos}
 """
+DOS = """
+
+DOS DESPEDIDAS: si en el bruto se despide dos veces para redes distintas («síguenos» o «siguiéndonos» para Instagram y TikTok; «suscríbete» o «suscribiéndote» para
+YouTube), son DOS VÍDEOS: todo igual y, al final, una despedida en cada uno. El primero, el de Instagram y TikTok; el otro, «Shorts». Nunca las dos en el mismo vídeo ni
+una perdida. Si solo hay una, un vídeo: no inventes la otra. Que repita la misma despedida es una toma repetida, no otra versión."""
 LARGO = """
 
 ES UN VÍDEO LARGO DE YOUTUBE. Además de lo anterior (es como edita Moha los suyos):
@@ -80,7 +86,10 @@ Escribe {td}/plan.json con este formato (JSON válido, sin comentarios). TODOS l
   "zooms": [{{"desde": 2.0, "hasta": 4.0, "escala": 1.12, "x": 0.5, "y": 0.4}}],
   "planos": [{{"desde": 8.0, "hasta": 10.5, "bruto_desde": 33.0}}, {{"desde": 15.0, "hasta": 17.0, "imagen": "foto.jpg"}}],
   "musica": {{"archivo": "musica.mp3", "volumen": -24}},
+  "otros": [{{"para": "Shorts", "cortes": [{{"desde": 0.0, "hasta": 11.0}}, {{"desde": 14.0, "hasta": 16.0}}]}}],
   "titulo": "Título para el archivo"}}
+- otros: solo si hay dos despedidas. Las demás versiones del vídeo, con TODOS sus cortes de principio a fin; lo que va encima (textos, zooms, gráficos…) es lo mismo en
+  todas y se ve donde siga su momento del bruto. Si no, no lo pongas.
 - cortes: los trozos que SE QUEDAN, en orden y sin solaparse. Solo si el plan pide «orden libre», añade "orden": "libre" y ponlos en el orden en que
   se ven; un mismo momento puede salir dos veces (en el gancho y en su sitio). Los textos, zooms, planos y gráficos que vayan
   encima del gancho llevan "en_gancho": true (los cortes, no).
@@ -144,6 +153,7 @@ Medidas: {medidas}
 {datos}
 Comprueba, mirando TODAS las hojas:
 - El gancho engancha en 2 s, la historia se entiende y avanza, nada sobra ni falta, y cierra bien.
+- Una sola despedida en cada vídeo. Si en el bruto había dos, para redes distintas, tienen que haber salido dos vídeos.
 - Sigue el plan y cumple su lista de comprobación. Si es una corrección, están hechas TODAS.
 - Cortes: sin palabras partidas, frases a medias, repeticiones ni silencios largos.
 - Textos, tarjetas y subtítulos: sin erratas, se leen a tiempo, no tapan la cara ni se pisan. Planos en su sitio.
@@ -347,7 +357,7 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
             if x.is_file() and x.suffix.lower() in (".json", ".txt", ".md", ".ass", ".srt", ".html") and x.stat().st_size < 2e6:
                 shutil.copy2(x, td / "anterior" / x.name)
         mas += f"\n\nEs una CORRECCIÓN. Los archivos con los que se montó la versión que vio (configuración, órdenes, plan) están en {td.resolve().as_posix()}/anterior: parte de ellos. Los minutos de sus correcciones son del vídeo montado."
-    comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos + mas, largo=LARGO if largo else "",
+    comun_ = dict(td=td.resolve().as_posix(), titulo=str(pieza.get("titulo") or "")[:200], version=version, duracion=dur, formato_txt=C.formato_txt(pieza), datos=datos + mas, largo=LARGO if largo else "", dos="" if largo else DOS,
                   hojas=_texto_hojas(hs, "del bruto"), recursos=("Recursos que puedes usar: " + C.ajeno("archivos", "\n".join(rec), 3000)) if rec else "Recursos: ninguno (ni imágenes ni música).")
     comun, r = COMUN.format(**comun_), comun_["td"]
     paso("Dirección: plan del vídeo")
@@ -389,6 +399,7 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
                 if final:
                     break   # ya hay un montaje entero: se entrega ese
                 raise Parar("error", "El montador no ha dejado un plan que se pueda montar. " + getattr(_pedir, "ultimo", ""))
+            crudo = plan
             plan = M.validar(plan, dur, largo)
             M.ajustar_cortes(plan, palabras, dur, pausas)
             movs, sin = animar(h, td, plan, M.TAMANOS[formato], C.datos_de({}, estilo), _texto_hojas(hs, "del bruto"), paso)
@@ -397,6 +408,19 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
             sin += [f"silueta {x}: no ha salido" for x in mal_tin]
             paso("Montando")
             final = M.montar(bruto, plan, palabras, destino, formato, td, h.ffmpeg, carpeta / "recursos", movs, base, tin)
+            for viejo in P.otras_versiones(final):
+                viejo.unlink()
+            for i, o in enumerate((crudo.get("otros") or [])[:3] if isinstance(crudo.get("otros"), list) else [], 1):   # 0.23.3: la otra despedida
+                try:
+                    p2, t2 = M.validar({**crudo, "cortes": o["cortes"]}, dur, largo), td / f"otro{i}"
+                    shutil.rmtree(t2, ignore_errors=True)
+                    t2.mkdir()
+                    M.ajustar_cortes(p2, palabras, dur, pausas)
+                    b2 = M.unir_cortes(bruto, p2, t2 / "base.mov", formato, t2, h.ffmpeg) if p2["tintes"] or p2["orden"] else None
+                    M.montar(bruto, p2, palabras, final.with_name(f"{final.stem}{P.SEPARA}{B.nombre_limpio(o['para'], 30)}{final.suffix}"), formato, t2, h.ffmpeg, carpeta / "recursos", movs, b2, tin)
+                except (KeyError, TypeError, ValueError, RuntimeError, M.PlanNoVale) as e:
+                    sin.append(f"la otra versión ({i}) no ha salido: {str(e)[:200]}")
+                    registro(sin[-1])
             guardado.write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
         if n == 1:
             ensenar(final, "montaje")
@@ -404,10 +428,19 @@ def editar(pieza, estilo, bruto, palabras, dur, clips, carpeta, version, formato
         escucha = td / f"escucha_{n}"
         escucha.mkdir()
         (td / f"montaje_{n}.txt").write_text(T.como_texto(h.transcribir(final, escucha, cfg, h.ffmpeg)), encoding="utf-8")
+        aparte = ""
+        if suyas:   # 0.23.3: las demás versiones, y los valores de su guía en vez de los generales
+            aparte = ("\nLo ha montado SU montador. El volumen, los colores, la letra y los sonidos son los que dice su guía (" + ", ".join(x["guia"].as_posix() for x in suyas)
+                      + "): míralos ahí y no pidas cambiarlos por los generales, tampoco los -14 LUFS.")
+        for i, o in enumerate(P.otras_versiones(final), 1):
+            (escucha / f"o{i}").mkdir()
+            (td / f"montaje_{n}_otro{i}.txt").write_text(T.como_texto(h.transcribir(o, escucha / f"o{i}", cfg, h.ffmpeg)), encoding="utf-8")
+            ho = M.hojas(o, td, f"montaje{n}_otro{i}", h.ffmpeg, h.ffprobe, cada=2.0 if largo else 0.5, maximo=8)
+            aparte += f"\nHay otra versión, «{o.stem.split(P.SEPARA)[-1]}» ({M.duracion(o, h.ffprobe):.1f} s): {_texto_hojas(ho, 'de esa versión')}; lo que se oye: {r}/montaje_{n}_otro{i}.txt. Revisa las dos, sobre todo el final: una despedida en cada una, la suya."
         hm = M.hojas(final, td, f"montaje{n}", h.ffmpeg, h.ffprobe, cada=2.0 if largo else 0.5, maximo=16 if largo else 8)
         antes = f" Tu revisión anterior: {r}/{rev}." if rev else ""
         rev = f"REVISION_{n}.md"
-        if not _pedir(h, REVISOR.format(td=r, n=n, previa=antes, hojas=_texto_hojas(hm, "del montaje") + (". Las siluetas pintadas, de cerca (mira que no se salgan ni dejen trozos sin pintar): " + ", ".join(hojas_tin) if hojas_tin else ""), medidas=json.dumps({**M.medir(final, h.ffmpeg, h.ffprobe), **({"no_ha_salido": sin} if sin else {})}, ensure_ascii=False), datos=datos), td, rev, "high"):
+        if not _pedir(h, REVISOR.format(td=r, n=n, previa=antes, hojas=_texto_hojas(hm, "del montaje") + (". Las siluetas pintadas, de cerca (mira que no se salgan ni dejen trozos sin pintar): " + ", ".join(hojas_tin) if hojas_tin else ""), medidas=json.dumps({**M.medir(final, h.ffmpeg, h.ffprobe), **({"no_ha_salido": sin} if sin else {})}, ensure_ascii=False), datos=datos + aparte), td, rev, "high"):
             veredicto = None
             break
         veredicto = "aprobado" if (td / rev).read_text(encoding="utf-8").lstrip("\ufeff \n#*").upper().startswith("VEREDICTO: APROBADO") else "cambios"

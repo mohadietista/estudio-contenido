@@ -134,6 +134,10 @@ class Carpetas:
         for x in (self.de_la_4(p, otras), self.ids().get(ident) if ident else None):
             if x is not None and x not in cosas and x.exists():
                 cosas.append(x)
+        for x in [x for x in cosas if x.is_file()]:   # la otra despedida (02-01-2027): «… (YT).mp4» va con su vídeo
+            y = next((h for h in _hijos(x.parent) if nfc(h.name) == nfc(f"{x.stem} (YT){x.suffix}")), None)
+            if y:
+                cosas.append(y)
         if not cosas:
             return None, False
         if not all(_en_reposo(x) for x in cosas):

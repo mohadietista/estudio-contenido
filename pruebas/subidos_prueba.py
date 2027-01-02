@@ -182,5 +182,12 @@ ok(T.cambios_de_publicadas({**base, "subido": []}, r).get("subido") == ["shorts"
 ok("subido" not in T.cambios_de_publicadas({**base, "fase": "publicado", "subido": []}, r), "una ya publicada a mano no se queda a medias")
 ok("subido" not in T.cambios_de_publicadas(base, r), "sin la parte 27, no escribe «subido»")
 shutil.rmtree(tmp)
+# 02-01-2027 · dos despedidas, dos vídeos: la de YouTube va con la suya
+deja(DOS / "Estudio - Dos finales v2.mp4", "ig", "idD2000000")
+deja(DOS / "Estudio - Dos finales v2 (YT).mp4", "yt")
+deja(DOS / "Estudio - Otra cosa (YT).mp4", "otra")
+pieza("D2", "Dos finales", editado_url=url("idD2000000"), fase="publicado", subido=["instagram", "shorts"])
+pasa()
+ok(len(list((D / "5 · Subidos").rglob("Estudio - Dos finales v2*.mp4"))) == 2 and not list(DOS.glob("Estudio - Dos finales*")) and (DOS / "Estudio - Otra cosa (YT).mp4").exists(), "las dos versiones de un vídeo se archivan juntas; las de otros no se tocan")
 print(f"\n{n - fallos}/{n} comprobaciones bien" + (f", {fallos} FALLAN" if fallos else ""))
 sys.exit(bool(fallos))
