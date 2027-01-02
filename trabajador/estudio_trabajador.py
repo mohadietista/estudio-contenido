@@ -2278,8 +2278,9 @@ def editar_pieza(sb, p, probar=False):
         n = ultima + 1   # la misma que el nombre del archivo y la carpeta de dirección (vN)
         rv = (" · el director lo aprobó" + (f" tras {ronda} ronda(s) de cambios" if ronda else "")) if veredicto == "aprobado" else \
              " · el director aún pedía cambios tras 2 rondas" if veredicto == "cambios" else ""
+        url_otro = (R_.enlace_drive(R_.EDITADOS / otro.name) or "") if hay_otro else ""
         if url.startswith("https://"):
-            sb.insertar("versiones", {"pieza_id": p["id"], "n": n, "url": url, "nota": f"Editor del Mac ({vn}){rv}" + (f" · también la de YouTube: «{otro.name}»" if hay_otro else "")})
+            sb.insertar("versiones", {**({"otros": [{"para": "YouTube", "url": url_otro}]} if url_otro.startswith("https://drive.google.com/file/") else {}), "pieza_id": p["id"], "n": n, "url": url, "nota": f"Editor del Mac ({vn}){rv}" + (f" · también la de YouTube: «{otro.name}»" if hay_otro else "")})
         sb.cambiar("piezas", {"editar": "hecho", "fase": "para_revisar", "version_actual": n, **({"editado_url": url} if url.startswith("https://") else {}),
                               "editor_dudas": "" if url.startswith("https://") else f"El editado está en «2 · Editados para revisar/{final.relative_to(R_.EDITADOS)}», pero Drive aún no me ha dado su enlace."}, id=p["id"])
         if corrs:

@@ -10,6 +10,7 @@ from pathlib import Path
 from . import brutos as B
 from . import drive as D
 from . import estilos as ES
+from . import enlaces as EN
 from . import ficha as FI
 from . import llavero
 from . import montaje as M
@@ -50,6 +51,7 @@ class Editor:
         self.ultimo_latido = self.ultimo_estilo = 0.0
         self.hilo = None
         self.hilo_ficha = None
+        self.enlaces = EN.Enlaces(self.dir, self.cliente, self.log)
         self.editando, self.corte = None, threading.Event()   # la pieza que se está editando, y el aviso de que la han cancelado
         self.previas = set()   # las que ya han subido su vista previa: un segundo intento de la ficha no la sube otra vez
         self.nombres = []   # (pieza, título nuevo): los renombra la vuelta, que es quien lleva la cuenta de lo que hay en Brutos
@@ -98,6 +100,9 @@ class Editor:
         carpeta = B.llevar_carpeta(x, pid, self.trabajo, carpetas["usados"]) if x.is_dir() else B.llevar(x, pid, self.trabajo, carpetas["usados"])[0]
         self.cliente.recoger(pid, carpeta)
         self.log(f"Recogido «{x.name}»")
+        o = self.trabajo / pid / "original.txt"
+        if o.is_file():
+            self.enlaces.apuntar(pid, bruto=o.read_text(encoding="utf-8").strip())
         return carpeta
 
     def recoger_unica(self, carpetas):
@@ -141,6 +146,7 @@ class Editor:
                     self.avisar(f"«{x.name}» no ha podido salir en ConteniOS: {e}")
                     continue
                 self.log(f"«{x.name}» ya está en ConteniOS")
+                self.enlaces.apuntar(r["pieza"], bruto=x)
                 escribir_json(archivo, reg)
             en_cola = any(p["id"] == r["pieza"] for p in cola)
             quieta = not x.is_dir() or time.time() - self.estado_carpetas[x.name][1] >= B.QUIETO_CARPETA
@@ -258,6 +264,7 @@ class Editor:
                     destino = D.libre(x.parent, B.nombre_limpio(titulo) + ("" if x.is_dir() else x.suffix))
                     x.rename(destino)
                     o.write_text(str(destino), encoding="utf-8")
+                    self.enlaces.apuntar(pid, bruto=destino)   # si se buscaba por su nombre, ahora es otro
             except OSError as e:   # abierto o sincronizándose: se queda con su nombre, no pasa nada
                 self.log(f"No he podido renombrar el vídeo de «{titulo}»: {e}")
 
@@ -281,7 +288,7 @@ class Editor:
             self.editando = p["id"]
             cortable(self.corte)
             try:
-                res = editar(self.cliente, p, self.cfg, carpetas, self.trabajo, self.h, self.log)
+                res = editar(self.cliente, p, self.cfg, carpetas, self.trabajo, self.h, self.log, self.enlaces.apuntar)
             finally:
                 cortable(None)
                 self.editando = None
@@ -318,6 +325,8 @@ class Editor:
                 hecho["ficha"] = self.fichas(esperar)
                 if esperar:
                     self._renombrar(carpetas)
+                self.enlaces.de_antes(self.trabajo, carpetas["brutos"].parent)
+            self.enlaces.vuelta()
             if self.editando and not self.corte.is_set() and not self.cliente.sigue(self.editando):
                 self.corte.set()   # cancelada en la app: se para lo que esté haciendo
             if not (self.hilo and self.hilo.is_alive()):

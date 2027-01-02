@@ -14,6 +14,7 @@
 Para el instalador (0.15.0):
   drives      las carpetas de Google Drive de este ordenador, una por línea
   instalado   sale con 0 si este ordenador ya está vinculado (configuración y token), con 1 si no
+  enlace RUTA  el enlace de Drive de un archivo, y si es el directo o una búsqueda
   montadores  las herramientas de montaje que tienes registradas en tu carpeta, y si valen
   configurar  [--mi-carpeta RUTA] [--ffmpeg RUTA] [--ffprobe RUTA] [--python-transcribir RUTA]  cambia eso sin volver a vincular
   arrancar    vuelve a dejar el arranque puesto y arranca el programa nuevo (tras actualizarlo)
@@ -22,7 +23,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import VERSION, arranque, drive, ejemplos, estilos, llavero, montaje, propias, transcribir
+from . import VERSION, arranque, drive, ejemplos, enlaces, estilos, llavero, montaje, propias, transcribir
 from .bucle import Editor, configuracion
 from .cliente import URL_FUNCION, Cliente, ErrorEstudio
 from .sistema import carpeta_propia, carpeta_registros, escribir_json, nombre_ordenador, nombre_sistema
@@ -80,6 +81,8 @@ def main(argv=None, salida=print):
     c.add_argument("--python-transcribir", dest="python_transcribir")
     c.add_argument("--mi-carpeta", dest="mi_carpeta")
     sub.add_parser("montadores")
+    en = sub.add_parser("enlace")
+    en.add_argument("ruta")
     es = sub.add_parser("estilos")
     es.add_argument("carpeta")
     es.add_argument("--formato", choices=("vertical", "largo"), default="vertical")
@@ -167,6 +170,11 @@ def main(argv=None, salida=print):
         if not bien and not mal:
             salida("No hay ningún montador registrado: se usa el general.")
         return 1 if mal else 0
+    if a.orden == "enlace":
+        e, ya = enlaces.enlace(a.ruta)
+        salida(e)
+        salida("Es el enlace directo." if ya else "Es una búsqueda: Drive no dice aquí el identificador de ese archivo (¿ha terminado de subir?).")
+        return 0 if ya else 1
     if a.orden == "drives":
         for r in drive.buscar():
             salida(str(r))

@@ -54,7 +54,7 @@ def dejar_en_drive(final, pieza, version, carpetas, carpeta):
     return destino
 
 
-def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
+def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print, enlazar=None):
     """Devuelve hecho, dudas, espera o error. `trabajo` es la carpeta de trabajo de este programa: el bruto tiene que estar
     dentro (lo que diga la pieza de otra cosa, no se toca)."""
     h = h or Herramientas()
@@ -105,6 +105,8 @@ def editar(cliente, pieza, cfg, carpetas, trabajo, h=None, registro=print):
         si_cancelada()
         en_drive = dejar_en_drive(final, pieza, version, carpetas, carpeta)
         cliente.fin(pid, "hecho", f"El editado está en tu Drive, en «{en_drive.relative_to(carpetas['editados'].parent.parent).as_posix()}»." + (" Al lado está también: " + ", ".join(f"«{x.stem.split(P.SEPARA)[-1]}»" for x in P.otras_versiones(final)) + "." if P.otras_versiones(final) else "") + (f" {pieza['aviso_montador']}" if pieza.get("aviso_montador") else ""), None, f"Editor automático ({version}) · {revision}")
+        if enlazar:   # 0.24.0: «Ver en Drive» y «Descargar» en la app
+            enlazar(pid, editado=en_drive, otros=[(x.stem.split(P.SEPARA)[-1], x) for x in P.otras_versiones(en_drive)])
         try:
             EJ.subir(cliente, final, carpeta / "ejemplo", h.ffmpeg, h.ffprobe, pieza=pid, titulo=pieza.get("titulo") or "", plan=M.leer_plan(carpeta / "direccion" / "ultimo_plan.json"))
         except Exception as e:   # noqa: BLE001  el vídeo ya está entregado

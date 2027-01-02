@@ -7,7 +7,7 @@
 // parte 17 que comprueba la huella del token y que la pieza está encargada a SU editor (o es de un espacio suyo).
 // La función no guarda ni enseña el token en ningún registro.
 
-export const VERSION_EDITOR_FUNCION = '0.23.0';
+export const VERSION_EDITOR_FUNCION = '0.24.0';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^ested_[0-9a-f]{64}$/;
 const SISTEMAS = ['mac', 'windows', 'linux'];
@@ -38,6 +38,12 @@ export const ACCIONES = {
     const url = texto(a.url, 2000, 'url', { opcional: true });
     if (url && !/^https:\/\//i.test(url)) throw new Mal('El enlace del editado tiene que empezar por https://');
     return ['editor_fin', { p_pieza: pieza(a.pieza), p_resultado: a.resultado, p_dudas: texto(a.dudas, 4000, 'dudas', { opcional: true }) || '', p_url: url, p_nota: texto(a.nota, 300, 'nota', { opcional: true }) || '' }];
+  },
+  // parte 35: los enlaces de Drive, cuando Drive ya los sabe
+  enlaces: a => {
+    if (a.otros != null && (!Array.isArray(a.otros) || a.otros.length > 3)) throw new Mal('«otros» no vale.');
+    return ['editor_enlaces', { p_pieza: pieza(a.pieza), p_bruto: texto(a.bruto, 1000, 'bruto', { opcional: true }) || null, p_editado: texto(a.editado, 1000, 'editado', { opcional: true }) || null,
+      p_otros: (a.otros || []).map(x => ({ para: texto(x && x.para, 40, 'para'), url: texto(x && x.url, 1000, 'url') })) }];
   },
   sigue: a => ['editor_sigue', { p_pieza: pieza(a.pieza) }],   // parte 34: ¿la han cancelado?
   previa: a => ['editor_previa', { p_pieza: pieza(a.pieza) }],

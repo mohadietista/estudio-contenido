@@ -84,6 +84,9 @@ class Cliente:
         except ErrorEstudio:
             return True
 
+    def enlaces(self, pieza, bruto=None, editado=None, otros=()):
+        return self._pedir({"accion": "enlaces", "pieza": pieza, "bruto": bruto, "editado": editado, "otros": list(otros)})
+
     def paso(self, pieza, texto):
         return self._pedir({"accion": "paso", "pieza": pieza, "texto": str(texto)[:300]})
 

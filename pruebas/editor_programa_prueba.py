@@ -670,6 +670,34 @@ print("montado")
         otro_ = {"nombre": "Uno nuevo", "clave": "uno-nuevo", "montaje": tras_["secciones"]["montaje"]}
         ok([x["nombre"] for x in P_.para(ed.cfg, "vertical", otro_)] == ["reels_formato"] and P_.para(ed.cfg, "vertical", {**otro_, "montaje": "- Cortes"}) == [] and P_.para(ed.cfg, "largo", otro_) == [],
            "un estilo nuevo que pide su montador lo usa, sin tocar herramienta.json; los demás, el general")
+        # 0.24.0: los enlaces de Drive
+        from estudio_editor import enlaces as EN_
+        pz_ = lambda: next(x for x in get(f"/_prueba/piezas/{propio['espacio']}") if x["id"] == g_["id"])   # noqa: E731
+        vs_ = lambda: get(f"/_prueba/versiones/{g_['id']}")   # noqa: E731
+        ids_, real_ = {}, EN_.id_drive
+        EN_.id_drive = lambda ruta: ids_.get(Path(ruta).name, "")
+        ed.enlaces.ultima = 0
+        ed.enlaces.vuelta(time.time())
+        ok(not pz_()["editado_url"], "recién entregado y sin subir, aún no manda nada")
+        ed.enlaces.ultima = 0
+        ed.enlaces.vuelta(time.time() + 400)
+        ok(pz_()["editado_url"].startswith("https://drive.google.com/drive/search?q=%22App%20Dos") and pz_()["bruto_url"].startswith("https://drive.google.com/drive/"), "si Drive no da el identificador, un enlace que lo busca por su nombre")
+        for f_ in (rev / "App Dos · Galopar sin miedo").glob("*.mp4"):
+            ids_[f_.name] = ("S" if "Shorts" in f_.name else "E") * 33
+        ids_[Path((tmp / "app" / "trabajo" / g_["id"] / "original.txt").read_text()).name] = "B" * 33
+        ed.enlaces.ultima = 0
+        ed.enlaces.vuelta(time.time() + 500)
+        ok(pz_()["editado_url"] == f"https://drive.google.com/file/d/{'E' * 33}/view" and "B" * 33 in pz_()["bruto_url"], "cuando lo sabe, pone el de verdad en el editado y en el bruto")
+        ok(vs_()[-1]["otros"] == [{"para": "Shorts", "url": f"https://drive.google.com/file/d/{'S' * 33}/view"}] and vs_()[-1]["n"] == pz_()["version_actual"], "y el de la otra versión, aparte")
+        ok(g_["id"] not in (json.loads((ed.dir / "enlaces.json").read_text())), "y deja de mirarlo")
+        post("/_prueba/url_a_mano", {"pieza": g_["id"], "url": "https://drive.google.com/file/d/DE_ELLA_0000000000000/view"})
+        (ed.dir / "enlaces-antiguos.ok").unlink()
+        ed.enlaces.de_antes(ed.trabajo, uni)
+        ed.enlaces.ultima = 0
+        ed.enlaces.vuelta(time.time() + 600)
+        ok("DE_ELLA" in pz_()["bruto_url"], "un enlace que puso la persona no se cambia")
+        EN_.id_drive = real_
+        ok(EN_.VALE.match("1AbC-dEf_GhIjKlMnOpQrStUvWxYz012345") and not EN_.VALE.match("corto") and not EN_.VALE.match("a b" * 10), "solo vale algo que parezca un identificador de Drive")
         # quitar el ordenador en la app
         post("/_prueba/quitar", {})
         ed.ultimo_latido = 0

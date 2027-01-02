@@ -1,11 +1,11 @@
 // ConteniOS (antes «Estudio de contenido») · interfaz. Una sola app para todos los roles: lo que se ve depende del rol en el espacio.
-import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.29.1';
-import { ico, redIco } from './iconos.js?v=0.29.1';
-import { crearBorradores, igual } from './borradores.js?v=0.29.1';
-import { crearMemoria } from './memoria.js?v=0.29.1';
-import { repintar, soltarHtml } from './repintar.js?v=0.29.1';
+import { crearDatos, FASES, FORMATOS, REDES, ROLES, PERMISOS, PLATAFORMAS, COLORES_CANAL, ordenCola, faltaEn, teToca, esperaGancho, archivoGancho, faseAntes, hoyIso, sumarDias, lunesDe, borrarLocal, SinPermiso, SinRed } from './datos.js?v=0.30.0';
+import { ico, redIco } from './iconos.js?v=0.30.0';
+import { crearBorradores, igual } from './borradores.js?v=0.30.0';
+import { crearMemoria } from './memoria.js?v=0.30.0';
+import { repintar, soltarHtml } from './repintar.js?v=0.30.0';
 
-export const VERSION = '0.29.1';
+export const VERSION = '0.30.0';
 let datos = null, errorArranque = null;
 try { datos = crearDatos(); } catch (e) { errorArranque = e; }
 const S = { yo: null, espacios: [], esp: null, miembros: [], piezas: [], canales: [], filtro: '', perm: {}, cal: { modo: 'semana', ref: hoyIso() }, vt: {}, quitarOyente: null };
@@ -896,17 +896,20 @@ function videoFicha(f, pvUrl, vert, conIds, editadoUrl, p) {   // 0.18.2: editad
   else if (driveId(f.url)) cuerpo = `<iframe${id('vf')} src="https://drive.google.com/file/d/${esc(driveId(f.url))}/preview" allow="autoplay" title="${esc(f.etiqueta)}" loading="lazy"></iframe>`;
   else cuerpo = `<p class="help">Este enlace no se puede ver aquí.</p>`;
   const abrir = f.tipo === 'editado' || f.tipo === 'enlace' ? enlacesEditado(f.url) : f.tipo === 'previa' && editadoUrl ? enlacesEditado(editadoUrl) : f.tipo === 'bruto' ? enlacesBruto(f.url) : f.tipo === 'publicado' && ytId(f.url) ? enlace(f.url, 'Abrir en YouTube') : '';
-  return `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-${f.tipo}"><div class="vtag">${esc(f.etiqueta)}</div>${cuerpo}${abrir ? `<div class="vlinks">${abrir}</div>` : ''}</div>`;
+  const otras = p && abrir && (f.tipo === 'editado' || (f.tipo === 'previa' && editadoUrl)) ? otrasVersiones((p.versiones || []).find(v => v.url === (f.tipo === 'editado' ? f.url : editadoUrl))) : '';
+  return `<div class="vprev fv ${vert ? 'vert' : 'hor'} fuente-${f.tipo}"><div class="vtag">${esc(f.etiqueta)}</div>${cuerpo}${abrir ? `<div class="vlinks">${abrir}${otras}</div>` : ''}</div>`;
 }
 // 0.18.1 · Debajo del vídeo, «Ver en Drive» y «Descargar» (Moha: «un enlace o un botoncito pequeño para ir a verlo en drive
 // para descargarlo»). Si no es un archivo de Drive, el enlace de siempre.
 const enlaceDescarga = (url, txt) => `<a class="enlace" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('download')}<span>${esc(txt)}</span></a>`;
 const descargaDrive = (d, txt) => enlaceDescarga(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(d)}&export=download&confirm=t`, txt);
+// 0.30.0 · las demás versiones de ese vídeo (la de Shorts, con otra despedida), con su nombre
+const otrasVersiones = v => (v && Array.isArray(v.otros) ? v.otros : []).map(o => enlace(o.url, `Ver «${o.para}» en Drive`) + (driveId(o.url) ? descargaDrive(driveId(o.url), `Descargar «${o.para}»`) : '')).join('');
 const enlacesBruto = url => enlace(url, 'Abrir el bruto en Drive') + (driveId(url) ? descargaDrive(driveId(url), 'Descargar el bruto') : '');
 function enlacesEditado(url) {
   const d = driveId(url);
   return d ? enlace(url, 'Ver en Drive') + descargaDrive(d, 'Descargar')
-    : enlace(url, 'Abrir el editado');
+    : enlace(url, /^https:\/\/drive\.google\.com\//.test(url || '') ? 'Ver en Drive' : 'Abrir el editado');
 }
 const enlace = (url, txt) => url ? `<a class="enlace" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ico('link')}<span>${esc(txt || url)}</span>${ico('right')}</a>` : '';
 function textoBloque(campo, titulo, valor, editable, ph) {
@@ -1222,7 +1225,7 @@ function htmlPieza(id, p, { petClips = null, petCarr = null, ed = null, pvUrl = 
       <input type="checkbox" data-act="corr-hecha" data-id="${c.id}" ${c.hecha ? 'checked' : ''} ${cierraCorr ? '' : 'disabled'} aria-label="Hecha">${c.minuto != null && leeMinEnv ? `<button class="min ir-min" data-act="ir-min" data-s="${c.minuto}" aria-label="Llevar el vídeo a ${esc(mmss(c.minuto))}">${esc(mmss(c.minuto))}</button>` : `<span class="min">${esc(c.minuto == null ? '—' : mmss(c.minuto))}</span>`}
       <span class="ct">${esc(c.texto)}<span class="cm">${esc((persona(c.autor_id) || {}).nombre || '')} · ${esc(fechaHora(c.creado))}${c.hecha ? (!faseAntes(p.fase, 'listo') && c.hecha_por && c.hecha_por !== p.asignado_a && (persona(c.hecha_por) || {}).rol === 'dueno' ? ` · no hizo falta: cerrada al aprobar${c.hecha_en ? ' el ' + esc(fechaHora(c.hecha_en)) : ''}` : ` · hecha por ${esc((persona(c.hecha_por) || {}).nombre || '')}`) : ''}</span></span></li>`; }
 
-  const versiones = p.versiones.length ? `<details class="blk plegable versiones-blk"${p.versiones.length <= 2 ? ' open' : ''}><summary class="bhd"><h2>${ico('list')}Versiones <span class="tcnt">${p.versiones.length}</span></h2><span class="grow"></span>${ico('down')}</summary><ul class="versiones">${p.versiones.slice().reverse().map(v => `<li><span class="vn">v${v.n}</span><div class="grow"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.nota || 'Sin nota')}</a><div class="small muted">${esc((persona(v.subida_por) || {}).nombre || '')} · ${esc(fechaHora(v.creado))}</div></div></li>`).join('')}</ul></details>` : '';
+  const versiones = p.versiones.length ? `<details class="blk plegable versiones-blk"${p.versiones.length <= 2 ? ' open' : ''}><summary class="bhd"><h2>${ico('list')}Versiones <span class="tcnt">${p.versiones.length}</span></h2><span class="grow"></span>${ico('down')}</summary><ul class="versiones">${p.versiones.slice().reverse().map(v => `<li><span class="vn">v${v.n}</span><div class="grow"><a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">${esc(v.nota || 'Sin nota')}</a>${otrasVersiones(v)}<div class="small muted">${esc((persona(v.subida_por) || {}).nombre || '')} · ${esc(fechaHora(v.creado))}</div></div></li>`).join('')}</ul></details>` : '';
 
   // Propiedades (como en Notion)
   const asignables = S.miembros.filter(m => m.usuario_id && m.rol !== 'colaborador');

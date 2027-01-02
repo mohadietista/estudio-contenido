@@ -1,5 +1,14 @@
 # Cambios
 
+## 0.30.0 · 02-01-2027 · «Ver en Drive» y «Descargar» también con el editor instalado (editor 0.24.0)
+
+Moha, sobre Amal: «a ella no le salen los botones para descargar o para ir a drive a ver los videos directamente como a mi».
+
+- **Los botones salen también en su app**, en el bruto y en el editado, también en lo que ya estaba hecho. Su editor manda el enlace cuando Drive termina de subir el archivo. Si Windows no da el identificador, el botón abre una búsqueda con el nombre del vídeo en su Drive (entonces no hay «Descargar»).
+- **La otra versión del vídeo** (Shorts, YouTube) tiene su propio botón para verla y descargarla, también en los de Moha.
+- `estudio_editor enlace RUTA` dice qué enlace sale.
+- **SQL parte 35** y función `editor` nueva.
+
 ## 02-01-2027 · La orden `estudio` ya no baja todos los guiones (la app sigue en la 0.29.1)
 
 Moha: «Sí, búscalo», por el tráfico de Supabase. Para mirar una pieza, la orden bajaba las 312 con sus guiones (~250 KB). Una conversación que esperaba a que acabara una edición la lanzó unas 800 veces el 01-01: 205 MB, casi todo lo de la base ese día. Ahora busca con lo mínimo y baja entera solo la que toca.
